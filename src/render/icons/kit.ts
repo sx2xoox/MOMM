@@ -329,16 +329,20 @@ function makeKit(w: number, fine: boolean, rich: boolean): MotifKit {
   return self;
 }
 
-const kits = new Map<number, MotifKit>();
+const kits = new Map<string, MotifKit>();
 
-/** size(px) 로 그릴 때 쓸 도구. 작을수록 테두리가 굵어지고 잔선이 빠진다 */
-export function kitFor(size: number): MotifKit {
+/**
+ * size(px) 로 그릴 때 쓸 도구. 작을수록 테두리가 굵어지고 잔선이 빠진다.
+ * shrink = 그림 전체에 걸릴 배율(칸 맞춤). 줄여 그려도 테두리 굵기는 그대로이게 그만큼 굵혀 둔다
+ */
+export function kitFor(size: number, shrink = 1): MotifKit {
   const s = size >= 60 ? 60 : size >= 40 ? 40 : Math.max(12, Math.round(size / 2) * 2);
-  let k = kits.get(s);
+  const key = `${s}|${shrink}`;
+  let k = kits.get(key);
   if (!k) {
     const boost = s >= 40 ? 1 : 1 + ((40 - s) / 40) * 0.6;
-    k = makeKit(WEIGHT * boost, s >= 40, s >= 60);
-    kits.set(s, k);
+    k = makeKit((WEIGHT * boost) / shrink, s >= 40, s >= 60);
+    kits.set(key, k);
   }
   return k;
 }

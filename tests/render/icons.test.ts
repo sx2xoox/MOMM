@@ -2,6 +2,7 @@
  * 도안 등록소: 이름이 빠지지 않았는지, 목록이 가지런한지, 어떤 이름·변주·크기를 줘도 그리다 넘어지지 않는지.
  * 그림이 좋은지는 여기서 따지지 않는다(도안표 tools/icon-sheet 에서 눈으로 본다).
  */
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FALLBACK_MOTIF, MOTIFS, MOTIF_ALIASES, icons, motifInfo } from '@/render/icons';
 import type { IconG } from '@/render/icons';
@@ -121,6 +122,27 @@ describe('도안 목록', () => {
   it('도안 열에 아홉은 변주가 둘 넘는다', () => {
     const many = MOTIFS.filter((name) => (motifInfo(name)?.n ?? 1) >= 2).length;
     expect(many / MOTIFS.length).toBeGreaterThan(0.9);
+  });
+});
+
+describe('문서', () => {
+  it('docs/plan/motifs.md 의 표가 등록소와 같다', () => {
+    const doc = readFileSync('docs/plan/motifs.md', 'utf8');
+    const rows = [...doc.matchAll(/^\| `([a-z0-9]+)` \| ([^|]+) \| ([^|]+) \|$/gm)];
+    expect(rows.map((r) => r[1]).sort()).toEqual([...MOTIFS]);
+    for (const [, name, ko, vs] of rows) {
+      const m = motifInfo(name!);
+      expect(ko!.trim(), name).toBe(m?.ko);
+      expect(vs!.split(' · ').length, name).toBe(m?.n);
+    }
+  });
+
+  it('그림 설명은 세 마디에서 여섯 마디다', () => {
+    for (const name of MOTIFS) {
+      const words = (motifInfo(name)?.ko ?? '').split(' ').length;
+      expect(words, name).toBeGreaterThanOrEqual(3);
+      expect(words, name).toBeLessThanOrEqual(6);
+    }
   });
 });
 

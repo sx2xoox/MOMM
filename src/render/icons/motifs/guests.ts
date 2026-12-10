@@ -32,7 +32,7 @@ function whiskers(g: IconG, k: MotifKit, x: number, y: number, len: number): voi
   }
 }
 
-def('jokjebi', '족제비', VS, (g, v, tint, k) => {
+def('jokjebi', '머리띠 맨 족제비 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.paperAged;
   const head = k.blob([-17, -4, -14, -16, 0, -20, 14, -16, 17, -4, 11, 12, 0, 23, -11, 12], 0.5);
@@ -57,7 +57,7 @@ def('jokjebi', '족제비', VS, (g, v, tint, k) => {
   whiskers(g, k, 8, 12, 9);
 });
 
-def('yeou', '여우', VS, (g, v, tint, k) => {
+def('yeou', '구슬을 곁에 둔 여우 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   const head = k.blob([-22, -1, -12, -13, 0, -15, 12, -13, 22, -1, 10, 10, 0, 22, -10, 10], 0.42);
@@ -84,7 +84,7 @@ def('yeou', '여우', VS, (g, v, tint, k) => {
   if (k.fine) k.dot(g, 18, 15, 1.4, P.white);
 });
 
-def('bueongi', '부엉이', VS, (g, v, tint, k) => {
+def('bueongi', '눈이 큰 부엉이 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? k.mix(P.ashDark, P.indigoLit, 0.45);
   const rim = k.lighten(c, 0.2);
@@ -108,7 +108,7 @@ def('bueongi', '부엉이', VS, (g, v, tint, k) => {
   k.put(g, [k.part(k.poly([-3.4, 5, 3.4, 5, 0, 12.5]), P.paperAged, 0)], k.w * 0.7);
 });
 
-def('sak', '삵', VS, (g, v, tint, k) => {
+def('sak', '이마에 줄 난 삵 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.paperShade;
   const head = k.blob([-22, 1, -17, -13, 0, -17, 17, -13, 22, 1, 14, 15, 0, 20, -14, 15], 0.55);
@@ -143,7 +143,7 @@ def('sak', '삵', VS, (g, v, tint, k) => {
   whiskers(g, k, 9.5, 11.5, 10);
 });
 
-def('dokkaebi', '도깨비', VS, (g, v, tint, k) => {
+def('dokkaebi', '뿔 하나 난 도깨비 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? k.mix(P.indigoLit, P.ice, 0.5);
   const head = k.blob([-20, -2, -16, -13, 0, -15, 16, -13, 20, -2, 17, 13, 0, 21, -17, 13], 0.6);
@@ -172,7 +172,7 @@ def('dokkaebi', '도깨비', VS, (g, v, tint, k) => {
   }
 });
 
-def('neoguri', '너구리', VS, (g, v, tint, k) => {
+def('neoguri', '눈가가 검은 너구리 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ash;
   const head = k.blob([-24, 2, -17, -13, 0, -18, 17, -13, 24, 2, 13, 13, 0, 17, -13, 13], 0.5);
@@ -201,7 +201,7 @@ def('neoguri', '너구리', VS, (g, v, tint, k) => {
   k.hair(g, [-4, 11.5, -1.5, 12.5, 0, 9.5, 1.5, 12.5, 4, 11.5], 1.2, 1, { profile: 'even' });
 });
 
-def('dukkeobi', '두꺼비', VS, (g, v, tint, k) => {
+def('dukkeobi', '눈이 불거진 두꺼비 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? k.mix(P.venom, P.ashDark, 0.42);
   const head = k.blob([-25, 5, -19, -6, -9, -8, 0, -7, 9, -8, 19, -6, 25, 5, 17, 16, 0, 20, -17, 16], 0.55);
@@ -222,7 +222,7 @@ def('dukkeobi', '두꺼비', VS, (g, v, tint, k) => {
   k.stroke(g, [-18, 7, -9, 10.5, 0, 11.5, 9, 10.5, 18, 7], 1.6, 1.6, { profile: 'swell' });
 });
 
-def('horangi', '호랑이', VS, (g, v, tint, k) => {
+def('horangi', '눈이 따로 노는 호랑이 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.paperLit;
   const head = k.blob([-24, 0, -18, -15, 0, -19, 18, -15, 24, 0, 16, 15, 0, 21, -16, 15], 0.55);

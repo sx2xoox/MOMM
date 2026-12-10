@@ -32,7 +32,7 @@ function toad(g: IconG, k: MotifKit, c: string, puff: boolean): void {
   }
 }
 
-def('toad', '두꺼비', ['앉았다', '독을 뱉는다', '업었다'], (g, v, tint, k) => {
+def('toad', '등에 혹이 난 두꺼비', ['앉았다', '독을 뱉는다', '업었다'], (g, v, tint, k) => {
   const c = tint ?? k.P.venom;
   if (v === 0) k.at(g, 0, -2, 0, 1.08, (q) => toad(g, q, c, false));
   else if (v === 1) {
@@ -60,7 +60,7 @@ function mushroom(g: IconG, k: MotifKit, c: string, tall: number, capW: number):
   });
 }
 
-def('mushroom', '독버섯', ['하나', '세 송이', '갓이 처졌다'], (g, v, tint, k) => {
+def('mushroom', '점박이 갓을 쓴 독버섯', ['하나', '세 송이', '갓이 처졌다'], (g, v, tint, k) => {
   const c = tint ?? k.P.venom;
   if (v === 0) k.at(g, 0, 23, 0, 1, (q) => mushroom(g, q, c, 22, 46));
   else if (v === 1) {
@@ -86,7 +86,7 @@ function thorn(k: MotifKit, x: number, y: number, a: number, len: number, c: str
   return k.part(k.poly([x + nx, y + ny, x + Math.cos(a) * len, y + Math.sin(a) * len, x - nx, y - ny]), c, 0);
 }
 
-def('thornvine', '가시덩굴', ['굽은 줄기', '둥근 덩굴', '열매 맺은'], (g, v, tint, k) => {
+def('thornvine', '가시 돋은 덩굴 한 줄기', ['굽은 줄기', '둥근 덩굴', '열매 맺은'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.venom;
   const deep = k.darken(c, 0.25);
@@ -119,7 +119,7 @@ function fang(k: MotifKit, x: number, s: number, len = 40): Part {
   return k.part(k.blob([x - 7.5, y, x + 7.5, y, x + 6.5 - s * 1.5, y + len * 0.42, x - s * 5.5, y + len, x - 5 - s * 2.5, y + len * 0.5], 0.42), k.P.bone, 0.9);
 }
 
-def('fang', '독니', ['하나', '한 쌍', '독이 고였다'], (g, v, tint, k) => {
+def('fang', '잇몸에서 내민 독니', ['하나', '한 쌍', '독이 고였다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.venom;
   // 윗잇몸: 가운데가 들린 두툼한 띠
@@ -151,7 +151,7 @@ function gourd(g: IconG, k: MotifKit, c: string, cork: boolean): void {
   k.hair(g, [-9, 3, -11, 10, -8, 17], 2.2, 0.8, { color: k.lighten(c, 0.65) });
 }
 
-def('gourdflask', '약 호리병', ['막았다', '김이 샌다', '쏟는다'], (g, v, tint, k) => {
+def('gourdflask', '끈으로 묶은 약 호리병', ['막았다', '김이 샌다', '쏟는다'], (g, v, tint, k) => {
   const c = tint ?? k.P.venom;
   if (v === 0) k.at(g, 0, 2, 0.12, 1, (q) => gourd(g, q, c, true));
   else if (v === 1) {
@@ -163,7 +163,7 @@ def('gourdflask', '약 호리병', ['막았다', '김이 샌다', '쏟는다'], 
   }
 });
 
-def('snake', '뱀', ['똬리', '기어간다'], (g, v, tint, k) => {
+def('snake', '줄무늬 진 연두 뱀', ['똬리', '기어간다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.venom;
   const deep = k.darken(c, 0.32);
@@ -195,7 +195,7 @@ def('snake', '뱀', ['똬리', '기어간다'], (g, v, tint, k) => {
   }
 });
 
-def('centipede', '지네', ['굽이친다', '말았다'], (g, v, tint, k) => {
+def('centipede', '머리가 붉은 다리 많은 지네', ['굽이친다', '말았다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.venom;
   const spine = v === 0 ? k.sample([-15, -21, -3, -16, 8, -8, 1, 2, -10, 9, -2, 19, 13, 20], false, 3) : k.sample([15, -4, 9, -17, -6, -20, -18, -9, -17, 7, -5, 16, 8, 10, 8, 0, 0, -3], false, 2);

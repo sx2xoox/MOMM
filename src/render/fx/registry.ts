@@ -113,6 +113,9 @@ export interface FxEntry {
   gap: number;
   max: number;
   always: boolean;
+  /** 이번 프레임에 쓴 횟수와 그 프레임의 번호 (장치가 센다) */
+  used: number;
+  stamp: number;
 }
 
 const registry = new Map<string, FxEntry>();
@@ -125,6 +128,8 @@ export function defineFx(kind: string, handler: FxHandler, opts?: FxOptions): vo
     gap: opts?.gap ?? 0,
     max: opts?.max ?? 32,
     always: opts?.always ?? false,
+    used: 0,
+    stamp: -1,
   });
 }
 

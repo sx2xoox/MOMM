@@ -12,7 +12,7 @@ function cloudBand(k: MotifKit, x: number, y: number, s: number, fill: string): 
   return [k.part(k.box(x, y, 34 * s, 7 * s, 0, 3.5 * s), fill, 0), k.part(k.disc(x - 7 * s, y - 3 * s, 5.5 * s, 1), fill, 0), k.part(k.disc(x + 4 * s, y - 4 * s, 7 * s, 2), fill, 0)];
 }
 
-def('crescent', '초승달', ['구름 한 줄', '별 하나', '그믐달'], (g, v, tint, k) => {
+def('crescent', '구름에 걸린 초승달', ['구름 한 줄', '별 하나', '그믐달'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 2) {
@@ -25,7 +25,7 @@ def('crescent', '초승달', ['구름 한 줄', '별 하나', '그믐달'], (g, 
   else k.put(g, [k.part(k.spark(-9, -8, 9.5, 0.2, 0.26), P.gardeniaLit, 0)], k.w * 0.85);
 });
 
-def('fullmoon', '보름달', ['방아 찧는 토끼', '구름 낀 달', '산 위의 달'], (g, v, tint, k) => {
+def('fullmoon', '무언가 비치는 둥근 보름달', ['방아 찧는 토끼', '구름 낀 달', '산 위의 달'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   const sil = k.mix(c, P.indigoLit, 0.55);
@@ -77,7 +77,7 @@ function sea(y: number, amp: number, n: number, shift = 0): Path2D {
   return p;
 }
 
-def('tide', '물때', ['밀물', '썰물', '큰 물결'], (g, v, tint, k) => {
+def('tide', '달이 끌어 올리는 물때', ['밀물', '썰물', '큰 물결'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   const deep = P.indigoLit;
@@ -107,7 +107,7 @@ def('tide', '물때', ['밀물', '썰물', '큰 물결'], (g, v, tint, k) => {
   }
 });
 
-def('mirror', '거울', ['손거울', '구리거울', '금 간 거울'], (g, v, tint, k) => {
+def('mirror', '달을 비추는 둥근 거울', ['손거울', '구리거울', '금 간 거울'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 1) {
@@ -138,7 +138,7 @@ function songpyeon(k: MotifKit, x: number, y: number, s: number, rot: number, fi
   return k.part(k.blob(k.place([-15, 5, -10, -6, 0, -10, 10, -6, 15, 5, 0, 9], x, y, rot, s), 0.55), fill, 0.8);
 }
 
-def('ricecake', '송편', ['솔잎 위 하나', '세 빛깔', '한 접시'], (g, v, tint, k) => {
+def('ricecake', '솔잎 위에 놓은 송편', ['솔잎 위 하나', '세 빛깔', '한 접시'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   const needles = (): void => {
@@ -177,7 +177,7 @@ function rabbit(g: IconG, k: MotifKit, c: string): void {
   k.dot(g, -17.6, -2.4, 1.1, inner);
 }
 
-def('rabbit', '달토끼', ['앉았다', '방아 찧는다'], (g, v, tint, k) => {
+def('rabbit', '귀 세운 흰 달토끼', ['앉았다', '방아 찧는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 0) {
@@ -189,7 +189,7 @@ def('rabbit', '달토끼', ['앉았다', '방아 찧는다'], (g, v, tint, k) =>
   }
 });
 
-def('moonjar', '달항아리', ['빈 항아리', '매화 한 가지', '금으로 때운'], (g, v, tint, k) => {
+def('moonjar', '희고 둥근 달항아리', ['빈 항아리', '매화 한 가지', '금으로 때운'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 1) {

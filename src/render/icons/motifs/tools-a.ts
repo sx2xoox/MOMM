@@ -11,7 +11,7 @@ const def = motifGroup('tools');
 const PI = Math.PI;
 const TAU = PI * 2;
 
-def('saechong', '새총', ['조약돌을 메겼다', '쐈다'], (g, v, tint, k0) => {
+def('saechong', '가지 벌어진 나무 새총', ['조약돌을 메겼다', '쐈다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.celadon;
   k0.at(g, 0, 2, 0, 1, (k) => {
     const P = k.P;
@@ -28,7 +28,7 @@ def('saechong', '새총', ['조약돌을 메겼다', '쐈다'], (g, v, tint, k0)
   });
 });
 
-def('hwal', '활', ['살을 메겼다', '당겼다'], (g, v, tint, k0) => {
+def('hwal', '살을 메긴 뿔활', ['살을 메겼다', '당겼다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.celadon;
   const pull = v === 1 ? 19 : 7;
   k0.at(g, v === 1 ? -3 : 1, 0, -0.5, 0.94, (k) => {
@@ -46,7 +46,7 @@ def('hwal', '활', ['살을 메겼다', '당겼다'], (g, v, tint, k0) => {
   });
 });
 
-def('ttakchong', '딱총', ['알이 퍼진다', '터진다'], (g, v, tint, k0) => {
+def('ttakchong', '대나무 통으로 만든 딱총', ['알이 퍼진다', '터진다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.celadon;
   k0.at(g, -7, 8, -0.55, 1, (k) => {
     const P = k.P;
@@ -63,7 +63,7 @@ def('ttakchong', '딱총', ['알이 퍼진다', '터진다'], (g, v, tint, k0) =
   });
 });
 
-def('hwaseung', '화승총', ['심지에 불', '쏜다'], (g, v, tint, k0) => {
+def('hwaseung', '심지가 타는 화승총', ['심지에 불', '쏜다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.wisp;
   k0.at(g, v === 1 ? -4 : -1, v === 1 ? 5 : 2, -0.45, v === 1 ? 0.92 : 1, (k) => {
     const P = k.P;
@@ -78,7 +78,7 @@ def('hwaseung', '화승총', ['심지에 불', '쏜다'], (g, v, tint, k0) => {
   if (v === 0) glints(g, k0, [-9, -17, 3.4], k0.lighten(c, 0.3));
 });
 
-def('buchae', '부채', ['폈다', '칼바람', '접었다'], (g, v, tint, k) => {
+def('buchae', '살을 편 쥘부채', ['폈다', '칼바람', '접었다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 2) {
@@ -110,7 +110,7 @@ def('buchae', '부채', ['폈다', '칼바람', '접었다'], (g, v, tint, k) =>
   }
 });
 
-def('bangul', '방울', ['방울 다발', '울린다', '한 알'], (g, v, tint, k) => {
+def('bangul', '자루에 달린 방울 다발', ['방울 다발', '울린다', '한 알'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   const bell = (x: number, y: number, r: number): void => {
@@ -131,7 +131,7 @@ def('bangul', '방울', ['방울 다발', '울린다', '한 알'], (g, v, tint, 
   if (v === 1) k.put(g, [k.part(k.sector(0, -7, 23.5, 26.5, PI * 1.08, PI * 1.38), c, 0), k.part(k.sector(0, -7, 23.5, 26.5, -PI * 0.38, -PI * 0.08), c, 0)], k.w * 0.75);
 });
 
-def('yeopjeon', '엽전 꾸러미', ['한 줄', '흩어진다', '한 꾸러미'], (g, v, tint, k) => {
+def('yeopjeon', '끈에 꿴 엽전 꾸러미', ['한 줄', '흩어진다', '한 꾸러미'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.gardenia;
   if (v === 2) {
@@ -154,7 +154,7 @@ def('yeopjeon', '엽전 꾸러미', ['한 줄', '흩어진다', '한 꾸러미']
   }
 });
 
-def('solip', '솔잎 다발', ['한 다발', '쏟아진다'], (g, v, tint, k0) => {
+def('solip', '끈으로 묶은 솔잎 다발', ['한 다발', '쏟아진다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.venom;
   k0.at(g, -15, 19, 0, 1, (k) => {
     const P = k.P;
@@ -173,7 +173,7 @@ def('solip', '솔잎 다발', ['한 다발', '쏟아진다'], (g, v, tint, k0) =
   if (v === 1) k0.put(g, [k0.part(k0.bar(13, 17, 24, 12, 1.2), c, 0), k0.part(k0.bar(-22, -9, -13, -19, 1.2), c, 0), k0.part(k0.bar(4, 24, 15, 23, 1.2), c, 0)], k0.w * 0.8);
 });
 
-def('dokkaebibul', '도깨비불 등', ['불을 가뒀다', '불이 샌다'], (g, v, tint, k) => {
+def('dokkaebibul', '도깨비불을 가둔 네모 등', ['불을 가뒀다', '불이 샌다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   const x = v === 0 ? 1 : -4;
@@ -189,7 +189,7 @@ def('dokkaebibul', '도깨비불 등', ['불을 가뒀다', '불이 샌다'], (g
   }
 });
 
-def('buk', '북', ['북과 북채', '친다'], (g, v, tint, k) => {
+def('buk', '옆으로 누인 북과 북채', ['북과 북채', '친다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   // 옆으로 누운 북: 왼쪽 가죽이 보인다
@@ -209,7 +209,7 @@ def('buk', '북', ['북과 북채', '친다'], (g, v, tint, k) => {
   if (v === 1) k.put(g, [k.part(k.spark(-19, -17, 8, 0.3, 0.26), c, 0), k.part(k.ribbon([-23, -2, -28, -6], 3, 1.2), c, 0), k.part(k.ribbon([-8, -19, -8, -26], 3, 1.2), c, 0)], k.w * 0.8);
 });
 
-def('meokmul', '먹물통', ['붓을 담갔다', '뿌렸다'], (g, v, tint, k) => {
+def('meokmul', '붓을 꽂은 먹물통', ['붓을 담갔다', '뿌렸다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.shade;
   const dark = k.mix(P.indigo, P.ink, 0.4);
@@ -228,7 +228,7 @@ def('meokmul', '먹물통', ['붓을 담갔다', '뿌렸다'], (g, v, tint, k) =
   if (v === 0) k.put(g, [k.part(k.drop(x - 16, -9, 2.6, 6, -PI / 2), dark, -0.3, c)], k.w * 0.8);
 });
 
-def('godeureum', '고드름', ['서리 창', '두 자루'], (g, v, tint, k0) => {
+def('godeureum', '자루를 감은 고드름 창', ['서리 창', '두 자루'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.ice;
   const spear = (k: MotifKit): void => {
     const P = k.P;

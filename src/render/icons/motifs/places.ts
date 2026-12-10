@@ -11,7 +11,7 @@ const PI = Math.PI;
 const peak = (k: MotifKit, x: number, base: number, w: number, h: number): Path2D =>
   k.blob([x - w / 2, base, x - w * 0.3, base - h * 0.46, x - w * 0.1, base - h * 0.9, x + w * 0.04, base - h, x + w * 0.2, base - h * 0.68, x + w * 0.36, base - h * 0.36, x + w / 2, base], 0.4);
 
-def('mountain', '산', ['세 봉우리', '달 뜬 산', '눈 덮인 산'], (g, v, tint, k) => {
+def('mountain', '안개 두른 세 봉우리', ['세 봉우리', '달 뜬 산', '눈 덮인 산'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.indigoLit;
   const far = k.mix(c, P.ice, 0.45);
@@ -48,7 +48,7 @@ function waveRow(g: IconG, k: MotifKit, y: number, shift: number, c: string, bot
   });
 }
 
-def('wave', '물결', ['잔물결', '큰 물결'], (g, v, tint, k) => {
+def('wave', '거품 이는 푸른 물결', ['잔물결', '큰 물결'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.indigoLit;
   if (v === 0) {
@@ -75,7 +75,7 @@ function cloud(g: IconG, k: MotifKit, c: string): void {
   k.hair(g, [7, -4, 13, -5.5, 17, -2], 1.3, 0.6, { color: k.mix(c, k.P.indigoLit, 0.4) });
 }
 
-def('cloud', '구름', ['한 덩이', '흘러간다'], (g, v, tint, k) => {
+def('cloud', '꼬리를 끄는 구름 한 덩이', ['한 덩이', '흘러간다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 0) k.at(g, -2, 3, 0, 1.02, (q) => cloud(g, q, c));
@@ -86,7 +86,7 @@ def('cloud', '구름', ['한 덩이', '흘러간다'], (g, v, tint, k) => {
   }
 });
 
-def('star', '별', ['별 하나', '북두칠성', '별 무리'], (g, v, tint, k) => {
+def('star', '네 끝이 뾰족한 별', ['별 하나', '북두칠성', '별 무리'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 0) {
@@ -105,7 +105,7 @@ def('star', '별', ['별 하나', '북두칠성', '별 무리'], (g, v, tint, k)
   }
 });
 
-def('sunegg', '해알', ['떠오른다', '금이 갔다'], (g, v, tint, k) => {
+def('sunegg', '해처럼 떠오르는 알', ['떠오른다', '금이 갔다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.dawn;
   const rays: Part[] = [];
@@ -133,7 +133,7 @@ def('sunegg', '해알', ['떠오른다', '금이 갔다'], (g, v, tint, k) => {
   }
 });
 
-def('gate', '문', ['닫혔다', '열렸다'], (g, v, tint, k) => {
+def('gate', '기와지붕 얹은 길목의 문', ['닫혔다', '열렸다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ochre;
   // 문턱
@@ -158,7 +158,7 @@ def('gate', '문', ['닫혔다', '열렸다'], (g, v, tint, k) => {
   });
 });
 
-def('bridge', '다리', ['돌다리', '징검다리'], (g, v, tint, k) => {
+def('bridge', '무지개처럼 굽은 돌다리', ['돌다리', '징검다리'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ash;
   const water = k.mix(P.indigoLit, P.ice, 0.2);
@@ -189,7 +189,7 @@ function pawParts(k: MotifKit, x: number, y: number, s: number, rot: number, c: 
   return out;
 }
 
-def('trail', '발자국 길', ['밤손님이 지나갔다', '닭이 지나갔다'], (g, v, tint, k) => {
+def('trail', '멀어지는 발자국 한 줄', ['밤손님이 지나갔다', '닭이 지나갔다'], (g, v, tint, k) => {
   const P = k.P;
   if (v === 0) {
     const c = tint ?? P.celadon;
@@ -204,7 +204,7 @@ def('trail', '발자국 길', ['밤손님이 지나갔다', '닭이 지나갔다
   }
 });
 
-def('den', '굴', ['굴 어귀', '불 켠 굴'], (g, v, tint, k) => {
+def('den', '풀이 난 굴 어귀', ['굴 어귀', '불 켠 굴'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.paperShade;
   const mound = k.blob([-29, 24, -24, 4, -12, -13, 4, -18, 18, -9, 27, 8, 29, 24], 0.5);
@@ -245,7 +245,7 @@ function jangseung(g: IconG, k: MotifKit, c: string, hat: boolean): void {
   k.hair(g, [0, 13, 0.4, 18, -0.3, 23, 0.3, 27], 1.8, 1.2, { profile: 'even', smooth: false, wobble: 0.6 });
 }
 
-def('jangseung', '장승', ['대장군', '한 쌍'], (g, v, tint, k) => {
+def('jangseung', '이를 드러낸 나무 장승', ['대장군', '한 쌍'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.henBrown;
   if (v === 0) {

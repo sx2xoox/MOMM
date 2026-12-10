@@ -7,7 +7,7 @@ import { motifGroup } from '../registry';
 const def = motifGroup('tools');
 const PI = Math.PI;
 
-def('banditbul', '반딧불 호롱', ['호롱 속의 빛', '빛이 떼 지어'], (g, v, tint, k) => {
+def('banditbul', '반딧불을 가둔 둥근 호롱', ['호롱 속의 빛', '빛이 떼 지어'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   // 반딧불이: 어두운 머리와 날개, 빛나는 꽁무니
@@ -30,7 +30,7 @@ def('banditbul', '반딧불 호롱', ['호롱 속의 빛', '빛이 떼 지어'],
   }
 });
 
-def('horibyeong', '호리병', ['바람을 삼킨다', '깃을 삼킨다'], (g, v, tint, k) => {
+def('horibyeong', '바람을 삼키는 호리병', ['바람을 삼킨다', '깃을 삼킨다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 0) {
@@ -48,7 +48,7 @@ def('horibyeong', '호리병', ['바람을 삼킨다', '깃을 삼킨다'], (g, 
   });
 });
 
-def('dambaetdae', '담뱃대', ['연기 한 줄', '연기 뭉치'], (g, v, tint, k) => {
+def('dambaetdae', '연기 오르는 긴 담뱃대', ['연기 한 줄', '연기 뭉치'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.venom;
   const smoke = k.lighten(c, 0.25);
@@ -64,7 +64,7 @@ def('dambaetdae', '담뱃대', ['연기 한 줄', '연기 뭉치'], (g, v, tint,
   k.flat(g, k.oval(18, -8.6, 3.6, 1.5, 0.12), c);
 });
 
-def('busitdol', '부싯돌', ['불똥이 튄다', '불을 뿜는다'], (g, v, tint, k) => {
+def('busitdol', '부싯돌과 쇠 부시', ['불똥이 튄다', '불을 뿜는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   if (v === 1) k.put(g, [...fireParts(k, 5, -2, 13, 24, c, 0.9), ...fireParts(k, -3, -3, 13, 25, c, -0.2), ...fireParts(k, 13, 2, 11, 18, c, 1.5)]);
@@ -81,7 +81,7 @@ def('busitdol', '부싯돌', ['불똥이 튄다', '불을 뿜는다'], (g, v, ti
   }
 });
 
-def('tteokme', '떡메', ['떡메와 떡', '내리친다'], (g, v, tint, k) => {
+def('tteokme', '떡을 치는 나무 떡메', ['떡메와 떡', '내리친다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   if (v === 0) k.put(g, [k.part(k.blob([3, 22, 6, 14, 15, 11, 23, 15, 25, 22, 14, 25], 0.55), c, 0.7)]);
@@ -98,7 +98,7 @@ def('tteokme', '떡메', ['떡메와 떡', '내리친다'], (g, v, tint, k) => {
   }
 });
 
-def('nat', '낫', ['낫 한 자루', '돌며 난다'], (g, v, tint, k0) => {
+def('nat', '날이 굽은 낫 한 자루', ['낫 한 자루', '돌며 난다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.jade;
   if (v === 1) k0.put(g, [k0.part(k0.sector(0, 0, 21, 25.5, 0.9, 2.5), c, 0), k0.part(k0.sector(0, 0, 21, 25.5, 3.9, 5.2), c, 0)], k0.w * 0.8);
   k0.at(g, v === 1 ? 0 : -1, v === 1 ? 0 : 1, v === 1 ? 0.5 : 0, v === 1 ? 0.8 : 1, (k) => {
@@ -111,7 +111,7 @@ def('nat', '낫', ['낫 한 자루', '돌며 난다'], (g, v, tint, k0) => {
   });
 });
 
-def('geomungo', '거문고', ['줄을 고른다', '벼락이 지나간다'], (g, v, tint, k0) => {
+def('geomungo', '괘를 세운 여섯 줄 거문고', ['줄을 고른다', '벼락이 지나간다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.violet;
   k0.at(g, -1, 1, -0.52, 0.93, (k) => {
     const P = k.P;
@@ -129,7 +129,7 @@ def('geomungo', '거문고', ['줄을 고른다', '벼락이 지나간다'], (g,
   if (v === 0) k0.put(g, [k0.part(k0.bar(-23, -6, -11, -21, 1.5), c, 0)], k0.w * 0.85);
 });
 
-def('dadeumi', '다듬이 방망이', ['엇갈린 두 자루', '다듬잇돌을 친다'], (g, v, tint, k) => {
+def('dadeumi', '다듬이 방망이 두 자루', ['엇갈린 두 자루', '다듬잇돌을 친다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   // 몸통은 굵고 곧다. 자루는 가늘게 깎았다
@@ -150,7 +150,7 @@ def('dadeumi', '다듬이 방망이', ['엇갈린 두 자루', '다듬잇돌을 
   }
 });
 
-def('malttuk', '말뚝', ['날아간다', '박혔다'], (g, v, tint, k0) => {
+def('malttuk', '끝을 깎은 굵은 말뚝', ['날아간다', '박혔다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.celadon;
   const stake = (k: MotifKit, sunk: boolean): void => {
     const P = k.P;
@@ -170,7 +170,7 @@ def('malttuk', '말뚝', ['날아간다', '박혔다'], (g, v, tint, k0) => {
   }
 });
 
-def('kkwaenggwari', '꽹과리', ['채와 함께', '울린다'], (g, v, tint, k) => {
+def('kkwaenggwari', '끈 달린 꽹과리와 채', ['채와 함께', '울린다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.violet;
   const x = v === 0 ? -3 : 3;
@@ -183,7 +183,7 @@ def('kkwaenggwari', '꽹과리', ['채와 함께', '울린다'], (g, v, tint, k)
   } else glints(g, k, [20, 19, 3.6], k.lighten(c, 0.3));
 });
 
-def('yeouguseul', '여우구슬', ['불꼬리를 끈다', '여우 눈이 비친다', '꼬리가 감싼다'], (g, v, tint, k) => {
+def('yeouguseul', '빛을 끄는 여우구슬', ['불꼬리를 끈다', '여우 눈이 비친다', '꼬리가 감싼다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.shade;
   const pale = k.lighten(c, 0.72);
@@ -204,7 +204,7 @@ def('yeouguseul', '여우구슬', ['불꼬리를 끈다', '여우 눈이 비친�
   } else k.hair(g, [-8, y - 4, -5, y - 9, 0, y - 10.5], 2.6, 1, { color: P.white });
 });
 
-def('deungjan', '등잔', ['불을 켰다', '기름을 쏟았다'], (g, v, tint, k) => {
+def('deungjan', '받침 위에 불 켠 등잔', ['불을 켰다', '기름을 쏟았다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   if (v === 1) {

@@ -7,7 +7,7 @@ import { motifGroup } from '../registry';
 const def = motifGroup('frost');
 const PI = Math.PI;
 
-def('icicle', '고드름', ['처마 끝 셋', '긴 것 하나', '넷이 녹는다'], (g, v, tint, k) => {
+def('icicle', '처마 끝에 달린 고드름', ['처마 끝 셋', '긴 것 하나', '넷이 녹는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ice;
   const set: number[][] =
@@ -58,7 +58,7 @@ function flake(g: IconG, k: MotifKit, c: string, r: number, style: number): void
   k.flat(g, style === 1 ? k.star(0, 0, r * 0.3, 3, 1, 0) : k.disc(0, 0, r * 0.16), k.P.white);
 }
 
-def('snowflake', '눈 결정', ['가지 결정', '판 결정', '세 송이'], (g, v, tint, k) => {
+def('snowflake', '여섯 가지 뻗은 눈 결정', ['가지 결정', '판 결정', '세 송이'], (g, v, tint, k) => {
   const c = tint ?? k.P.ice;
   if (v === 0) flake(g, k, c, 24.5, 0);
   else if (v === 1) flake(g, k, c, 24, 1);
@@ -82,7 +82,7 @@ function frozenLeaf(g: IconG, k: MotifKit, c: string, drip: boolean): void {
   k.hair(g, [8.5, -10, 17.5, -8], 1.4, 0.6, vein);
 }
 
-def('frozenleaf', '언 잎', ['한 장', '두 장', '얼음에 갇힌'], (g, v, tint, k) => {
+def('frozenleaf', '서리 맞아 하얗게 언 잎', ['한 장', '두 장', '얼음에 갇힌'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ice;
   if (v === 0) {
@@ -119,7 +119,7 @@ function puff(g: IconG, k: MotifKit, c: string): void {
   k.hair(g, [-6, 5, -2, 1.5, 2, 4.5], 1.7, 0.7, { color: line });
 }
 
-def('frostbreath', '입김', ['한 덩이', '두 덩이', '얼음 가루'], (g, v, tint, k) => {
+def('frostbreath', '찬 공기에 뭉친 입김', ['한 덩이', '두 덩이', '얼음 가루'], (g, v, tint, k) => {
   const c = tint ?? k.P.ice;
   if (v === 1) {
     k.at(g, 6, -7, 0, 0.74, (q) => puff(g, q, c));
@@ -141,7 +141,7 @@ function iceBell(g: IconG, k: MotifKit, c: string): void {
   k.hair(g, [-6, -12, -8.5, -3, -9.5, 2], 2, 0.8, { color: P.white });
 }
 
-def('icebell', '얼음 방울', ['고요히', '울린다', '둘'], (g, v, tint, k) => {
+def('icebell', '얼음으로 빚은 작은 방울', ['고요히', '울린다', '둘'], (g, v, tint, k) => {
   const c = tint ?? k.P.ice;
   if (v === 0) iceBell(g, k, c);
   else if (v === 1) {
@@ -153,7 +153,7 @@ def('icebell', '얼음 방울', ['고요히', '울린다', '둘'], (g, v, tint, 
   }
 });
 
-def('snowman', '눈사람', ['갓 쓴', '목도리 두른', '녹는다'], (g, v, tint, k) => {
+def('snowman', '갓을 쓴 두 덩이 눈사람', ['갓 쓴', '목도리 두른', '녹는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? k.mix(P.ice, P.white, 0.55);
   const twig = (s: number): void => {
@@ -190,7 +190,7 @@ function gat(g: IconG, k: MotifKit): void {
   k.hair(g, [-12, 0.2, 0, 1.6, 12, 0.2], 1, 0.8, { color: P.ash, profile: 'even' });
 }
 
-def('thinice', '살얼음', ['금이 간다', '조각이 뜬다'], (g, v, tint, k) => {
+def('thinice', '금이 간 살얼음 한 판', ['금이 간다', '조각이 뜬다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ice;
   k.put(g, [k.part(k.oval(0, 3, 26, 18.5, 0, 2), P.indigoLit, 0)]);

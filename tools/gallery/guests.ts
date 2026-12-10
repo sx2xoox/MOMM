@@ -45,26 +45,27 @@ export const TOOLS: readonly { id: string; name: string; charge?: boolean }[] = 
   { id: 'deungjan', name: '등잔' },
 ];
 
-export const PROPS: readonly { id: string; name: string; breaks?: boolean }[] = [
-  { id: 'jangdok', name: '장독', breaks: true },
-  { id: 'jipdeomi', name: '짚더미', breaks: true },
-  { id: 'ultari', name: '울타리 기둥' },
-  { id: 'moitong', name: '모이통', breaks: true },
-  { id: 'sure', name: '수레' },
-  { id: 'bawi', name: '바위' },
-  { id: 'geuruteogi', name: '그루터기' },
-  { id: 'pojangmacha', name: '포장마차' },
-  { id: 'deungrong', name: '등롱' },
-  { id: 'gireumtong', name: '기름통', breaks: true },
-  { id: 'dungji', name: '둥지', breaks: true },
-  { id: 'aldeomi', name: '알 더미', breaks: true },
-  { id: 'seoksun', name: '석순' },
-  { id: 'jajak', name: '자작나무' },
-  { id: 'ppuri', name: '큰 뿌리' },
-  { id: 'hwaro', name: '화로' },
-  { id: 'jangseungdol', name: '돌장승' },
-  { id: 'sotdae', name: '솟대' },
-  { id: 'hwaetdae', name: '횃대', breaks: true },
+/** 부딪히는 크기는 docs/plan/enemies.md 11장의 표를 따른다(발자리 견줌용) */
+export const PROPS: readonly { id: string; name: string; breaks?: boolean; r?: number; rect?: readonly [number, number] }[] = [
+  { id: 'jangdok', name: '장독', breaks: true, r: 18 },
+  { id: 'jipdeomi', name: '짚더미', breaks: true, r: 24 },
+  { id: 'ultari', name: '울타리 기둥', r: 9 },
+  { id: 'moitong', name: '모이통', breaks: true, rect: [56, 24] },
+  { id: 'sure', name: '수레', rect: [96, 54] },
+  { id: 'bawi', name: '바위', r: 34 },
+  { id: 'geuruteogi', name: '그루터기', r: 22 },
+  { id: 'pojangmacha', name: '포장마차', rect: [150, 84] },
+  { id: 'deungrong', name: '등롱', r: 8 },
+  { id: 'gireumtong', name: '기름통', breaks: true, r: 16 },
+  { id: 'dungji', name: '둥지', breaks: true, r: 30 },
+  { id: 'aldeomi', name: '알 더미', breaks: true, r: 26 },
+  { id: 'seoksun', name: '석순', r: 20 },
+  { id: 'jajak', name: '자작나무', r: 14 },
+  { id: 'ppuri', name: '큰 뿌리', rect: [130, 40] },
+  { id: 'hwaro', name: '화로', r: 18 },
+  { id: 'jangseungdol', name: '돌장승', r: 22 },
+  { id: 'sotdae', name: '솟대', r: 7 },
+  { id: 'hwaetdae', name: '횃대', breaks: true, rect: [90, 14] },
 ];
 
 export const ALLIES: readonly { id: string; name: string }[] = [

@@ -8,7 +8,7 @@ const def = motifGroup('luck');
 const PI = Math.PI;
 const TAU = PI * 2;
 
-def('coin', '엽전', ['한 닢', '두 닢', '세 닢'], (g, v, tint, k) => {
+def('coin', '네모 구멍 뚫린 엽전', ['한 닢', '두 닢', '세 닢'], (g, v, tint, k) => {
   const c = tint ?? k.P.gardenia;
   if (v === 0) coinAt(g, k, 0, 0, 24, c, 0.15);
   else if (v === 1) {
@@ -21,7 +21,7 @@ def('coin', '엽전', ['한 닢', '두 닢', '세 닢'], (g, v, tint, k) => {
   }
 });
 
-def('magpie', '까치', ['앉았다', '운다', '까치밥'], (g, v, tint, k) => {
+def('magpie', '가지에 앉은 까치', ['앉았다', '운다', '까치밥'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.indigoLit;
   k.put(g, [k.part(k.bar(-25, 20, 25, 17, 2.4), P.henBrown, 0), k.part(k.bar(-12, 19, -21, 11, 1.4), P.henBrown, 0)]);
@@ -51,7 +51,7 @@ function pouch(g: IconG, k: MotifKit, c: string, open: boolean): void {
   }
 }
 
-def('pouch', '복주머니', ['여몄다', '엽전이 비친다', '두 개'], (g, v, tint, k) => {
+def('pouch', '끈을 여민 수놓은 복주머니', ['여몄다', '엽전이 비친다', '두 개'], (g, v, tint, k) => {
   const c = tint ?? k.P.gardenia;
   if (v === 2) {
     k.at(g, -10, 6, -0.12, 0.76, (q) => pouch(g, q, k.P.jade, false));
@@ -59,7 +59,7 @@ def('pouch', '복주머니', ['여몄다', '엽전이 비친다', '두 개'], (g
   } else k.at(g, 0, v === 1 ? 3 : 1, 0, v === 1 ? 1 : 1.08, (q) => pouch(g, q, c, v === 1));
 });
 
-def('persimmon', '홍시', ['한 알', '가지에 둘', '한 입 베어 문'], (g, v, tint, k) => {
+def('persimmon', '꼭지 달린 잘 익은 홍시', ['한 알', '가지에 둘', '한 입 베어 문'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.persimmon;
   if (v === 0) persimmonAt(g, k, 0, 3, 1.22, c);
@@ -85,7 +85,7 @@ function yutStick(g: IconG, k: MotifKit, x: number, y: number, rot: number, flat
   });
 }
 
-def('yut', '윷가락 넷', ['도', '개', '걸', '윷', '모'], (g, v, tint, k) => {
+def('yut', '등과 배가 섞인 윷가락 넷', ['도', '개', '걸', '윷', '모'], (g, v, tint, k) => {
   const c = tint ?? k.P.henBrown;
   const flats = [1, 2, 3, 4, 0][v] ?? 1;
   const lay: number[][] = [
@@ -115,7 +115,7 @@ function knot(g: IconG, k: MotifKit, c: string, r: number): void {
   }
 }
 
-def('knot', '매듭', ['술 달린 매듭', '겹매듭', '옥고리 노리개'], (g, v, tint, k) => {
+def('knot', '술을 단 금빛 매듭', ['술 달린 매듭', '겹매듭', '옥고리 노리개'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.gardenia;
   const tassel = (y: number, len: number): void => {
@@ -152,7 +152,7 @@ function peach(g: IconG, k: MotifKit, x: number, y: number, s: number, c: string
   });
 }
 
-def('peach', '복숭아', ['한 알', '두 알', '꽃 핀 가지'], (g, v, tint, k) => {
+def('peach', '잎 달린 복숭아', ['한 알', '두 알', '꽃 핀 가지'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? k.mix(P.gardeniaLit, P.persimmon, 0.25);
   if (v === 0) peach(g, k, 0, 1, 1.22, c);

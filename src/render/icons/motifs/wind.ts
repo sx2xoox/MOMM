@@ -8,7 +8,7 @@ const def = motifGroup('wind');
 const PI = Math.PI;
 const TAU = PI * 2;
 
-def('fan', '부채', ['둥근 부채', '파초 부채', '깃 부채'], (g, v, tint, k) => {
+def('fan', '자루 달린 둥글부채', ['둥근 부채', '파초 부채', '깃 부채'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 0) {
@@ -72,7 +72,7 @@ function rayKite(g: IconG, k: MotifKit, c: string): void {
   k.hair(g, [-14, -2, 0, -6, 14, -2], 1.3, 1, { profile: 'swell' });
 }
 
-def('kite', '연', ['방패연', '가오리연', '두 장'], (g, v, tint, k) => {
+def('kite', '실에 매어 띄운 종이 연', ['방패연', '가오리연', '두 장'], (g, v, tint, k) => {
   const c = tint ?? k.P.jade;
   if (v === 0) k.at(g, 0, -2, -0.14, 1.18, (q) => shieldKite(g, q, c));
   else if (v === 1) k.at(g, 2, -7, 0.3, 1.2, (q) => rayKite(g, q, c));
@@ -96,7 +96,7 @@ function pinwheel(g: IconG, k: MotifKit, c: string, r: number, rot: number): voi
   k.put(g, [k.part(k.disc(0, 0, r * 0.14), P.gardenia, 0)], k.w * 0.8);
 }
 
-def('pinwheel', '바람개비', ['하나', '돈다', '둘'], (g, v, tint, k) => {
+def('pinwheel', '막대 끝에서 도는 바람개비', ['하나', '돈다', '둘'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 2) {
@@ -125,7 +125,7 @@ function reed(k: MotifKit, x: number, h: number, bend: number, c: string): Part[
   ];
 }
 
-def('reed', '갈대', ['세 줄기', '큰 이삭', '씨가 날린다'], (g, v, tint, k) => {
+def('reed', '바람에 눕는 갈대 줄기', ['세 줄기', '큰 이삭', '씨가 날린다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 1) {
@@ -147,7 +147,7 @@ function leaf(k: MotifKit, x: number, y: number, len: number, a: number, fill: s
   return k.part(k.feather(x, y, len, len * 0.52, a, 0.2), fill, 0.5);
 }
 
-def('leaves', '돌개바람 잎', ['셋이 돈다', '다섯이 돈다', '한 장'], (g, v, tint, k) => {
+def('leaves', '돌개바람에 도는 나뭇잎', ['셋이 돈다', '다섯이 돈다', '한 장'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   const dry = P.ochre;
@@ -168,7 +168,7 @@ def('leaves', '돌개바람 잎', ['셋이 돈다', '다섯이 돈다', '한 장
   k.put(g, parts);
 });
 
-def('flag', '깃발', ['세모 깃발', '긴 깃발', '두 폭'], (g, v, tint, k) => {
+def('flag', '장대에 매어 나부끼는 깃발', ['세모 깃발', '긴 깃발', '두 폭'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   const pole = (x: number, top: number, bot: number): Part[] => [k.part(k.bar(x, top, x, bot, 1.9), P.ochre, 0), k.part(k.disc(x, top - 2, 3.2), P.gardenia, 0)];
@@ -193,7 +193,7 @@ def('flag', '깃발', ['세모 깃발', '긴 깃발', '두 폭'], (g, v, tint, k
   }
 });
 
-def('gust', '바람 한 줄기', ['크게 말린다', '세 줄기', '회오리'], (g, v, tint, k) => {
+def('gust', '끝이 말린 바람 한 줄기', ['크게 말린다', '세 줄기', '회오리'], (g, v, tint, k) => {
   const c = tint ?? k.P.jade;
   const curl = (x: number, y: number, r: number, len: number, w: number): Part =>
     k.part(k.ribbon([x - len, y + r * 0.9, x - len * 0.4, y + r * 1.05, x + r * 0.2, y + r, x + r, y + r * 0.1, x + r * 0.3, y - r * 0.9, x - r * 0.6, y - r * 0.3, x - r * 0.15, y + r * 0.3], w * 0.5, w, { wobble: 0.15, profile: 'swell' }), c, 0);
@@ -226,7 +226,7 @@ function swallow(g: IconG, k: MotifKit, c: string, seed: boolean): void {
   if (seed) k.put(g, [k.part(k.oval(-20.5, 15, 3.4, 2.2, 0.6), P.gardenia, 0)], k.w * 0.7);
 }
 
-def('swallow', '제비', ['내리꽂는다', '두 마리', '박씨를 물고'], (g, v, tint, k) => {
+def('swallow', '꼬리 갈라진 제비', ['내리꽂는다', '두 마리', '박씨를 물고'], (g, v, tint, k) => {
   const c = tint ?? k.mix(k.P.indigoLit, k.P.ice, 0.25);
   if (v === 1) {
     k.at(g, -7, 11, 0.1, 0.62, (q) => swallow(g, q, c, false));

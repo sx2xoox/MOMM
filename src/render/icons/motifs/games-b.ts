@@ -8,7 +8,7 @@ const def = motifGroup('games');
 const PI = Math.PI;
 const TAU = PI * 2;
 
-def('sumbakkokjil', '숨바꼭질', ['눈을 가렸다', '손틈으로 본다', '독 뒤에 숨었다'], (g, v, tint, k) => {
+def('sumbakkokjil', '두 손으로 눈을 가린 술래', ['눈을 가렸다', '손틈으로 본다', '독 뒤에 숨었다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.shade;
   if (v === 2) {
@@ -36,7 +36,7 @@ def('sumbakkokjil', '숨바꼭질', ['눈을 가렸다', '손틈으로 본다', 
   hand(-1, 0);
 });
 
-def('jachigi', '자치기', ['알을 친다', '알이 솟는다'], (g, v, tint, k) => {
+def('jachigi', '긴 자로 치는 자치기 알', ['알을 친다', '알이 솟는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const peg = (x: number, y: number, rot: number): Part => k.part(k.poly(k.place([-10, 0, -5, -3.6, 5, -3.6, 10, 0, 5, 3.6, -5, 3.6], x, y, rot)), P.henBrown, 0.4);
@@ -51,7 +51,7 @@ def('jachigi', '자치기', ['알을 친다', '알이 솟는다'], (g, v, tint, 
   }
 });
 
-def('gonu', '고누', ['줄고누', '우물고누'], (g, v, tint, k) => {
+def('gonu', '말을 놓은 고누판', ['줄고누', '우물고누'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const dark = P.inkSoft;
@@ -79,7 +79,7 @@ def('gonu', '고누', ['줄고누', '우물고누'], (g, v, tint, k) => {
   }
 });
 
-def('sseolmae', '썰매', ['썰매와 꼬챙이', '미끄러진다'], (g, v, tint, k) => {
+def('sseolmae', '꼬챙이로 미는 얼음 썰매', ['썰매와 꼬챙이', '미끄러진다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ice;
   k.put(g, [k.part(k.ribbon([-26, 22, 0, 23.5, 26, 22], 3, 3, { profile: 'swell' }), c, 0)], k.w * 0.75);
@@ -97,7 +97,7 @@ def('sseolmae', '썰매', ['썰매와 꼬챙이', '미끄러진다'], (g, v, tin
   }
 });
 
-def('gulleongsoe', '굴렁쇠', ['굴렁쇠와 채', '굴린다'], (g, v, tint, k) => {
+def('gulleongsoe', '굴렁쇠와 굴리는 채', ['굴렁쇠와 채', '굴린다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const x = v === 0 ? -4 : -1;
@@ -123,7 +123,7 @@ function malttugi(g: IconG, k: MotifKit): void {
   if (k.fine) for (const [x, y] of [[-10, -18], [0, -19.5], [10, -18], [-13, 2], [13, 2], [-7, 11], [7, 11]]) k.dot(g, x!, y!, 1.5, P.paperLit);
 }
 
-def('talchum', '탈춤', ['한삼을 뿌린다', '말뚝이탈'], (g, v, tint, k) => {
+def('talchum', '한삼 뿌리는 말뚝이탈', ['한삼을 뿌린다', '말뚝이탈'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 1) {
@@ -145,7 +145,7 @@ def('talchum', '탈춤', ['한삼을 뿌린다', '말뚝이탈'], (g, v, tint, k
   k.at(g, 0, -1, -0.08, 1, (q) => malttugi(g, q));
 });
 
-def('bulkkot', '불꽃놀이', ['손 불꽃', '터진다', '뿜는다'], (g, v, tint, k) => {
+def('bulkkot', '사방으로 튀는 불꽃놀이', ['손 불꽃', '터진다', '뿜는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   const hot = k.lighten(c, 0.72);
@@ -175,7 +175,7 @@ def('bulkkot', '불꽃놀이', ['손 불꽃', '터진다', '뿜는다'], (g, v, 
   }
 });
 
-def('chajeon', '차전놀이', ['동채가 맞붙는다', '동채 하나'], (g, v, tint, k) => {
+def('chajeon', '서로 기댄 차전놀이 동채', ['동채가 맞붙는다', '동채 하나'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const frame = (q: MotifKit, flag: string): void => {
@@ -193,7 +193,7 @@ def('chajeon', '차전놀이', ['동채가 맞붙는다', '동채 하나'], (g, 
   }
 });
 
-def('gossaum', '고싸움', ['고가 맞붙는다', '고 하나'], (g, v, tint, k) => {
+def('gossaum', '맞붙은 고싸움의 고', ['고가 맞붙는다', '고 하나'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const go = (q: MotifKit, flag: string): void => {
@@ -216,7 +216,7 @@ def('gossaum', '고싸움', ['고가 맞붙는다', '고 하나'], (g, v, tint, 
   } else k.at(g, 0, 2, 0.08, 1, (q) => go(q, c));
 });
 
-def('ssireum', '씨름', ['샅바', '맞잡은 샅바'], (g, v, tint, k) => {
+def('ssireum', '허리에 매는 씨름 샅바', ['샅바', '맞잡은 샅바'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? k.mix(P.indigoLit, P.ice, 0.3);
   const sash = (q: MotifKit, fill: string): void => {
@@ -233,7 +233,7 @@ def('ssireum', '씨름', ['샅바', '맞잡은 샅바'], (g, v, tint, k) => {
   }
 });
 
-def('malttukbakgi', '말뚝박기', ['올라탄다', '뛰어든다'], (g, v, tint, k) => {
+def('malttukbakgi', '엎드린 등에 올라타는 말뚝박기', ['올라탄다', '뛰어든다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const hump = (x: number, y: number, fill: string): Part[] => [

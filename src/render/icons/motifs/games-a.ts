@@ -21,7 +21,7 @@ function fireCan(g: IconG, k: MotifKit, c: string): void {
   k.dot(g, -1.5, 4.5, 1.7, c);
 }
 
-def('jwibul', '쥐불놀이', ['한 바퀴', '크게 돌린다', '깡통 둘'], (g, v, tint, k) => {
+def('jwibul', '불 깡통을 돌리는 쥐불놀이', ['한 바퀴', '크게 돌린다', '깡통 둘'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   if (v === 1) {
@@ -57,7 +57,7 @@ function jegi(g: IconG, k: MotifKit, c: string): void {
   k.put(g, [k.part(k.oval(0, 0, 8.5, 4.6), P.gardenia, 0.5), k.part(k.box(0, -4.5, 7, 5, 0, 1.5), c, 0)]);
 }
 
-def('jegi', '제기', ['제기 하나', '찬다', '둘'], (g, v, tint, k) => {
+def('jegi', '종이 술을 단 제기', ['제기 하나', '찬다', '둘'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   if (v === 0) k.at(g, 0, 19, 0, 1.22, (q) => jegi(g, q, c));
@@ -81,7 +81,7 @@ function top(g: IconG, k: MotifKit, c: string): void {
   k.hair(g, [-11.5, 3, 0, 5.5, 11.5, 3], 1.5, 1.2, { profile: 'swell' });
 }
 
-def('paengi', '팽이', ['팽이 하나', '팽이채', '맞붙는다'], (g, v, tint, k) => {
+def('paengi', '채로 쳐서 돌리는 팽이', ['팽이 하나', '팽이채', '맞붙는다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   if (v === 0) {
@@ -97,7 +97,7 @@ def('paengi', '팽이', ['팽이 하나', '팽이채', '맞붙는다'], (g, v, t
   }
 });
 
-def('yeon', '연날리기', ['얼레와 연', '연줄을 당긴다'], (g, v, tint, k) => {
+def('yeon', '얼레에 감긴 연줄과 연', ['얼레와 연', '연줄을 당긴다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   // 연줄
@@ -122,7 +122,7 @@ def('yeon', '연날리기', ['얼레와 연', '연줄을 당긴다'], (g, v, tin
   if (v === 1) glints(g, k, [3, -3, 4.5], k.lighten(c, 0.3));
 });
 
-def('neolttwigi', '널뛰기', ['뛰어오른다', '널과 짚단'], (g, v, tint, k) => {
+def('neolttwigi', '짚단에 걸친 널뛰기 널', ['뛰어오른다', '널과 짚단'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const tilt = v === 0 ? -0.24 : 0.2;
@@ -140,7 +140,7 @@ def('neolttwigi', '널뛰기', ['뛰어오른다', '널과 짚단'], (g, v, tint
   }
 });
 
-def('tuho', '투호', ['꽂혔다', '던진다'], (g, v, tint, k) => {
+def('tuho', '병에 화살을 던지는 투호', ['꽂혔다', '던진다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const dart = (x: number, y: number, rot: number, len: number): void => {
@@ -179,7 +179,7 @@ function ttakji(g: IconG, k: MotifKit, c: string, r: number): void {
   }
 }
 
-def('ttakji', '딱지', ['한 장', '내리친다', '세 장'], (g, v, tint, k) => {
+def('ttakji', '종이를 접어 만든 딱지', ['한 장', '내리친다', '세 장'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   if (v === 0) k.at(g, 0, 0, 0.2, 1, (q) => ttakji(g, q, c, 18.5));
@@ -194,7 +194,7 @@ def('ttakji', '딱지', ['한 장', '내리친다', '세 장'], (g, v, tint, k) 
   }
 });
 
-def('gonggi', '공깃돌', ['다섯 알', '던져 올린다'], (g, v, tint, k) => {
+def('gonggi', '공깃돌 다섯 알', ['다섯 알', '던져 올린다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const cols = [c, P.ash, P.paperLit, k.darken(c, 0.25), P.ash];
@@ -221,7 +221,7 @@ def('gonggi', '공깃돌', ['다섯 알', '던져 올린다'], (g, v, tint, k) =
   if (v === 1) k.put(g, [k.part(k.ribbon([-12, 4, -12, -1], 2.6, 1), c, 0), k.part(k.ribbon([3, -7, 3, -11], 2.6, 1), c, 0), k.part(k.ribbon([14, 8, 14, 3], 2.6, 1), c, 0)], k.w * 0.7);
 });
 
-def('ganggangsullae', '강강술래', ['손을 잡았다', '달 아래', '둥글게 돈다'], (g, v, tint, k) => {
+def('ganggangsullae', '손을 잡고 도는 사람들', ['손을 잡았다', '달 아래', '둥글게 돈다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
   const other = k.mix(c, P.indigoLit, 0.32);
@@ -249,7 +249,7 @@ def('ganggangsullae', '강강술래', ['손을 잡았다', '달 아래', '둥글
   k.put(g, person(k, 0, y + 1, s * 1.04, c, 0, 'out'));
 });
 
-def('geune', '그네', ['그네를 탄다', '빈 그네'], (g, v, tint, k) => {
+def('geune', '나뭇가지에 맨 그네', ['그네를 탄다', '빈 그네'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   k.put(g, [k.part(k.bar(-25, -22, 25, -24, 2.6), P.henBrown, 0.3)]);
@@ -269,7 +269,7 @@ def('geune', '그네', ['그네를 탄다', '빈 그네'], (g, v, tint, k) => {
   });
 });
 
-def('juldarigi', '줄다리기', ['팽팽한 줄', '끊어졌다'], (g, v, tint, k) => {
+def('juldarigi', '양쪽에서 당기는 굵은 줄', ['팽팽한 줄', '끊어졌다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const rope = (pts: number[], w: number): void => {
@@ -291,7 +291,7 @@ def('juldarigi', '줄다리기', ['팽팽한 줄', '끊어졌다'], (g, v, tint,
   }
 });
 
-def('biseokchigi', '비석치기', ['돌을 던진다', '쓰러뜨렸다'], (g, v, tint, k) => {
+def('biseokchigi', '세운 비석과 던지는 돌', ['돌을 던진다', '쓰러뜨렸다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.celadon;
   const slab = (q: MotifKit): void => {

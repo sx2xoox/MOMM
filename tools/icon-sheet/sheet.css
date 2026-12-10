@@ -142,3 +142,13 @@ canvas {
 .contact.night figcaption {
   color: var(--paper);
 }
+
+pre.fit {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  font: 12px/1.55 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  white-space: pre;
+  overflow-x: auto;
+}

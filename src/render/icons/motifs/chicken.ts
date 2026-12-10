@@ -21,7 +21,7 @@ function combPath(k: MotifKit, x: number, y: number, s: number, n: number, rot =
   return k.blob(k.place(pts, x, y, rot, s), 0.5);
 }
 
-def('comb', '볏', ['홑볏', '왕볏', '찢긴 볏'], (g, v, tint, k) => {
+def('comb', '머리 위로 솟은 붉은 볏', ['홑볏', '왕볏', '찢긴 볏'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.comb;
   const dome = k.blob([-25, 27, -22, 15, -10, 8, 6, 8, 20, 14, 25, 27], 0.5);
@@ -44,7 +44,7 @@ def('comb', '볏', ['홑볏', '왕볏', '찢긴 볏'], (g, v, tint, k) => {
 
 const eggAt = (k: MotifKit, x: number, y: number, s: number, rot: number, c: string): Part => k.part(k.egg(x, y, 30 * s, 39 * s, 0.24, rot), c, 1.1 * s);
 
-def('egg', '달걀', ['한 알', '두 알', '세 알'], (g, v, tint, k) => {
+def('egg', '갓 낳은 달걀', ['한 알', '두 알', '세 알'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.henWhite;
   if (v === 0) {
@@ -62,7 +62,7 @@ def('egg', '달걀', ['한 알', '두 알', '세 알'], (g, v, tint, k) => {
 
 const CRACK = [-17, -3, -10, 2, -5, -5, 1, 3, 7, -4, 12, 2, 18, -2];
 
-def('crackedegg', '금 간 알', ['금이 갔다', '속에서 본다', '깨졌다'], (g, v, tint, k) => {
+def('crackedegg', '금이 가기 시작한 알', ['금이 갔다', '속에서 본다', '깨졌다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.henWhite;
   if (v === 0) {
@@ -108,7 +108,7 @@ function plume(g: IconG, k: MotifKit, x: number, y: number, len: number, angle: 
   });
 }
 
-def('feather', '깃털', ['한 닢', '두 닢', '흩날린다'], (g, v, tint, k) => {
+def('feather', '끝이 갈라진 갈색 깃털', ['한 닢', '두 닢', '흩날린다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.henBrown;
   if (v === 0) plume(g, k, -19, 21, 56, -0.82, c);
@@ -122,7 +122,7 @@ def('feather', '깃털', ['한 닢', '두 닢', '흩날린다'], (g, v, tint, k)
   }
 });
 
-def('footprint', '닭 발자국', ['한 짝', '두 짝'], (g, v, tint, k) => {
+def('footprint', '붉게 찍힌 닭 발자국', ['한 짝', '두 짝'], (g, v, tint, k) => {
   const c = tint ?? k.P.cinnabar;
   if (v === 0) k.put(g, footParts(k, 0, 9, 1.32, 0.08, c));
   else {
@@ -144,7 +144,7 @@ function boneParts(k: MotifKit, x: number, y: number, len: number, rot: number, 
   return [k.part(k.bar(a[0]!, a[1]!, b[0]!, b[1]!, 3), c, 0.5), knob(-h - 1, -3.6), knob(-h - 1, 3.6), knob(h + 1, -3.6), knob(h + 1, 3.6)];
 }
 
-def('drumstick', '닭다리', ['뼈다귀', '튀긴 다리', '엇갈린 뼈'], (g, v, tint, k) => {
+def('drumstick', '닭다리와 그 뼈다귀', ['뼈다귀', '튀긴 다리', '엇갈린 뼈'], (g, v, tint, k) => {
   const P = k.P;
   if (v === 0) k.put(g, boneParts(k, 0, 0, 38, -0.7, tint ?? P.bone));
   else if (v === 2) {
@@ -160,7 +160,7 @@ def('drumstick', '닭다리', ['뼈다귀', '튀긴 다리', '엇갈린 뼈'], (
   }
 });
 
-def('nest', '둥지', ['알 셋', '빈 둥지', '황금알 하나'], (g, v, tint, k) => {
+def('nest', '짚으로 엮은 둥지', ['알 셋', '빈 둥지', '황금알 하나'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.ochre;
   k.put(g, [k.part(k.oval(0, 3, 25, 8.5), k.darken(c, 0.3), 0)]);
@@ -180,7 +180,7 @@ def('nest', '둥지', ['알 셋', '빈 둥지', '황금알 하나'], (g, v, tint
   k.hair(g, [8, 12.5, 16, 10], 1.2, 0.5);
 });
 
-def('coop', '닭장', ['닫혔다', '열렸다'], (g, v, tint, k) => {
+def('coop', '초가지붕 얹은 작은 닭장', ['닫혔다', '열렸다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.henBrown;
   const wall = k.box(0, 9, 38, 30, 0, 1.5);
@@ -204,7 +204,7 @@ def('coop', '닭장', ['닫혔다', '열렸다'], (g, v, tint, k) => {
   }
 });
 
-def('beak', '부리', ['다물었다', '벌렸다'], (g, v, tint, k) => {
+def('beak', '눈을 부라린 닭의 부리', ['다물었다', '벌렸다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.beak;
   const open = v === 1;
@@ -221,7 +221,7 @@ def('beak', '부리', ['다물었다', '벌렸다'], (g, v, tint, k) => {
   k.stroke(g, [-17, -13.5, -11, -12, -5.5, -9], 2.6, 1.3);
 });
 
-def('wishbone', '차골', ['온전하다', '부러졌다'], (g, v, tint, k) => {
+def('wishbone', '두 갈래로 벌어진 차골', ['온전하다', '부러졌다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.bone;
   if (v === 0) {
@@ -258,7 +258,7 @@ function roosterHead(g: IconG, k: MotifKit, c: string, open: boolean): void {
   k.stroke(g, [-3.5, -8.5, 2.5, -7.5, 7, -4.5], 2.5, 1.2);
 }
 
-def('rooster', '수탉', ['운다', '노려본다', '거짓 새벽'], (g, v, tint, k) => {
+def('rooster', '목을 빼고 우는 수탉', ['운다', '노려본다', '거짓 새벽'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.henWhite;
   if (v === 1) {
@@ -286,7 +286,7 @@ function chick(g: IconG, k: MotifKit, c: string): void {
   k.stroke(g, [1.5, -11, 6, -10.5, 10, -8], 2.2, 1.1);
 }
 
-def('chick', '병아리', ['한 마리', '줄지어 온다'], (g, v, tint, k) => {
+def('chick', '눈썹 치켜뜬 노란 병아리', ['한 마리', '줄지어 온다'], (g, v, tint, k) => {
   const c = tint ?? k.P.chick;
   if (v === 0) k.at(g, -1, -1, 0, 1.25, (q) => chick(g, q, c));
   else {
@@ -296,7 +296,7 @@ def('chick', '병아리', ['한 마리', '줄지어 온다'], (g, v, tint, k) =>
   }
 });
 
-def('goldegg', '황금알', ['한 알', '빛난다'], (g, v, tint, k) => {
+def('goldegg', '빛나는 황금알 한 알', ['한 알', '빛난다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.gardenia;
   if (v === 1) {
@@ -316,7 +316,7 @@ def('goldegg', '황금알', ['한 알', '빛난다'], (g, v, tint, k) => {
 /** 낟알 한 알. 원점 = 가운데, 뾰족한 끝이 위 */
 const grainAt = (k: MotifKit, x: number, y: number, s: number, rot: number, c: string): Part => k.part(k.blob(k.place([0, -11, 5.4, -3, 5, 6, 0, 10.5, -5, 6, -5.4, -3], x, y, rot, s), 0.5), c, 0.5 * s);
 
-def('grain', '낟알', ['한 알', '한 줌', '이삭'], (g, v, tint, k) => {
+def('grain', '껍질째인 노란 낟알', ['한 알', '한 줌', '이삭'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.gardenia;
   if (v === 0) {

@@ -8,6 +8,8 @@
  */
 import type { IconSpec } from '../look';
 import type { IconApi, IconG } from './api';
+import { fitFor, measure } from './fit';
+import type { Bounds, Fit } from './fit';
 import { kitFor } from './kit';
 import { allAliases, allMotifs, findMotif } from './registry';
 import type { Motif } from './registry';
@@ -15,6 +17,7 @@ import type { Motif } from './registry';
 export { aliasMotif, defineMotif, motifGroup } from './registry';
 export type { Motif, MotifDraw, MotifInfo } from './registry';
 export type { MotifKit } from './kit';
+export type { Bounds, Fit } from './fit';
 export type { IconApi, IconG } from './api';
 
 import.meta.glob('./motifs/*.ts', { eager: true });
@@ -36,15 +39,35 @@ export const MOTIF_ALIASES: ReadonlyArray<readonly [alias: string, target: strin
 function paint(g: IconG, spec: IconSpec, size: number): void {
   g.lineJoin = 'round';
   g.lineCap = 'round';
-  const m = findMotif(spec.motif);
-  if (!m) {
+  let m = findMotif(spec.motif);
+  let v = 0;
+  let tint = spec.tint;
+  if (m) {
+    const raw = Math.floor(spec.variant ?? 0);
+    v = Number.isFinite(raw) ? ((raw % m.n) + m.n) % m.n : 0;
+  } else {
     // 없는 이름: 먹 얼룩 물음표. 변주와 색은 따르지 않는다(엉뚱한 그림으로 보이지 않게)
-    findMotif(FALLBACK_MOTIF)?.draw(g, 0, undefined, kitFor(size));
-    return;
+    m = findMotif(FALLBACK_MOTIF);
+    tint = undefined;
+    if (!m) return;
   }
-  const raw = Math.floor(spec.variant ?? 0);
-  const v = Number.isFinite(raw) ? ((raw % m.n) + m.n) % m.n : 0;
-  m.draw(g, v, spec.tint, kitFor(size));
+  const fit = fitFor(m, v);
+  if (fit) {
+    g.translate(fit.dx, fit.dy);
+    g.scale(fit.s, fit.s);
+  }
+  m.draw(g, v, tint, kitFor(size, fit?.s ?? 1));
+}
+
+/**
+ * 도안표가 읽는 값: 맞춤 없이 그린 범위(칸 단위)와 그에 따른 맞춤. 캔버스가 없으면 둘 다 null.
+ * 새 도안을 그렸을 때 칸을 넘는지 볼 수 있다.
+ */
+export function motifFit(name: string, variant = 0): { box: Bounds | null; fit: Fit | null } {
+  const m = findMotif(name);
+  if (!m) return { box: null, fit: null };
+  const v = ((Math.floor(variant) % m.n) + m.n) % m.n;
+  return { box: measure(m, v), fit: fitFor(m, v) };
 }
 
 export const icons: IconApi = {

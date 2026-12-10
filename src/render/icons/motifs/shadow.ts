@@ -17,7 +17,7 @@ const darkOf = (k: MotifKit, c: string): string => k.mix(c, k.P.ink, 0.62);
 /** 어두운 부품: 왼쪽 위에 빛 면 */
 const dusk = (k: MotifKit, path: Path2D, rim: string, depth = 0.9): Part => k.part(path, darkOf(k, rim), -depth * 1.25, rim);
 
-def('inkblot', '먹 얼룩', ['한 방울', '흘러내린다', '세 방울'], (g, v, tint, k) => {
+def('inkblot', '종이에 번진 먹 얼룩', ['한 방울', '흘러내린다', '세 방울'], (g, v, tint, k) => {
   const c = tint ?? k.P.shade;
   const blot = (x: number, y: number, r: number, seed: number): Part => dusk(k, k.blob(k.jitter(k.ring(x, y, r, r * 0.92, 11, seed), r * 0.16, seed), 0.62), c, r / 20);
   if (v === 2) {
@@ -31,7 +31,7 @@ def('inkblot', '먹 얼룩', ['한 방울', '흘러내린다', '세 방울'], (g
   if (v === 0) k.put(g, [dusk(k, k.disc(21, -19, 3.4, 2), c, 0.3), dusk(k, k.disc(-22, 19, 2.6, 3), c, 0.3)], k.w * 0.8);
 });
 
-def('eclipse', '해 가림', ['다 가렸다', '반쯤 가렸다', '빛 한 점'], (g, v, tint, k) => {
+def('eclipse', '검은 달이 가린 해', ['다 가렸다', '반쯤 가렸다', '빛 한 점'], (g, v, tint, k) => {
   const c = tint ?? k.P.shade;
   const hot = k.lighten(c, 0.7);
   if (v === 0) {
@@ -73,7 +73,7 @@ function mask(g: IconG, k: MotifKit, c: string, kind: number): void {
   }
 }
 
-def('mask', '탈', ['웃는 탈', '연지 찍은 탈', '깨진 탈'], (g, v, tint, k) => {
+def('mask', '턱이 따로 노는 탈', ['웃는 탈', '연지 찍은 탈', '깨진 탈'], (g, v, tint, k) => {
   const c = tint ?? k.P.henCream;
   if (v === 2) {
     g.save();
@@ -107,7 +107,7 @@ function figure(k: MotifKit, x: number, y: number, s: number): Path2D[] {
   ];
 }
 
-def('silhouette', '그림자 분신', ['제 그림자와', '둘로', '셋으로'], (g, v, tint, k) => {
+def('silhouette', '사람 꼴로 선 그림자 분신', ['제 그림자와', '둘로', '셋으로'], (g, v, tint, k) => {
   const c = tint ?? k.P.shade;
   if (v === 0) {
     k.put(g, [k.part(k.blob([-4, 17, 6, 12, 25, 16, 26, 22, 8, 25, -6, 22], 0.5), c, 0)], k.w * 0.8);
@@ -131,7 +131,7 @@ function quill(g: IconG, k: MotifKit, c: string, len: number): void {
   k.hair(g, [len * 0.3, -len * 0.14, len * 0.4, -len * 0.04], 1.5, 0.6, { color: P.paperLit });
 }
 
-def('crowfeather', '까마귀 깃', ['한 대', '엇갈린 두 대', '흩날린다'], (g, v, tint, k) => {
+def('crowfeather', '끝이 갈라진 까마귀 깃', ['한 대', '엇갈린 두 대', '흩날린다'], (g, v, tint, k) => {
   const c = tint ?? k.P.shade;
   if (v === 0) k.at(g, -17, 21, -0.92, 1, (q) => quill(g, q, c, 52));
   else if (v === 1) {
@@ -144,7 +144,7 @@ def('crowfeather', '까마귀 깃', ['한 대', '엇갈린 두 대', '흩날린�
   }
 });
 
-def('well', '우물', ['두레박 틀', '달이 빠졌다', '두레박'], (g, v, tint, k) => {
+def('well', '돌로 쌓은 깊은 우물', ['두레박 틀', '달이 빠졌다', '두레박'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.shade;
   const stone = P.ash;
@@ -170,7 +170,7 @@ def('well', '우물', ['두레박 틀', '달이 빠졌다', '두레박'], (g, v,
   if (v === 2) k.put(g, [k.part(k.trap(0, -5, 13, 9.5, 9), P.ochre, 0.7), k.part(k.box(0, -6.5, 13, 2.2), P.henBrown, 0)], k.w * 0.9);
 });
 
-def('crow', '까마귀', ['앉았다', '운다', '날아간다'], (g, v, tint, k) => {
+def('crow', '가지에 앉은 까마귀', ['앉았다', '운다', '날아간다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.shade;
   if (v === 2) {

@@ -15,7 +15,7 @@ function boltPart(k: MotifKit, c: string, x = 0, y = 0, rot = 0, s = 1, depth = 
   return k.part(k.poly(k.place(k.jitter(BOLT, 0.6, 3), x, y, rot, s)), c, depth);
 }
 
-def('bolt', '벼락', ['한 줄기', '두 줄기', '갈라진다'], (g, v, tint, k) => {
+def('bolt', '꺾여 내리꽂는 벼락 줄기', ['한 줄기', '두 줄기', '갈라진다'], (g, v, tint, k) => {
   const c = tint ?? k.P.violet;
   const hot = k.lighten(c, 0.75);
   if (v === 0) {
@@ -46,7 +46,7 @@ function cloud(g: IconG, k: MotifKit, fill: string): void {
   k.hair(g, [-17, 4, -13, 0.5, -9.5, 3.5], 1.6, 0.7, { color: line });
 }
 
-def('stormcloud', '먹구름', ['벼락을 품고', '비가 온다', '구름 둘'], (g, v, tint, k) => {
+def('stormcloud', '벼락을 품은 먹구름', ['벼락을 품고', '비가 온다', '구름 둘'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.violet;
   // 밤 바탕에서도 덩어리가 보일 만큼만 어둡다
@@ -88,7 +88,7 @@ function drumFace(g: IconG, k: MotifKit, c: string, r: number): void {
   if (k.fine) for (let i = 0; i < 10; i++) k.dot(g, Math.cos((i / 10) * TAU) * r * 0.9, Math.sin((i / 10) * TAU) * r * 0.9, r * 0.05, P.gardenia);
 }
 
-def('thunderdrum', '천둥 북', ['북 하나', '북채를 메고', '북 셋'], (g, v, tint, k) => {
+def('thunderdrum', '삼태극을 그린 천둥 북', ['북 하나', '북채를 메고', '북 셋'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.violet;
   if (v === 0) {
@@ -106,7 +106,7 @@ def('thunderdrum', '천둥 북', ['북 하나', '북채를 메고', '북 셋'], 
   }
 });
 
-def('forkedbranch', '벼락 맞은 나무', ['쪼개진 줄기', '벼락 맞는 가지', '그루터기'], (g, v, tint, k) => {
+def('forkedbranch', '벼락 맞아 쪼개진 나무', ['쪼개진 줄기', '벼락 맞는 가지', '그루터기'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.violet;
   const hot = k.lighten(c, 0.6);
@@ -141,7 +141,7 @@ def('forkedbranch', '벼락 맞은 나무', ['쪼개진 줄기', '벼락 맞는 
   }
 });
 
-def('sparkring', '불꽃 고리', ['여섯 불똥', '가운데 큰 불똥', '끊긴 고리'], (g, v, tint, k) => {
+def('sparkring', '둥글게 도는 불똥의 고리', ['여섯 불똥', '가운데 큰 불똥', '끊긴 고리'], (g, v, tint, k) => {
   const c = tint ?? k.P.violet;
   const hot = k.lighten(c, 0.6);
   if (v === 0) {
@@ -167,7 +167,7 @@ def('sparkring', '불꽃 고리', ['여섯 불똥', '가운데 큰 불똥', '끊
   }
 });
 
-def('static', '정전기 오른 빗', ['불똥이 튄다', '머리칼이 선다'], (g, v, tint, k) => {
+def('static', '정전기 오른 나무 얼레빗', ['불똥이 튄다', '머리칼이 선다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.violet;
   const hot = k.lighten(c, 0.55);

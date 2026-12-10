@@ -23,7 +23,7 @@ function tile(g: IconG, k: MotifKit, x: number, y: number, rot: number, back: bo
   });
 }
 
-def('question', '물음표 얼룩', ['먹 얼룩', '붉은 도장'], (g, v, tint, k) => {
+def('question', '물음표가 뜬 먹 얼룩', ['먹 얼룩', '붉은 도장'], (g, v, tint, k) => {
   const P = k.P;
   if (v === 1) {
     const c = tint ?? P.cinnabar;
@@ -39,7 +39,7 @@ def('question', '물음표 얼룩', ['먹 얼룩', '붉은 도장'], (g, v, tint
   k.dot(g, 0.8, 14, 3.3, P.paperLit);
 });
 
-def('reroll', '패 두 장이 자리를 바꾼다', ['두 장', '세 장'], (g, v, tint, k) => {
+def('reroll', '자리를 바꾸는 패 두 장', ['두 장', '세 장'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 1) {

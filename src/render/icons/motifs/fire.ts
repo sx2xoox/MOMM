@@ -20,7 +20,7 @@ function wisp(g: IconG, k: MotifKit, c: string, face: boolean): void {
   }
 }
 
-def('wisp', '도깨비불', ['하나', '둘', '셋'], (g, v, tint, k) => {
+def('wisp', '눈 달린 푸른 도깨비불', ['하나', '둘', '셋'], (g, v, tint, k) => {
   const c = tint ?? k.P.wisp;
   if (v === 0) {
     k.at(g, -1, 2, 0, 1.16, (q) => wisp(g, q, c, true));
@@ -44,7 +44,7 @@ function torch(g: IconG, k: MotifKit, c: string, lean: number): void {
   fire(g, k, 0, 0, 27, 28, c, lean);
 }
 
-def('torch', '횃불', ['곧게', '기울여', '두 자루'], (g, v, tint, k) => {
+def('torch', '솔가지를 묶은 푸른 횃불', ['곧게', '기울여', '두 자루'], (g, v, tint, k) => {
   const c = tint ?? k.P.wisp;
   if (v === 0) {
     k.at(g, 0, 1, 0, 1, (q) => torch(g, q, c, -0.45));
@@ -57,7 +57,7 @@ def('torch', '횃불', ['곧게', '기울여', '두 자루'], (g, v, tint, k) =>
   }
 });
 
-def('emberjar', '불씨 단지', ['뚜껑 열고', '뚜껑 덮고', '엎질러'], (g, v, tint, k0) => {
+def('emberjar', '불씨를 담은 질그릇 단지', ['뚜껑 열고', '뚜껑 덮고', '엎질러'], (g, v, tint, k0) => {
   k0.at(g, 0, v === 1 ? -2 : -1, 0, 1.12, (k) => emberjar(g, v, tint, k));
 });
 
@@ -86,7 +86,7 @@ function emberjar(g: IconG, v: number, tint: string | undefined, k: MotifKit): v
   k.put(g, [k.part(k.disc(-6, 9, 2.7, 1), c, 0), k.part(k.disc(5, 6, 2.7, 2), c, 0), k.part(k.disc(1.5, 15, 2.7, 3), c, 0)], k.w * 0.6);
 }
 
-def('brazier', '화로', ['잔불', '큰불', '부젓가락'], (g, v, tint, k) => {
+def('brazier', '다리 셋 달린 무쇠 화로', ['잔불', '큰불', '부젓가락'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   if (v === 1) {
@@ -115,7 +115,7 @@ function cracker(g: IconG, k: MotifKit, c: string, lit: boolean): void {
   if (lit) k.put(g, [k.part(k.spark(8, -23, 6.5, 0.3), k.lighten(c, 0.55), 0)], k.w * 0.8);
 }
 
-def('firecracker', '폭죽', ['한 자루', '세 자루 묶음', '터진다'], (g, v, tint, k) => {
+def('firecracker', '심지 달린 종이 폭죽', ['한 자루', '세 자루 묶음', '터진다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   if (v === 0) {
@@ -141,7 +141,7 @@ function candle(g: IconG, k: MotifKit, c: string, tall: number, drip: boolean): 
   k.put(g, [k.part(k.bar(0, 3, 0, 12, 2.6), P.ochre, 0), k.part(k.oval(0, 1.5, 13.5, 3.2), P.ochre, 0.5), k.part(k.trap(0, 15, 11, 22, 6), P.ochre, 0.7)]);
 }
 
-def('candle', '촛불', ['긴 초', '녹은 초', '쌍초'], (g, v, tint, k) => {
+def('candle', '촛대에 꽂은 초 한 자루', ['긴 초', '녹은 초', '쌍초'], (g, v, tint, k) => {
   const c = tint ?? k.P.wisp;
   if (v === 0) k.at(g, 0, 8, 0, 1, (q) => candle(g, q, c, 14, false));
   else if (v === 1) k.at(g, 0, 3, 0, 1.2, (q) => candle(g, q, c, 7, true));
@@ -162,7 +162,7 @@ function comet(g: IconG, k: MotifKit, c: string): void {
   ]);
 }
 
-def('comet', '살별', ['하나', '불똥과 함께', '둘'], (g, v, tint, k) => {
+def('comet', '꼬리를 끄는 푸른 살별', ['하나', '불똥과 함께', '둘'], (g, v, tint, k) => {
   const c = tint ?? k.P.wisp;
   if (v === 2) {
     k.at(g, 15, 1, 0, 0.8, (q) => comet(g, q, c));
@@ -180,7 +180,7 @@ function coal(g: IconG, k: MotifKit, c: string, seed: number): void {
   k.stroke(g, [-7, 1, -2, -2, 2, 2, 7, -1], 2.4, 1.6, { color: c, smooth: false, profile: 'swell', seed });
 }
 
-def('ember', '불씨', ['한 덩이', '숯 더미', '사그라든다'], (g, v, tint, k) => {
+def('ember', '금 사이로 빛나는 숯덩이', ['한 덩이', '숯 더미', '사그라든다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.wisp;
   if (v === 0) {

@@ -8,9 +8,11 @@
  *   &v=0                                         몰아 볼 때 첫 변주만
  *   &labels=1                                    몰아 볼 때 이름표
  *   ?tint=%235ad6b4                              전부 이 색으로 물들여 보기
+ *   &guides=1                                    칸(±32)과 그림 약속선(반지름 26)을 겹쳐 본다
+ *   ?fit=list                                    칸 맞춤이 걸린 도안의 표(넘친 것, 쏠린 것, 작은 것)
  */
 import type { IconSpec } from '@/render/look';
-import { MOTIFS, MOTIF_ALIASES, icons, motifInfo } from '@/render/icons';
+import { MOTIFS, MOTIF_ALIASES, icons, motifFit, motifInfo } from '@/render/icons';
 import type { Motif } from '@/render/icons';
 
 const GROUPS: Array<[id: string, label: string]> = [
@@ -43,6 +45,8 @@ const contact = Number(q.get('contact') ?? 0);
 const bg = q.get('bg') ?? 'both';
 const firstOnly = q.get('v') === '0';
 const labels = q.get('labels') === '1';
+const guides = q.get('guides') === '1';
+const fitList = q.get('fit') === 'list';
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 
 const all: Motif[] = MOTIFS.map((name) => motifInfo(name)!).filter((m) => {
@@ -77,6 +81,17 @@ function canvas(spec: IconSpec, size: number): HTMLCanvasElement {
   const g = cv.getContext('2d')!;
   g.scale(dpr, dpr);
   icons.draw(g, spec, size / 2, size / 2, size);
+  if (guides && size >= 48) {
+    // 약속선: 그림은 점선 원 안에, 테두리까지 쳐도 칸 안에
+    g.strokeStyle = 'rgba(226, 71, 43, 0.7)';
+    g.lineWidth = 1;
+    g.setLineDash([3, 3]);
+    g.beginPath();
+    g.arc(size / 2, size / 2, (size / 64) * 26, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeRect(0.5, 0.5, size - 1, size - 1);
+  }
   return cv;
 }
 
@@ -159,7 +174,25 @@ function contactView(size: number): void {
   }
 }
 
-if (contact > 0) contactView(contact);
+/** 칸 맞춤이 걸린 도안들: 맞춤 전 범위와 걸린 배율·옮김 */
+function fitView(): void {
+  const rows: string[] = ['도안 변주      맞춤 전 범위(칸)                     배율   옮김'];
+  let n = 0;
+  for (const m of all) {
+    for (let v = 0; v < m.n; v++) {
+      const { box, fit } = motifFit(m.name, v);
+      if (!box || !fit) continue;
+      n++;
+      const f = (x: number): string => x.toFixed(1).padStart(6);
+      rows.push(`${`${m.name} ${v}`.padEnd(18)} x${f(box.l)} ..${f(box.r)}  y${f(box.t)} ..${f(box.b)}   ${fit.s.toFixed(2)}  ${f(fit.dx)} ${f(fit.dy)}`);
+    }
+  }
+  rows.push('', `그림 ${all.reduce((k, m) => k + m.n, 0)}장 가운데 ${n}장에 맞춤이 걸린다.`);
+  sheet.append(el('pre', 'fit', rows.join('\n')));
+}
+
+if (fitList) fitView();
+else if (contact > 0) contactView(contact);
 else fullView();
 
 // 문서(docs/plan/motifs.md)를 만들 때 읽는다
