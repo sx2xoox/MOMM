@@ -1,11 +1,25 @@
 /**
  * 화면 틀의 글(굴·제목·설정 등). 콘텐츠의 글은 각 정의 안에 있고 tx() 로 읽는다.
  * 말투와 낱말은 docs/DESIGN.md 3·4장을 따른다. 한 줄은 한 가지만 말한다.
+ *
+ * 판 안 화면의 글은 묶음마다 파일 하나로 따로 둔다: src/i18n/run/<묶음>.ts (이 파일은 고치지 않는다).
+ * 파일 이름이 묶음 이름이고, 글 이름의 첫 마디가 된다 — run/table.ts 의 reroll 은 t('table.reroll').
+ *
+ *   // src/i18n/run/table.ts
+ *   const table = { reroll: '다시 뽑기', banish: { name: '치우기' } } as const;
+ *   export default table;
+ *   // 영어가 생기면 같은 파일에: export const en: Loose<typeof table> = { reroll: 'Reroll' };
+ *   declare module '../ko' {
+ *     interface RunSections { table: typeof table }
+ *   }
+ *
+ * declare module 줄이 t() 에 그 묶음의 글 이름을 알려 준다(틀린 이름은 타입 검사에서 걸린다).
+ * 이름이 _ 로 시작하는 파일은 묶음이 아니다(여러 묶음이 함께 쓰는 도우미).
  */
 import { en } from './en';
 import { fmt, getLang } from './index';
 
-export const ko = {
+const base = {
   boot: {
     grinding: '먹을 간다.',
   },
@@ -321,6 +335,35 @@ export const ko = {
   },
 } as const;
 
+/**
+ * 판 안 화면의 글 묶음. src/i18n/run/<묶음>.ts 가 declare module 로 제 묶음을 하나씩 보탠다(위 설명).
+ * 여기서는 비워 둔다.
+ */
+export interface RunSections {}
+
+type SectionFile = { default?: unknown; en?: unknown };
+const sectionFiles = import.meta.glob<SectionFile>(['./run/*.ts', '!./run/_*.ts'], { eager: true });
+
+/** 묶음 파일들을 이름(파일 이름)으로 모은다. 굴의 글 이름과 겹치면 바로 알린다 */
+function collect(pick: (f: SectionFile) => unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [file, mod] of Object.entries(sectionFiles)) {
+    const name = /([^/]+)\.ts$/.exec(file)?.[1];
+    const dict = pick(mod);
+    if (!name || dict === undefined) continue;
+    if (name in base) throw new Error(`[i18n] 글 묶음 ${file} 의 이름이 화면 틀의 글과 겹친다: ${name}`);
+    if (typeof dict !== 'object' || dict === null) throw new Error(`[i18n] 글 묶음 ${file} 은 객체를 default 로 내보내야 한다`);
+    out[name] = dict;
+  }
+  return out;
+}
+
+/** 화면의 한국어 글 전부: 화면 틀의 글 + 판 안 화면의 글 묶음 */
+export const ko = { ...base, ...collect((f) => f.default) } as typeof base & RunSections;
+
+/** 판 안 묶음 파일이 함께 내놓은 영어 (export const en) */
+const enSections = collect((f) => f.en);
+
 type Leaves<T, P extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
 }[keyof T & string];
@@ -328,7 +371,7 @@ type Leaves<T, P extends string = ''> = {
 /** 'hub.tab.depart' 같은 글 이름 */
 export type UiKey = Leaves<typeof ko>;
 
-type Loose<T> = { [K in keyof T]?: T[K] extends string ? string : Loose<T[K]> };
+export type Loose<T> = { [K in keyof T]?: T[K] extends string ? string : Loose<T[K]> };
 /** 다른 말 사전의 꼴. 빠진 줄은 한국어로 보인다. */
 export type UiDict = Loose<typeof ko>;
 
@@ -343,7 +386,7 @@ function lookup(dict: unknown, key: string): string | undefined {
 
 /** 화면 글을 지금 말로. t('depart.unlockAfter', { name }) */
 export function t(key: UiKey, vars?: Record<string, string | number>): string {
-  const raw = (getLang() === 'en' ? lookup(en, key) : undefined) ?? lookup(ko, key) ?? key;
+  const raw = (getLang() === 'en' ? (lookup(en, key) ?? lookup(enSections, key)) : undefined) ?? lookup(ko, key) ?? key;
   return vars ? fmt(raw, vars) : raw;
 }
 

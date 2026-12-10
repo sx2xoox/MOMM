@@ -371,13 +371,14 @@ const api = {
    * 대본을 처음부터 n 프레임(1/60초씩) 돌리며 잰다.
    * draw = 체력바 draw 의 CPU 시간, frame = 바닥 + 체력바 + 래스터 마침, base = 바닥 + 래스터 마침
    */
-  bench(n: number): { draw: number[]; frame: number[]; base: number[]; parts: number } {
+  /** n 프레임을 재어 본다. still 이면 대본 없이 지금 모습 그대로 */
+  bench(n: number, still = false): { draw: number[]; frame: number[]; base: number[]; parts: number } {
     const flush = (): void => {
       g.getImageData(0, 0, 1, 1);
     };
     const wasBusy = busy;
-    busy = true;
-    script.reset();
+    busy = !still;
+    if (!still) script.reset();
     const draw: number[] = [];
     const fr: number[] = [];
     const base: number[] = [];

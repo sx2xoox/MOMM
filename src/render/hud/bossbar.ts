@@ -880,6 +880,18 @@ export function createBossBar(): BossBarView {
     }
   }
 
+  // 접힌 자락의 사다리꼴 (프레임마다 새 함수를 만들지 않게 자리만 바꿔 쓴다)
+  const fl = { g: null as G2 | null, xl: 0, xr: 0, d: 0, top: 0, bot: 0 };
+  function foldTrap(dx: number, dy: number): void {
+    const g = fl.g!;
+    g.beginPath();
+    g.moveTo(fl.xl + dx, fl.top + dy);
+    g.lineTo(fl.xr + dx, fl.top + dy);
+    g.lineTo(fl.xr - fl.d + dx, fl.bot + dy);
+    g.lineTo(fl.xl + fl.d + dx, fl.bot + dy);
+    g.closePath();
+  }
+
   function drawFold(g: G2): void {
     const f = model.fold;
     if (f <= 0.001) return;
@@ -887,6 +899,7 @@ export function createBossBar(): BossBarView {
     const m = M!;
     const s = G.s;
     const e = model.fold >= 1 ? 1 : backOut(f);
+    fl.g = g;
     const crease = G.py + 0.9 * s;
     const full = G.ph - 2.4 * s;
     const hgt = full * e;
@@ -894,14 +907,12 @@ export function createBossBar(): BossBarView {
     const xr = G.sx1 + 5 * s;
     const d = Math.min(hgt * 0.95, (xr - xl) * 0.2);
     const bot = crease + hgt;
-    const trap = (dx: number, dy: number): void => {
-      g.beginPath();
-      g.moveTo(xl + dx, crease + dy);
-      g.lineTo(xr + dx, crease + dy);
-      g.lineTo(xr - d + dx, bot + dy);
-      g.lineTo(xl + d + dx, bot + dy);
-      g.closePath();
-    };
+    fl.xl = xl;
+    fl.xr = xr;
+    fl.d = d;
+    fl.top = crease;
+    fl.bot = bot;
+    const trap = foldTrap;
     // 접힌 자락이 드리운 그림자 (비스듬한 양옆과 아랫자락)
     trap(0.9 * s, 1.9 * s);
     g.fillStyle = m.foldShade;
@@ -957,6 +968,12 @@ export function createBossBar(): BossBarView {
     g.stroke();
   }
 
+  /** 새벽빛 윗선의 물결 */
+  function crowWave(x: number): number {
+    const s = G.s;
+    return Math.sin(x * (0.045 / s) + clock * 2.2) * 0.9 * s + Math.sin(x * (0.11 / s) - clock * 1.3) * 0.5 * s;
+  }
+
   function drawCrow(g: G2, env: Readonly<BossBarEnv>, back: boolean): void {
     const a = model.crowA;
     if (a <= 0.005) return;
@@ -966,7 +983,7 @@ export function createBossBar(): BossBarView {
     const hot = c > 0.8 ? (c - 0.8) / 0.2 : 0;
     const pulse = 1 + hot * (env.reduceFlash ? 0.08 : 0.32) * Math.sin(clock * (env.reduceFlash ? 4 : 10));
     const level = G.py + G.ph + 3 * s - (G.ph + 7 * s) * c;
-    const wave = (x: number): number => Math.sin(x * (0.045 / s) + clock * 2.2) * 0.9 * s + Math.sin(x * (0.11 / s) - clock * 1.3) * 0.5 * s;
+    const wave = crowWave;
     if (back) {
       // 종이 뒤의 번짐: 아래에서부터 차오른다
       g.save();
@@ -1059,24 +1076,26 @@ export function createBossBar(): BossBarView {
   function drawNames(g: G2, s: Readonly<BossBarState>, env: Readonly<BossBarEnv>): void {
     const dpr = env.dpr;
     const t = model.clock;
+    const nst = nameStyle;
+    nst.size = Math.round(G.nameSize * dpr);
+    nst.outlineWidth = Math.max(2, nst.size * 0.16);
+    const sp = textOf(nameC, env, s.name, nst);
     if (s.title !== '') {
       const p = model.introDone ? 1 : clamp01((t - TIMING.TITLE_AT) / TIMING.TITLE_DUR);
       if (p > 0) {
         const st = titleStyle;
         st.size = Math.round(G.titleSize * dpr);
         st.outlineWidth = Math.max(2, st.size * 0.2);
-        const sp = textOf(titleC, env, s.title, st);
+        const tp = textOf(titleC, env, s.title, st);
+        // 낮은 칸에서는 이름 오른쪽에 붙여 쓴다
+        const tx = G.titleInline ? G.nameX + sp.w / dpr + 0.6 * G.titleSize : G.nameX + 0.6 * G.s;
         g.globalAlpha = p;
-        g.drawImage(sp.img, G.nameX + 0.6 * G.s - sp.ox / dpr, G.titleY - sp.oy / dpr + (1 - p) * 2 * G.s, sp.img.width / dpr, sp.img.height / dpr);
+        g.drawImage(tp.img, tx - tp.ox / dpr, G.titleY - tp.oy / dpr + (1 - p) * 2 * G.s, tp.img.width / dpr, tp.img.height / dpr);
         g.globalAlpha = 1;
       }
     }
     const p = model.introDone ? 1 : easeOut3((t - TIMING.NAME_AT) / TIMING.NAME_DUR);
     if (p <= 0) return;
-    const st = nameStyle;
-    st.size = Math.round(G.nameSize * dpr);
-    st.outlineWidth = Math.max(2, st.size * 0.16);
-    const sp = textOf(nameC, env, s.name, st);
     // 붓으로 쓰듯 왼쪽부터 드러난다
     const sw = Math.max(1, Math.round((sp.ox * 2 + sp.w) * p));
     g.drawImage(sp.img, 0, 0, Math.min(sp.img.width, sw), sp.img.height, G.nameX - sp.ox / dpr, G.nameY - sp.oy / dpr, Math.min(sp.img.width, sw) / dpr, sp.img.height / dpr);

@@ -27,7 +27,8 @@ export default defineEnemy({
   speed: 55,
   radius: 18,
   mass: 2.5,
-  touch: 8,
+  // 몸 피해를 주면 돌진 중에 몸이 먼저 닿아 무적이 걸리고, 돌진 피해(16)는 들어가지 않는다
+  touch: 0,
   xp: 7,
   move: { kind: 'chase' },
   attacks: [{ kind: 'charge', cooldown: 4, warmup: 1, windup: 0.8, speed: 520, dist: 360, damage: 16, recover: 0.9 }],
