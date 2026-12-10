@@ -7,6 +7,7 @@
  *  - 대화상자처럼 가둬야 하는 곳에는 data-nav-scope="modal" 을 단다.
  *  - 처음 초점이 갈 곳에는 data-nav-default 를 단다.
  *  - 초점이 넘치는 글(두루마리) 위에 있으면 위아래는 먼저 그 글을 민다. 다 밀고 나서야 초점이 옮겨 간다.
+ *  - Tab 은 "더 보기" 키라서 브라우저에 맡기지 않는다. 짧게 누르면 detail.ts 가 stepFocus() 로 다음 자리에 간다.
  */
 import { signal } from '@preact/signals';
 import { uiSound } from './sound';
@@ -109,7 +110,8 @@ export function focusables(root: HTMLElement): HTMLElement[] {
 }
 
 function focusEl(el: HTMLElement): void {
-  el.focus({ preventScroll: true });
+  // focusVisible: 패드로 옮겨도 브라우저가 키보드 초점으로 치게 한다(아는 브라우저만 읽는다)
+  el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
@@ -176,6 +178,24 @@ export function moveFocus(dir: Dir): boolean {
   const i = pickNext(toBox(active), list.map(toBox), dir);
   if (i < 0) return false;
   focusEl(list[i]!);
+  uiSound('focus');
+  return true;
+}
+
+/**
+ * 문서 순서로 다음(1)·앞(-1) 자리에 간다. Tab·Shift+Tab 을 짧게 눌렀을 때.
+ * 끝에서는 처음으로 돈다. 대화상자가 열려 있으면 그 안에서만 돈다.
+ */
+export function stepFocus(delta: 1 | -1): boolean {
+  const s = scope();
+  if (!s) return false;
+  inputMode.value = 'keys';
+  const list = focusables(s);
+  if (list.length === 0) return false;
+  const active = document.activeElement as HTMLElement | null;
+  const i = active ? list.indexOf(active) : -1;
+  const next = i < 0 ? list[delta > 0 ? 0 : list.length - 1]! : list[(i + delta + list.length) % list.length]!;
+  focusEl(next);
   uiSound('focus');
   return true;
 }
@@ -252,7 +272,7 @@ export function installNav(root: HTMLElement): () => void {
       if (goBack()) ev.preventDefault();
       return;
     }
-    if (ev.key === 'Enter' || ev.key === ' ') inputMode.value = 'keys';
+    if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Tab') inputMode.value = 'keys';
   };
   const onPointer = (): void => {
     inputMode.value = 'pointer';

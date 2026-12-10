@@ -1,0 +1,547 @@
+/**
+ * 우두머리 체력바의 움직임. 그림 없이 셈만 한다(DOM 을 모른다 — 시험이 이 파일을 그대로 돌린다).
+ *
+ * 획의 끝(vis)은 체력(target)을 바로 따르지 않는다:
+ *  - 줄면 타들어 간다(BURN). 120~220ms 동안 불씨 선이 왼쪽으로 먹어 들어간다.
+ *    타는 도중에 또 맞으면 처음부터 다시 타지 않고 같은 불길이 이어서 먹는다.
+ *    잃은 자리는 잠깐 검게 남는다(ghost) — 얼마나 크게 맞았는지가 보이게. 그다음 재가 되어 날린다.
+ *  - 늘면 붓이 다시 긋는다(PAINT). 앞은 젖은 먹, 지나간 자리는 천천히 마른다.
+ * 그 밖의 연출(등장, 단계 전환, 무적의 접힘, 울음 빛, 대사, 쓰러짐)의 박자도 여기서 잰다.
+ * 길이 단위: 획 전체 = 1. 흔들림은 설계 단위(s, 그리는 쪽이 픽셀로 바꾼다).
+ */
+import type { BossBarState } from '../bossSlot';
+
+export const MODE_IDLE = 0;
+export const MODE_BURN = 1;
+export const MODE_PAINT = 2;
+
+/** 획 끝의 생김새: 처음 그은 그대로 · 붓을 뗀 끝 · 탄 끝 */
+export const END_NATURAL = 0;
+export const END_BRUSH = 1;
+export const END_BURNT = 2;
+
+/** 그리는 쪽에 알리는 일 */
+export const EV_HIT = 1;
+export const EV_BIG = 2;
+export const EV_PHASE = 3;
+export const EV_STAMP = 4;
+export const EV_TICK = 5;
+export const EV_BURN_ALL = 6;
+export const EV_SEAL_FALL = 7;
+export const EV_PAINT = 8;
+export const EV_UNROLL = 9;
+export const EV_CRUMBLE = 10;
+
+/** 단계 눈금은 넷까지 (一 二 三 亖) */
+export const MAX_TICKS = 4;
+
+/** 박자 (초) */
+export const TIMING = {
+  UNROLL: 0.35,
+  TITLE_AT: 0.16,
+  TITLE_DUR: 0.3,
+  NAME_AT: 0.24,
+  NAME_DUR: 0.42,
+  PAINT_AT: 0.58,
+  PAINT_DUR: 0.9,
+  STAMP_AT: 1.52,
+  STAMP_DROP: 0.11,
+  TICK_AT: 1.74,
+  TICK_GAP: 0.08,
+  INTRO_END: 2.05,
+  BURN_MIN: 0.12,
+  BURN_MAX: 0.22,
+  /** 이만큼 안에 또 맞으면 같은 불길로 잇는다 */
+  MERGE: 0.3,
+  /** 탄 자리가 검게 남는 시간, 그리고 아무리 이어 맞아도 넘지 않는 시간 */
+  HOLD: 0.5,
+  HOLD_MAX: 1.1,
+  CRUMBLE: 0.32,
+  WET_LIFE: 0.55,
+  HEAT_DECAY: 0.6,
+  FLASH: 0.34,
+  REINK: 0.42,
+  CRACK: 0.42,
+  FOLD_IN: 0.22,
+  FOLD_OUT: 0.2,
+  CROW_FADE: 0.28,
+  BARK_IN: 0.18,
+  BARK_OUT: 0.42,
+  DEATH_WAIT: 0.4,
+  DEATH_BURN: 1.1,
+  SEAL_HANG: 0.14,
+  SEAL_FALL: 0.8,
+} as const;
+
+/** 쓰러진 뒤 부적이 다 사라지기까지 */
+export const DEATH_END = TIMING.DEATH_WAIT + TIMING.DEATH_BURN + TIMING.SEAL_HANG + TIMING.SEAL_FALL + 0.12;
+/** 인장이 종이에 닿는 순간 */
+export const STAMP_HIT = TIMING.STAMP_AT + TIMING.STAMP_DROP;
+/** 이만큼 넘게 깎이면 종이가 움찔한다 */
+export const BIG_HIT = 0.04;
+/** 단계마다 획이 짙어지는 정도 */
+export const DEEP_STEP = 0.14;
+
+const EPS = 1e-4;
+const GHOSTS = 8;
+const EV_CAP = 48;
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** 붓이 종이에 닿자마자 빠르게 나가다 끝에서 눌러 멈춘다 */
+export function brushEase(p: number): number {
+  return 1 - Math.pow(1 - clamp01(p), 1.8);
+}
+function brushEaseInv(e: number): number {
+  return 1 - Math.pow(1 - clamp01(e), 1 / 1.8);
+}
+
+export interface Ghost {
+  on: boolean;
+  /** 왼쪽 끝 (불씨 선 쪽) */
+  x0: number;
+  /** 오른쪽 끝 (맞기 전의 끝) */
+  x1: number;
+  age: number;
+  /** 마지막으로 이어 맞은 뒤 흐른 시간 */
+  since: number;
+  /** -1 = 아직 검게 남아 있다, 0..1 = 부서지는 중 */
+  crumble: number;
+  /** 지금 타고 있는 불길에 붙어 왼쪽 끝이 따라간다 */
+  track: boolean;
+  seed: number;
+}
+
+/** 획을 다시 긋는 한 번 (젖은 자리가 마르는 박자를 셈한다) */
+interface Sweep {
+  on: boolean;
+  from: number;
+  to: number;
+  at: number;
+  dur: number;
+}
+
+export class BarModel {
+  uid = -1;
+  /** 그릴 것이 있는가 */
+  shown = false;
+  /** 쓰러져 다 타고 없다 */
+  done = false;
+  /** 등장한 뒤 흐른 시간 */
+  clock = 0;
+
+  vis = 0;
+  target = 0;
+  mode = MODE_IDLE;
+  end = END_NATURAL;
+  burnLeft = 0;
+  /** 불씨의 달아오름 1 → 0 */
+  heat = 0;
+  paintFrom = 0;
+  paintTo = 0;
+  paintT = 0;
+  paintDur = 1;
+  /** 등장의 붓질을 시작했다 */
+  painted = false;
+  /** 획이 한 번이라도 닿았던 가장 오른쪽 (그 너머는 탄 자국도 없는 빈 종이) */
+  scorch = 0;
+  readonly sweeps: Sweep[] = [
+    { on: false, from: 0, to: 0, at: 0, dur: 1 },
+    { on: false, from: 0, to: 0, at: 0, dur: 1 },
+  ];
+  readonly ghosts: Ghost[] = [];
+  private active = -1;
+  private ghostSeed = 0;
+
+  joltA = 0;
+  joltT = 9;
+  private joltSign = 1;
+  /** 흔들림 (설계 단위) */
+  jx = 0;
+  jy = 0;
+
+  phase = 0;
+  flashT = -1;
+  reinkT = -1;
+  deep = 0;
+  deepFrom = 0;
+  deepTo = 0;
+  /** 단계 인장마다: -1 멀쩡함, 0.. 갈라진 뒤 흐른 시간 */
+  readonly crack = new Float32Array(MAX_TICKS);
+  ticks = 0;
+
+  /** 무적의 접힘 0..1 */
+  fold = 0;
+  crow = 0;
+  crowA = 0;
+
+  bark: string | null = null;
+  barkA = 0;
+  barkT = 0;
+
+  deathT = -1;
+
+  /** 부서지는 시간과 검게 남는 시간 (가장자리 성질마다 다르다) */
+  crumbleDur: number = TIMING.CRUMBLE;
+  hold: number = TIMING.HOLD;
+
+  readonly evK = new Int8Array(EV_CAP);
+  readonly evA = new Float32Array(EV_CAP);
+  readonly evB = new Float32Array(EV_CAP);
+  evN = 0;
+
+  constructor() {
+    for (let i = 0; i < GHOSTS; i++) this.ghosts.push({ on: false, x0: 0, x1: 0, age: 0, since: 0, crumble: -1, track: false, seed: 0 });
+    this.crack.fill(-1);
+  }
+
+  get busy(): boolean {
+    return this.deathT >= 0 && !this.done;
+  }
+
+  get introDone(): boolean {
+    return this.clock >= TIMING.INTRO_END;
+  }
+
+  reset(): void {
+    this.uid = -1;
+    this.shown = false;
+    this.done = false;
+    this.deathT = -1;
+    this.evN = 0;
+    this.clear();
+  }
+
+  private clear(): void {
+    this.clock = 0;
+    this.vis = 0;
+    this.target = 0;
+    this.mode = MODE_IDLE;
+    this.end = END_NATURAL;
+    this.burnLeft = 0;
+    this.heat = 0;
+    this.painted = false;
+    this.scorch = 0;
+    for (const sw of this.sweeps) sw.on = false;
+    for (const g of this.ghosts) g.on = false;
+    this.active = -1;
+    this.joltA = 0;
+    this.joltT = 9;
+    this.jx = this.jy = 0;
+    this.phase = 0;
+    this.flashT = -1;
+    this.reinkT = -1;
+    this.deep = this.deepFrom = this.deepTo = 0;
+    this.crack.fill(-1);
+    this.ticks = 0;
+    this.fold = 0;
+    this.crow = 0;
+    this.crowA = 0;
+    this.bark = null;
+    this.barkA = 0;
+    this.barkT = 0;
+  }
+
+  private push(k: number, a = 0, b = 0): void {
+    if (this.evN >= EV_CAP) return;
+    this.evK[this.evN] = k;
+    this.evA[this.evN] = a;
+    this.evB[this.evN] = b;
+    this.evN++;
+  }
+
+  private begin(s: Readonly<BossBarState>): void {
+    this.clear();
+    this.uid = s.uid;
+    this.deathT = -1;
+    if (s.dead) {
+      // 쓰러진 채로 처음 보았다: 보일 것이 없다
+      this.shown = false;
+      this.done = true;
+      return;
+    }
+    this.shown = true;
+    this.done = false;
+    this.target = clamp01(s.hpRatio);
+    this.ticks = Math.min(MAX_TICKS, s.thresholds.length);
+    this.phase = s.phase;
+    for (let i = 0; i < MAX_TICKS; i++) this.crack[i] = i < s.phase ? 99 : -1;
+    this.deep = this.deepFrom = this.deepTo = Math.min(3, s.phase) * DEEP_STEP;
+    this.push(EV_UNROLL);
+  }
+
+  jolt(amount: number): void {
+    const a = Math.min(6.5, 1.4 + 24 * amount);
+    const left = this.joltA * Math.exp(-this.joltT / 0.09);
+    this.joltA = Math.max(left, a);
+    this.joltT = 0;
+    this.joltSign = -this.joltSign;
+  }
+
+  private openGhost(): void {
+    let pick = -1;
+    let oldest = -1;
+    for (let i = 0; i < GHOSTS; i++) {
+      const g = this.ghosts[i]!;
+      if (!g.on) {
+        pick = i;
+        break;
+      }
+      if (oldest < 0 || g.age > this.ghosts[oldest]!.age) oldest = i;
+    }
+    if (pick < 0) pick = oldest;
+    if (this.active >= 0) this.ghosts[this.active]!.track = false;
+    const g = this.ghosts[pick]!;
+    g.on = true;
+    g.x0 = g.x1 = this.vis;
+    g.age = g.since = 0;
+    g.crumble = -1;
+    g.track = true;
+    g.seed = ++this.ghostSeed;
+    this.active = pick;
+  }
+
+  private startPaint(from: number, to: number, dur: number): void {
+    // 앞서 그은 자리가 아직 젖어 있으면 그 박자를 남겨 둔다
+    const [cur, old] = this.sweeps as [Sweep, Sweep];
+    if (cur.on) {
+      old.on = cur.on;
+      old.from = cur.from;
+      old.to = Math.min(cur.to, Math.max(cur.from, this.vis));
+      old.at = cur.at;
+      old.dur = cur.dur;
+    }
+    cur.on = true;
+    cur.from = from;
+    cur.to = to;
+    cur.at = this.clock;
+    cur.dur = dur;
+    this.mode = MODE_PAINT;
+    this.paintFrom = from;
+    this.paintTo = to;
+    this.paintT = 0;
+    this.paintDur = dur;
+    this.end = END_BRUSH;
+    this.push(EV_PAINT, to - from, from);
+  }
+
+  private damage(hp: number): void {
+    const amount = this.target - hp;
+    this.target = hp;
+    if (this.mode === MODE_PAINT) {
+      if (hp >= this.vis) {
+        // 붓이 아직 거기까지 가지 않았다: 덜 긋고 멈춘다
+        this.paintTo = hp;
+        this.sweeps[0]!.to = hp;
+        return;
+      }
+      this.mode = MODE_IDLE;
+      this.sweeps[0]!.to = this.vis;
+    }
+    if (this.vis <= hp + EPS) return;
+    const rem = this.vis - hp;
+    const dur = TIMING.BURN_MIN + (TIMING.BURN_MAX - TIMING.BURN_MIN) * clamp01(rem / 0.25);
+    this.burnLeft = this.mode === MODE_BURN ? Math.max(this.burnLeft, dur * 0.8) : dur;
+    this.mode = MODE_BURN;
+    this.end = END_BURNT;
+    this.heat = 1;
+    const a = this.active >= 0 ? this.ghosts[this.active]! : null;
+    if (a && a.on && a.track && a.crumble < 0 && a.since < TIMING.MERGE) a.since = 0;
+    else this.openGhost();
+    this.push(EV_HIT, amount, this.vis);
+    if (amount >= BIG_HIT) {
+      this.jolt(amount);
+      this.push(EV_BIG, amount, this.vis);
+    }
+  }
+
+  private heal(hp: number): void {
+    this.target = hp;
+    const gap = hp - this.vis;
+    // 타는 중에 조금 돌아왔을 뿐이면 불길이 덜 먹고 멈춘다 (target 이 올라갔으니 저절로)
+    if (gap <= EPS) return;
+    if (this.active >= 0) {
+      this.ghosts[this.active]!.track = false;
+      this.active = -1;
+    }
+    // 붓은 지금 끝에서 다시 출발한다 (긋던 중이면 그 자리에서 이어 긋는다)
+    this.startPaint(this.vis, hp, Math.min(0.85, Math.max(0.3, 0.26 + gap * 1.4)));
+  }
+
+  /** 지금 이 자리(0..1)의 먹이 얼마나 젖어 있나 0..1 */
+  wetness(x: number): number {
+    let w = 0;
+    for (let i = 0; i < 2; i++) {
+      const sw = this.sweeps[i]!;
+      if (!sw.on || x < sw.from || x > sw.to || x > this.vis + 1e-6) continue;
+      const span = sw.to - sw.from;
+      const p = span > EPS ? brushEaseInv((x - sw.from) / span) : 1;
+      const age = this.clock - (sw.at + p * sw.dur);
+      const v = 1 - age / TIMING.WET_LIFE;
+      if (v > w) w = v;
+    }
+    return clamp01(w);
+  }
+
+  update(s: Readonly<BossBarState>, dt: number): void {
+    if (s.uid !== this.uid) this.begin(s);
+    if (!this.shown || this.done) return;
+    const prev = this.clock;
+    this.clock += dt;
+    const t = this.clock;
+    const T = TIMING;
+    const hp = s.dead ? 0 : clamp01(s.hpRatio);
+
+    // ── 등장 ──
+    if (!this.painted) {
+      this.target = hp;
+      if (t >= T.PAINT_AT) {
+        this.painted = true;
+        this.startPaint(0, hp, T.PAINT_DUR * (0.45 + 0.55 * hp));
+      }
+    } else if (hp < this.target - EPS) {
+      this.damage(hp);
+    } else if (hp > this.target + EPS) {
+      this.heal(hp);
+    }
+    if (prev < STAMP_HIT && t >= STAMP_HIT) {
+      this.push(EV_STAMP);
+      this.jolt(0.07);
+    }
+    for (let i = 0; i < this.ticks; i++) {
+      const at = T.TICK_AT + i * T.TICK_GAP;
+      if (prev < at && t >= at) this.push(EV_TICK, i);
+    }
+
+    // ── 획의 끝 ──
+    if (this.mode === MODE_BURN) {
+      const k = this.burnLeft > dt ? dt / this.burnLeft : 1;
+      this.vis -= (this.vis - this.target) * k;
+      this.burnLeft -= dt;
+      this.heat = 1;
+      if (this.burnLeft <= 0 || this.vis - this.target < EPS) {
+        this.vis = this.target;
+        this.mode = MODE_IDLE;
+      }
+    } else {
+      this.heat = Math.max(0, this.heat - dt / T.HEAT_DECAY);
+    }
+    if (this.mode === MODE_PAINT) {
+      this.paintT += dt;
+      const p = this.paintT / this.paintDur;
+      this.vis = this.paintFrom + (this.paintTo - this.paintFrom) * brushEase(p);
+      if (p >= 1) {
+        this.vis = this.paintTo;
+        this.mode = MODE_IDLE;
+        this.end = this.vis >= 0.995 ? END_NATURAL : END_BRUSH;
+      }
+      if (this.vis > this.scorch) this.scorch = this.vis;
+    }
+    for (const sw of this.sweeps) if (sw.on && t - (sw.at + sw.dur) > T.WET_LIFE + 0.05) sw.on = false;
+
+    // ── 탄 자리 ──
+    for (let i = 0; i < GHOSTS; i++) {
+      const g = this.ghosts[i]!;
+      if (!g.on) continue;
+      g.age += dt;
+      g.since += dt;
+      if (g.track && this.vis < g.x0) g.x0 = this.vis;
+      const burning = g.track && this.mode === MODE_BURN;
+      if (g.crumble < 0 && ((g.since >= this.hold && !burning) || g.age >= T.HOLD_MAX)) {
+        g.crumble = 0;
+        g.track = false;
+        if (this.active === i) {
+          this.active = -1;
+          // 불길이 아직 먹고 있으면 그다음 자리는 새 탄 자리가 받는다
+          if (this.mode === MODE_BURN) this.openGhost();
+        }
+        this.push(EV_CRUMBLE, g.x0, g.x1);
+      }
+      if (g.crumble >= 0) {
+        g.crumble += dt / this.crumbleDur;
+        if (g.crumble >= 1) g.on = false;
+      }
+      if (g.on && this.vis >= g.x1 - EPS && !g.track) g.on = false;
+    }
+
+    // ── 흔들림 ──
+    this.joltT += dt;
+    if (this.joltT < 0.6) {
+      const k = this.joltA * Math.exp(-this.joltT / 0.085);
+      this.jx = k * Math.sin(this.joltT * 62) * this.joltSign;
+      this.jy = 0.5 * k * Math.sin(this.joltT * 79 + 1.3);
+    } else {
+      this.jx = this.jy = 0;
+    }
+
+    // ── 단계 ──
+    if (s.phase !== this.phase) {
+      if (s.phase > this.phase && this.introDone) {
+        for (let i = this.phase; i < s.phase && i < MAX_TICKS; i++) {
+          this.crack[i] = 0;
+          this.push(EV_PHASE, i);
+        }
+        this.flashT = 0;
+        this.reinkT = 0;
+        this.deepFrom = this.deep;
+        this.deepTo = Math.min(3, s.phase) * DEEP_STEP;
+        this.jolt(0.06);
+      } else {
+        for (let i = 0; i < MAX_TICKS; i++) this.crack[i] = i < s.phase ? 99 : -1;
+        this.deep = this.deepFrom = this.deepTo = Math.min(3, Math.max(0, s.phase)) * DEEP_STEP;
+      }
+      this.phase = s.phase;
+    }
+    if (this.ticks !== Math.min(MAX_TICKS, s.thresholds.length)) this.ticks = Math.min(MAX_TICKS, s.thresholds.length);
+    for (let i = 0; i < MAX_TICKS; i++) if (this.crack[i]! >= 0 && this.crack[i]! < 50) this.crack[i]! += dt;
+    if (this.flashT >= 0) {
+      this.flashT += dt;
+      if (this.flashT > T.FLASH) this.flashT = -1;
+    }
+    if (this.reinkT >= 0) {
+      this.reinkT += dt;
+      if (this.reinkT >= T.REINK) {
+        this.reinkT = -1;
+        this.deep = this.deepTo;
+      }
+    }
+
+    // ── 무적: 종이가 접힌다 (등장 연출 동안은 다들 아는 일이라 접지 않는다) ──
+    const foldWant = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 ? 1 : 0;
+    if (foldWant > this.fold) this.fold = Math.min(1, this.fold + dt / T.FOLD_IN);
+    else if (foldWant < this.fold) this.fold = Math.max(0, this.fold - dt / T.FOLD_OUT);
+
+    // ── 울음 ──
+    const crowOn = s.crow !== null && this.deathT < 0;
+    if (crowOn) this.crow += ((s.crow as number) - this.crow) * Math.min(1, dt * 12);
+    this.crowA = crowOn ? Math.min(1, this.crowA + dt / T.CROW_FADE) : Math.max(0, this.crowA - dt / T.CROW_FADE);
+    if (this.crowA <= 0) this.crow = 0;
+
+    // ── 대사 ──
+    const b = this.deathT >= 0 ? null : s.bark;
+    if (b !== null && b !== '') {
+      if (b !== this.bark) {
+        this.bark = b;
+        this.barkT = 0;
+        this.barkA = 0;
+      }
+      this.barkT += dt;
+      this.barkA = Math.min(1, this.barkA + dt / T.BARK_IN);
+    } else if (this.bark !== null) {
+      this.barkA = Math.max(0, this.barkA - dt / T.BARK_OUT);
+      if (this.barkA <= 0) this.bark = null;
+    }
+
+    // ── 쓰러짐 ──
+    if (s.dead && this.deathT < 0) this.deathT = 0;
+    if (this.deathT >= 0) {
+      const d0 = this.deathT;
+      this.deathT += dt;
+      const d1 = this.deathT;
+      if (d0 < T.DEATH_WAIT && d1 >= T.DEATH_WAIT) this.push(EV_BURN_ALL);
+      const fall = T.DEATH_WAIT + T.DEATH_BURN + T.SEAL_HANG;
+      if (d0 < fall && d1 >= fall) this.push(EV_SEAL_FALL);
+      if (d1 >= DEATH_END) this.done = true;
+    }
+  }
+}

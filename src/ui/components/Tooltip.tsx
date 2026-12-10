@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { detailHeld, detailKey, setTouchDetail } from '../detail';
 import { TIP_DELAY_MS, clampDetail, placeTip } from '../logic/tip';
 import type { TipPlace } from '../logic/tip';
+import { inputMode } from '../nav';
 import { KeyCap } from './KeyCap';
 import { Rich } from './Rich';
 
@@ -105,7 +106,8 @@ export function tipProps(content: TipContent | null | undefined): TipHandlers {
     onPointerCancel: endPress,
     onFocus(ev) {
       const el = ev.currentTarget as Element;
-      if (el.matches(':focus-visible')) show(el, content);
+      // 패드로 옮긴 초점은 브라우저가 :focus-visible 로 치지 않을 때가 있다(마지막 누름이 마우스였으면)
+      if (el.matches(':focus-visible') || inputMode.peek() === 'keys') show(el, content);
     },
     onBlur(ev) {
       hide(ev.currentTarget as Element);
@@ -166,7 +168,7 @@ export function TooltipLayer() {
     >
       <div class="tip__head">
         <strong class="tip__name">{content.name}</strong>
-        {detail.length > 0 && <KeyCap code={detailKey.value} size="sm" class={`tip__key ${open ? 'is-held' : ''}`} />}
+        {detail.length > 0 && detailKey.value && <KeyCap code={detailKey.value} size="sm" class={`tip__key ${open ? 'is-held' : ''}`} />}
       </div>
       {content.desc && (
         <p class="tip__desc">

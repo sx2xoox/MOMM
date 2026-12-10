@@ -25,7 +25,7 @@ import { bump, met, owns, settle, UNLOCKABLE } from './progress';
 import { applyResult, clampDepth, dailySeedOf, depthCeiling, localDate, runInfoFrom } from './runs';
 import { isId, mergeSettings, num, sanitizeSave } from './sanitize';
 import { BROKEN_KEY, REPLACED_KEY, SaveStore } from './store';
-import type { StoreEnv } from './store';
+import type { StorageLike, StoreEnv } from './store';
 import { SAVE_VERSION } from './types';
 import type { RunRewards, SaveData, SavedRun, Settings } from './types';
 import {
@@ -50,6 +50,11 @@ export interface MetaExtras {
   flush(): void;
   /** 가져오기·초기화로 덮인 직전의 저장으로 되돌린다. 남겨 둔 것이 없으면 false */
   restoreReplaced(): boolean;
+  /**
+   * 저장을 읽고 쓸 곳을 바꿔 끼운다. load() 전에 부른다(그 뒤라면 다음 load() 부터 따른다).
+   * null 이면 저장소가 없는 것으로 친다. 개발용 견본 화면이 진짜 저장을 건드리지 않게 할 때 쓴다.
+   */
+  useStorage(storage: StorageLike | null): void;
 }
 
 export type Meta = MetaApi & MetaExtras;
@@ -94,8 +99,10 @@ export function createMeta(env: MetaEnv = {}): Meta {
   let playBuffer = 0;
   const applied = new WeakMap<RunResult, RunRewards>();
 
+  // 저장소는 load() 때 찾는다. useStorage 가 그 전에 바꿔 끼울 수 있게 사본을 쥔다
+  const storeEnv: StoreEnv = { ...env };
   const store = new SaveStore(
-    env,
+    storeEnv,
     (slim) => JSON.stringify(slim ? { ...state.value, run: null } : state.value),
     (text) => {
       // 다른 탭이 저장했다. 이쪽에 밀린 변화가 없고 저쪽이 더 새것이면 따라간다
@@ -543,6 +550,9 @@ export function createMeta(env: MetaEnv = {}): Meta {
     maxDepth,
     flush: () => store.flush(),
     restoreReplaced,
+    useStorage: (storage) => {
+      storeEnv.storage = storage;
+    },
   };
 }
 

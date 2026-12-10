@@ -4,12 +4,13 @@
  *
  *  소리   화면 소리(uiSound) → audio.play('ui_*') · 설정의 소리 크기 → audio.setVolumes · 제목과 굴의 음악
  *  입력   메뉴 신호(패드의 방향·확인·뒤로, 키보드의 WASD) → 길잡이(nav) · "더 보기"(패드 Y 등) → 풍선의 2단
+ *         · 마지막으로 쓴 장치 → 풍선의 키 표시 · 제목과 굴에서는 싸움 조작을 끈다
  */
 import { effect } from '@preact/signals';
 import type { AudioApi } from '@/audio/api';
 import { screen } from '@/game/bridge';
 import type { InputManager } from '@/input/types';
-import { provideDetailSignal } from './detail';
+import { provideDetailSignal, provideInputDevice } from './detail';
 import { meta } from './meta';
 import { menuEvent } from './nav';
 import { UI_SOUND, provideSound } from './sound';
@@ -17,10 +18,12 @@ import { UI_SOUND, provideSound } from './sound';
 export interface UiServices {
   audio?: AudioApi | null;
   input?: InputManager | null;
+  /** 패드의 "더 보기" 단추 이름 (풍선에 적는다). 입력 쪽의 PAD_LABEL.detail */
+  padDetailLabel?: string;
 }
 
 /** 돌려받은 함수를 부르면 전부 끊는다 */
-export function wireUi({ audio, input }: UiServices): () => void {
+export function wireUi({ audio, input, padDetailLabel }: UiServices): () => void {
   const offs: Array<() => void> = [];
 
   if (audio) {
@@ -46,7 +49,19 @@ export function wireUi({ audio, input }: UiServices): () => void {
 
   if (input) {
     provideDetailSignal(input.detailHeld);
-    offs.push(() => provideDetailSignal(null));
+    provideInputDevice(input.device, padDetailLabel);
+    offs.push(() => {
+      provideDetailSignal(null);
+      provideInputDevice(null);
+    });
+
+    // 제목과 굴에서는 싸움 조작(WASD·Space·화면 막대)을 끄고 메뉴 신호만 받는다.
+    // 판 안('run')에서 켜고 끄는 것은 게임 루프가 한다(싸움 중 켬, 지도·고르기·멈춤 중 끔)
+    offs.push(
+      effect(() => {
+        if (screen.value !== 'run') input.setEnabled(false);
+      }),
+    );
 
     offs.push(
       input.onMenu((e) => {

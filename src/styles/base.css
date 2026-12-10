@@ -148,6 +148,30 @@ canvas {
   background: transparent;
 }
 
+/*
+ * 넘치는 두루마리: 더 있는 쪽 끝에 작은 어미 표 (src/ui/scrollCue.ts 가 data-more 를 단다).
+ * 배경은 상자에 붙어 있고(scroll) 글만 밀려 지나간다.
+ */
+[data-more] {
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+  background-size: 1.6rem auto;
+}
+[data-more='down'] {
+  background-image: var(--cue-down);
+  background-position: center bottom 0.1rem;
+}
+[data-more='up'] {
+  background-image: var(--cue-up);
+  background-position: center top 0.1rem;
+}
+[data-more='both'] {
+  background-image: var(--cue-up), var(--cue-down);
+  background-position:
+    center top 0.1rem,
+    center bottom 0.1rem;
+}
+
 /* 먹선 가장자리를 조금 거칠게 (App 이 깔아 둔 SVG 필터) */
 .ink-rough {
   filter: url(#ink-rough);

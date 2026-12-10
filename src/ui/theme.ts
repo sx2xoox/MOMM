@@ -224,6 +224,33 @@ function drawSealMask(g: CanvasRenderingContext2D, rng: Rng): void {
   g.globalCompositeOperation = 'source-over';
 }
 
+/**
+ * 넘치는 두루마리의 끝에 찍는 작은 어미 표(옛 책 판심의 물고기 꼬리). 아래를 가리킨다. up 이면 뒤집는다.
+ * 먹을 조금 묽게 — 글보다 먼저 읽히면 안 된다.
+ */
+function cueMark(up: boolean): string | null {
+  const w = 48;
+  const h = 18;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  if (up) {
+    g.translate(0, h);
+    g.scale(1, -1);
+  }
+  g.fillStyle = alpha(P.ink, 0.55);
+  g.beginPath();
+  g.moveTo(6, 2);
+  g.quadraticCurveTo(15, 7.5, 24, 8);
+  g.quadraticCurveTo(33, 7.5, 42, 2);
+  g.lineTo(24, 16);
+  g.closePath();
+  g.fill();
+  return cv.toDataURL('image/png');
+}
+
 // ── 가장자리 ─────────────────────────────────────────────────────────────────
 
 /**
@@ -272,6 +299,10 @@ export function applyTheme(): void {
   root.style.setProperty('--tex-paper', paper ? `url(${paper})` : 'none');
   root.style.setProperty('--tex-night', night ? `url(${night})` : 'none');
   root.style.setProperty('--tex-seal', seal ? `url(${seal})` : 'none');
+  const down = cueMark(false);
+  const up = cueMark(true);
+  root.style.setProperty('--cue-down', down ? `url(${down})` : 'none');
+  root.style.setProperty('--cue-up', up ? `url(${up})` : 'none');
 
   applyRootSize();
   window.addEventListener('resize', applyRootSize);

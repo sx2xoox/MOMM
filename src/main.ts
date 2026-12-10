@@ -10,7 +10,7 @@
 import '@/styles/index.css';
 import { audio } from '@/audio';
 import { screen } from '@/game/bridge';
-import { createInput } from '@/input';
+import { PAD_LABEL, createInput } from '@/input';
 import { meta } from '@/meta';
 import { icons } from '@/render/icons';
 import { mountUi } from '@/ui/app';
@@ -36,9 +36,8 @@ async function boot(): Promise<void> {
     autoAim: () => meta.save.value.settings.autoAim,
     autoFire: () => meta.save.value.settings.autoFire,
   });
-  // 제목과 굴에서 시작한다: 싸움 조작은 꺼 두고 메뉴 신호만 받는다
-  input.setEnabled(false);
-  wireUi({ audio, input });
+  // 화면 소리·소리 크기·메뉴 신호·"더 보기"를 화면 틀에 잇는다. 제목과 굴에 있는 동안은 싸움 조작이 꺼진다
+  wireUi({ audio, input, padDetailLabel: PAD_LABEL.detail });
 
   // 소리는 처음 누르거나 키를 친 뒤에야 낼 수 있다(브라우저의 약속)
   mountUi(root, { onFirstGesture: () => audio.unlock() });
