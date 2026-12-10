@@ -299,12 +299,37 @@ export function renderModal(l: ModalLayer, n: number, sr: number, rand: () => nu
       let amp = g;
       let bloom = rise > 0 ? 0 : 1;
       const last = Math.min(n, Math.ceil(Math.max(0.005, mode[2]) * sr * 1.3) + (rise > 0 ? Math.ceil(rise * sr * 4) : 0));
-      for (let i = 0; i < last; i++) {
-        ph += bend ? w * bend[i] : w;
-        if (ph >= 1) ph -= 1;
-        if (rise > 0) bloom = 1 - (1 - bloom) * rk;
-        out[i] += Math.sin(TAU * ph) * amp * bloom;
-        amp *= dk;
+      if (!bend) {
+        // 높이가 변하지 않는 울림은 돌아가는 화살(회전) 하나로 센다 — sin 을 표본마다 부르는 것보다 몇 배 빠르다.
+        // 긴 징 소리를 굽는 시간이 여기서 갈린다.
+        const cw = Math.cos(TAU * w) * dk;
+        const sw = Math.sin(TAU * w) * dk;
+        let c = Math.cos(TAU * (ph + w)) * amp;
+        let sn = Math.sin(TAU * (ph + w)) * amp;
+        for (let i = 0; i < last; i++) {
+          if (rise > 0) bloom = 1 - (1 - bloom) * rk;
+          out[i] += sn * bloom;
+          const c2 = c * cw - sn * sw;
+          sn = sn * cw + c * sw;
+          c = c2;
+        }
+        continue;
+      }
+      // 높이가 미끄러지는 울림(징의 처지는 소리): 16 표본(0.4ms)마다 도는 폭을 다시 잡는다
+      let c = (Math.cos(TAU * ph) * amp) / dk;
+      let sn = (Math.sin(TAU * ph) * amp) / dk;
+      for (let i0 = 0; i0 < last; i0 += 16) {
+        const wb = TAU * w * bend[i0];
+        const cw = Math.cos(wb) * dk;
+        const sw = Math.sin(wb) * dk;
+        const end = Math.min(last, i0 + 16);
+        for (let i = i0; i < end; i++) {
+          const c2 = c * cw - sn * sw;
+          sn = sn * cw + c * sw;
+          c = c2;
+          if (rise > 0) bloom = 1 - (1 - bloom) * rk;
+          out[i] += sn * bloom;
+        }
       }
     }
   }

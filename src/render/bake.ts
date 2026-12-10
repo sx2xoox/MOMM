@@ -71,12 +71,28 @@ interface Baked extends SpriteFrame {
   used: number;
 }
 
-interface LiveSlot extends SpriteFrame {
+/** 우두머리의 한 장: 캔버스째로 들고 있다가 같은 (동작, 장, 번쩍임)이 다시 오면 그대로 내준다 */
+interface LiveCel extends SpriteFrame {
   canvas: AnyCanvas;
   g: G;
-  /** 지금 그려져 있는 (동작, 장, 번쩍임) */
   shown: string;
+  used: number;
 }
+
+interface LiveSlot {
+  cels: LiveCel[];
+  /** 이 생김새에 둘 수 있는 장 수 (캔버스 크기에 따라 정한다) */
+  keep: number;
+  /** 캔버스 크기(픽셀)와 원점 */
+  pw: number;
+  ph: number;
+  ox: number;
+  oy: number;
+}
+
+/** 우두머리 한 생김새의 장들에 쓰는 메모리 한도. 걷기 한 바퀴(8장)가 들어가면 걸을 때 다시 그리지 않는다 */
+const LIVE_BYTES = 28 * 1024 * 1024;
+const LIVE_KEEP_MAX = 12;
 
 const ANIM_INDEX: Record<Anim, number> = Object.fromEntries(ANIMS.map((a, i) => [a, i])) as Record<Anim, number>;
 
@@ -270,7 +286,7 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
   }
 
   /** 우두머리: 생김새마다 캔버스 한 장 */
-  function liveFrame(look: ChickenLook, anim: Anim, frame: number, flash: boolean): SpriteFrame {
+  function liveFrame(look: ChickenLook, anim: Anim, frame: number, flash: boolean, left: boolean): SpriteFrame {
     const key = lookKey(look);
     let s = live.get(key);
     if (!s) {
@@ -278,28 +294,51 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
       const more = Math.ceil(LIVE_MARGIN * look.size * ratio) + PAD;
       const ox = Math.ceil(-b.x0 * ratio) + more;
       const oy = Math.ceil(-b.y0 * ratio) + more;
-      const w = ox + Math.ceil(b.x1 * ratio) + more;
-      const h = oy + Math.ceil(b.y1 * ratio) + more;
-      const canvas = makeCanvas(w, h);
-      s = { canvas, g: context(canvas), img: canvas, w: w / ratio, h: h / ratio, ax: ox / ratio, ay: oy / ratio, shown: '' };
+      const pw = ox + Math.ceil(b.x1 * ratio) + more;
+      const ph = oy + Math.ceil(b.y1 * ratio) + more;
+      s = { cels: [], keep: Math.max(1, Math.min(LIVE_KEEP_MAX, Math.floor(LIVE_BYTES / (pw * ph * 4)))), pw, ph, ox, oy };
       live.set(key, s);
     }
-    const want = `${anim}:${frame}:${flash ? 1 : 0}`;
-    if (s.shown !== want) {
-      const { g, canvas } = s;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      g.setTransform(ratio, 0, 0, ratio, s.ax * ratio, s.ay * ratio);
-      drawChicken(g, look, { anim, t: frameTime(look, anim, frame), facing: 1, flash: flash ? 1 : 0 });
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      s.shown = want;
+    // 왼쪽을 보는 장은 뒤집어서 그려 둔다: 큰 그림을 찍을 때마다 뒤집으면 그 한 번이 닭 백 마리 값이다
+    const want = `${anim}:${frame}:${flash ? 1 : 0}:${left ? 1 : 0}`;
+    let cel: LiveCel | undefined;
+    let oldest: LiveCel | undefined;
+    for (let i = 0; i < s.cels.length; i++) {
+      const c = s.cels[i]!;
+      if (c.shown === want) {
+        cel = c;
+        break;
+      }
+      if (!oldest || c.used < oldest.used) oldest = c;
     }
-    return s;
+    if (cel) {
+      cel.used = ++clock;
+      return cel;
+    }
+    if (s.cels.length < s.keep || !oldest) {
+      const canvas = makeCanvas(s.pw, s.ph);
+      cel = { canvas, g: context(canvas), img: canvas, w: s.pw / ratio, h: s.ph / ratio, ax: s.ox / ratio, ay: s.oy / ratio, shown: '', used: 0 };
+      s.cels.push(cel);
+    } else {
+      cel = oldest;
+    }
+    const g = cel.g;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, s.pw, s.ph);
+    const ox = left ? s.pw - s.ox : s.ox;
+    g.setTransform(left ? -ratio : ratio, 0, 0, ratio, ox, s.oy);
+    drawChicken(g, look, { anim, t: frameTime(look, anim, frame), facing: 1, flash: flash ? 1 : 0 });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    cel.ax = ox / ratio;
+    cel.flipped = left;
+    cel.shown = want;
+    cel.used = ++clock;
+    return cel;
   }
 
-  function chicken(look: ChickenLook, anim: Anim, t: number, flash = false): SpriteFrame {
+  function chicken(look: ChickenLook, anim: Anim, t: number, flash = false, facing: 1 | -1 = 1): SpriteFrame {
     const frame = animFrame(look, anim, t);
-    if (look.size > BAKE_MAX_SIZE) return liveFrame(look, anim, frame, flash);
+    if (look.size > BAKE_MAX_SIZE) return liveFrame(look, anim, frame, flash, facing < 0);
     return baked(look, anim, frame, flash);
   }
 

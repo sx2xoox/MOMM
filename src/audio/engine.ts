@@ -19,7 +19,7 @@ import type { MusicState, PlayOpts } from './api';
 import { Bank } from './bank';
 import { compressorMakeup, roomImpulse, softClipCurve } from './dynamics';
 import type { Room } from './dynamics';
-import { GrainLadder, fxToPlay } from './fx';
+import { FxMemory, fxToPlay, spawnVoice } from './fx';
 import { Conductor } from './music/conductor';
 import type { MusicOut } from './music/conductor';
 import type { Group } from './music/song';
@@ -29,8 +29,8 @@ import { VoiceBook, place, volumeToGain } from './voices';
 
 /** 효과음 누르개: 하나씩 날 때는 거의 건드리지 않고, 여럿이 겹칠 때 눌러 준다 */
 export const SFX_COMP = { threshold: -15, knee: 10, ratio: 4, attack: 0.004, release: 0.14 };
-/** 끝누르개: 음악과 효과음을 더한 것이 넘칠 때만 */
-export const LIMITER = { threshold: -5, knee: 3, ratio: 14, attack: 0.002, release: 0.1 };
+/** 끝누르개: 음악과 효과음을 더한 것이 넘칠 때만. 빨리 잡아야 북 머리가 끝막이까지 가지 않는다 */
+export const LIMITER = { threshold: -6, knee: 3, ratio: 18, attack: 0.001, release: 0.1 };
 /** 끝막이: KNEE 까지는 그대로, 그 위는 눕혀서 CEILING 을 넘지 않는다. RANGE 는 받아 낼 수 있는 가장 큰 입력 */
 export const CLIP = { range: 4, knee: 0.8, ceiling: 0.96 };
 
@@ -95,7 +95,9 @@ export class Engine implements MusicOut {
 
   private readonly raw: boolean;
   private readonly book = new VoiceBook();
-  private readonly ladder = new GrainLadder();
+  private readonly memory = new FxMemory();
+  /** 울음을 모으는 닭(엔티티 id) → 그 소리의 목소리 번호. 끊기거나 울면 그 소리를 멈춘다 */
+  private readonly charging = new Map<number, number>();
   private readonly voices = new Map<number, Voice>();
   private musicVoices: MusicVoice[] = [];
   private readonly turn = new Map<string, number>();
@@ -267,22 +269,22 @@ export class Engine implements MusicOut {
     this.ly = y;
   }
 
-  /** 이름으로 소리 하나. when 을 주면 그 시각(소리 시계)에 낸다 */
-  play(name: string, opts?: PlayOpts, when?: number): void {
+  /** 이름으로 소리 하나. when 을 주면 그 시각(소리 시계)에 낸다. 새 목소리를 냈으면 그 번호, 아니면 0 */
+  play(name: string, opts?: PlayOpts, when?: number): number {
     const def = findSound(name);
     if (!def) {
       this.warn(`"${name}" 이라는 소리는 없다`);
-      return;
+      return 0;
     }
     const now = this.ctx.currentTime;
     const t = when !== undefined && when > now ? when : now;
     let level = clamp(opts?.vol ?? 1, 0, 1.5);
-    if (level < 0.002) return;
+    if (level < 0.002) return 0;
     let pan = 0;
     const carry = def.carry ?? 1;
     if (carry > 0 && opts && opts.x !== undefined && opts.y !== undefined) {
       const at = place(this.lx, this.ly, opts.x, opts.y, carry);
-      if (!at) return;
+      if (!at) return 0;
       level *= at.gain;
       pan = at.pan;
     }
@@ -305,7 +307,7 @@ export class Engine implements MusicOut {
           v.base = Math.max(v.base, level);
           v.gain.gain.setTargetAtTime(v.base * a.gain, t, 0.004);
         }
-        return;
+        return 0;
       }
       for (const s of a.steal) this.drop(s, t);
       id = a.id;
@@ -333,15 +335,16 @@ export class Engine implements MusicOut {
     };
     src.start(t);
     if ((++this.plays & 127) === 0) this.sweep(now);
+    return id;
   }
 
-  /** 자리를 내준 목소리를 짧게 줄여 끈다 */
-  private drop(id: number, t: number): void {
+  /** 목소리 하나를 짧게 줄여 끈다(자리를 내줄 때, 울음이 끊길 때). fade 는 줄어드는 빠르기(초) */
+  private drop(id: number, t: number, fade = 0.004): void {
     const v = this.voices.get(id);
     if (!v) return;
-    v.gain.gain.setTargetAtTime(0, t, 0.004);
+    v.gain.gain.setTargetAtTime(0, t, fade);
     try {
-      v.src.stop(t + 0.03);
+      v.src.stop(t + fade * 7);
     } catch {
       // 이미 끝난 소리
     }
@@ -359,12 +362,29 @@ export class Engine implements MusicOut {
 
   /** 연출 이벤트를 소리로 */
   playFx(ev: FxEvent): void {
-    const p = fxToPlay(ev, this.known, this.ladder, this.ctx.currentTime);
+    const now = this.ctx.currentTime;
+    const p = fxToPlay(ev, this.known, this.memory, now);
     if (!p) {
       if (ev.kind === 'sfx' && ev.str) this.warn(`sfx 가 부른 "${ev.str}" 이라는 소리는 없다`);
       return;
     }
-    this.play(p.name, { x: ev.x, y: ev.y, vol: p.vol, pitch: p.pitch });
+    const kind = ev.kind;
+    // 울음이 끊기거나 터지면, 모으던 소리는 거기서 멎는다
+    if ((kind === 'crowCut' || kind === 'crowRelease') && ev.id !== undefined) {
+      const charge = this.charging.get(ev.id);
+      if (charge !== undefined) {
+        this.charging.delete(ev.id);
+        this.drop(charge, now, 0.02);
+      }
+    }
+    const id = this.play(p.name, { x: ev.x, y: ev.y, vol: p.vol, pitch: p.pitch });
+    if (kind === 'crowCharge' && ev.id !== undefined && id !== 0) {
+      if (this.charging.size > 64) this.charging.clear();
+      this.charging.set(ev.id, id);
+    } else if (kind === 'spawnPoof' && ev.id !== undefined && this.rand() < 0.3) {
+      // 닭은 나타나면서 운다(셋에 하나쯤). 크기에 따라 삐약·꼬꼬·꼬꼬댁
+      this.play(spawnVoice(ev.s ?? 1), { x: ev.x, y: ev.y, vol: 0.85 });
+    }
   }
 
   music(state: MusicState): void {

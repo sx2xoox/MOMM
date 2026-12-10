@@ -508,7 +508,10 @@ export class DemoWorld implements WorldView {
         e.promotions = f % 4 === 3 ? 2 : f % 4 === 2 ? 1 : 0;
         if (e.promotions > 0) e.affixes = [f % 2 ? 'demoHot' : 'demoHard'];
         e.hp = e.maxHp * (0.35 + 0.6 * this.rnd(i + 3));
+        // 시뮬레이션과 같이: 대장으로 올라설 때마다 1.12배, 단단한 수식어는 1.08배
+        e.scale *= 1.12 ** e.promotions * (e.affixes[0] === 'demoHard' ? 1.08 : 1);
       }
+      e.radius = def.radius * e.scale;
       const spread = 26 + Math.sqrt(rank) * (crowd ? 15 : 17);
       const a = this.rnd(i * 5 + 1) * TAU;
       this.members.push({

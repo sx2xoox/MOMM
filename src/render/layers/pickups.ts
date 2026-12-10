@@ -5,7 +5,7 @@
 import { TAU } from '@/core/math';
 import type { PickupKind } from '@/sim/types';
 import { P } from '../palette';
-import { makeCanvas } from './util';
+import { freeze, makeCanvas, release, type Sprite } from './util';
 
 type G = CanvasRenderingContext2D;
 
@@ -257,7 +257,7 @@ export function drawPickupIcon(g: G, kind: PickupKind, r: number): void {
 }
 
 export interface PickupSprite {
-  img: HTMLCanvasElement;
+  img: Sprite;
   /** 그림 왼쪽 위에서 중심까지(픽셀) */
   cx: number;
   cy: number;
@@ -278,12 +278,13 @@ export class PickupSprites {
     const g = img.getContext('2d')!;
     g.setTransform(pxPerUnit, 0, 0, pxPerUnit, half, half);
     drawPickupIcon(g, kind, r);
-    s = { img, cx: half, cy: half };
+    s = { img: freeze(img), cx: half, cy: half };
     this.map.set(key, s);
     return s;
   }
 
   clear(): void {
+    for (const s of this.map.values()) release(s.img);
     this.map.clear();
   }
 }

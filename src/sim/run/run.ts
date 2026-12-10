@@ -33,7 +33,7 @@ import type {
   StatMod,
   UpgradeOption,
 } from '../types';
-import { cardCount, cardStacks, giveCard, maxStacksOf, removeCard, restoreBuild, upgradeSkill, upgradeWeapon, MAX_LEVEL } from '../build';
+import { cardCount, cardStacks, giveCard, maxStacksOf, removeCard, restoreBuild, upgradeSkill, upgradeWeapon, BUFF_MARK, MAX_LEVEL } from '../build';
 import type { SimPlayer } from '../internal';
 import { baseRunMods } from '../mods';
 import { syncStats } from '../players';
@@ -236,7 +236,8 @@ const deep = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 /** 콘텐츠가 스스로 걸어 둔 보정 ('<kind>:<id>#<key>' 꼴의 출처) */
 function keptMods(p: SimPlayer): Record<string, StatMod[]> {
   const out: Record<string, StatMod[]> = {};
-  for (const id of p.stats.sourceIds()) if (id.indexOf('#') > 0) out[id] = p.stats.modsOf(id).slice();
+  // '#~' 는 잠깐 드는 보정(ctx.buff)이다 — 길목을 넘기지도, 저장에 싣지도 않는다
+  for (const id of p.stats.sourceIds()) if (id.indexOf('#') > 0 && id.indexOf(BUFF_MARK) < 0) out[id] = p.stats.modsOf(id).slice();
   return out;
 }
 

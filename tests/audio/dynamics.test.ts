@@ -10,9 +10,23 @@ import '@/audio/sounds';
 
 describe('누르개가 스스로 얹는 이득', () => {
   it('브라우저에서 잰 값과 맞는다', () => {
-    // 크로미움의 OfflineAudioContext 에 작은 사인을 넣어 잰 배수: 1.71, 1.30
-    expect(compressorMakeup(SFX_COMP.threshold, SFX_COMP.knee, SFX_COMP.ratio)).toBeCloseTo(1.71, 1);
-    expect(compressorMakeup(LIMITER.threshold, LIMITER.knee, LIMITER.ratio)).toBeCloseTo(1.3, 1);
+    // 크로미움의 OfflineAudioContext 에 작은 사인(0.001)을 넣어, 자리 잡은 뒤 나온 크기를 잰 배수
+    const measured: [number, number, number, number][] = [
+      [-15, 10, 4, 1.7135],
+      [-5, 3, 14, 1.2954],
+      [-6, 3, 18, 1.3929],
+      [-24, 30, 12, 1.5241],
+      [-10, 0, 20, 1.9275],
+      [-30, 40, 2, 1.1138],
+    ];
+    for (const [threshold, knee, ratio, gain] of measured) {
+      expect(compressorMakeup(threshold, knee, ratio), `${threshold}/${knee}/${ratio}`).toBeCloseTo(gain, 3);
+    }
+  });
+
+  it('엔진이 쓰는 두 누르개의 설정은 위에서 잰 것이다', () => {
+    expect([SFX_COMP.threshold, SFX_COMP.knee, SFX_COMP.ratio]).toEqual([-15, 10, 4]);
+    expect([LIMITER.threshold, LIMITER.knee, LIMITER.ratio]).toEqual([-6, 3, 18]);
   });
 
   it('누르지 않는 설정이면 얹지도 않는다', () => {

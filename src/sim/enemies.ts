@@ -16,7 +16,7 @@ import { applyAffix, joinFlock } from './flocks';
 import { Affixes } from './registry';
 import { patternTime, startPattern } from './patterns';
 import { hitProp } from './projectiles';
-import { createEnemyZone } from './zones';
+import { createEnemyZone, CROW_RING_MIN } from './zones';
 import { updateBoss } from './boss';
 import { directorOnCrow } from './director';
 import type { World } from './world';
@@ -554,23 +554,28 @@ export function beginCrow(w: World, e: SimEnemy, charge: number, radius: number,
   e.crowBuff = buff;
   setAnim(e, 'crow');
   w.emitShared('crowCharge', e.x, e.y, undefined, radius, undefined, e.id);
+  // 고리는 게이지만큼 자라고, 전조의 "차오름"도 게이지를 따른다 (zones.ts 가 e.crow 를 읽어 맞춘다)
   e.teleZone = createEnemyZone(
     w,
     e,
-    { x: e.x, y: e.y, shape: { kind: 'ring', r: 10, width: 10 }, visual: 'telegraph', delay: charge, duration: 0, damage: 0, follow: true },
+    {
+      x: e.x,
+      y: e.y,
+      shape: { kind: 'ring', r: CROW_RING_MIN, width: 10 },
+      visual: 'telegraph',
+      delay: Math.max(0.2, charge),
+      duration: 0,
+      damage: 0,
+      follow: true,
+    },
     true,
+    Math.max(CROW_RING_MIN, radius),
   );
 }
 
 /** 울음 게이지를 한 틱 올린다. 다 찼으면 true */
 export function chargeCrow(e: SimEnemy): boolean {
   e.crow += e.crowRate * DT;
-  const z = e.teleZone;
-  if (z !== null) {
-    // 고리는 게이지만큼 자라고, 전조의 "차오름"도 게이지를 따른다
-    if (z.shape.kind === 'ring') z.shape.r = 10 + (e.crowRadius - 10) * Math.min(1, e.crow);
-    z.age = Math.min(0.98, e.crow) * z.delay;
-  }
   return e.crow >= 1;
 }
 
@@ -971,12 +976,16 @@ export function updateEnemies(w: World): void {
       e.buffT -= DT;
       if (e.buffT <= 0) e.buffMul = 1;
     }
-    const held = (e.afflicted & (SB_STUN | SB_FREEZE)) !== 0 && !e.airborne;
+    // 굳어 있는가: 기절·빙결, 또는 이 싸움의 우두머리가 쓰러지는 중(남은 닭은 넋을 놓는다)
+    const held = ((e.afflicted & (SB_STUN | SB_FREEZE)) !== 0 || (w.truce && e.bossRun === null)) && !e.airborne;
     if (e.bossRun !== null) {
       updateBoss(w, e, held);
       if (e.dead) continue;
     } else if (held) {
       if (e.state === ST_EXEC && e.attacks !== null && e.attacks[e.atk].kind === 'charge') finishAttack(e);
+      // 굳어 있는 동안에는 공격의 시계가 멈춘다. 전조도 함께 멈춰야 한다 —
+      // 안 그러면 전조만 먼저 끝나고, 풀린 뒤에 표시 없이 터진다(자폭의 도화선)
+      else if (e.state === ST_EXEC && e.teleZone !== null && !e.teleZone.dead) e.teleZone.age -= DT;
       if (!e.crowing) setAnim(e, 'stun');
     } else {
       think(w, e);

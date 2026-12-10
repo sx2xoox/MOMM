@@ -12,7 +12,7 @@ import { MUZZLE_DIST, PLAYER_HURT_RADIUS, PLAYER_RADIUS } from './internal';
 import type { SimPlayer } from './internal';
 import { Stats } from './stats';
 import { clampToArena, pushOutOfProps } from './arena';
-import { dispatch, initBuild } from './build';
+import { clearBuffs, dispatch, initBuild, tickBuffs } from './build';
 import type { PlayerBuild } from './build';
 import { tickPlayerStatuses } from './damage';
 import type { World } from './world';
@@ -108,6 +108,7 @@ export function createPlayer(w: World, init: PlayerInit): SimPlayer {
     zoneSlow: 0,
     zoneSlowT: 0,
     pickupR: 70,
+    buffs: [],
   };
   initBuild(w, p, init.weaponId);
   syncStats(p);
@@ -138,6 +139,8 @@ export function syncStats(p: SimPlayer): void {
 
 /** 싸움을 시작할 때: 자리를 잡고, 싸움 한 번짜리 상태를 비운다 */
 export function resetForCombat(w: World, p: SimPlayer, x: number, y: number, seed: number): void {
+  // 시간이 0 부터 다시 흐른다: 지난 싸움에서 걸린 잠깐짜리 보정은 여기서 끝난다
+  clearBuffs(p);
   syncStats(p);
   p.x = p.px = x;
   p.y = p.py = y;
@@ -307,6 +310,7 @@ function updateOne(w: World, p: SimPlayer, input: InputFrame | null | undefined)
     inp.aim = src.aim;
     inp.aimDist = src.aimDist;
   }
+  tickBuffs(w, p);
   syncStats(p);
 
   if (!p.alive) return;

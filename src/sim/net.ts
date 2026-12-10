@@ -79,6 +79,8 @@ export interface NetZone {
   slow: number;
   sweep: boolean;
   attacker: string | null;
+  /** 울음의 전조 고리: 다 찼을 때의 반지름. 있으면 받는 쪽이 따라다니는 닭(ownerId)의 crow 로 고리를 키운다 */
+  gauge?: number;
 }
 
 export interface NetEnemySpawn {

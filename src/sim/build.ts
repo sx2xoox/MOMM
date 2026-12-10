@@ -3,6 +3,11 @@
  *
  * 훅을 가진 출처(패 하나, 족보 하나, 밤손님의 타고난 재주)마다 PlayerCtx 하나와 mem 하나가 있다.
  * mem 은 길목이 바뀔 때 비워지고, ctx.counter() 값은 판이 끝날 때까지 밤손님에게 남는다.
+ *
+ * 훅의 두 가지 약속:
+ *  - 훅은 그 밤손님을 움직이는 기기에서만 돈다(남의 밤손님의 복제본에서는 돌지 않는다).
+ *  - 훅은 제가 일으킨 일로 저 자신을 다시 부르지 않는다. "맞히면 둘레를 친다"가 그 피해로 또 불리면
+ *    닭 수의 거듭제곱으로 불어나기 때문이다. 다른 출처의 훅은 불릴 수 있다(연쇄는 출처 수만큼만 깊어진다).
  */
 import { Cards, Characters, DEFAULT_MAX_STACKS, Sets, Skills, Weapons } from './registry';
 import type {
@@ -57,7 +62,12 @@ export interface HookSource {
   id: string;
   hooks: PlayerHooks;
   ctx: PlayerCtxImpl;
+  /** 지금 돌고 있는 훅들 (HOOK_BIT 의 합). 같은 훅이 저를 다시 부르는 것을 막는다 */
+  busy: number;
 }
+
+const HOOK_BIT = {} as Record<HookName, number>;
+for (let i = 0; i < HOOK_NAMES.length; i++) HOOK_BIT[HOOK_NAMES[i]] = 1 << i;
 
 export interface PlayerBuild {
   world: World;
@@ -121,6 +131,7 @@ export function initBuild(w: World, p: SimPlayer, weaponId: string | undefined):
       id: ch.id,
       hooks: ch.passive.hooks,
       ctx: new PlayerCtxImpl(w, p, { kind: 'char', id: ch.id }, null),
+      busy: 0,
     });
     rebuildLists(b);
   }
@@ -128,41 +139,140 @@ export function initBuild(w: World, p: SimPlayer, weaponId: string | undefined):
   if (ch.startCards) for (const id of ch.startCards) giveCard(p, id);
 }
 
-/** 훅을 돌린다. 훅 안에서 난 피해는 기본적으로 다른 훅을 다시 부르지 않는다(ctx 가 처리) */
+/**
+ * 훅을 돌린다. 이 기기의 밤손님에게만 돌고, 이미 돌고 있는 훅은 건너뛴다(머리말의 두 약속).
+ * 훅 안에서 난 피해는 기본적으로 onHit/onCrit 을 다시 부르지 않는다(ctx 가 처리).
+ */
 export function dispatch(w: World, p: SimPlayer, name: HookName, a?: unknown, b?: unknown): void {
   const list = p.build.lists[name];
-  if (list.length === 0 || w.hookDepth >= MAX_HOOK_DEPTH) return;
+  if (list.length === 0 || !p.local || w.hookDepth >= MAX_HOOK_DEPTH) return;
+  const bit = HOOK_BIT[name];
   w.hookDepth++;
-  for (let i = 0; i < list.length; i++) {
-    const s = list[i];
-    (s.hooks[name] as (ctx: PlayerCtx, a?: unknown, b?: unknown) => void)(s.ctx, a, b);
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if ((s.busy & bit) !== 0) continue;
+      s.busy |= bit;
+      try {
+        (s.hooks[name] as (ctx: PlayerCtx, a?: unknown, b?: unknown) => void)(s.ctx, a, b);
+      } finally {
+        s.busy &= ~bit;
+      }
+    }
+  } finally {
+    w.hookDepth--;
   }
-  w.hookDepth--;
 }
+
+/** 출처 하나의 onAcquire (패를 얻거나 겹쳤을 때, 족보가 섰을 때). 이 기기의 밤손님에게만 */
+function acquire(w: World, p: SimPlayer, src: HookSource): void {
+  const fn = src.hooks.onAcquire;
+  if (fn === undefined || !p.local) return;
+  w.hookDepth++;
+  try {
+    fn(src.ctx);
+  } finally {
+    w.hookDepth--;
+  }
+}
+
+const BIT_MODIFY_HIT = HOOK_BIT.modifyHit;
+const BIT_MODIFY_SHOT = HOOK_BIT.modifyShot;
+const BIT_MODIFY_HURT = HOOK_BIT.modifyHurt;
 
 export function runModifyHit(w: World, p: SimPlayer, spec: HitSpec, target: Enemy): void {
   const list = p.build.lists.modifyHit;
-  if (w.hookDepth >= MAX_HOOK_DEPTH) return;
+  if (list.length === 0 || !p.local || w.hookDepth >= MAX_HOOK_DEPTH) return;
   w.hookDepth++;
-  for (let i = 0; i < list.length; i++) list[i].hooks.modifyHit!(list[i].ctx, spec, target);
-  w.hookDepth--;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if ((s.busy & BIT_MODIFY_HIT) !== 0) continue;
+      s.busy |= BIT_MODIFY_HIT;
+      try {
+        s.hooks.modifyHit!(s.ctx, spec, target);
+      } finally {
+        s.busy &= ~BIT_MODIFY_HIT;
+      }
+    }
+  } finally {
+    w.hookDepth--;
+  }
 }
 
 export function runModifyShot(w: World, p: SimPlayer, spec: ShootSpec): void {
   const list = p.build.lists.modifyShot;
-  if (list.length === 0 || w.hookDepth >= MAX_HOOK_DEPTH) return;
+  if (list.length === 0 || !p.local || w.hookDepth >= MAX_HOOK_DEPTH) return;
   w.hookDepth++;
-  for (let i = 0; i < list.length; i++) list[i].hooks.modifyShot!(list[i].ctx, spec);
-  w.hookDepth--;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if ((s.busy & BIT_MODIFY_SHOT) !== 0) continue;
+      s.busy |= BIT_MODIFY_SHOT;
+      try {
+        s.hooks.modifyShot!(s.ctx, spec);
+      } finally {
+        s.busy &= ~BIT_MODIFY_SHOT;
+      }
+    }
+  } finally {
+    w.hookDepth--;
+  }
 }
 
 export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId: number): number {
   const list = p.build.lists.modifyHurt;
-  if (w.hookDepth >= MAX_HOOK_DEPTH) return damage;
+  if (list.length === 0 || !p.local || w.hookDepth >= MAX_HOOK_DEPTH) return damage;
   w.hookDepth++;
-  for (let i = 0; i < list.length; i++) damage = list[i].hooks.modifyHurt!(list[i].ctx, damage, attackerId);
-  w.hookDepth--;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if ((s.busy & BIT_MODIFY_HURT) !== 0) continue;
+      s.busy |= BIT_MODIFY_HURT;
+      try {
+        const out = s.hooks.modifyHurt!(s.ctx, damage, attackerId);
+        // 값을 돌려주지 않은 훅(실수)이 피해를 NaN 으로 만들지 않게 한다
+        if (typeof out === 'number' && out === out) damage = out;
+      } finally {
+        s.busy &= ~BIT_MODIFY_HURT;
+      }
+    }
+  } finally {
+    w.hookDepth--;
+  }
   return damage;
+}
+
+// ── 콘텐츠가 스스로 건 보정 ─────────────────────────────────────────────────
+
+/** 잠깐 드는 보정(ctx.buff)의 출처 이름에 붙는 표시: '<kind>:<id>#~<key>' */
+export const BUFF_MARK = '#~';
+
+/** owner('card:<id>' 같은 것)가 스스로 건 보정을 전부 걷는다 — 판 내내 남는 것(setMods)과 잠깐 드는 것(buff) 모두 */
+export function dropOwnedMods(p: SimPlayer, owner: string): void {
+  const prefix = `${owner}#`;
+  for (const id of p.stats.sourceIds()) if (id.startsWith(prefix)) p.stats.clearMods(id);
+  const buffs = p.buffs;
+  for (let i = buffs.length - 1; i >= 0; i--) if (buffs[i].id.startsWith(prefix)) buffs.splice(i, 1);
+}
+
+/** 잠깐 드는 보정을 전부 푼다 (길목이 바뀔 때 — 시간도 0 부터 다시 센다) */
+export function clearBuffs(p: SimPlayer): void {
+  const buffs = p.buffs;
+  for (let i = 0; i < buffs.length; i++) p.stats.clearMods(buffs[i].id);
+  buffs.length = 0;
+}
+
+/** 시간이 다한 보정을 푼다 (매 틱) */
+export function tickBuffs(w: World, p: SimPlayer): void {
+  const buffs = p.buffs;
+  if (buffs.length === 0) return;
+  const now = w.time;
+  for (let i = buffs.length - 1; i >= 0; i--) {
+    if (now < buffs[i].until) continue;
+    p.stats.clearMods(buffs[i].id);
+    buffs.splice(i, 1);
+  }
 }
 
 /** 길목에 들어설 때: 출처마다 mem 을 비우고 onNodeEnter·재주의 onEnter 를 부른다 */
@@ -224,6 +334,7 @@ export function giveCard(player: Player, id: string): boolean {
         id,
         hooks: def.hooks,
         ctx: new PlayerCtxImpl(b.world, p, { kind: 'card', id }, stack),
+        busy: 0,
       });
       rebuildLists(b);
     }
@@ -231,19 +342,22 @@ export function giveCard(player: Player, id: string): boolean {
   syncCardMods(p, def, stack.stacks);
   if (def.hooks?.onAcquire) {
     const src = b.sources.find((s) => s.kind === 'card' && s.id === id);
-    if (src) {
-      b.world.hookDepth++;
-      def.hooks.onAcquire(src.ctx);
-      b.world.hookDepth--;
-    }
+    if (src) acquire(b.world, p, src);
   }
   recomputeSets(p);
   return true;
 }
 
-/** 패 한 장을 뺀다(all 이면 겹친 것 전부). 없으면 false */
+/**
+ * 패 한 장을 뺀다(all 이면 겹친 것 전부). 없으면 false.
+ * 마지막 한 장까지 빠지면 그 패가 스스로 건 보정(ctx.setMods · ctx.buff)도 함께 걷힌다.
+ */
 export function removeCard(player: Player, id: string, all = false): boolean {
-  const p = sim(player);
+  return takeCard(sim(player), id, all, true);
+}
+
+/** purge = false 는 구성을 되살리는 중(restoreBuild): 곧 같은 패를 다시 쥐므로 그 패가 건 보정은 그대로 둔다 */
+function takeCard(p: SimPlayer, id: string, all: boolean, purge: boolean): boolean {
   const i = p.cards.findIndex((c) => c.defId === id);
   if (i < 0) return false;
   const def = Cards.get(id);
@@ -257,6 +371,7 @@ export function removeCard(player: Player, id: string, all = false): boolean {
       b.sources.splice(k, 1);
       rebuildLists(b);
     }
+    if (purge) dropOwnedMods(p, `card:${id}`);
   }
   syncCardMods(p, def, stack.stacks);
   recomputeSets(p);
@@ -297,14 +412,11 @@ export function recomputeSets(player: Player): void {
           id: def.id,
           hooks: def.hooks,
           ctx: new PlayerCtxImpl(b.world, p, { kind: 'set', id: def.id }, null),
+          busy: 0,
         };
         b.sources.push(src);
         changed = true;
-        if (def.hooks.onAcquire && !restoring) {
-          b.world.hookDepth++;
-          def.hooks.onAcquire(src.ctx);
-          b.world.hookDepth--;
-        }
+        if (!restoring) acquire(b.world, p, src);
       }
       if (!b.setsSeen[def.id]) {
         b.setsSeen[def.id] = true;
@@ -313,6 +425,7 @@ export function recomputeSets(player: Player): void {
     } else if (!ok && has >= 0) {
       p.sets.splice(has, 1);
       p.stats.clearMods(`set:${def.id}`);
+      if (!restoring) dropOwnedMods(p, `set:${def.id}`);
       const k = b.sources.findIndex((s) => s.kind === 'set' && s.id === def.id);
       if (k >= 0) {
         b.sources.splice(k, 1);
@@ -346,7 +459,7 @@ export function giveSkill(player: Player, id: string): boolean {
   const ctx = new PlayerCtxImpl(b.world, p, { kind: 'skill', id }, inst);
   b.skillDefs.push(def);
   b.skillCtx.push(ctx);
-  if (def.onEnter && b.world.inCombat) def.onEnter(ctx);
+  if (def.onEnter && b.world.inCombat && p.local) def.onEnter(ctx);
   return true;
 }
 
@@ -358,13 +471,18 @@ export function upgradeSkill(player: Player, id: string): boolean {
   return true;
 }
 
+/** 재주를 내려놓는다. 그 재주가 스스로 건 보정도 함께 걷힌다 */
 export function removeSkill(player: Player, id: string): boolean {
-  const p = sim(player);
+  return takeSkill(sim(player), id, true);
+}
+
+function takeSkill(p: SimPlayer, id: string, purge: boolean): boolean {
   const i = p.skills.findIndex((s) => s.defId === id);
   if (i < 0) return false;
   p.skills.splice(i, 1);
   p.build.skillDefs.splice(i, 1);
   p.build.skillCtx.splice(i, 1);
+  if (purge) dropOwnedMods(p, `skill:${id}`);
   return true;
 }
 
@@ -381,6 +499,11 @@ export function upgradeWeapon(player: Player): boolean {
  */
 export function swapWeapon(player: Player, id: string, keepLevel = true): void {
   const p = sim(player);
+  if (p.weapon.defId !== id) dropOwnedMods(p, `weapon:${p.weapon.defId}`);
+  holdWeapon(p, id, keepLevel);
+}
+
+function holdWeapon(p: SimPlayer, id: string, keepLevel: boolean): void {
   const def = Weapons.get(id);
   const level = keepLevel ? p.weapon.level : 1;
   p.weapon = { defId: id, level, awakened: false, cd: 0.2, charge: 0, shots: 0 };
@@ -422,28 +545,29 @@ export function restoreBuild(
 ): void {
   const p = sim(player);
   const b = p.build;
-  // 비우기
-  for (const c of p.cards.slice()) removeCard(p, c.defId, true);
-  for (const s of p.skills.slice()) removeSkill(p, s.defId);
-  swapWeapon(p, saved.weapon.defId, false);
-  p.weapon.level = saved.weapon.level;
-  p.weapon.awakened = saved.weapon.awakened;
-  p.weapon.cd = 0;
-  for (const c of saved.cards) {
-    const def = Cards.find(c.defId);
-    if (!def) continue;
-    const stack: CardStack = { defId: c.defId, stacks: Math.min(c.stacks, maxStacksOf(def)) };
-    p.cards.push(stack);
-    if (def.hooks) {
-      b.sources.push({ kind: 'card', id: c.defId, hooks: def.hooks, ctx: new PlayerCtxImpl(b.world, p, { kind: 'card', id: c.defId }, stack) });
-    }
-    syncCardMods(p, def, stack.stacks);
-  }
-  // 패가 족보보다 앞에 오게 다시 줄 세운다
-  b.sources.sort((x, y) => rank(x) - rank(y));
-  rebuildLists(b);
+  // 되살리는 동안에는 족보가 내려갔다 다시 서도 onAcquire·통계·"스스로 건 보정 걷기"를 하지 않는다
   restoring = true;
   try {
+    // 비우기
+    for (const c of p.cards.slice()) takeCard(p, c.defId, true, false);
+    for (const s of p.skills.slice()) takeSkill(p, s.defId, false);
+    holdWeapon(p, saved.weapon.defId, false);
+    p.weapon.level = saved.weapon.level;
+    p.weapon.awakened = saved.weapon.awakened;
+    p.weapon.cd = 0;
+    for (const c of saved.cards) {
+      const def = Cards.find(c.defId);
+      if (!def) continue;
+      const stack: CardStack = { defId: c.defId, stacks: Math.min(c.stacks, maxStacksOf(def)) };
+      p.cards.push(stack);
+      if (def.hooks) {
+        b.sources.push({ kind: 'card', id: c.defId, hooks: def.hooks, ctx: new PlayerCtxImpl(b.world, p, { kind: 'card', id: c.defId }, stack), busy: 0 });
+      }
+      syncCardMods(p, def, stack.stacks);
+    }
+    // 패가 족보보다 앞에 오게 다시 줄 세운다
+    b.sources.sort((x, y) => rank(x) - rank(y));
+    rebuildLists(b);
     recomputeSets(p);
   } finally {
     restoring = false;
@@ -458,4 +582,4 @@ export function restoreBuild(
   }
 }
 
-const rank =(s: HookSource): number => (s.kind === 'char' ? 0 : s.kind === 'card' ? 1 : 2);
+const rank = (s: HookSource): number => (s.kind === 'char' ? 0 : s.kind === 'card' ? 1 : 2);

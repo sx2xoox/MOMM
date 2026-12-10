@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { audio } from '@/audio';
-import { DEFAULT_SHOT, FX_SOUND, GRAIN_CHAIN, GRAIN_LADDER, GrainLadder, ITEM_SOUND, UI_SOUND, fxToPlay } from '@/audio/fx';
+import { DEFAULT_SHOT, FX_SOUND, FxMemory, GRAIN_CHAIN, GRAIN_LADDER, GrainLadder, HARD_HIT, HitScale, ITEM_SOUND, UI_SOUND, fxToPlay, spawnVoice } from '@/audio/fx';
 import { findSound, soundNames } from '@/audio/registry';
 import '@/audio/sounds';
 import { CORE_FX } from '@/sim/types';
@@ -20,7 +20,7 @@ const UI_NAMES = ['tap', 'stamp', 'page', 'toggle', 'deny', 'focus'];
 
 const known = (name: string): boolean => findSound(name) !== undefined;
 const ev = (kind: string, extra: Partial<FxEvent> = {}): FxEvent => ({ kind, x: 0, y: 0, ...extra });
-const play = (e: FxEvent, ladder = new GrainLadder(), t = 0): ReturnType<typeof fxToPlay> => fxToPlay(e, known, ladder, t);
+const play = (e: FxEvent, memory = new FxMemory(), t = 0): ReturnType<typeof fxToPlay> => fxToPlay(e, known, memory, t);
 
 describe('FX_SOUND', () => {
   it('CORE_FX 를 빠짐없이 덮는다', () => {
@@ -83,13 +83,39 @@ describe('fxToPlay', () => {
     expect(play(ev('toString'))).toBeNull();
   });
 
-  it('맞는 소리: 큰 피해는 묵직한 소리로', () => {
+  it('맞는 소리: 요즘 피해보다 유난히 큰 한 방은 묵직한 소리로', () => {
     expect(play(ev('hit', { n: 8 }))!.name).toBe('hit_soft');
     expect(play(ev('hit'))!.name).toBe('hit_soft');
     const hard = play(ev('hit', { n: 120 }))!;
     expect(hard.name).toBe('hit_hard');
     expect(hard.pitch).toBeLessThan(1.08);
     expect(play(ev('hit', { n: 9999 }))!.vol).toBeLessThanOrEqual(1.15);
+  });
+
+  it('피해 숫자가 자라면 기준도 따라 자란다', () => {
+    const memory = new FxMemory();
+    // 밤이 깊어 한 방이 300쯤 되는 때
+    for (let i = 0; i < 300; i++) play(ev('hit', { n: 280 + (i % 5) * 10 }), memory);
+    expect(play(ev('hit', { n: 320 }), memory)!.name).toBe('hit_soft');
+    expect(play(ev('hit', { n: 900 }), memory)!.name).toBe('hit_hard');
+    const scale = new HitScale();
+    expect(scale.weigh(10)).toBeCloseTo(1, 6);
+    expect(scale.weigh(0)).toBe(1);
+    expect(scale.weigh(10 * HARD_HIT + 1)).toBeGreaterThan(HARD_HIT);
+  });
+
+  it('울음을 모으는 소리: 모으는 시간을 알면 거기에 맞춘다', () => {
+    expect(play(ev('crowCharge'))).toEqual({ name: 'crow_charge', vol: 1, pitch: 1 });
+    expect(play(ev('crowCharge', { n: 4 }))!.pitch).toBeLessThan(1);
+    expect(play(ev('crowCharge', { n: 1.25 }))!.pitch).toBeCloseTo(1.6, 6);
+    expect(play(ev('crowCharge', { n: 60 }))!.pitch).toBeCloseTo(0.6, 6);
+  });
+
+  it('등장한 닭의 소리는 크기를 따른다', () => {
+    expect(spawnVoice(0.5)).toBe('cheep');
+    expect(spawnVoice(1)).toBe('cluck');
+    expect(spawnVoice(2.4)).toBe('bawk_big');
+    for (const s of [0.5, 1, 2.4]) expect(known(spawnVoice(s))).toBe(true);
   });
 
   it('터지는 소리: 크기에 따라 셋 중 하나', () => {
@@ -129,7 +155,7 @@ describe('fxToPlay', () => {
         expect(known(p.name), `${kind} → ${p.name}`).toBe(true);
         expect(p.vol).toBeGreaterThan(0.4);
         expect(p.vol).toBeLessThanOrEqual(1.25);
-        expect(p.pitch).toBeGreaterThanOrEqual(0.7);
+        expect(p.pitch).toBeGreaterThanOrEqual(0.6);
         expect(p.pitch).toBeLessThanOrEqual(4.01);
       }
     }
@@ -154,9 +180,9 @@ describe('낟알 계단', () => {
   });
 
   it('pickupXp 가 계단을 탄다', () => {
-    const ladder = new GrainLadder();
-    const a = play(ev('pickupXp'), ladder, 1)!;
-    const b = play(ev('pickupXp'), ladder, 1.1)!;
+    const memory = new FxMemory();
+    const a = play(ev('pickupXp'), memory, 1)!;
+    const b = play(ev('pickupXp'), memory, 1.1)!;
     expect(a).toMatchObject({ name: 'pickup_grain', pitch: 1 });
     expect(b.pitch).toBeGreaterThan(1.1);
   });

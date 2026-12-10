@@ -155,7 +155,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement, opts: GameRenderer
     get pixelRatio() {
       return inner.pixelRatio;
     },
-    chicken: (look, anim, t, flash) => inner.chicken(look, anim, t, flash),
+    chicken: (look, anim, t, flash, facing) => inner.chicken(look, anim, t, flash, facing),
     bullet: (look, team, radius) => inner.bullet(look, team, radius),
     prewarm(looks) {
       warmed = looks.slice();

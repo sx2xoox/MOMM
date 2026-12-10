@@ -10,7 +10,7 @@ import type { FxEvent } from '@/sim/types';
  */
 export const FX_SOUND: Record<string, string | null> = {
   muzzle: null, // 발사음은 'sfx' 이벤트가 연장 이름으로 낸다
-  hit: 'hit_soft', // 피해가 크면 hit_hard
+  hit: 'hit_soft', // 요즘 피해에 견주어 유난히 크면 hit_hard
   crit: 'crit',
   kill: 'kill',
   killBig: 'kill_big',
@@ -27,10 +27,10 @@ export const FX_SOUND: Record<string, string | null> = {
   pickupCoin: 'pickup_coin',
   pickupItem: 'pickup_item', // str: heal → 홍시, magnet → 엿, bomb → 폭죽
   levelUp: 'levelup',
-  spawnPoof: 'spawn',
+  spawnPoof: 'spawn', // 엔진이 가끔 닭 소리(삐약·꼬꼬·꼬꼬댁)를 덧붙인다
   leaderDown: 'leader_down',
   promote: 'promote',
-  crowCharge: 'crow_charge',
+  crowCharge: 'crow_charge', // n 에 모으는 시간(초)을 주면 그 길이에 맞춰 늘이거나 줄인다
   crowRelease: 'crow_full',
   crowCut: 'crow_cut',
   statusBurn: 'status_burn',
@@ -108,13 +108,46 @@ export class GrainLadder {
   }
 }
 
+/**
+ * 요즘 피해의 크기를 기억해 '큰 한 방'을 가린다.
+ * 밤이 깊어질수록 피해 숫자가 자라므로, 정해 둔 숫자가 아니라 요즘 평균에 견준다.
+ */
+export class HitScale {
+  private avg = 10;
+
+  /** 피해 n 이 요즘 평균의 몇 배인가. 부를 때마다 평균이 조금 따라간다 */
+  weigh(n: number): number {
+    if (!(n > 0)) return 1;
+    const ratio = n / this.avg;
+    this.avg += (n - this.avg) * 0.03;
+    return ratio;
+  }
+}
+
+/** 이 배수부터 큰 한 방 */
+export const HARD_HIT = 2.2;
+
+/** 연출을 소리로 옮길 때 기억해 두는 것들 */
+export class FxMemory {
+  readonly grain = new GrainLadder();
+  readonly hits = new HitScale();
+}
+
+/** crow_charge 의 길이(초). 모으는 시간을 알면 여기에 맞춰 늘이거나 줄인다 */
+export const CROW_CHARGE_SECONDS = 2;
+
+/** 등장한 닭이 낼 소리. s = 닭의 크기 */
+export function spawnVoice(s: number): string {
+  return s < 0.75 ? 'cheep' : s < 1.6 ? 'cluck' : 'bawk_big';
+}
+
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
 /**
  * 이벤트 하나를 어떤 소리로, 얼마나 크게, 어떤 높이로 낼지 정한다. 소리가 없으면 null.
- * known 은 그 이름의 소리가 등록돼 있는지 묻는 함수, ladder 는 낟알 계단, t 는 지금 시각(초).
+ * known 은 그 이름의 소리가 등록돼 있는지 묻는 함수, memory 는 기억(낟알 계단·요즘 피해), t 는 지금 시각(초).
  */
-export function fxToPlay(ev: FxEvent, known: (name: string) => boolean, ladder: GrainLadder, t: number): FxPlay | null {
+export function fxToPlay(ev: FxEvent, known: (name: string) => boolean, memory: FxMemory, t: number): FxPlay | null {
   const kind = ev.kind;
   if (kind === 'sfx') {
     const name = ev.str;
@@ -128,13 +161,19 @@ export function fxToPlay(ev: FxEvent, known: (name: string) => boolean, ladder: 
   if (base === undefined || base === null) return null;
   switch (kind) {
     case 'hit': {
-      // 큰 피해는 묵직하게. n = 피해량
-      const n = ev.n ?? 0;
-      if (n >= 40) return { name: 'hit_hard', vol: clamp(0.8 + n / 400, 0.8, 1.15), pitch: clamp(1.08 - n / 900, 0.82, 1.08) };
-      return { name: base, vol: clamp(0.75 + n / 120, 0.75, 1.1), pitch: 1 };
+      // 큰 한 방은 묵직하게. n = 피해량
+      const w = memory.hits.weigh(ev.n ?? 0);
+      if (w >= HARD_HIT) return { name: 'hit_hard', vol: clamp(0.8 + w * 0.06, 0.8, 1.15), pitch: clamp(1.12 - w * 0.03, 0.82, 1.08) };
+      return { name: base, vol: clamp(0.7 + w * 0.2, 0.75, 1.1), pitch: 1 };
     }
-    case 'crit':
-      return { name: base, vol: clamp(0.85 + (ev.n ?? 0) / 500, 0.85, 1.15), pitch: 1 };
+    case 'crit': {
+      const w = memory.hits.weigh(ev.n ?? 0);
+      return { name: base, vol: clamp(0.8 + w * 0.05, 0.85, 1.15), pitch: 1 };
+    }
+    case 'crowCharge': {
+      const n = ev.n ?? 0;
+      return { name: base, vol: 1, pitch: n > 0 ? clamp(CROW_CHARGE_SECONDS / n, 0.6, 1.6) : 1 };
+    }
     case 'kill': {
       // s = 닭의 크기. 큰 닭은 낮게
       const s = ev.s ?? 1;
@@ -148,7 +187,7 @@ export function fxToPlay(ev: FxEvent, known: (name: string) => boolean, ladder: 
       return { name: base, vol: 1, pitch: clamp(1.15 - (r - 80) / 600, 0.92, 1.15) };
     }
     case 'pickupXp':
-      return { name: base, vol: 1, pitch: ladder.next(t) };
+      return { name: base, vol: 1, pitch: memory.grain.next(t) };
     case 'pickupItem': {
       const item = ev.str && Object.hasOwn(ITEM_SOUND, ev.str) ? ITEM_SOUND[ev.str] : undefined;
       return { name: item ?? base, vol: 1, pitch: 1 };

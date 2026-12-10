@@ -155,7 +155,7 @@ class Speaker implements AudioApi {
 
   play(name: string, opts?: PlayOpts): void {
     try {
-      this.live()?.play(name, opts);
+      void this.live()?.play(name, opts);
     } catch (err) {
       this.note(err);
     }

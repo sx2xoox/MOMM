@@ -4,7 +4,7 @@
  * 아직 굽지 않은 소리를 부르면 그 자리에서 굽는다(소리가 빠지는 것보다 한 번 더딘 편이 낫다).
  */
 import { RENDER_SR } from './dsp/curve';
-import { renderRecipe } from './dsp/render';
+import { renderRecipe, renderSteps } from './dsp/render';
 import type { Rendered } from './dsp/render';
 import { midiToHz } from './music/modes';
 import type { Ornament, SoundDef } from './recipe';
@@ -38,6 +38,12 @@ interface Kept {
   bytes: number;
 }
 
+/** 굽다가 쉬고 있는 소리 하나 */
+interface Baking {
+  key: string;
+  steps: Generator<void, Rendered, void>;
+}
+
 const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
 export class Bank {
@@ -48,6 +54,7 @@ export class Bank {
   private soundQueue: { def: SoundDef; variant: number }[] = [];
   private noteQueue: NoteWant[] = [];
   private readonly wanted = new Set<string>();
+  private baking: Baking | null = null;
 
   constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
@@ -65,7 +72,10 @@ export class Bank {
     const key = `${def.name}#${variant}`;
     let buffer = this.sounds.get(key);
     if (!buffer) {
-      buffer = this.toBuffer(renderRecipe(def.recipe, soundSeed(def.name, variant), RENDER_SR));
+      // 마침 틈틈이 굽던 소리라면 남은 토막만 마저 굽는다
+      const half = this.baking?.key === key ? this.baking.steps : null;
+      if (half) this.baking = null;
+      buffer = this.toBuffer(half ? finish(half) : renderRecipe(def.recipe, soundSeed(def.name, variant), RENDER_SR));
       this.sounds.set(key, buffer);
     }
     return buffer;
@@ -128,14 +138,17 @@ export class Bank {
 
   /** 아직 줄에 남은 수 */
   get pending(): number {
-    return this.soundQueue.length + this.noteQueue.length;
+    return this.soundQueue.length + this.noteQueue.length + (this.baking ? 1 : 0);
   }
 
   get baked(): number {
     return this.sounds.size + this.notes.size;
   }
 
-  /** budget(ms) 만큼만 굽는다. 더 남았으면 true. 곧 쓸 가락 음이 먼저다 */
+  /**
+   * budget(ms) 만큼만 굽는다. 더 남았으면 true. 곧 쓸 가락 음이 먼저다.
+   * 긴 소리는 겹 하나씩 토막 내어 굽는다 — 한 번에 수백 ms 씩 화면을 세우지 않으려고.
+   */
   step(budget: number): boolean {
     const t0 = clock();
     do {
@@ -144,10 +157,26 @@ export class Bank {
         this.note(n.inst, n.midi, n.dur, n.orn);
         continue;
       }
-      const s = this.soundQueue.shift();
-      if (!s) return false;
-      this.sound(s.def, s.variant);
+      if (!this.baking) {
+        const s = this.soundQueue.shift();
+        if (!s) return false;
+        const key = `${s.def.name}#${s.variant}`;
+        if (this.sounds.has(key)) continue;
+        this.baking = { key, steps: renderSteps(s.def.recipe, soundSeed(s.def.name, s.variant), RENDER_SR) };
+      }
+      const r = this.baking.steps.next();
+      if (r.done) {
+        this.sounds.set(this.baking.key, this.toBuffer(r.value));
+        this.baking = null;
+      }
     } while (clock() - t0 < budget);
     return this.pending > 0;
+  }
+}
+
+function finish(steps: Generator<void, Rendered, void>): Rendered {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
   }
 }

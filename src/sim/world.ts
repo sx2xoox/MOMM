@@ -47,9 +47,10 @@ import type {
 import { EnemyGrid } from './grid';
 import { blockedAt, buildArena, playerStart, PropGrid } from './arena';
 import { EnemyCtxImpl } from './ctx';
-import { dispatch, enterNode } from './build';
+import { clearBuffs, dispatch, enterNode } from './build';
 import { damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
 import type { PendingKill } from './damage';
+import { enemyDefOf } from './boss';
 import { makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
 import { updateFlocks } from './flocks';
 import { updatePatterns } from './patterns';
@@ -177,7 +178,13 @@ export class World implements WorldView {
   hitDepth = 0;
   readonly hitSpecs: HitSpec[] = [];
   readonly hitEvents: HitEvent[] = [];
-  readonly statusScratch: NetStatus[] = [];
+  /** 타격 깊이(hitDepth)마다 하나씩: 굴려서 걸리기로 한 상태이상 목록 */
+  readonly statusScratch: NetStatus[][] = [];
+  /**
+   * 우두머리가 쓰러지는 연출 동안 true: 밤손님은 다치지 않고, 남은 닭은 굳는다.
+   * 이긴 싸움을 연출이 도는 1.5초 사이에 지는 일이 없게 한다.
+   */
+  truce = false;
   readonly arcScratch: SimEnemy[] = [];
   readonly projScratch: SimEnemy[] = [];
   readonly sepScratch: SimEnemy[] = [];
@@ -265,7 +272,8 @@ export class World implements WorldView {
   endCombat(): void {
     this.inCombat = false;
     this.clearEntities();
-    if (this.director !== null) this.director.done = true;
+    // 잠깐 드는 보정은 싸움 밖으로 따라 나오지 않는다 (판 진행 층이 구성을 다시 세우기 전에 걷는다)
+    for (const p of this.players) clearBuffs(p);
   }
 
   /**
@@ -499,6 +507,7 @@ export class World implements WorldView {
     this.liveEnemies = 0;
     this.targets = 0;
     this.director = null;
+    this.truce = false;
     this.combat.bossId = -1;
     this.combat.dawn = 0;
   }
@@ -579,29 +588,7 @@ export class World implements WorldView {
     if (n.boss) {
       const b = Bosses.find(n.defId);
       if (b === undefined) return null;
-      e = makeEnemy(
-        this,
-        {
-          id: b.id,
-          name: b.name,
-          blurb: b.blurb,
-          tier: 'elite',
-          look: b.look,
-          hp: b.hp,
-          speed: b.speed,
-          radius: b.radius,
-          mass: 1e6,
-          touch: b.touch,
-          xp: 0,
-          move: { kind: 'chase' },
-          noLeader: true,
-        },
-        n.x,
-        n.y,
-        n.maxHp,
-        n.spawnT,
-        false,
-      );
+      e = makeEnemy(this, enemyDefOf(b), n.x, n.y, n.maxHp, n.spawnT, false);
       e.boss = {
         defId: b.id,
         phase: 0,
@@ -713,6 +700,8 @@ export class World implements WorldView {
       mine.introT = b.introT;
       mine.bark = b.bark;
       mine.barkT = b.barkT;
+      // 이 싸움의 우두머리가 쓰러지는 중이면 손님 기기의 밤손님도 다치지 않는다 (방장의 truce 와 같은 뜻)
+      if (!this.isHost && e.id === this.combat.bossId) this.truce = s.hp <= 0 && b.invuln && b.introT <= 0;
     }
   }
 

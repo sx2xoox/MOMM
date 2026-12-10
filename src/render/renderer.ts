@@ -15,7 +15,8 @@ import { createEntityLayers } from './layers/entities';
 import { createMarkerLayer } from './layers/markers';
 import { PickupSprites } from './layers/pickups';
 import { createProjectileLayer } from './layers/projectiles';
-import { Kind, Scene, type RenderSettings, type RigSet, type Shared } from './layers/shared';
+import { Kind, propRigName, Scene, type RenderSettings, type RigSet, type Shared } from './layers/shared';
+import { setMuzzleRigs } from './muzzle';
 import { FlipCache, idPhase, RotCache, ShadowCache } from './layers/util';
 import { drawZone, zoneGlow } from './layers/zones';
 import { traceZone, zoneReach } from './layers/zoneShapes';
@@ -115,6 +116,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   const light = new LightBuffer();
   const ground = new GroundCache();
   const stats: RenderStats = { drawMs: 0, items: 0, lights: 0, groundBakeMs: 0 };
+  setMuzzleRigs(opts.rigs);
 
   const sh: Shared = {
     bank: opts.bank,
@@ -254,7 +256,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
           else light.point(it.x, it.y, 64, COOL_LIGHT, 0.28);
         } else {
           const p = it.ref as WorldView['props'][number];
-          const pl = PROP_LIGHT[p.defId];
+          const pl = PROP_LIGHT[propRigName(p.defId)];
           if (pl) light.point(p.x, p.y - pl.h, pl.r, WARM_LIGHT, pl.k * (0.9 + 0.1 * Math.sin(t * 6 + p.id)));
         }
       }

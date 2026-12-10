@@ -61,6 +61,8 @@ export interface SpriteFrame {
   /** 그림 왼쪽 위에서 원점(발)까지의 거리(월드 단위). drawImage(img, x - ax, y - ay, w, h) */
   ax: number;
   ay: number;
+  /** 이미 왼쪽을 보게 그려 둔 장이면 true (chicken 에 facing = -1 을 넘겼고 창고가 그렇게 그려 줬을 때). 없으면 오른쪽 */
+  flipped?: boolean;
 }
 
 /**
@@ -68,8 +70,11 @@ export interface SpriteFrame {
  * 프레임은 오른쪽을 보는 모습으로 굽는다.
  */
 export interface SpriteBank {
-  /** t = 그 동작이 시작된 뒤 흐른 시간(초). flash = 흰 실루엣(피격 번쩍임) */
-  chicken(look: ChickenLook, anim: Anim, t: number, flash?: boolean): SpriteFrame;
+  /**
+   * t = 그 동작이 시작된 뒤 흐른 시간(초). flash = 흰 실루엣(피격 번쩍임).
+   * facing = -1 은 "되면 왼쪽을 보게 그려 달라"는 부탁이다: 들어준 장은 flipped 가 true 다(굽지 않는 큰 닭만 들어준다).
+   */
+  chicken(look: ChickenLook, anim: Anim, t: number, flash?: boolean, facing?: 1 | -1): SpriteFrame;
   /** 탄. 원점 = 중심, +x = 진행 방향 */
   bullet(look: BulletLook, team: 0 | 1, radius: number): SpriteFrame;
   /** 미리 굽기(길목에 들어서기 전). */

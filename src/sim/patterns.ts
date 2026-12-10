@@ -128,7 +128,7 @@ export function updatePatterns(w: World): void {
     if (run.live) {
       const e = run.e;
       if (e.dead || e.fleeT > 0) finish(run);
-      else if (!isHeld(e)) {
+      else if (!isHeld(e) && !w.truce) {
         run.t -= DT;
         if (run.t <= 0) fire(w, run);
       }
@@ -141,6 +141,11 @@ export function updatePatterns(w: World): void {
 /** 이 닭이 뿌리던 무늬를 전부 끊는다 (단계 전환, 쓰러짐) */
 export function cancelPatterns(w: World, e: SimEnemy): void {
   for (const run of w.patterns) if (run.e === e) finish(run);
+}
+
+/** 돌고 있는 무늬를 전부 끊는다 (이 싸움의 우두머리가 쓰러질 때) */
+export function cancelAllPatterns(w: World): void {
+  for (const run of w.patterns) finish(run);
 }
 
 /** 무늬 하나가 끝까지 걸리는 시간 */

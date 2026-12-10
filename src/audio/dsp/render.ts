@@ -162,6 +162,18 @@ export function recipeDuration(recipe: Recipe): number {
  * 가장 큰 값이 recipe.level 이 되도록 맞추므로, 겹의 gain 은 서로의 비율만 뜻한다.
  */
 export function renderRecipe(recipe: Recipe, seed = 1, sr: number = RENDER_SR): Rendered {
+  const steps = renderSteps(recipe, seed, sr);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * renderRecipe 를 토막 내어 굽는다. 겹 하나, 거르개, 잔향을 마칠 때마다 한 번 쉰다(yield).
+ * 긴 소리(울음, 징)를 화면이 멈추지 않게 틈틈이 구울 때 쓴다. 결과는 renderRecipe 와 같다.
+ */
+export function* renderSteps(recipe: Recipe, seed = 1, sr: number = RENDER_SR): Generator<void, Rendered, void> {
   const N = Math.max(64, Math.round(recipeDuration(recipe) * sr));
   const L = new Float32Array(N);
   const R = new Float32Array(N);
@@ -177,18 +189,19 @@ export function renderRecipe(recipe: Recipe, seed = 1, sr: number = RENDER_SR): 
     const rep = layer.repeat;
     if (!rep) {
       mixInto(L, R, buf, at, gain, pan, 1);
-      continue;
+    } else {
+      if (rep.spread) stereo = true;
+      const offs = repeatOffsets(rep, rand);
+      let g = gain;
+      let rate = 1;
+      for (let j = 0; j < offs.length; j++) {
+        const p = rep.spread ? pan + (rand() * 2 - 1) * rep.spread : pan;
+        mixInto(L, R, buf, at + Math.round(offs[j] * sr), g, p, rate);
+        g *= rep.decay ?? 1;
+        rate *= rep.pitch ?? 1;
+      }
     }
-    if (rep.spread) stereo = true;
-    const offs = repeatOffsets(rep, rand);
-    let g = gain;
-    let rate = 1;
-    for (let j = 0; j < offs.length; j++) {
-      const p = rep.spread ? pan + (rand() * 2 - 1) * rep.spread : pan;
-      mixInto(L, R, buf, at + Math.round(offs[j] * sr), g, p, rate);
-      g *= rep.decay ?? 1;
-      rate *= rep.pitch ?? 1;
-    }
+    yield;
   }
   if (recipe.filters) {
     for (const f of recipe.filters) {
@@ -203,7 +216,11 @@ export function renderRecipe(recipe: Recipe, seed = 1, sr: number = RENDER_SR): 
     if (stereo) drive(R, recipe.drive);
   }
   if (!stereo) R.set(L);
-  if (recipe.space && recipe.space.mix > 0) applySpace(L, R, recipe.space, sr);
+  if (recipe.space && recipe.space.mix > 0) {
+    yield;
+    applySpace(L, R, recipe.space, sr);
+    yield;
+  }
   dcBlock(L, sr);
   if (stereo) dcBlock(R, sr);
   normalize(L, stereo ? R : null, recipe.level);

@@ -32,6 +32,7 @@ import type {
   SourceRef,
   SpawnOpts,
   StatId,
+  StatMod,
   StatusApply,
   VolleySpec,
   WeaponInstance,
@@ -40,8 +41,8 @@ import type {
 } from './types';
 import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer } from './internal';
-import { F_RAW, healPlayer, playerHit } from './damage';
-import { runModifyShot } from './build';
+import { F_NOMOD, F_RAW, healPlayer, playerHit } from './damage';
+import { BUFF_MARK, runModifyShot } from './build';
 import { spawnEnemyShot, spawnPlayerShot } from './projectiles';
 import { createEnemyZone, createPlayerZone, MIN_ENEMY_ZONE_DELAY } from './zones';
 import { spawnAlly } from './allies';
@@ -266,10 +267,14 @@ export class PlayerCtxImpl implements PlayerCtx {
     return hits;
   }
 
+  /**
+   * 상태이상만 건다(피해 없음). 확률·세기·지속에는 스탯이 붙지만 modifyHit 훅은 거치지 않는다 —
+   * "모든 타격에 피해를 얹는다" 같은 패가 상태이상 걸기를 타격으로 바꿔 놓지 않게.
+   */
   applyStatus(target: Enemy, status: StatusApply): void {
     const pl = this.player;
     this.oneStatus[0] = status;
-    playerHit(this.world, pl, this.source, target as SimEnemy, this.statusSpec, pl.x, pl.y, 0, true);
+    playerHit(this.world, pl, this.source, target as SimEnemy, this.statusSpec, pl.x, pl.y, F_NOMOD, true);
   }
 
   knock(target: Enemy, dirX: number, dirY: number, force: number): void {
@@ -278,7 +283,7 @@ export class PlayerCtxImpl implements PlayerCtx {
     k.knockback = force;
     k.dirX = dirX;
     k.dirY = dirY;
-    playerHit(this.world, pl, this.source, target as SimEnemy, k, pl.x, pl.y, F_RAW, true);
+    playerHit(this.world, pl, this.source, target as SimEnemy, k, pl.x, pl.y, F_RAW | F_NOMOD, true);
   }
 
   heal(amount: number): void {
@@ -344,6 +349,32 @@ export class PlayerCtxImpl implements PlayerCtx {
       bag[key] = v;
     }
     return v;
+  }
+
+  setMods(key: string, mods: readonly StatMod[]): void {
+    this.player.stats.setMods(`${this.counterKey}#${key}`, mods);
+  }
+
+  buff(key: string, mods: readonly StatMod[], seconds: number): void {
+    const pl = this.player;
+    const id = `${this.counterKey}${BUFF_MARK}${key}`;
+    const buffs = pl.buffs;
+    let at = -1;
+    for (let i = 0; i < buffs.length; i++) {
+      if (buffs[i].id === id) {
+        at = i;
+        break;
+      }
+    }
+    if (mods.length === 0 || !(seconds > 0)) {
+      pl.stats.clearMods(id);
+      if (at >= 0) buffs.splice(at, 1);
+      return;
+    }
+    pl.stats.setMods(id, mods);
+    const until = this.world.time + seconds;
+    if (at >= 0) buffs[at].until = until;
+    else buffs.push({ id, until });
   }
 
   every(key: string, seconds: number): boolean {
@@ -585,7 +616,8 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
     const hh = w.arena.h / 2 - e.radius;
     const tx = x < -hw ? -hw : x > hw ? hw : x;
     const ty = y < -hh ? -hh : y > hh ? hh : y;
-    createEnemyZone(w, null, { x: tx, y: ty, shape: { kind: 'circle', r: opts.radius }, visual: 'telegraph', delay: airtime, duration: 0, damage: 0 }, true);
+    // 주인을 적어 둔다(따라다니지는 않는다): 단계가 바뀌어 뛰기가 끊기면 이 전조도 함께 걷힌다
+    createEnemyZone(w, e, { x: tx, y: ty, shape: { kind: 'circle', r: opts.radius }, visual: 'telegraph', delay: airtime, duration: 0, damage: 0 }, true);
     const fx = e.x;
     const fy = e.y;
     e.airborne = true;

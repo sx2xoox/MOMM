@@ -858,6 +858,17 @@ export interface PlayerCtx {
   counter(key: string, delta?: number): number;
   /** seconds 마다 한 번 true (onTick 안에서 주기 효과를 낼 때) */
   every(key: string, seconds: number): boolean;
+  /**
+   * 이 출처가 스스로 거는 보정치. 판이 끝날 때까지 남고(저장에도 실린다), 같은 key 로 다시 부르면 덮어쓴다.
+   * 빈 배열을 주면 걷는다. 주인(그 패·족보·재주·연장)을 내려놓으면 함께 걷힌다.
+   * 예: 닭을 잡을 때마다 자라는 최대 체력 — ctx.setMods('grow', [{ stat: 'maxHp', add: ctx.counter('n', 1) }])
+   */
+  setMods(key: string, mods: readonly StatMod[]): void;
+  /**
+   * seconds 동안만 드는 보정치. 같은 key 로 다시 걸면 값과 시간이 새로 잡힌다. 길목이 바뀌면 풀린다.
+   * 예: 회피 뒤 2초 동안 피해 +30% — ctx.buff('keen', [{ stat: 'damage', pct: 0.3 }], 2)
+   */
+  buff(key: string, mods: readonly StatMod[], seconds: number): void;
 
   fx(kind: string, x: number, y: number, opts?: FxOpts): void;
   /** 머리 위에 짧은 글을 띄운다 */

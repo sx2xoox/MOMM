@@ -14,12 +14,15 @@ import type { SimEnemy } from './internal';
 import { BossCtxImpl } from './ctx';
 import { killEnemy, SRC_ENV } from './damage';
 import { endCrow, makeEnemy, presetMove, setAnim, stepScript, announceSpawn } from './enemies';
-import { cancelPatterns } from './patterns';
+import { cancelAllPatterns, cancelPatterns } from './patterns';
 import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
 import type { World } from './world';
 
 const INTRO_TIME = 2.2;
+const BOSS_XP = 120;
+/** 손수 짠 쓰러지는 연출이 이보다 길어지면 끊는다 (끝나지 않는 스크립트가 싸움을 붙잡지 못하게) */
+const DEATH_MAX = 8;
 
 const M_INTRO = 0;
 const M_ENTER = 1;
@@ -45,18 +48,24 @@ export interface BossRun {
   crowDamage: number;
   lastSlot: number;
   dying: boolean;
+  /** 쓰러지는 연출이 돈 시간 */
+  deathT: number;
   /** 쓰러지는 연출까지 끝났다 */
   done: boolean;
   deathSlot: number;
   deathSrc: SourceRef;
 }
 
-const derived = new Map<string, EnemyDef>();
+const derived = new WeakMap<BossDef, EnemyDef>();
 
-/** 우두머리 정의에서 닭 정의를 만들어 낸다 (엔진 안에서 Enemy.def 로 쓴다) */
-function enemyDefOf(b: BossDef): EnemyDef {
-  let d = derived.get(b.id);
-  if (d === undefined || d.look !== b.look) {
+/**
+ * 우두머리 정의에서 닭 정의를 만들어 낸다 (엔진 안에서 Enemy.def 로 쓴다).
+ * 정의 객체 하나에 하나씩 둔다 — 같은 id 로 정의를 갈아 끼워도(개발 중 다시 읽기) 옛 값이 남지 않는다.
+ * 방장과 손님의 복제본이 같은 정의를 쓴다.
+ */
+export function enemyDefOf(b: BossDef): EnemyDef {
+  let d = derived.get(b);
+  if (d === undefined) {
     d = {
       id: b.id,
       name: b.name,
@@ -69,12 +78,12 @@ function enemyDefOf(b: BossDef): EnemyDef {
       radius: b.radius,
       mass: 1e6,
       touch: b.touch,
-      xp: 120,
+      xp: BOSS_XP,
       move: { kind: 'chase' },
       resist: b.resist,
       noLeader: true,
     };
-    derived.set(b.id, d);
+    derived.set(b, d);
   }
   return d;
 }
@@ -109,6 +118,7 @@ export function spawnBoss(w: World, bossId: string, x: number, y: number): SimEn
     crowDamage: 0,
     lastSlot: -1,
     dying: false,
+    deathT: 0,
     done: false,
     deathSlot: -1,
     deathSrc: SRC_ENV,
@@ -245,7 +255,9 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
     return;
   }
   if (run.dying) {
-    if (!stepScript(run)) {
+    run.deathT += DT;
+    if (!stepScript(run) || run.deathT >= DEATH_MAX) {
+      run.script = null;
       run.done = true;
       const slot = run.deathSlot;
       const src = run.deathSrc;
@@ -332,6 +344,12 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
   if (e.crowing) endCrow(e);
   w.combat.dawn = 0;
   cancelPatterns(w, e);
+  if (w.combat.bossId === e.id) {
+    // 이 싸움의 우두머리다: 이미 이긴 싸움이다. 연출이 도는 동안 밤손님은 다치지 않고 남은 닭은 굳는다
+    w.truce = true;
+    cancelAllPatterns(w);
+    for (const o of w.enemies) if (o !== e && !o.dead && o.crowing) endCrow(o);
+  }
   clearEnemyShots(w);
   clearEnemyZones(w);
   // 체력 띠·소리·화면이 한결같이 반응하도록, 손수 짠 연출이 있어도 알림은 똑같이 낸다

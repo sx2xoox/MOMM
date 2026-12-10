@@ -96,7 +96,7 @@ async function main(): Promise<void> {
 
   // 발밑에 남는 자국 몇 개 (연출을 돌리지 않을 때에도 자국의 생김새를 본다)
   const decalKinds = ['scorch', 'ink', 'feather', 'shell', 'ash', 'crack', 'frost', 'puddle'] as const;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; cfg.scene !== 'cast' && i < 16; i++) {
     const a = i * 2.4;
     renderer.decal(Math.cos(a) * (120 + i * 16), Math.sin(a) * (80 + i * 11) + 40, decalKinds[i % decalKinds.length]!, { seed: i + 1 });
   }

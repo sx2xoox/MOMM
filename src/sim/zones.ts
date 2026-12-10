@@ -76,6 +76,8 @@ function make(w: World, team: 0 | 1, ownerId: number, auth: boolean, spec: ZoneS
     fieldAcc: 0,
     anchor: null,
     attacker: null,
+    gauge: 0,
+    gaugeSeen: false,
   };
   w.zones.push(z);
   return z;
@@ -102,8 +104,12 @@ function netZone(z: SimZone): NetZone {
     slow: z.team === 1 ? z.slow : 0,
     sweep: z.sweep,
     attacker: z.attacker,
+    gauge: z.gauge > 0 ? z.gauge : undefined,
   };
 }
+
+/** 울음의 전조 고리가 처음 나타날 때의 반지름 */
+export const CROW_RING_MIN = 10;
 
 /** 밤손님의 장판. 크기에 area, 지속에 duration 스탯이 곱해진다(raw 면 그대로) */
 export function createPlayerZone(w: World, ctx: PlayerCtxImpl, spec: ZoneSpec): SimZone {
@@ -122,13 +128,15 @@ export function createPlayerZone(w: World, ctx: PlayerCtxImpl, spec: ZoneSpec): 
  * 닭의 장판 (방장). 피해에는 길목 위협 배율이 곱해진다.
  * engine = true 는 엔진이 스스로 까는 장판(전조 표시, 거짓 새벽)으로, 전조 최소 시간을 따로 강제하지 않는다.
  */
-export function createEnemyZone(w: World, e: SimEnemy | null, spec: ZoneSpec, engine = false): SimZone {
+export function createEnemyZone(w: World, e: SimEnemy | null, spec: ZoneSpec, engine = false, gauge = 0): SimZone {
   const z = make(w, 1, e !== null ? e.id : -1, true, spec, 1);
   if (!engine && z.delay < MIN_ENEMY_ZONE_DELAY) z.delay = MIN_ENEMY_ZONE_DELAY;
   z.damage = spec.damage * w.threat * (e !== null ? e.dmgMul : 1);
   if (e !== null) {
     z.attacker = e.defId;
     if (z.follow) z.anchor = e;
+    // 울음의 전조 고리(gauge > 0)는 시간이 아니라 그 닭의 게이지를 따른다
+    if (gauge > 0 && z.follow) z.gauge = gauge;
   }
   if (w.outbox.enabled) w.outbox.enemyZones.push(netZone(z));
   return z;
@@ -163,6 +171,7 @@ export function createReplicaZone(w: World, n: NetZone): SimZone {
   z.sweep = n.sweep;
   z.attacker = n.attacker;
   if (n.team === 1 && n.follow) z.anchor = w.enemyById.get(n.ownerId) ?? null;
+  if (z.anchor !== null && n.gauge !== undefined && n.gauge > 0) z.gauge = n.gauge;
   return z;
 }
 
@@ -296,6 +305,25 @@ export function updateZones(w: World): void {
   for (let i = 0; i < n; i++) {
     const z = zones[i];
     if (z.dead) continue;
+    if (z.gauge > 0 && z.anchor !== null) {
+      // 울음의 전조 고리: 크기와 차오름이 우는 닭의 게이지를 그대로 따른다.
+      // 닭이 굳어 게이지가 멈추면 고리도 멈추고, 맞아서 깎이면 고리도 줄어든다. 스스로 터지지 않는다.
+      const a = z.anchor;
+      const crow = a.crow;
+      if (a.dead || (crow <= 0 && (z.gaugeSeen || z.auth))) {
+        z.dead = true;
+        continue;
+      }
+      if (crow > 0) {
+        z.gaugeSeen = true;
+        const k = crow < 1 ? crow : 1;
+        if (z.shape.kind === 'ring') z.shape.r = CROW_RING_MIN + (z.gauge - CROW_RING_MIN) * k;
+        z.age = (k < 0.98 ? k : 0.98) * z.delay;
+      }
+      z.x = a.x;
+      z.y = a.y;
+      continue;
+    }
     z.age += DT;
     if (z.pulse > 0) z.pulse = Math.max(0, z.pulse - DT * 4);
     if (z.follow) {

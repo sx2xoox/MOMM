@@ -36,6 +36,8 @@ import type { World } from './world';
 export const F_RAW = 1;
 /** 피해·넉백에 스탯이 이미 곱해져 있다 (투사체) */
 export const F_PRESCALED = 2;
+/** modifyHit 훅을 거치지 않는다 (상태이상만 걸기, 밀치기) */
+export const F_NOMOD = 4;
 
 const MAX_HIT_DEPTH = 8;
 const ARC_RANGE = 140;
@@ -123,7 +125,7 @@ export function playerHit(
 
   const st = pl.stats;
   const lists = pl.build.lists;
-  if (!raw && lists.modifyHit.length > 0) runModifyHit(w, pl, s, target);
+  if (!raw && (flags & F_NOMOD) === 0 && lists.modifyHit.length > 0) runModifyHit(w, pl, s, target);
 
   let dmg = s.damage;
   const el: Element = s.element ?? 'phys';
@@ -143,14 +145,16 @@ export function playerHit(
   }
   if (!(dmg > 0)) dmg = 0;
 
-  // 상태이상 굴림
+  // 상태이상 굴림. 굴린 결과는 겹쳐 들어간 깊이마다 따로 둔다 —
+  // 닭의 onHurt 가 밤손님을 치고 그 onHurt 훅이 또 타격을 내면, 바깥 타격의 목록이 아직 쓰이기 전이다
   let ns = 0;
   const list = s.status;
+  let scratch = w.statusScratch[depth];
+  if (scratch === undefined) scratch = w.statusScratch[depth] = [];
   if (list) {
     const sc = raw ? 0 : st.get('statusChance');
     const sp = raw ? 1 : st.get('statusPower');
     const sd = raw ? 1 : st.get('duration');
-    const scratch = w.statusScratch;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const ch = (a.chance ?? 1) + sc;
@@ -187,7 +191,7 @@ export function playerHit(
   let applied: number;
   let killed: boolean;
   if (w.isHost) {
-    applied = damageEnemy(w, target, dmg, pl.slot, src, el, crit, kx, ky, ns > 0 ? w.statusScratch : null, ns, true);
+    applied = damageEnemy(w, target, dmg, pl.slot, src, el, crit, kx, ky, ns > 0 ? scratch : null, ns, true);
     killed = target.dead || (boss !== null && target.hp <= 0);
   } else {
     // 손님: 방장에 알리고, 화면에서는 미리 깎아 보인다
@@ -200,7 +204,7 @@ export function playerHit(
       let statuses: NetStatus[] | null = null;
       if (ns > 0) {
         statuses = [];
-        for (let i = 0; i < ns; i++) statuses.push({ ...w.statusScratch[i] });
+        for (let i = 0; i < ns; i++) statuses.push({ ...scratch[i] });
       }
       w.outbox.hits.push({
         enemyId: target.id,
@@ -683,7 +687,7 @@ export function hurtPlayer(
   status: readonly StatusApply[] | readonly NetStatus[] | null | undefined,
   through: boolean,
 ): boolean {
-  if (!p.local || !p.alive || p.downed || w.combat.cleared) return false;
+  if (!p.local || !p.alive || p.downed || w.combat.cleared || w.truce) return false;
   if (!through) {
     if (p.iframes > 0) return false;
     const ev = p.stats.get('evade');

@@ -1,6 +1,7 @@
 /**
  * 붙박이 층들이 함께 보는 것: 주입받은 그림 창고·리그, 프레임 시계, 구운 그림 창고, 이번 프레임에 보이는 것들.
  */
+import { Characters, Props, Weapons } from '@/sim/registry';
 import type { Ally, Enemy, Player, Prop, WorldView } from '@/sim/types';
 import type { Camera } from '../camera';
 import type { Ambient } from '../ground/common';
@@ -37,6 +38,13 @@ export interface RigSet {
  * 판정 원이 그림의 아랫배쯤에 오게 해서, 탄은 몸에 맞고 장판은 발밑과 거의 겹친다.
  */
 export const FOOT = 0.45;
+
+/**
+ * 정의의 이름과 그림의 이름은 따로다(캐릭터 둘이 한 리그를 쓸 수 있다). 정의가 아직 없으면 이름을 그대로 쓴다.
+ */
+export const creatureRigName = (charId: string): string => Characters.find(charId)?.rig ?? charId;
+export const heldRigName = (weaponId: string): string => Weapons.find(weaponId)?.held ?? weaponId;
+export const propRigName = (propId: string): string => Props.find(propId)?.rig ?? propId;
 
 export const Kind = { Enemy: 0, Player: 1, Ally: 2, Prop: 3 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
@@ -111,7 +119,8 @@ export class Scene {
       if (p.dead) continue;
       const reach = Math.max(p.r, p.w, p.h, 40) + 60;
       if (p.x + reach < v.x0 || p.x - reach > v.x1 || p.y + reach < v.y0 || p.y - reach * 2 > v.y1) continue;
-      this.push(Kind.Prop, p.x, p.y, p.y, p);
+      // 밟고 지나가는 것(막지 않는 소품)은 뒤쪽 가장자리로 줄을 세운다: 그 위에 선 몸이 늘 위에 그려진다
+      this.push(Kind.Prop, p.x, p.y, p.solid ? p.y : p.y - Math.max(p.r, p.h * 0.5), p);
     }
     this.items.sort(byFeet);
   }

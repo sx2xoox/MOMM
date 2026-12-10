@@ -84,6 +84,8 @@ export interface SimPlayer extends Player {
   zoneSlowT: number;
   /** 줍는 범위 (스탯에서 옮겨 둔 값) */
   pickupR: number;
+  /** 잠깐 드는 보정 (ctx.buff). until = 풀리는 시각(world.time). 길목이 바뀌면 전부 풀린다 */
+  buffs: Array<{ id: string; until: number }>;
 }
 
 export interface Flock {
@@ -227,6 +229,13 @@ export interface SimZone extends Zone {
   anchor: SimEnemy | null;
   /** 닭 장판의 가해자 정의 id */
   attacker: string | null;
+  /**
+   * 울음의 전조 고리: 다 찼을 때의 반지름(0 = 아님). 이 값이 있으면 시간 대신 따라다니는 닭의 울음 게이지가
+   * 고리의 크기와 차오름을 정한다 — 닭이 굳어 있는 동안에도, 손님 기기에서도 게이지와 어긋나지 않는다.
+   */
+  gauge: number;
+  /** 게이지를 한 번이라도 읽었는가 (손님: 첫 스냅숏이 오기 전에 고리를 걷지 않는다) */
+  gaugeSeen: boolean;
 }
 
 export interface SimPickup extends Pickup {

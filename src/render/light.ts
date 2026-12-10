@@ -4,8 +4,8 @@
  * 빛판(버퍼)을 어둠의 색으로 칠하고, 빛이 있는 자리를 밝힌 다음, 그린 화면에 곱한다.
  * 빛 밖은 쪽빛으로 가라앉고 빛 안은 제 색이 난다. 먹선은 어디서나 검게 남는다.
  *
- * 빛판은 CSS 픽셀의 절반 해상도다(1280×720 화면에서 640×360). 빛을 찍는 값이 넓이에 비례해서,
- * 1:1 로 두면 GPU 없는 기기에서 빛판을 채우는 데만 5ms 가까이 든다(절반이면 2ms 아래).
+ * 빛판은 CSS 픽셀의 절반 해상도에서 시작해 화면이 커져도 세로 400칸을 넘지 않는다(1280×720 과 1920×1080 모두
+ * 640×360). 빛을 찍는 값이 넓이에 비례해서, 1:1 로 두면 GPU 없는 기기에서 빛판을 채우는 데만 5ms 가까이 든다.
  * 화면에 곱할 때는 부드럽게 늘리지 않고 그대로 키운다 — 부드럽게 늘리는 한 번(약 3.4ms)이 그대로 키워 곱하는 것(약 1.6ms)의
  * 두 배라서다. 빛은 본래 번져 있어 2픽셀 계단이 눈에 띄지 않고, 장판 빛의 가장자리는 장판의 먹선이 덮는다.
  *
@@ -88,7 +88,9 @@ export class LightBuffer {
   count = 0;
 
   resize(deviceW: number, deviceH: number, dpr: number): void {
-    this.k = 0.5 / Math.max(1, Math.ceil(dpr - 0.001));
+    // 빛판의 한 칸 = 화면 높이의 1/360 쯤(월드 2단위). 큰 화면에서 빛판이 같이 커지면 빛을 찍는 값이 넓이만큼 는다
+    const n = Math.max(2, Math.ceil(deviceH / 400 - 0.001));
+    this.k = 1 / n;
     this.w = Math.max(2, Math.round(deviceW * this.k));
     this.h = Math.max(2, Math.round(deviceH * this.k));
     this.canvas.width = this.w;

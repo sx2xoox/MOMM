@@ -327,7 +327,7 @@ export class Song {
     const bukAmt = layerAmount(s.buk, i);
     if (bukAmt > 0.02) {
       for (const h of j.buk) {
-        if (h.s === 'dung') drum(h.p, 'buk_dung', (h.v ?? 1) * 0.8 * bukAmt, 0);
+        if (h.s === 'dung') drum(h.p, 'buk_dung', (h.v ?? 1) * 0.72 * bukAmt, 0);
         else drum(h.p, 'buk_tak', (h.v ?? 0.6) * 0.8 * bukAmt, 0.1);
       }
     }
@@ -337,9 +337,9 @@ export class Song {
     if (kkAmt > 0.02) {
       const pat = j.kkwaeng[(index >> 1) % j.kkwaeng.length]!;
       for (const h of pat) {
-        if (h.s === 'gaeng') drum(h.p, 'kk_gaeng', (h.v ?? 1) * 0.62 * kkAmt, 0.4);
-        else if (h.s === 'gae') drum(h.p, 'kk_gaeng', (h.v ?? 1) * 0.32 * kkAmt, 0.4);
-        else drum(h.p, 'kk_gaet', (h.v ?? 1) * 0.6 * kkAmt, 0.4);
+        if (h.s === 'gaeng') drum(h.p, 'kk_gaeng', (h.v ?? 1) * 0.85 * kkAmt, 0.4);
+        else if (h.s === 'gae') drum(h.p, 'kk_gaeng', (h.v ?? 1) * 0.45 * kkAmt, 0.4);
+        else drum(h.p, 'kk_gaet', (h.v ?? 1) * 0.8 * kkAmt, 0.4);
       }
     }
 
@@ -348,7 +348,7 @@ export class Song {
       const amt = layerAmount(s.jing.from, i);
       if (amt > 0.02) {
         for (const p of j.jing) {
-          ev.push({ p, shift: 0, sound: s.jing.soft ? 'jing_soft' : 'jing', midi: 0, len: 0, orn: 'plain', vel: (s.jing.vel ?? 0.75) * amt, pan: -0.4, group: 'drum' });
+          ev.push({ p, shift: 0, sound: s.jing.soft ? 'jing_soft' : 'jing', midi: 0, len: 0, orn: 'plain', vel: (s.jing.vel ?? 0.6) * amt, pan: -0.4, group: 'drum' });
         }
       }
     }
@@ -389,8 +389,8 @@ export class Song {
       const inUnit = index - unit * m.span;
       const slot = FORM[unit % FORM.length]!;
       const closing = slot < 0;
-      // 쉬는 토막: 맺는 토막은 쉬지 않는다
-      const play = closing || makeRand(mix3(s.seed, unit, 0x7e57))() < m.density;
+      // 쉬는 토막: 첫 토막과 맺는 토막은 쉬지 않는다(노래가 시작하자마자 가락이 들려야 한다)
+      const play = closing || unit === 0 || makeRand(mix3(s.seed, unit, 0x7e57))() < m.density;
       if (play) {
         const motif = closing
           ? m.table.close[(-slot - 1) % m.table.close.length]!

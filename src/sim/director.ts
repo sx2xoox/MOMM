@@ -9,8 +9,8 @@ import type { CombatSpec, SpawnEntry } from './types';
 import type { Flock, SimEnemy } from './internal';
 import { blockedAt, bossStart } from './arena';
 import { dispatch } from './build';
-import { hurtPlayer } from './damage';
-import { announceSpawn, spawnEnemy } from './enemies';
+import { hurtPlayer, vanishEnemy } from './damage';
+import { announceSpawn, endCrow, spawnEnemy } from './enemies';
 import { addRandomAffixes, joinFlock, newFlock } from './flocks';
 import { collectAllNow, pullAllPickups } from './pickups';
 import { clearEnemyShots } from './projectiles';
@@ -164,6 +164,24 @@ export function findSpawnPoint(w: World, minDist = SPAWN_MIN_DIST, avoid?: Reado
     if (ok) return { x, y };
     if (score > best) {
       best = score;
+      bx = x;
+      by = y;
+    }
+  }
+  if (best >= 0) return { x: bx, y: by };
+  // 서른두 번을 다 막힌 자리만 골랐다(소품이 빽빽한 싸움터): 밤손님에게서 가장 먼 구석을 쓴다.
+  // 한가운데(밤손님이 서는 자리)로 떨어지는 일은 없어야 한다. 닭은 소품 밖으로 밀려나 제 자리를 찾는다.
+  for (let i = 0; i < 4; i++) {
+    const x = i % 2 === 0 ? -hw : hw;
+    const y = i < 2 ? -hh : hh;
+    let near = Infinity;
+    for (const p of w.players) {
+      if (!p.alive) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < near) near = d;
+    }
+    if (near > best) {
+      best = near;
       bx = x;
       by = y;
     }
@@ -339,7 +357,15 @@ function clear(w: World): void {
   clearEnemyShots(w);
   clearEnemyZones(w);
   for (const e of w.enemies) {
-    if (!e.dead && e.fleeT <= 0 && !(e.bossRun !== null && e.bossRun.dying)) e.fleeT = FLEE_TIME * w.rng.range(0.7, 1.1);
+    if (e.dead || (e.bossRun !== null && e.bossRun.dying)) continue;
+    // 울던 닭은 울음을 놓는다 (달아나는 닭 머리 위에 게이지가 남지 않게)
+    if (e.crowing) endCrow(e);
+    if (e.spawnT > 0) {
+      // 아직 등장하는 중(알, 막 불려 온 닭): 이긴 뒤에 뒤늦게 나오지 않게 그 자리에서 걷는다
+      vanishEnemy(w, e);
+      continue;
+    }
+    if (e.fleeT <= 0) e.fleeT = FLEE_TIME * w.rng.range(0.7, 1.1);
   }
   const lp = w.players.find((p) => p.local) ?? w.players[0];
   w.emitShared('objective', lp ? lp.x : 0, lp ? lp.y : 0);

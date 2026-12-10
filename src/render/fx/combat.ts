@@ -2,19 +2,30 @@
  * 싸움의 연출: 쏘고, 맞히고, 잡는다.
  * 닭이 쓰러지면 깃털이 날린다 — 이 게임에서 "잡았다"는 깃털로 읽힌다. 피는 없고 먹이 튄다.
  */
+import { muzzleShift, nearSimMuzzle, type Offset } from '../muzzle';
 import { P } from '../palette';
 import type { BurstSpec } from '../particles';
 import { clamp, DUST, embers, feathers, frameCounter, leaderMark, puff, sparks, splat, type Range } from './_kit';
 import { defineFx } from './registry';
 
 // ── 쏘기 ──
+const tip: Offset = { x: 0, y: 0 };
+
 defineFx(
   'muzzle',
   (ev, fx) => {
     const a = ev.a ?? 0;
-    const x = ev.x + Math.cos(a) * 12;
-    const y = ev.y + Math.sin(a) * 12;
-    sparks(fx, x, y - 10, 3, P.celadon, 0.8, a, 0.7);
+    // 불꽃은 그림의 연장 끝에서 튄다. 누가 쐈는지 모르거나 다른 자리에서 낸 것이면 어림한 손 높이에서
+    const who = ev.id !== undefined ? fx.world.getPlayer(ev.id) : null;
+    let x = ev.x + Math.cos(a) * 12;
+    let y = ev.y + Math.sin(a) * 12;
+    let lift = 10;
+    if (who && nearSimMuzzle(who, ev.x, ev.y, 8) && muzzleShift(who, tip)) {
+      x = ev.x + tip.x + Math.cos(a) * 3;
+      y = ev.y + tip.y + Math.sin(a) * 3;
+      lift = 0;
+    }
+    sparks(fx, x, y - lift, 3, P.celadon, 0.8, a, 0.7);
     fx.light(x, y, 54, P.wisp, 0.3, 0.07);
   },
   { max: 8 },

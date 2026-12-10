@@ -250,6 +250,9 @@ describe('콘텐츠 규칙', () => {
         if (m.kind === 'orbit') r.num(d.id, 'motion.radius', m.radius, 0, true);
         if (m.kind === 'boomerang') r.num(d.id, 'motion.out', m.out, 0, true);
         if (m.kind === 'sine') r.num(d.id, 'motion.freq', m.freq, 0, true);
+        if (m.kind === 'hang') r.num(d.id, 'motion.hold', m.hold, 0, true);
+        if (m.kind === 'homing') r.num(d.id, 'motion.turn', m.turn, 0, true);
+        if (m.kind === 'drag') r.num(d.id, 'motion.drag', m.drag, 0);
       }
       r.vocabulary(d.id, d);
     }
@@ -380,6 +383,19 @@ describe('콘텐츠 규칙', () => {
       r.num(d.id, 'radius', d.radius, 0, true);
       r.num(d.id, 'touch', d.touch, 0);
       r.num(d.id, 'xp', d.xp, 0);
+      // 넉백과 당김을 무게로 나눈다: 0 이면 닭이 싸움터 밖 어딘가(NaN)로 사라진다
+      if (d.mass !== undefined) r.num(d.id, 'mass', d.mass, 0, true);
+      const mv = d.move;
+      if (mv === undefined) r.add(d.id, 'move 가 없다');
+      else if (mv.kind === 'keepRange') {
+        r.num(d.id, 'move.min', mv.min, 0);
+        if (!(mv.min <= mv.max)) r.add(d.id, `move 의 min(${mv.min}) 이 max(${mv.max}) 보다 크다`);
+      } else if (mv.kind === 'orbit') r.num(d.id, 'move.radius', mv.radius, 0, true);
+      else if (mv.kind === 'hop') {
+        r.num(d.id, 'move.interval', mv.interval, 0, true);
+        r.num(d.id, 'move.dist', mv.dist, 0, true);
+      } else if (mv.kind === 'zigzag') r.num(d.id, 'move.period', mv.period, 0, true);
+      else if (mv.kind === 'ambush') r.num(d.id, 'move.wake', mv.wake, 0, true);
       if (!d.look || !(d.look.size > 0)) r.add(d.id, 'look.size 가 없다');
       d.immune?.forEach((s) => {
         if (!STATUSES.includes(s)) r.add(d.id, `immune 의 "${s}" 은(는) 없는 상태이상이다`);
@@ -401,26 +417,40 @@ describe('콘텐츠 규칙', () => {
           case 'summon':
             r.ref(d.id, `${at}.enemy`, Enemies, a.enemy);
             r.num(d.id, `${at}.count`, a.count, 1);
+            // 끝없이 불어나면 섬멸이 끝나지 않는다
+            if (a.max !== undefined) r.num(d.id, `${at}.max`, a.max, 1);
             break;
           case 'lay':
             r.ref(d.id, `${at}.enemy`, Enemies, a.enemy);
+            r.num(d.id, `${at}.hatch`, a.hatch, 0);
+            if (a.max !== undefined) r.num(d.id, `${at}.max`, a.max, 1);
             break;
           case 'charge':
             r.num(d.id, `${at}.speed`, a.speed, 0, true);
             r.num(d.id, `${at}.dist`, a.dist, 0, true);
+            r.num(d.id, `${at}.damage`, a.damage, 0);
             break;
           case 'leap':
             r.num(d.id, `${at}.airtime`, a.airtime, 0, true);
             r.num(d.id, `${at}.radius`, a.radius, 0, true);
+            r.num(d.id, `${at}.damage`, a.damage, 0);
+            break;
+          case 'burst':
+            r.num(d.id, `${at}.fuse`, a.fuse, 0);
+            r.num(d.id, `${at}.radius`, a.radius, 0, true);
+            r.num(d.id, `${at}.damage`, a.damage, 0);
+            statuses(r, d.id, `${at}.status`, a.status);
             break;
           case 'slam':
-          case 'burst':
             r.num(d.id, `${at}.radius`, a.radius, 0, true);
+            r.num(d.id, `${at}.damage`, a.damage, 0);
             statuses(r, d.id, `${at}.status`, a.status);
             break;
           case 'crow':
             r.num(d.id, `${at}.charge`, a.charge, 0, true);
             r.num(d.id, `${at}.radius`, a.radius, 0, true);
+            r.num(d.id, `${at}.damage`, a.damage, 0);
+            if (a.buff !== undefined) r.num(d.id, `${at}.buff`, a.buff, 0);
             break;
           case 'zone':
             statuses(r, d.id, `${at}.zone.status`, a.zone.status);

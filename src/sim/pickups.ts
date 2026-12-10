@@ -286,14 +286,42 @@ export function pullAllPickups(w: World): void {
   }
 }
 
-/** 아직 날아오는 중인 것까지 그 자리에서 줍는다 (정리 시간이 끝날 때) */
+/**
+ * 아직 날아오는 중인 것까지 그 자리에서 줍는다 (정리 시간이 끝날 때, 방장).
+ * 받을 밤손님이 이 기기에 없으면(방장의 밤손님이 쓰러져 있는 함께하기) 가장 가까운 산 밤손님의 몫으로 장부에 올린다 —
+ * 낟알·엽전·보따리·황금알이 싸움터에 버려지지 않는다.
+ */
 export function collectAllNow(w: World): void {
   const arr = w.pickups;
+  const ps = w.players;
   for (let i = 0; i < arr.length; i++) {
     const pk = arr[i];
     if (pk.dead) continue;
-    const pl = pk.towardId >= 0 ? w.bySlot[pk.towardId] : null;
-    if (pl && pl.local && pl.alive) collect(w, pk, pl);
+    let pl: SimPlayer | undefined = pk.towardId >= 0 ? w.bySlot[pk.towardId] : undefined;
+    if (!pl || !pl.local || !pl.alive || pl.downed) {
+      pl = undefined;
+      let bd = Infinity;
+      for (let k = 0; k < ps.length; k++) {
+        const o = ps[k];
+        if (!o.alive || o.downed) continue;
+        const d = (o.x - pk.x) * (o.x - pk.x) + (o.y - pk.y) * (o.y - pk.y);
+        // 같은 거리면 이 기기의 밤손님이 먼저 (줍는 연출과 훅이 돈다)
+        if (d < bd || (d === bd && o.local && pl !== undefined && !pl.local)) {
+          bd = d;
+          pl = o;
+        }
+      }
+    }
+    if (pl === undefined) continue;
+    if (pl.local) {
+      collect(w, pk, pl);
+      continue;
+    }
+    if (!w.isHost) continue;
+    pk.dead = true;
+    if (pk.kind === 'xp') w.xpAlive--;
+    creditPickup(w, pl.slot, pk.kind, pk.value, pl.stats.get('xpGain'), pl.stats.get('coinGain'));
+    if (w.outbox.enabled) w.outbox.pickupGone.push({ id: pk.id, slot: pl.slot });
   }
 }
 

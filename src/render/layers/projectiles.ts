@@ -7,6 +7,7 @@ import type { Projectile, ProjectileDef, WorldView } from '@/sim/types';
 import type { Camera } from '../camera';
 import { LAYER, type RenderLayer } from '../fx/api';
 import type { BulletShape, Color, TrailKind } from '../look';
+import { muzzleShift, nearSimMuzzle, type Offset } from '../muzzle';
 import { P } from '../palette';
 import type { SpriteFrame } from '../rigs/api';
 import type { Shared } from './shared';
@@ -14,6 +15,12 @@ import type { Shared } from './shared';
 type G = CanvasRenderingContext2D;
 
 const TRAIL_POINTS = 6;
+/** 연장 끝에서 나온 탄이 제 길(시뮬레이션의 자리)로 붙는 데 걸리는 시간 */
+const NUDGE_TIME = 0.11;
+/** 처음 본 탄이 이보다 늙었으면 어디서 나왔는지 따지지 않는다 */
+const NUDGE_BORN = 0.07;
+/** 나란히 나가는 탄(옆으로 벌린 여러 발)까지 총구에서 난 것으로 친다 */
+const NUDGE_SLACK = 26;
 
 interface Trail {
   /** 지나온 자리 [x, y] × TRAIL_POINTS, 고리 버퍼 */
@@ -25,6 +32,12 @@ interface Trail {
 
 /** 돌려도 달라 보이지 않는 꼴: 한 장만 쓴다 */
 const ROUND: Partial<Record<BulletShape, true>> = { orb: true, pellet: true, bead: true, ring: true, smoke: true, wisp: true };
+
+/** 연장 끝과 시뮬레이션 총구의 차이. on = false 면 총구에서 난 탄이 아니다 */
+interface Nudge extends Offset {
+  on: boolean;
+  stamp: number;
+}
 
 interface FrameSlot {
   radius: number;
@@ -42,6 +55,38 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
   let frames = new WeakMap<ProjectileDef, FrameSlot[]>();
   const mine = new Map<ProjectileDef, Projectile[]>();
   const theirs = new Map<ProjectileDef, Projectile[]>();
+  const nudges = new Map<number, Nudge>();
+  const freeNudges: Nudge[] = [];
+  /** 이번 탄을 그릴 자리에 더할 값 (nudge 가 채운다) */
+  let nx = 0;
+  let ny = 0;
+
+  /** 갓 쏜 연장의 탄이면 nx, ny 에 연장 끝 쪽으로 당길 만큼을 채운다 */
+  function nudge(p: Projectile, world: WorldView): void {
+    nx = 0;
+    ny = 0;
+    if (p.age >= NUDGE_TIME) return;
+    let n = nudges.get(p.id);
+    if (!n) {
+      n = freeNudges.pop() ?? { x: 0, y: 0, on: false, stamp: 0 };
+      n.on = false;
+      nudges.set(p.id, n);
+      if (p.age < NUDGE_BORN && p.source.kind === 'weapon') {
+        const owner = world.getPlayer(p.ownerId);
+        // 지나온 만큼 되돌린 자리가 총구 근처일 때만: 자리를 따로 정해 쏜 탄(맴도는 것, 떨어지는 것)은 그대로 둔다
+        const back = p.speed * p.age;
+        if (owner && nearSimMuzzle(owner, p.x - Math.cos(p.angle) * back, p.y - Math.sin(p.angle) * back, NUDGE_SLACK)) {
+          n.on = muzzleShift(owner, n);
+        }
+      }
+    }
+    n.stamp = sh.frame;
+    if (!n.on) return;
+    const k = 1 - p.age / NUDGE_TIME;
+    const e = k * k * (3 - 2 * k);
+    nx = n.x * e;
+    ny = n.y * e;
+  }
 
   function frameOf(p: Projectile): SpriteFrame {
     let slots = frames.get(p.def);
@@ -193,11 +238,12 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     return b;
   }
 
-  function drawBucket(g: G, list: Projectile[], cam: Camera, alpha: number): void {
+  function drawBucket(g: G, list: Projectile[], world: WorldView, cam: Camera, alpha: number): void {
     if (list.length === 0) return;
     const v = cam.view;
     const s = cam.scale;
     const look = list[0]!.def.look;
+    const ours = list[0]!.team === 0;
     const kind = look.trail;
     if (kind && kind !== 'none') {
       // 꼬리 (월드 단위)
@@ -205,8 +251,9 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
       const color = look.color ?? (list[0]!.team === 1 ? P.persimmon : P.celadon);
       for (let i = 0; i < list.length; i++) {
         const p = list[i]!;
-        const x = p.px + (p.x - p.px) * alpha;
-        const y = p.py + (p.y - p.py) * alpha - p.z;
+        if (ours) nudge(p, world);
+        const x = p.px + (p.x - p.px) * alpha + nx;
+        const y = p.py + (p.y - p.py) * alpha - p.z + ny;
         const t = trailOf(p, x, y);
         if (x < v.x0 - 80 || x > v.x1 + 80 || y < v.y0 - 80 || y > v.y1 + 80) continue;
         drawTrail(g, p, t, x, y, kind, color);
@@ -220,8 +267,9 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     const spin = look.spin ?? 0;
     for (let i = 0; i < list.length; i++) {
       const p = list[i]!;
-      const x = p.px + (p.x - p.px) * alpha;
-      const y = p.py + (p.y - p.py) * alpha;
+      if (ours) nudge(p, world);
+      const x = p.px + (p.x - p.px) * alpha + nx;
+      const y = p.py + (p.y - p.py) * alpha + ny;
       if (x < v.x0 - 40 || x > v.x1 + 40 || y - p.z < v.y0 - 40 || y > v.y1 + 40) continue;
       const X = cam.dx(x);
       if (p.z > 0.5) {
@@ -245,8 +293,8 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     // 밤손님의 탄 먼저, 닭의 탄을 그 위에
-    for (const list of mine.values()) drawBucket(g, list, cam, alpha);
-    for (const list of theirs.values()) drawBucket(g, list, cam, alpha);
+    for (const list of mine.values()) drawBucket(g, list, world, cam, alpha);
+    for (const list of theirs.values()) drawBucket(g, list, world, cam, alpha);
 
     // 사라진 탄의 꼬리를 거둔다
     if (sh.frame % 30 === 0) {
@@ -254,6 +302,12 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
         if (t.stamp < sh.frame - 1) {
           trails.delete(id);
           if (free.length < 512) free.push(t);
+        }
+      }
+      for (const [id, n] of nudges) {
+        if (n.stamp < sh.frame - 1) {
+          nudges.delete(id);
+          if (freeNudges.length < 128) freeNudges.push(n);
         }
       }
     }
@@ -265,6 +319,7 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     draw,
     reset() {
       trails.clear();
+      nudges.clear();
       frames = new WeakMap();
       mine.clear();
       theirs.clear();

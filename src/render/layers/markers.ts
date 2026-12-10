@@ -12,13 +12,13 @@ import type { Enemy, Player, StatusId } from '@/sim/types';
 import type { Camera } from '../camera';
 import { LAYER, type RenderLayer } from '../fx/api';
 import { P } from '../palette';
-import { Kind, type Shared } from './shared';
-import { makeCanvas } from './util';
+import { creatureRigName, Kind, type Shared } from './shared';
+import { freeze, makeCanvas, type Sprite } from './util';
 
 type G = CanvasRenderingContext2D;
 
 interface Glyph {
-  img: HTMLCanvasElement;
+  img: Sprite;
   cx: number;
   cy: number;
 }
@@ -230,7 +230,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     const cy = Math.round(17 * s);
     g.setTransform(s, 0, 0, s, cx, cy);
     drawHere(g);
-    here = { img, cx, cy };
+    here = { img: freeze(img), cx, cy };
     return here;
   }
 
@@ -243,7 +243,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     const cy = Math.round(21 * k);
     g.setTransform(k, 0, 0, k, cx, cy);
     drawCrown(g);
-    crown = { img, cx, cy };
+    crown = { img: freeze(img), cx, cy };
     crownScale = s;
     status.clear();
     return crown;
@@ -257,7 +257,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     const c = Math.round(9 * s);
     g.setTransform(s, 0, 0, s, c, c);
     drawStatus(g, id);
-    gl = { img, cx: c, cy: c };
+    gl = { img: freeze(img), cx: c, cy: c };
     status.set(id, gl);
     return gl;
   }
@@ -365,7 +365,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
   function playerMarks(g: G, p: Player, x: number, fy: number, cam: Camera): void {
     const s = cam.scale;
     const X = cam.dx(x);
-    const h = sh.rigs.creatures[p.charId]?.height ?? 30;
+    const h = sh.rigs.creatures[creatureRigName(p.charId)]?.height ?? 30;
     if (p.downed) {
       // 부축 고리: 동료가 곁에 서 있으면 차오른다
       const cy = cam.dy(fy - h * 0.5);

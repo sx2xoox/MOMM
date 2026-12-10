@@ -18,11 +18,17 @@ import type { PlayerCtxImpl } from './ctx';
 import type { World } from './world';
 
 const REHIT_TIME = 0.25;
-const MAX_HIT_IDS = 16;
+/**
+ * 탄 하나가 기억하는 "이미 맞힌 닭"의 수. 넘치면 가장 오래된 기록부터 잊는다(그 닭은 다시 맞을 수 있다).
+ * 큰 탄이 빽빽한 떼를 꿰뚫을 때도 넘치지 않을 만큼 넉넉히 둔다 — 모자라면 같은 닭을 틱마다 다시 친다.
+ */
+const MAX_HIT_IDS = 256;
+/** 다시 칠 수 있는 탄(orbit · boomerang)은 기록이 이만큼 쌓이면 시효가 지난 것부터 솎아 낸다 */
+const HIT_IDS_PRUNE = 24;
 const HOMING_RETARGET = 0.2;
 /** 가장 작은 닭의 반지름쯤. 탄이 한 틱에 (제 반지름 + 이 값)보다 멀리 가면 길을 나눠 본다 */
 const SWEEP_MARGIN = 8;
-const MAX_SWEEP_PARTS = 4;
+const MAX_SWEEP_PARTS = 8;
 
 const ENV_SOURCE = Object.freeze({ kind: 'env' as const, id: 'world' });
 const scratchHit: HitSpec = { damage: 0 };
@@ -420,7 +426,8 @@ function move(w: World, p: SimProjectile): void {
       let oy = 0;
       if (p.team === 0) {
         const o = w.bySlot[p.ownerId];
-        if (!o || !o.alive) {
+        // 주인이 없거나 쓰러져 있으면 더 돌지 않는다
+        if (!o || !o.alive || o.downed) {
           p.life = 0;
           return;
         }
@@ -516,7 +523,7 @@ function bounceOff(w: World, p: SimProjectile, nx: number, ny: number): boolean 
   return true;
 }
 
-function hitWalls(w: World, p: SimProjectile): void {
+function hitWalls(w: World, p: SimProjectile, rehit: number): void {
   const a = w.arena;
   const hw = a.w / 2;
   const hh = a.h / 2;
@@ -542,6 +549,11 @@ function hitWalls(w: World, p: SimProjectile): void {
       ny *= Math.SQRT1_2;
     }
     if (!bounceOff(w, p, nx, ny)) {
+      // 벽에 닿은 자리에서 마지막으로 한 번 본다: 벽에 붙어 선 닭을 빠른 탄이 건너뛰지 않게
+      if (p.team === 0) {
+        hitEnemies(w, p, rehit);
+        if (p.dead) return;
+      }
       w.emit('wallHit', p.x, p.y, undefined, 1, p.angle);
       expireProjectile(w, p, true);
     }
@@ -562,15 +574,41 @@ function hitWalls(w: World, p: SimProjectile): void {
   let dx = p.x - prop.x;
   let dy = p.y - prop.y;
   if (prop.rect) {
-    // 더 깊이 들어간 축의 반대쪽이 법선
-    if (Math.abs(dx) / prop.w > Math.abs(dy) / prop.h) dy = 0;
+    // 어느 변으로 들어왔는가: 직전 틱에 그 축으로 밖에 있었으면 그 변이다. 가릴 수 없으면 더 깊이 들어간 축의 반대쪽
+    const outX = Math.abs(p.px - prop.x) > prop.w / 2 + p.radius;
+    const outY = Math.abs(p.py - prop.y) > prop.h / 2 + p.radius;
+    if (outX !== outY) {
+      if (outX) dy = 0;
+      else dx = 0;
+    } else if (Math.abs(dx) / prop.w > Math.abs(dy) / prop.h) dy = 0;
     else dx = 0;
   }
-  const d = Math.hypot(dx, dy) || 1;
-  if (!bounceOff(w, p, dx / d, dy / d)) {
+  let d = Math.hypot(dx, dy);
+  if (d < 1e-6) {
+    // 한가운데: 온 길을 되짚는다
+    dx = -Math.cos(p.angle);
+    dy = -Math.sin(p.angle);
+    d = 1;
+  }
+  nx = dx / d;
+  ny = dy / d;
+  if (!bounceOff(w, p, nx, ny)) {
     w.emit('wallHit', p.x, p.y, undefined, 1, p.angle);
     expireProjectile(w, p, true);
+    return;
   }
+  // 튕긴 탄을 소품 밖으로 내놓는다: 안에 남으면 다음 틱에 같은 소품에 또 닿아 튕김을 한 번 더 쓰고 한 번 더 때린다
+  const out = p.radius + 0.5;
+  if (!prop.rect) {
+    p.x = prop.x + nx * (prop.r + out);
+    p.y = prop.y + ny * (prop.r + out);
+  } else if (nx !== 0) {
+    p.x = prop.x + (nx > 0 ? 1 : -1) * (prop.w / 2 + out);
+  } else {
+    p.y = prop.y + (ny > 0 ? 1 : -1) * (prop.h / 2 + out);
+  }
+  p.bx = p.x;
+  p.by = p.y;
 }
 
 function hitEnemies(w: World, p: SimProjectile, rehit: number): void {
@@ -593,6 +631,19 @@ function hitEnemies(w: World, p: SimProjectile, rehit: number): void {
       if (p.age - at[slot] < rehit) continue;
       at[slot] = p.age;
     } else {
+      if (ids.length >= HIT_IDS_PRUNE && rehit !== Infinity) {
+        // 시효가 지난 기록은 있으나 없으나 같다: 솎아 내 목록을 짧게 둔다
+        let keep = 0;
+        for (let j = 0; j < ids.length; j++) {
+          if (p.age - at[j] < rehit) {
+            ids[keep] = ids[j];
+            at[keep] = at[j];
+            keep++;
+          }
+        }
+        ids.length = keep;
+        at.length = keep;
+      }
       if (ids.length >= MAX_HIT_IDS) {
         ids.shift();
         at.shift();
@@ -702,14 +753,11 @@ export function updateProjectiles(w: World): void {
     }
     // 던진 것은 떨어질 때까지 아무것도 맞지 않는다
     if (p.airtime > 0) continue;
-    if (def.ghost !== true) {
-      hitWalls(w, p);
-      if (p.dead) continue;
-    }
     if (p.team === 0) {
       const m = def.motion;
       const rehit = m !== undefined && (m.kind === 'orbit' || m.kind === 'boomerang') ? REHIT_TIME : Infinity;
-      // 빠른 탄이 작은 닭을 건너뛰지 않게, 한 틱에 지나온 길을 몇 토막으로 나눠 본다
+      // 빠른 탄이 작은 닭을 건너뛰지 않게, 한 틱에 지나온 길을 몇 토막으로 나눠 본다.
+      // 벽·소품보다 먼저 본다: 끝점이 벽 너머여도 그 앞에 선 닭은 맞아야 한다
       const sx = p.x - p.px;
       const sy = p.y - p.py;
       const reach = p.radius + SWEEP_MARGIN;
@@ -727,8 +775,16 @@ export function updateProjectiles(w: World): void {
         p.x = ex;
         p.y = ey;
       }
+      if (def.ghost !== true) {
+        hitWalls(w, p, rehit);
+        if (p.dead) continue;
+      }
       hitEnemies(w, p, rehit);
     } else {
+      if (def.ghost !== true) {
+        hitWalls(w, p, Infinity);
+        if (p.dead) continue;
+      }
       hitPlayers(w, p);
     }
   }
