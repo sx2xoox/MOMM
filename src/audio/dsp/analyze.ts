@@ -7,7 +7,7 @@ export interface Measure {
   peak: number;
   /** 소리가 있는 구간의 평균 세기(RMS) */
   rms: number;
-  /** 가장 시끄러운 50ms 의 세기(dBFS). 귀에 들리는 크기에 가깝다 */
+  /** 귀에 들리는 크기(dB). 가장 시끄러운 46ms 를 귀의 민감도(K 가중: 방송 음량 기준)로 잰다 */
   loud: number;
   /** 들리는 길이(초). 봉우리보다 50dB 작아질 때까지 */
   dur: number;
@@ -15,6 +15,8 @@ export interface Measure {
   centroid: number;
   /** 치는 횟수(세기가 뛰어오른 자리 수) */
   onsets: number;
+  /** 힘이 어느 높이에 실렸나(합 1): [150Hz 아래, 150~800Hz, 800Hz~4kHz, 4kHz 위] */
+  bands: [number, number, number, number];
 }
 
 export const db = (v: number): number => (v > 1e-9 ? 20 * Math.log10(v) : -180);
@@ -107,6 +109,47 @@ export function centroidOf(x: Float32Array, sr: number): number {
 }
 
 /**
+ * 귀의 민감도(K 가중, ITU-R BS.1770 을 본뜬 것)의 제곱.
+ * 아주 낮은 소리는 덜 들리고(60Hz 아래로 꺾인다), 2kHz 위는 4dB 더 크게 들린다.
+ */
+function kWeight2(f: number): number {
+  const f2 = f * f;
+  const hp = (f2 * f2) / ((f2 + 3600) * (f2 + 3600));
+  const shelf = Math.pow(10, (4 * (f2 / (f2 + 2250000))) / 10);
+  return hp * shelf;
+}
+
+/** 가장 시끄러운 프레임의 K 가중 세기(dB) */
+export function loudnessOf(x: Float32Array, sr: number): number {
+  const w = new Float32Array(FRAME / 2);
+  for (let i = 1; i < w.length; i++) w[i] = kWeight2((i * sr) / FRAME);
+  let best = 0;
+  eachFrame(x, (p) => {
+    let s = 0;
+    for (let i = 1; i < p.length; i++) s += p[i] * w[i];
+    // Hann 창의 힘(0.375)과 한쪽 스펙트럼(×2)을 되돌린다
+    const power = (2 * s) / (FRAME * FRAME * 0.375);
+    if (power > best) best = power;
+  });
+  return best > 1e-18 ? 10 * Math.log10(best) : -180;
+}
+
+const BAND_EDGES = [150, 800, 4000];
+
+/** 힘(제곱)의 띠별 몫 */
+export function bandsOf(x: Float32Array, sr: number): [number, number, number, number] {
+  const out: [number, number, number, number] = [0, 0, 0, 0];
+  eachFrame(x, (p) => {
+    for (let i = 1; i < p.length; i++) {
+      const f = (i * sr) / FRAME;
+      out[f < BAND_EDGES[0] ? 0 : f < BAND_EDGES[1] ? 1 : f < BAND_EDGES[2] ? 2 : 3] += p[i];
+    }
+  });
+  const sum = out[0] + out[1] + out[2] + out[3] || 1;
+  return [out[0] / sum, out[1] / sum, out[2] / sum, out[3] / sum];
+}
+
+/**
  * 치는 횟수. 스펙트럼이 갑자기 불어난 자리(spectral flux)를 센다.
  * 음악이 얼마나 빽빽한지 비교하는 데 쓴다.
  */
@@ -173,29 +216,14 @@ export function measure(l: Float32Array, r: Float32Array | null, sr: number): Me
     sq += (a * a + b * b) * 0.5;
   }
   const rms = Math.sqrt(sq / Math.max(1, last - first + 1));
-  // 가장 시끄러운 50ms
-  const win = Math.max(1, Math.round(0.05 * sr));
-  let acc = 0;
-  let best = 0;
-  for (let i = 0; i < n; i++) {
-    const a = l[i];
-    const b = r ? r[i] : a;
-    acc += (a * a + b * b) * 0.5;
-    if (i >= win) {
-      const a0 = l[i - win];
-      const b0 = r ? r[i - win] : a0;
-      acc -= (a0 * a0 + b0 * b0) * 0.5;
-    }
-    if (acc > best) best = acc;
-  }
-  const loud = db(Math.sqrt(Math.max(0, best) / win));
   return {
     peak,
     rms,
-    loud,
+    loud: r ? Math.max(loudnessOf(l, sr), loudnessOf(r, sr)) : loudnessOf(l, sr),
     dur: (last - first + 1) / sr,
     centroid: centroidOf(mono, sr),
     onsets: onsetsOf(mono, sr),
+    bands: bandsOf(mono, sr),
   };
 }
 

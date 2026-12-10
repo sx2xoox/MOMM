@@ -162,8 +162,9 @@ export function renderNoise(l: NoiseLayer, n: number, sr: number, rand: () => nu
 }
 
 /**
- * 뜯는 줄. 한 주기 길이의 지연선에 잡음을 채우고, 돌 때마다 조금씩 무디게 한다.
- * 음정이 맞도록 소수 지연을 전역통과 거르개로 채운다.
+ * 뜯는 줄. 한 주기 길이의 지연선에 잡음을 채우고, 돌 때마다 높은 쪽부터 무디게 한다.
+ * 명주실을 손끝으로 뜯은 소리가 되려면 윗배음이 금방 죽어야 하므로, 돌림 거르개는 1극 저역 통과다.
+ * 음정이 맞도록 거르개가 늦추는 만큼을 빼고, 소수 지연은 전역통과 거르개로 채운다.
  */
 export function renderPluck(l: PluckLayer, n: number, sr: number, rand: () => number): Float32Array {
   const bend = l.bend !== undefined || l.vib !== undefined;
@@ -172,48 +173,61 @@ export function renderPluck(l: PluckLayer, n: number, sr: number, rand: () => nu
   const raw = new Float32Array(m);
   const f = Math.max(20, Math.min(l.freq, sr * 0.2));
   const bright = Math.max(0, Math.min(1, l.bright ?? 0.5));
-  const S = 0.5 - 0.46 * bright; // 한 바퀴 돌 때의 무딤
+  // 한 바퀴 돌 때의 무딤. 높은 줄은 바퀴 수가 많으니 덜 무디게 해야 길이가 비슷해진다
+  const a = Math.max(0.02, Math.min(0.8, (0.74 - 0.7 * bright) * Math.min(1.4, Math.sqrt(220 / f))));
+  const w0 = (TAU * f) / sr;
+  // 1극 거르개가 기음을 늦추는 양(표본)
+  const lpDelay = Math.atan2(a * Math.sin(w0), 1 - a * Math.cos(w0)) / w0;
+  const lpGain = (1 - a) / Math.sqrt(1 - 2 * a * Math.cos(w0) + a * a);
   const period = sr / f;
-  let L = Math.floor(period - S - 0.1);
-  let frac = period - S - L;
+  let L = Math.floor(period - lpDelay - 0.1);
+  let frac = period - lpDelay - L;
   if (frac < 0.1) {
     L -= 1;
     frac += 1;
   }
   L = Math.max(2, L);
   const C = (1 - frac) / (1 + frac);
-  // 한 바퀴에 잃는 양: decay 초 뒤 -60dB
-  const rho = Math.pow(10, -3 / (f * Math.max(0.02, l.decay)));
+  // 한 바퀴에 잃는 양: 기음이 decay 초 뒤 -60dB (거르개가 기음에서 잃는 몫은 되돌려 준다)
+  const rho = Math.min(0.99995, Math.pow(10, -3 / (f * Math.max(0.02, l.decay))) / lpGain);
   const line = new Float32Array(L);
-  // 뜯는 순간: 잡음 한 주기. 살로 뜯으면 무디고 채로 뜯으면 날카롭다
-  const lp = 0.15 + 0.85 * bright;
+  // 뜯는 순간: 잡음 한 주기. 실제 줄처럼 윗배음으로 갈수록 힘이 준다(기음의 몇 배부터 꺾이는지는 밝기가 정한다).
+  // 살로 뜯으면 무디고 채로 뜯으면 날카롭다
+  const lp = 1 - Math.exp((-TAU * Math.min(sr * 0.4, f * (1.2 + 9 * bright * bright))) / sr);
+  for (let i = 0; i < L; i++) line[i] = rand() * 2 - 1;
   let y = 0;
   let dc = 0;
-  for (let i = 0; i < L; i++) {
-    y += (rand() * 2 - 1 - y) * lp;
-    line[i] = y;
-    dc += y;
+  // 고리 모양 지연선이라 두 바퀴 돌려 이음매를 없앤다
+  for (let pass = 0; pass < 2; pass++) {
+    dc = 0;
+    for (let i = 0; i < L; i++) {
+      y += (line[i] - y) * lp;
+      if (pass === 1) {
+        line[i] = y;
+        dc += y;
+      }
+    }
   }
   dc /= L;
   for (let i = 0; i < L; i++) line[i] -= dc;
-  // 뜯는 자리: 그 자리에 마디가 있는 배음은 빠진다
+  // 뜯는 자리: 그 자리에 마디가 있는 배음은 약해진다
   const pos = l.pos ?? 0;
   if (pos > 0) {
     const d = Math.max(1, Math.round(pos * L));
     const tmp = line.slice();
-    for (let i = 0; i < L; i++) line[i] = tmp[i] - tmp[(i - d + L) % L] * 0.9;
+    for (let i = 0; i < L; i++) line[i] = tmp[i] - tmp[(i - d + L) % L] * 0.55;
   }
   let idx = 0;
-  let prev = 0;
+  let lpY = 0;
   let apX = 0;
   let apY = 0;
   for (let i = 0; i < m; i++) {
     const x = line[idx];
     raw[i] = x;
-    const lpOut = rho * ((1 - S) * x + S * prev);
-    prev = x;
-    const ap = C * lpOut + apX - C * apY;
-    apX = lpOut;
+    lpY = (1 - a) * x + a * lpY;
+    const v = rho * lpY;
+    const ap = C * v + apX - C * apY;
+    apX = v;
     apY = ap;
     line[idx] = ap;
     idx++;

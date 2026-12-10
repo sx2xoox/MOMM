@@ -1643,13 +1643,46 @@ export interface ShopItem {
   sold: boolean;
 }
 
+/**
+ * 길목에서 실제로 일어난 일 한 가지. 사건을 고른 뒤 화면이 결과 줄로 보여 준다
+ * (확률이 걸린 사건, 무작위로 받은 패처럼 고르기 전에는 알 수 없는 것들).
+ *  n 은 실제로 바뀐 양(회복한 체력, 잃은 체력, 늘어난 최대 체력, 엽전, 깃털), id 는 정의 id.
+ */
+export type RunGain =
+  | { type: 'heal' | 'hurt' | 'maxHp' | 'coins' | 'feathers'; n: number }
+  | { type: 'card' | 'loseCard' | 'skillUp' | 'weaponUp' | 'lore'; id: string }
+  | { type: 'mods'; note: LText }
+  | { type: 'fight'; elite: boolean };
+
 /** 지금 이 기기의 밤손님이 골라야 하는 것 */
 export type Offer =
   | { kind: 'levelup'; options: UpgradeOption[]; rerolls: number; banishes: number; pending: number }
-  | { kind: 'reward'; options: UpgradeOption[]; coins: number; from: NodeKind }
+  | {
+      kind: 'reward';
+      options: UpgradeOption[];
+      coins: number;
+      from: NodeKind;
+      /** 우두머리를 잡고 실제로 회복한 체력 */
+      heal?: number;
+      /** 이 싸움이 판 결과에 보탠 황금알 */
+      eggs?: number;
+    }
   | { kind: 'shop'; items: ShopItem[]; rerollPrice: number }
-  | { kind: 'event'; eventId: string; resolved: number | null; after: LText | null }
-  | { kind: 'rest'; canHeal: boolean; canTrain: boolean };
+  | {
+      kind: 'event';
+      eventId: string;
+      resolved: number | null;
+      after: LText | null;
+      /** 고른 뒤 실제로 일어난 일 (resolved 가 정해진 뒤에만) */
+      gains?: RunGain[];
+    }
+  | {
+      kind: 'rest';
+      canHeal: boolean;
+      canTrain: boolean;
+      /** 단련을 고르면 오르는 것 (연장, 연장이 다 올랐으면 재주 하나). 올릴 것이 없으면 null */
+      train?: UpgradeOption | null;
+    };
 
 export type RunPhase =
   | 'map' // 길목 고르기

@@ -61,9 +61,9 @@ const RUNNER_CAP = 256;
 const DECAL_BURST = 12;
 const DECAL_PER_SEC = 16;
 const DECAL_CELL = 56;
-const DECAL_CELL_MAX = 4;
+const DECAL_CELL_MAX = 2;
 /** 이보다 큰 자국은 한 칸 한도를 따지지 않는다(폭발 그을음, 우두머리의 금) */
-const DECAL_BIG = 34;
+const DECAL_BIG = 28;
 
 const FREEZE_MAX = 0.12;
 const FREEZE_GAP = 0.2;
@@ -159,6 +159,7 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
 
   let lastFreezeAt = -1;
   let lastFreezeLen = 0;
+  let pendingFreeze = 0;
 
   const edges: Edge[] = [];
   for (let i = 0; i < 4; i++) edges.push({ on: false, t: 0, dur: 0.3, strength: 0, from: NaN, color: P.white, seed: 0 });
@@ -271,7 +272,8 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
       if (time - lastFreezeAt < FREEZE_GAP && s <= lastFreezeLen) return;
       lastFreezeAt = time;
       lastFreezeLen = s;
-      host.freeze(s);
+      // 지금 멈추면 맞기 전 그림이 붙잡힌다: 이번 프레임을 다 그린 뒤에 멈춘다
+      pendingFreeze = Math.max(pendingFreeze, s);
     },
     decal,
     light(x, y, radius, color, strength, seconds) {
@@ -600,6 +602,10 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
         const t0 = now();
         g.setTransform(1, 0, 0, 1, 0, 0);
         drawEdges(g, g.canvas.width, g.canvas.height);
+        if (pendingFreeze > 0) {
+          host.freeze(pendingFreeze);
+          pendingFreeze = 0;
+        }
         stats.ms += now() - t0;
       },
     }),
@@ -612,6 +618,7 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
     memory.clear();
     decalCells.clear();
     decalTokens = DECAL_BURST;
+    pendingFreeze = 0;
     groupCount = 0;
     for (let i = 0; i < recents.length; i++) recents[i]!.entry = null;
     for (let i = 0; i < edges.length; i++) edges[i]!.on = false;

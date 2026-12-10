@@ -1,5 +1,4 @@
 /** 연장 24. 네 배로 키운 모습: 쉬는 모습과 쏘는 모습이 번갈아 나온다. 모으는 연장은 시위를 당긴다. */
-import { P } from '@/render/palette';
 import { heldRigs } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
 import { TOOLS, pulse } from '../guests';
@@ -67,7 +66,6 @@ export const section: GallerySection = {
           g.restore();
         });
       }
-      g.fillStyle = P.night;
     };
   },
 };

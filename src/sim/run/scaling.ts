@@ -1,0 +1,195 @@
+/**
+ * 판의 수치: 경마다 닭이 얼마나 세지는가, 낟알이 얼마나 차야 단계가 오르는가, 값은 얼마인가,
+ * 끝난 판이 굴에 무엇을 남기는가. 밸런스를 만질 때는 이 파일부터 본다.
+ */
+import { hashString } from '@/core/rng';
+import type { CardRank, CombatSpec, NodeKind, ObjectiveKind, RunMods } from '../types';
+
+/** 이야기가 끝나는 경 */
+export const LAST_ACT = 5;
+
+/** 경마다 닭의 체력 배율 (초경 = 1) */
+export const ACT_HP: readonly number[] = [1, 1.7, 2.7, 4.2, 6.4];
+/** 끝없는 밤: 오경 뒤로 경마다 이만큼씩 더 곱한다 */
+const ENDLESS_HP_STEP = 1.5;
+const ACT_DAMAGE_STEP = 0.22;
+const ENDLESS_DAMAGE_STEP = 0.25;
+const ACT_SPEED_STEP = 0.02;
+const SPEED_CAP = 1.25;
+/** 밤손님이 하나 늘 때마다: 무리의 예산 · 닭의 체력 · 우두머리의 체력 */
+const CROWD_FLOCK = 0.4;
+const CROWD_HP = 0.55;
+const CROWD_BOSS = 0.7;
+
+export function actHpMul(act: number): number {
+  const a = Math.max(1, Math.floor(act));
+  if (a <= LAST_ACT) return ACT_HP[a - 1];
+  return ACT_HP[LAST_ACT - 1] * Math.pow(ENDLESS_HP_STEP, a - LAST_ACT);
+}
+
+export function actDamageMul(act: number): number {
+  const a = Math.max(1, Math.floor(act));
+  if (a <= LAST_ACT) return 1 + ACT_DAMAGE_STEP * (a - 1);
+  return 1 + ACT_DAMAGE_STEP * (LAST_ACT - 1) + ENDLESS_DAMAGE_STEP * (a - LAST_ACT);
+}
+
+export function actSpeedMul(act: number): number {
+  return Math.min(SPEED_CAP, 1 + ACT_SPEED_STEP * (Math.max(1, Math.floor(act)) - 1));
+}
+
+/** 무리 하나의 위협 예산 */
+export function flockBudget(act: number, nodeIndex: number, mods: RunMods, players: number): number {
+  const base = 10 + 3 * nodeIndex + 9 * (Math.max(1, act) - 1);
+  return base * mods.spawnRate * (1 + CROWD_FLOCK * (Math.max(1, players) - 1));
+}
+
+/** 닭의 체력 배율: 경 × 길목 × 깊이·변덕 × 인원 */
+export function chickenHpMul(act: number, nodeIndex: number, mods: RunMods, players: number): number {
+  return actHpMul(act) * (1 + 0.05 * nodeIndex) * mods.enemyHp * (1 + CROWD_HP * (Math.max(1, players) - 1));
+}
+
+/** 우두머리의 체력 배율: 경 × 깊이·변덕 × 인원 (길목 번호는 타지 않는다) */
+export function bossHpMul(act: number, mods: RunMods, players: number): number {
+  return actHpMul(act) * mods.bossHp * (1 + CROWD_BOSS * (Math.max(1, players) - 1));
+}
+
+export interface FightOrder {
+  seed: string;
+  /** 이 판에서 몇 번째 싸움인가 (0부터). 같은 길목에서 사건이 싸움을 또 불러도 씨앗이 겹치지 않게 */
+  serial: number;
+  biomeId: string;
+  act: number;
+  nodeIndex: number;
+  nodeId: number;
+  kind: CombatSpec['kind'];
+  objective: ObjectiveKind;
+  bossId?: string;
+  eliteId?: string;
+  mods: RunMods;
+  players: number;
+  /** 판 전체에서 지나온 길목 수 */
+  depth: number;
+}
+
+/** 싸움 한 번의 주문서. 같은 주문이면 늘 같은 주문서가 나온다 */
+export function combatSpec(o: FightOrder): CombatSpec {
+  const boss = o.kind === 'boss';
+  const spec: CombatSpec = {
+    seed: hashString(`${o.seed}/fight/${o.act}/${o.nodeId}/${o.serial}`),
+    biomeId: o.biomeId,
+    act: o.act,
+    nodeIndex: o.nodeIndex,
+    kind: o.kind,
+    objective: o.objective,
+    hpMul: boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players),
+    damageMul: actDamageMul(o.act),
+    speedMul: actSpeedMul(o.act),
+    budget: flockBudget(o.act, o.nodeIndex, o.mods, o.players),
+    mods: o.mods,
+    depth: o.depth,
+  };
+  if (o.bossId !== undefined) spec.bossId = o.bossId;
+  if (o.eliteId !== undefined) spec.eliteId = o.eliteId;
+  return spec;
+}
+
+// ── 낟알과 단계 ─────────────────────────────────────────────────────────────
+
+/**
+ * 단계 level 에서 level + 1 로 오르는 데 드는 낟알.
+ * 처음 몇 단계는 금방 오르고(첫 싸움 안에 두 번), 그 뒤로는 한 단계에 4.4 씩 고르게 는다 —
+ * 경이 깊어지며 닭이 불어나는 만큼만 따라가서, 경마다 여덟아홉 단계가 오른다.
+ * 봇으로 잰 낟알(초경 끝까지 570, 오경 끝까지 6060)에 맞춰 초경 끝 11단계, 오경 끝 45단계가 되게 잡았다.
+ * 여럿이면 닭이 느는 만큼(한 명에 +40%) 더 든다 — 무리가 커도 단계가 오르는 박자는 같다.
+ */
+export function xpToNext(level: number, players = 1): number {
+  const l = Math.max(1, Math.floor(level));
+  const solo = XP_FLOOR + XP_STEP * (l - 1) - XP_EARLY * Math.pow(XP_EASE, l - 1);
+  return Math.max(1, Math.round(solo * (1 + CROWD_FLOCK * (Math.max(1, players) - 1))));
+}
+const XP_FLOOR = 46;
+const XP_STEP = 4.4;
+/** 처음 단계들을 싸게 해 주는 몫: 1단계에서 −36, 단계마다 3/4 로 준다 */
+const XP_EARLY = 36;
+const XP_EASE = 0.75;
+
+// ── 엽전과 값 ───────────────────────────────────────────────────────────────
+
+/** 길목을 넘기고 받는 엽전 (배율 적용 전) */
+export function rewardCoins(kind: NodeKind, act: number): number {
+  const a = Math.min(10, Math.max(1, act));
+  switch (kind) {
+    case 'fight':
+      return 10 + 3 * a;
+    case 'hunt':
+      return 18 + 5 * a;
+    case 'boss':
+      return 40 + 10 * a;
+    default:
+      return 0;
+  }
+}
+
+/** 경이 깊을수록 엽전이 많이 돈다. 장터 값도 따라 오른다 */
+export function priceMul(act: number): number {
+  return 1 + 0.25 * (Math.min(10, Math.max(1, act)) - 1);
+}
+
+export const CARD_PRICE: Readonly<Record<CardRank, number>> = Object.freeze({ pi: 30, tti: 55, kkut: 95, gwang: 160 });
+export const UPGRADE_PRICE = 70;
+export const HEAL_PRICE = 25;
+export const REMOVE_PRICE = 40;
+export const REROLL_PRICE = 10;
+/** 장터에서 다시 뽑을 때마다 값이 이만큼 곱해진다 */
+export const REROLL_STEP = 1.5;
+/** 장터 홍시가 채워 주는 체력 (최대 체력 대비) */
+export const SHOP_HEAL = 0.4;
+export const REST_HEAL = 0.35;
+export const REST_HEAL_BOOSTED = 0.5;
+export const BOSS_HEAL = 0.5;
+
+export function price(base: number, act: number, discount: number, costly: boolean): number {
+  const v = base * priceMul(act) * (1 - discount) * (costly ? 1.5 : 1);
+  return Math.max(1, Math.round(v));
+}
+
+// ── 판이 굴에 남기는 것 ─────────────────────────────────────────────────────
+
+/** 길목 하나를 넘길 때 쌓이는 깃털 */
+export function nodeFeathers(act: number): number {
+  return 2 + Math.min(10, Math.max(1, act));
+}
+export const START_FEATHERS = 6;
+export const BOSS_FEATHERS = 22;
+export const WIN_FEATHERS = 60;
+/** 깊이 하나에 깃털 +12% */
+export const DEPTH_FEATHERS = 0.12;
+
+export interface Tally {
+  /** 길목을 넘기며 쌓인 깃털 (nodeFeathers 의 합) */
+  nodeFeathers: number;
+  /** 사건·줍기로 얻은 깃털 */
+  bonusFeathers: number;
+  bossKills: number;
+  won: boolean;
+  /** 깊이 0..20 */
+  depth: number;
+  /** 켠 변덕의 bounty 합 */
+  bounty: number;
+}
+
+export function feathersFor(t: Tally): number {
+  const base = START_FEATHERS + t.nodeFeathers + BOSS_FEATHERS * t.bossKills + (t.won ? WIN_FEATHERS : 0);
+  const mul = (1 + DEPTH_FEATHERS * Math.max(0, t.depth)) * Math.max(0.1, 1 + t.bounty);
+  return Math.max(0, Math.round(base * mul + t.bonusFeathers));
+}
+
+/** 황금알: 깊이 1 이상에서 경의 우두머리마다 하나, 이기면 둘. (처음 잡은 우두머리의 알은 굴이 따로 준다) */
+export function eggsFor(depth: number, actBossKills: number, won: boolean, picked: number): number {
+  return (depth >= 1 ? actBossKills : 0) + (won ? 2 : 0) + Math.max(0, Math.round(picked));
+}
+
+/** 밤눈 경험치: 4초에 1, 넘긴 경마다 40, 이기면 150 */
+export function accountXpFor(seconds: number, actsCleared: number, won: boolean): number {
+  return Math.round(Math.max(0, seconds) / 4) + 40 * Math.max(0, actsCleared) + (won ? 150 : 0);
+}

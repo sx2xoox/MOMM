@@ -4,11 +4,12 @@ import { R, begin, pw, vary } from './_prop';
 
 const rig: PropRig = {
   w: 50,
-  h: 24,
+  h: 21,
   draw(g, kit, seed, shake) {
     begin(g, seed, shake, 0.3);
     const W = pw(kit, 34);
     if (vary(kit, seed, 1) < 0.5) g.scale(-1, 1);
+    g.translate(0, 3.5);
     const trunk = kit.blob([-25, 7.6, -19.6, 2, -17.6, -16, 17.6, -16, 19.6, 2, 25, 7.6, 14, 6, 8, 10, 0, 6.6, -9, 10, -15, 6], 0.4);
     const top = kit.ellipse(0, -16.6, 18, 6.8);
     kit.group(g, [{ path: trunk, fill: R.wood, shade: R.woodShade, shadeDx: 3, shadeDy: -2 }, { path: top, fill: R.cut, shade: R.cutShade, shadeDx: 2, shadeDy: -1.6 }], W);

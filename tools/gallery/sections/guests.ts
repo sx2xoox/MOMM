@@ -1,5 +1,4 @@
 /** 밤손님 8. 줄마다 한 손님: 연장 셋을 들고 한 바퀴 겨누기 · 달리기 · 회피 · 피격 · 반동 · 쓰러짐. 아래는 실제 크기. */
-import { P } from '@/render/palette';
 import { creatureRigs, heldRigs } from '@/render/rigs/index';
 import { GUESTS, guestAt, poseAt, pulse } from '../guests';
 import { cap, makeStage, shadow, wipe } from '../lib';
@@ -18,7 +17,7 @@ const HOLDS: Record<string, readonly [string, string, string]> = {
 };
 
 const ZOOM = 3;
-const CELL_W = 150;
+const CELL_W = 172;
 const CELL_H = 138;
 const LEFT = 70;
 const TOP = 24;
@@ -91,7 +90,6 @@ export const section: GallerySection = {
           guestAt(g, rig, hold, x0 + 92, y, poseAt(t + i, { downed: true }), 1);
         });
       }
-      g.fillStyle = P.night;
     };
   },
 };

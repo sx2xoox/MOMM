@@ -6,11 +6,13 @@ const BASE = [-35, 6, -33, -14, -24, -32, -9, -43, 9, -41, 24, -30, 34, -12, 35,
 
 const rig: PropRig = {
   w: 72,
-  h: 46,
+  h: 40,
   draw(g, kit, seed, shake) {
     begin(g, seed, shake, 0.25);
     const W = pw(kit, 60);
     if (vary(kit, seed, 1) < 0.5) g.scale(-1, 1);
+    // 부딪히는 원(r 34)의 앞쪽까지 몸이 내려와야 앞에 선 밤손님과 사이가 뜨지 않는다
+    g.translate(0, 6);
     const pts = kit.jitter(BASE, 2.6, seed * 17 + 3);
     // 밑변은 흩지 않는다
     for (const i of [0, 7, 8, 9]) {

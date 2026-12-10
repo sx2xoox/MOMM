@@ -127,11 +127,11 @@ const rig: CreatureRig = {
     gust(g, kit, m, -26, -6, 15, P.celadon);
     g.restore();
 
-    // 쓰러지면 방망이는 발치에 굴러 있다
+    // 쓰러지면 방망이는 몸 앞 땅바닥에 굴러 있다
     if (out) {
       g.save();
-      g.translate(26, 4.6);
-      g.rotate(-1.42);
+      g.translate(-16, 12);
+      g.rotate(1.45);
       club(g, kit);
       g.restore();
     }

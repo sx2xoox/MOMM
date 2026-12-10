@@ -429,13 +429,6 @@ export function restoreBuild(
   p.weapon.level = saved.weapon.level;
   p.weapon.awakened = saved.weapon.awakened;
   p.weapon.cd = 0;
-  for (const s of saved.skills) {
-    if (giveSkill(p, s.defId)) {
-      const inst = findSkill(p, s.defId)!;
-      inst.level = s.level;
-      inst.awakened = s.awakened;
-    }
-  }
   for (const c of saved.cards) {
     const def = Cards.find(c.defId);
     if (!def) continue;
@@ -455,6 +448,14 @@ export function restoreBuild(
   } finally {
     restoring = false;
   }
+  // 재주는 패와 족보 뒤에: 재주 칸을 늘려 주는 패·족보가 먼저 서 있어야 다섯째 재주가 떨어지지 않는다
+  for (const s of saved.skills) {
+    if (giveSkill(p, s.defId)) {
+      const inst = findSkill(p, s.defId)!;
+      inst.level = s.level;
+      inst.awakened = s.awakened;
+    }
+  }
 }
 
-const rank = (s: HookSource): number => (s.kind === 'char' ? 0 : s.kind === 'card' ? 1 : 2);
+const rank =(s: HookSource): number => (s.kind === 'char' ? 0 : s.kind === 'card' ? 1 : 2);

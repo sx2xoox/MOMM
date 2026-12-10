@@ -8,23 +8,29 @@ type Common = Pick<ModalLayer, 'gain' | 'at' | 'pan' | 'repeat' | 'filters' | 'd
 
 // ── 울림통 ────────────────────────────────────────────────────────
 
-/** 가죽(막)의 울림. ring 은 맨 아래 울림이 사그라지는 시간, bright 는 윗울림의 양 */
+/**
+ * 가죽(막)의 울림. ring 은 맨 아래 울림이 사그라지는 시간, bright 는 윗울림의 양.
+ * 윗울림을 넉넉히 둔다 — 맨 아래 울림만 크면 작은 스피커에서는 북이 들리지 않는다.
+ */
 export function skinModes(ring: number, bright = 1): Mode[] {
   return [
     [1, 1, ring],
-    [1.59, 0.55 * bright, ring * 0.55],
-    [2.14, 0.32 * bright, ring * 0.4],
-    [2.3, 0.24 * bright, ring * 0.36],
-    [2.65, 0.18 * bright, ring * 0.28],
-    [2.92, 0.13 * bright, ring * 0.24],
-    [3.5, 0.09 * bright, ring * 0.18],
-    [4.06, 0.06 * bright, ring * 0.14],
+    [1.59, 0.85 * bright, ring * 0.75],
+    [2.14, 0.7 * bright, ring * 0.6],
+    [2.3, 0.6 * bright, ring * 0.55],
+    [2.65, 0.5 * bright, ring * 0.48],
+    [2.92, 0.42 * bright, ring * 0.42],
+    [3.16, 0.34 * bright, ring * 0.38],
+    [3.5, 0.28 * bright, ring * 0.32],
+    [4.06, 0.2 * bright, ring * 0.26],
+    [4.6, 0.14 * bright, ring * 0.22],
+    [5.14, 0.1 * bright, ring * 0.18],
   ];
 }
 
 /**
  * 가죽을 친다. 처음에는 가죽이 당겨져 높고(drop 반음), 곧 제 높이로 내려앉는다.
- * slap 은 채나 손바닥이 닿는 소리의 양.
+ * slap 은 채나 손바닥이 닿는 소리의 양, slapHz 는 그 소리의 높이.
  */
 export function skin(
   f: number,
@@ -48,14 +54,14 @@ export function skin(
   if (slap > 0) {
     layers.push({
       kind: 'noise',
-      gain: (rest.gain ?? 1) * slap,
+      gain: (rest.gain ?? 1) * slap * 2.2,
       at: rest.at,
       pan: rest.pan,
       repeat: rest.repeat,
-      env: { a: 0.0005, d: 0.035 },
+      env: { a: 0.0005, d: 0.02 + 26 / slapHz },
       filters: [
-        { type: 'bp', f: slapHz, q: 0.9 },
-        { type: 'hp', f: 500 },
+        { type: 'bp', f: slapHz, q: 0.8 },
+        { type: 'hp', f: Math.min(500, slapHz * 0.3) },
       ],
     });
   }
@@ -107,13 +113,13 @@ export function bamboo(f: number, ring: number, o: Common = {}): Layer[] {
     },
     {
       kind: 'noise',
-      gain: g * 0.9,
+      gain: g * 0.36,
       at: o.at,
       pan: o.pan,
-      env: { a: 0.0002, d: 0.014 },
+      env: { a: 0.0002, d: 0.03 },
       filters: [
-        { type: 'hp', f: 1100 },
-        { type: 'peak', f: 2600, q: 1.5, db: 8 },
+        { type: 'bp', f: 2400, q: 0.7 },
+        { type: 'lp', f: 7000 },
       ],
       repeat: { n: 3, every: 0.0065, decay: 0.6, jitter: 0.3 },
     },
@@ -139,13 +145,16 @@ export const BRASS_PLATE: readonly Mode[] = [
 /** 큰 놋쇠 판(징). 천으로 싼 채로 쳐서 윗울림이 뒤늦게 피어난다 */
 export const BRASS_GONG: readonly Mode[] = [
   [1, 1, 1],
-  [1.98, 0.5, 0.75, 0.04],
-  [2.42, 0.34, 0.6, 0.08],
-  [2.97, 0.3, 0.5, 0.12],
-  [3.6, 0.22, 0.4, 0.16],
-  [4.4, 0.15, 0.32, 0.2],
-  [5.3, 0.1, 0.25, 0.24],
-  [6.5, 0.06, 0.2, 0.28],
+  [1.98, 0.8, 0.78, 0.03],
+  [2.42, 0.62, 0.64, 0.06],
+  [2.97, 0.56, 0.55, 0.09],
+  [3.6, 0.46, 0.46, 0.12],
+  [4.4, 0.38, 0.38, 0.15],
+  [5.3, 0.3, 0.3, 0.18],
+  [6.5, 0.22, 0.24, 0.2],
+  [7.7, 0.15, 0.19, 0.22],
+  [9.1, 0.1, 0.15, 0.24],
+  [10.8, 0.06, 0.12, 0.26],
 ];
 
 /** 작은 종(방울) */

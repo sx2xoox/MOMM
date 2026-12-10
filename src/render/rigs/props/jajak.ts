@@ -1,9 +1,10 @@
 /** 자작나무. 흰 껍질에 검은 눈이 박힌 가는 줄기. 잎은 거의 지고 가지 몇이 남았다. 부서지지 않는다. */
 import type { PropRig } from '../api';
 import type { Part } from '../kit';
-import { R, begin, pw, tube, vary } from './_prop';
+import { R, begin, pw, tube, tufts, vary } from './_prop';
 
 const LEAF = '#c9d2cc';
+const GRASS = '#5c7860';
 
 const rig: PropRig = {
   w: 48,
@@ -40,7 +41,7 @@ const rig: PropRig = {
     // 줄기
     const pts: number[] = [];
     for (let i = 0; i <= 6; i++) pts.push(...at(i / 6));
-    const trunk = tube(kit, pts, (u) => 5.4 - u * 3.2);
+    const trunk = tube(kit, pts, (u) => 5.4 - u * 3.2 + Math.max(0, 0.09 - u) * 22);
     kit.group(g, [{ path: trunk, fill: R.birch, shade: R.birchShade, shadeDx: 2.4, shadeDy: 0 }], W);
     kit.clipped(g, trunk, () => {
       // 가로로 튼 껍질 자국과 눈
@@ -54,9 +55,11 @@ const rig: PropRig = {
       const [kx, ky] = at(0.34);
       g.fillStyle = R.birchMark;
       g.fill(kit.blob([kx - 2.6, ky, kx, ky - 1.9, kx + 2.6, ky, kx, ky + 1.9], 0.5));
-      // 밑동은 거뭇하다
-      g.fill(kit.blob([-8, 6, -6, -2, -2, 1, 1, -3, 4, 0.6, 8, 6], 0.4));
+      // 밑동은 거뭇하게 텄다: 위쪽이 들쭉날쭉한 띠
+      g.fill(kit.poly([-10, 8, -10, -4, -5.4, -8.6, -3.6, -3.6, -1.2, -9.6, 1.2, -4.4, 3.4, -8, 5.6, -3, 10, -6, 10, 8]));
     });
+    // 밑동 둘레의 풀: 줄기가 땅에 박혀 보이게
+    tufts(g, kit, seed, 7, 4.6, GRASS, 3);
     g.restore();
   },
 };

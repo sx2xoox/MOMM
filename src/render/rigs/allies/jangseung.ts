@@ -6,7 +6,7 @@
 import { P } from '../../palette';
 import type { AllyRig } from '../api';
 import type { Part } from '../kit';
-import { TAU, clamp01, ink } from '../creatures/_body';
+import { clamp01, ink } from '../creatures/_body';
 
 const WOOD = '#8a7764';
 const WOOD_SHADE = '#5f5145';
@@ -59,40 +59,46 @@ const rig: AllyRig = {
       }
       // 글씨를 새긴 자리: 세로로 먹 자국 넷(멀리서는 글씨로 읽힌다)
       g.fillStyle = WOOD_LIT;
-      g.fill(kit.poly([-2.6, -19.4, 3.4, -19.6, 3, -3.6, -2.4, -3.4]));
+      g.fill(kit.poly([-2.8, -15.2, 3.6, -15.4, 3.2, -2.6, -2.6, -2.4]));
     });
-    for (let i = 0; i < 4; i++) {
-      const y = -17.6 + i * 3.7;
-      kit.stroke(g, [-1.2, y, 2.2, y + 0.2], 0.9, 0.7, { color: WOOD_DARK, smooth: false, seed: 20 + i, wobble: 0.2 });
-      kit.stroke(g, [0.5, y - 1.1, 0.3 + (i % 2 ? 0.9 : -0.7), y + 1.5], 0.8, 0.4, { color: WOOD_DARK, smooth: false, seed: 30 + i, wobble: 0.2 });
-    }
+    // 획의 짜임을 글자마다 달리한다: 가로·세로, 두 가로, 삐침 둘, 네모
+    const GLYPHS: readonly (readonly number[])[] = [
+      [-1.4, -0.8, 1.6, -0.9, 0.1, -1.5, 0, 1.3],
+      [-1.3, -1.1, 1.5, -1.2, -1.5, 0.6, 1.7, 0.5],
+      [0.2, -1.5, -1.5, 1.2, 0.2, -0.4, 1.7, 1.2],
+      [-1.2, -1.2, 1.4, -1.2, 1.4, -1.2, 1.3, 1.1, -1.2, 1.1, 1.3, 1.1],
+    ];
+    GLYPHS.forEach((gl, i) => {
+      const y = -13.2 + i * 3.1;
+      for (let j = 0; j + 3 < gl.length; j += 4) {
+        kit.stroke(g, [0.4 + gl[j]!, y + gl[j + 1]!, 0.4 + gl[j + 2]!, y + gl[j + 3]!], 0.8, 0.5, { color: WOOD_DARK, smooth: false, seed: 20 + i * 3 + j, wobble: 0.15 });
+      }
+    });
 
-    // ── 금줄: 새끼줄에 흰 종이와 옥빛 헝겊 ──
-    const rope = kit.limb(-7.4, -23.2, 1.15, 7.8, -22.2, 1.15);
-    kit.group(g, [{ path: rope, fill: ROPE }], W * 0.8);
-    for (let i = 0; i < 6; i++) {
-      const x = -6 + i * 2.5;
-      kit.stroke(g, [x, -23.8 + i * 0.07, x + 1, -21.8 + i * 0.07], 0.5, 0.5, { color: '#85774e', smooth: false, profile: 'even', wobble: 0 });
-    }
+    // ── 금줄: 새끼줄에 흰 종이와 옥빛 헝겊. 입 바로 밑이면 혀로 읽히므로 허리께에 두른다 ──
+    const RY = -18.6;
+    const rope = kit.limb(-7.2, RY - 0.4, 1.15, 7.4, RY + 0.4, 1.15);
     const flutter = (i: number): number => Math.sin(t * 2.4 + i * 1.9) * 0.5 + Math.sin(t * 40 + i) * 0.7 * k;
-    const strip = (x: number, len: number, fill: string, i: number): Path2D => {
+    const strip = (x: number, len: number, i: number): Path2D => {
       const f = flutter(i);
-      return kit.poly([x - 1, -22, x + 1, -22, x + 1.2 + f, -22 + len, x + f * 0.6, -22 + len - 1.1, x - 1 + f, -22 + len]);
+      return kit.poly([x - 1, RY, x + 1, RY, x + 1.2 + f, RY + len, x + f * 0.6, RY + len - 1.1, x - 1 + f, RY + len]);
     };
     kit.group(
       g,
       [
-        { path: strip(-4, 4.2, P.paperLit, 0), fill: P.paperLit },
-        { path: strip(4.6, 4.6, P.paperLit, 2), fill: P.paperLit },
-        { path: strip(0.4, 5.4, P.jade, 1), fill: P.jade },
+        { path: strip(-0.6, 3.6, 0), fill: P.paperLit },
+        { path: strip(5.2, 4.2, 2), fill: P.paperLit },
+        { path: strip(-4.6, 5.2, 1), fill: P.jade },
       ],
       W * 0.65,
     );
+    kit.group(g, [{ path: rope, fill: ROPE }], W * 0.8);
+    for (let i = 0; i < 6; i++) {
+      const x = -6 + i * 2.5;
+      kit.stroke(g, [x, RY - 0.9 + i * 0.13, x + 1, RY + 0.7 + i * 0.13], 0.5, 0.5, { color: '#85774e', smooth: false, profile: 'even', wobble: 0 });
+    }
 
     // ── 얼굴 ──
-    // 눈썹: 한 붓에 치켜 올렸다
-    kit.stroke(g, [-6, -37.2, -2.4, -37.8, -0.4, -36], 1.5, 0.7, { color: WOOD_DARK, seed: 4, wobble: 0.2 });
-    kit.stroke(g, [7, -37, 4, -37.8, 2, -36], 1.5, 0.7, { color: WOOD_DARK, seed: 6, wobble: 0.2 });
     // 눈: 평소에는 달빛, 쏠 때는 도깨비불
     const eyeFill = k > 0.05 ? kit.mix(P.moon, P.wisp, Math.min(1, k * 1.6)) : P.moon;
     const er = 2.7 + k * 0.7;
@@ -102,10 +108,18 @@ const rig: AllyRig = {
       g.fill(kit.circle(4.2, -33.6, er + 2.6));
     }
     kit.group(g, [{ path: kit.circle(-3.2, -33.6, er), fill: eyeFill }, { path: kit.circle(4.2, -33.6, er), fill: eyeFill }], W * 0.75);
+    // 눈꺼풀: 안쪽이 처진 빗금 — 눈썹 없이도 노려본다. 쏠 때는 치켜뜬다
     if (k < 0.5) {
+      const lid = 1 - k * 2;
+      for (const [ex, dir] of [[-3.2, -1], [4.2, 1]] as const) {
+        kit.clipped(g, kit.circle(ex, -33.6, er - 0.1), () => {
+          g.fillStyle = WOOD_DARK;
+          g.fill(kit.poly([ex - 4, -38, ex + 4, -38, ex + 4, -34.6 - dir * 1.2 * lid - (1 - lid) * 2, ex - 4, -34.6 + dir * 1.2 * lid - (1 - lid) * 2]));
+        });
+      }
       g.fillStyle = P.ink;
-      g.fill(kit.circle(-2.6, -33.4, 1.05));
-      g.fill(kit.circle(4.8, -33.4, 1.05));
+      g.fill(kit.circle(-2.6, -32.9, 1.05));
+      g.fill(kit.circle(4.8, -32.9, 1.05));
     } else {
       g.fillStyle = P.white;
       g.fill(kit.circle(-3.2, -33.6, er * 0.5));
@@ -139,7 +153,6 @@ const rig: AllyRig = {
       }
     }
     g.restore();
-    void TAU;
   },
 };
 

@@ -89,12 +89,12 @@ const K = (
 ): KindInfo => ({ drag, grav, term, land, life, size, spin, rest });
 
 const INFO: readonly KindInfo[] = [
-  /* dust    */ K(4.6, 0, 0, LAND_NONE, [0.3, 0.52], [5, 9]),
+  /* dust    */ K(4.6, 0, 0, LAND_NONE, [0.26, 0.44], [4, 7]),
   /* smoke   */ K(2.2, -34, 0, LAND_NONE, [0.7, 1.15], [7, 12]),
   /* shell   */ K(1.3, 560, 0, LAND_BOUNCE, [0.9, 1.4], [5, 8], 14, 0.5),
   /* leaf    */ K(2.6, 230, 44, LAND_REST, [1.4, 2.3], [8, 11], 3, 0.7),
   /* ash     */ K(2.0, 70, 24, LAND_REST, [1.0, 1.8], [4, 6], 4, 0.3),
-  /* feather */ K(3.4, 300, 36, LAND_REST, [1.3, 2.2], [8, 11], 5, 0.9),
+  /* feather */ K(2.8, 300, 36, LAND_REST, [1.3, 2.2], [12, 18], 5, 0.9),
   /* ink     */ K(0.5, 660, 0, LAND_SPLAT, [0.45, 0.9], [1.8, 3.2]),
   /* crown   */ K(0.9, 640, 0, LAND_BOUNCE, [1.5, 1.5], [20, 20], 9, 0.45),
   /* snow    */ K(2.4, 90, 30, LAND_DIE, [0.8, 1.4], [2, 3.4], 2),
@@ -749,7 +749,7 @@ export class Particles {
       m++;
     }
     if (m === 0) return;
-    const ow = Math.max(1, 1.3 * s);
+    const ow = Math.max(1, 0.9 * s);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     for (let pass = 0; pass < 2; pass++) {
@@ -1221,18 +1221,27 @@ export class Particles {
 // ── 꼴 ──────────────────────────────────────────────────────────────────────
 // 원점 = 꼴의 가운데, +x = 끝(깃 끝·잎 끝)이 향하는 쪽, 단위 = 월드 단위.
 
-/** 깃털 한 장: 휜 깃판, 한쪽은 그림자 면, 가운데 깃대. 이 게임의 얼굴이다 */
+/** 깃털 한 장: 가늘게 휜 깃판, 한쪽은 그림자 면, 가운데 깃대. 이 게임의 얼굴이다 */
 export function paintFeather(g: G, L: number, wide: number, color: Color, tone: Color, scale = 1): void {
-  const W = L * 0.34 * wide;
-  const ink = Math.max(0.9 / scale, L * 0.075);
-  const x0 = -L * 0.33;
+  const W = L * 0.21 * wide;
+  const ink = Math.max(0.8 / scale, L * 0.045);
+  const x0 = -L * 0.3;
   const x1 = L * 0.5;
+  // 끝이 한쪽으로 휜다
+  const bend = L * 0.11;
+  const upper = (): void => g.bezierCurveTo(-L * 0.2, -W * 1.7, L * 0.26, -W * 1.5 + bend * 0.2, x1, bend);
+  const lower = (): void => g.bezierCurveTo(L * 0.3, W * 1.0 + bend * 0.9, -L * 0.16, W * 1.4, x0, 0);
   const blade = (): void => {
     g.beginPath();
     g.moveTo(x0, 0);
-    g.bezierCurveTo(-L * 0.24, -W * 1.5, L * 0.22, -W * 1.45, x1, -W * 0.08);
-    g.bezierCurveTo(L * 0.3, W * 1.25, -L * 0.2, W * 1.3, x0, 0);
+    upper();
+    lower();
     g.closePath();
+  };
+  const shaft = (to: number): void => {
+    g.beginPath();
+    g.moveTo(-L * 0.5, -L * 0.02);
+    g.quadraticCurveTo(L * 0.05, -L * 0.03, to, bend * (to / x1) * 0.92);
   };
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -1241,10 +1250,8 @@ export function paintFeather(g: G, L: number, wide: number, color: Color, tone: 
   g.lineWidth = ink * 2;
   blade();
   g.stroke();
-  g.beginPath();
-  g.moveTo(-L * 0.5, 0);
-  g.lineTo(x0, 0);
-  g.lineWidth = ink * 2 + Math.max(0.6 / scale, L * 0.05);
+  shaft(x0 + L * 0.05);
+  g.lineWidth = ink * 2 + Math.max(0.6 / scale, L * 0.045);
   g.stroke();
   // 깃판
   blade();
@@ -1253,25 +1260,25 @@ export function paintFeather(g: G, L: number, wide: number, color: Color, tone: 
   // 그림자 면: 깃대 아래쪽
   g.beginPath();
   g.moveTo(x0, 0);
-  g.lineTo(x1, -W * 0.08);
-  g.bezierCurveTo(L * 0.3, W * 1.25, -L * 0.2, W * 1.3, x0, 0);
+  g.quadraticCurveTo(L * 0.1, -L * 0.01, x1, bend);
+  lower();
   g.closePath();
   g.fillStyle = tone;
   g.fill();
   // 깃대와 깃촉
-  g.strokeStyle = secondTone(tone, 0.34);
-  g.lineWidth = Math.max(0.6 / scale, L * 0.05);
-  g.beginPath();
-  g.moveTo(-L * 0.5, 0);
-  g.lineTo(L * 0.4, -W * 0.06);
+  g.strokeStyle = secondTone(tone, 0.4);
+  g.lineWidth = Math.max(0.6 / scale, L * 0.045);
+  shaft(L * 0.42);
   g.stroke();
-  // 깃판의 갈라진 틈 하나 (넓게 보일 때만)
-  if (wide > 0.8 && L * scale >= 9) {
+  // 깃판의 갈라진 틈 (넓게 보일 때만)
+  if (wide > 0.8 && L * scale >= 10) {
     g.strokeStyle = INK;
-    g.lineWidth = Math.max(0.5 / scale, L * 0.035);
+    g.lineWidth = Math.max(0.5 / scale, L * 0.03);
     g.beginPath();
-    g.moveTo(L * 0.16, -W * 0.95);
-    g.lineTo(L * 0.06, -W * 0.28);
+    g.moveTo(L * 0.2, -W * 1.02);
+    g.lineTo(L * 0.1, -W * 0.3);
+    g.moveTo(L * 0.02, W * 0.98);
+    g.lineTo(L * 0.1, W * 0.36);
     g.stroke();
   }
 }

@@ -30,9 +30,9 @@ export const R = {
   ironDark: '#363a44',
   ironLit: '#8b93a0',
   // 부서지는 것
-  onggi: '#9a6750',
-  onggiShade: '#6f4637',
-  onggiLit: '#c08c70',
+  onggi: '#8f6b5b',
+  onggiShade: '#674b41',
+  onggiLit: '#b5917d',
   straw: '#cdb572',
   strawShade: '#9d8751',
   strawLit: '#e6d49a',
