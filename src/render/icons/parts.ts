@@ -154,3 +154,14 @@ export function person(k: MotifKit, x: number, y: number, s: number, c: string, 
   return parts;
 }
 
+/** 닭 발자국. 원점 = 발바닥, 발가락은 위(−y)로 */
+export function footParts(k: MotifKit, x: number, y: number, s: number, rot: number, c: string): Part[] {
+  const p = (pts: number[]): number[] => k.place(pts, x, y, rot, s);
+  const toe = (a: number, len: number): Part => {
+    const e = p([Math.sin(a) * len, -Math.cos(a) * len]);
+    const o = p([0, 0]);
+    return k.part(k.limb(o[0]!, o[1]!, 2.9 * s, e[0]!, e[1]!, 1.1 * s), c, 0);
+  };
+  const o = p([0, 0]);
+  return [toe(-0.92, 19), toe(0, 24), toe(0.92, 19), toe(PI, 8), k.part(k.disc(o[0]!, o[1]!, 4.2 * s, 2), c, 0)];
+}

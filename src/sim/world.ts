@@ -28,7 +28,7 @@ import type {
   WorldView,
 } from './types';
 import type { Color } from '@/render/look';
-import { SB_CHILL, SB_SLOW } from './internal';
+import { SB_CHILL, SB_SLOW, STATUS_IDS } from './internal';
 import type { Flock, SimAlly, SimEnemy, SimPickup, SimPlayer, SimProjectile, SimProp, SimZone } from './internal';
 import { NetOutbox } from './net';
 import type {
@@ -48,7 +48,7 @@ import { EnemyGrid } from './grid';
 import { blockedAt, buildArena, playerStart, PropGrid } from './arena';
 import { EnemyCtxImpl } from './ctx';
 import { dispatch, enterNode } from './build';
-import { damageEnemy, drainKills, notifyKill, strikePlayers } from './damage';
+import { damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
 import type { PendingKill } from './damage';
 import { makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
 import { updateFlocks } from './flocks';
@@ -637,6 +637,43 @@ export class World implements WorldView {
     return e;
   }
 
+  /**
+   * [방장] 살아 있는 닭 전부의 스냅숏을 뜬다. out 에 든 객체를 다시 쓰므로 틱마다 불러도 쌓이지 않는다
+   * (보내기 전에 직렬화할 것 — 다음 호출이 같은 객체를 덮어쓴다).
+   */
+  snapshotEnemies(out: NetEnemyState[] = []): NetEnemyState[] {
+    const arr = this.enemies;
+    let k = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.dead) continue;
+      let s = out[k];
+      if (s === undefined) s = out[k] = { id: 0, x: 0, y: 0, hp: 0, anim: 'idle', facing: 1, crow: 0, afflicted: 0, boss: null };
+      s.id = e.id;
+      s.x = e.x;
+      s.y = e.y;
+      s.hp = e.hp;
+      s.anim = e.anim;
+      s.facing = e.facing;
+      s.crow = e.crow;
+      s.afflicted = e.afflicted;
+      const b = e.boss;
+      if (b === null) {
+        s.boss = null;
+      } else {
+        const nb = s.boss ?? (s.boss = { phase: 0, invuln: false, introT: 0, bark: null, barkT: 0 });
+        nb.phase = b.phase;
+        nb.invuln = b.invuln;
+        nb.introT = b.introT;
+        nb.bark = b.bark;
+        nb.barkT = b.barkT;
+      }
+      k++;
+    }
+    out.length = k;
+    return out;
+  }
+
   /** [손님] 닭 하나의 스냅숏을 받아 적는다 (보간은 net 쪽 몫) */
   applyEnemyState(s: NetEnemyState): void {
     const e = this.enemyById.get(s.id);
@@ -653,7 +690,30 @@ export class World implements WorldView {
     e.facing = s.facing;
     e.crow = s.crow;
     e.crowing = s.crow > 0;
-    e.afflicted = s.afflicted;
+    if (e.afflicted !== s.afflicted) {
+      // 그리는 쪽은 statuses 를 읽는다: 비트에 맞춰 "걸려 있다 / 없다"만 맞춰 둔다
+      e.afflicted = s.afflicted;
+      for (const id of STATUS_IDS) {
+        const on = (s.afflicted & STATUS_BIT[id]) !== 0;
+        const st = e.statuses[id];
+        if (on) {
+          if (st === undefined) e.statuses[id] = { t: 1, power: 1, stacks: 1, by: -1 };
+          else if (st.t <= 0) st.t = 1;
+        } else if (st !== undefined) {
+          st.t = 0;
+        }
+      }
+    }
+    const b = s.boss;
+    if (b && e.boss !== null) {
+      const mine = e.boss;
+      if (mine.phase !== b.phase) mine.phaseT = 0;
+      mine.phase = b.phase;
+      mine.invuln = b.invuln;
+      mine.introT = b.introT;
+      mine.bark = b.bark;
+      mine.barkT = b.barkT;
+    }
   }
 
   /** [손님] 닭이 쓰러졌거나 사라졌다. 이 기기의 밤손님이 잡았다면 onKill 훅이 돈다 */

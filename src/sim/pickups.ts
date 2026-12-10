@@ -45,7 +45,7 @@ export function spawnPickup(w: World, kind: PickupKind, x: number, y: number, va
   }
   w.pickups.push(p);
   if (kind === 'xp') w.xpAlive++;
-  if (w.outbox.enabled) w.outbox.pickupSpawns.push({ id: p.id, kind, x, y, value });
+  if (w.isHost && w.outbox.enabled) w.outbox.pickupSpawns.push({ id: p.id, kind, x, y, value });
   return p;
 }
 

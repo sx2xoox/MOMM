@@ -2,7 +2,7 @@
  * 캔버스를 CSS 칸 크기 × 기기 화소 비율에 맞춰 두고 그려 주는 훅.
  * 칸 크기가 바뀌면 다시 그린다. animate 면 보이는 동안 매 프레임 그린다.
  */
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { RefObject } from 'preact';
 
 export type CanvasPaint = (g: CanvasRenderingContext2D, w: number, h: number, t: number) => void;
@@ -20,7 +20,8 @@ export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate 
   const paintRef = useRef(paint);
   paintRef.current = paint;
 
-  useEffect(() => {
+  // 화면에 나오기 전에 첫 장을 그린다(빈 칸이 한 번 깜박이지 않게)
+  useLayoutEffect(() => {
     const cv = ref.current;
     if (!cv) return;
     const g = cv.getContext('2d');

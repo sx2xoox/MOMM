@@ -37,7 +37,7 @@ function cloud(g: IconG, k: MotifKit, fill: string): void {
     k.part(k.disc(-13, 1, 9, 1), fill, 0),
     k.part(k.disc(-3, -6, 12, 2), fill, 0),
     k.part(k.disc(11, -1, 10.5, 3), fill, 0),
-    k.part(k.box(0, 6, 42, 10, 0, 5), fill, 0.9, k.P.indigo),
+    k.part(k.box(0, 6, 42, 10, 0, 5), fill, 0.9, k.P.indigoLit),
   ]);
   // 칼로 파낸 구름 무늬
   const line = k.P.paperLit;
@@ -49,7 +49,8 @@ function cloud(g: IconG, k: MotifKit, fill: string): void {
 def('stormcloud', '먹구름', ['벼락을 품고', '비가 온다', '구름 둘'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.violet;
-  const dark = P.indigoLit;
+  // 밤 바탕에서도 덩어리가 보일 만큼만 어둡다
+  const dark = k.mix(P.indigoLit, P.violet, 0.3);
   if (v === 0) {
     k.put(g, [boltPart(k, c, 1, 9, 0.05, 0.66)]);
     k.at(g, 0, -11, 0, 1.12, (q) => cloud(g, q, dark));

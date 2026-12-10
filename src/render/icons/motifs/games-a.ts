@@ -221,32 +221,32 @@ def('gonggi', '공깃돌', ['다섯 알', '던져 올린다'], (g, v, tint, k) =
   if (v === 1) k.put(g, [k.part(k.ribbon([-12, 4, -12, -1], 2.6, 1), c, 0), k.part(k.ribbon([3, -7, 3, -11], 2.6, 1), c, 0), k.part(k.ribbon([14, 8, 14, 3], 2.6, 1), c, 0)], k.w * 0.7);
 });
 
-def('ganggangsullae', '강강술래', ['여섯이 돈다', '달 아래 여덟', '감아 든다'], (g, v, tint, k) => {
+def('ganggangsullae', '강강술래', ['손을 잡았다', '달 아래', '둥글게 돈다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.moon;
-  const dancer = (a: number, r: number, s: number, fill: string): Part[] => {
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    return [
-      k.part(k.poly([ca * (r + 9.5 * s) - sa * 6 * s, sa * (r + 9.5 * s) + ca * 6 * s, ca * (r + 9.5 * s) + sa * 6 * s, sa * (r + 9.5 * s) - ca * 6 * s, ca * (r - 2 * s), sa * (r - 2 * s)]), fill, 0),
-      k.part(k.disc(ca * (r - 4.5 * s), sa * (r - 4.5 * s), 3.3 * s, 2), P.inkSoft, 0),
-    ];
-  };
+  const other = k.mix(c, P.indigoLit, 0.32);
   if (v === 2) {
+    // 위에서 본 원무: 치마가 꽃잎처럼 돈다
+    const dancer = (a: number, r: number, fill: string): Part[] => {
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      return [
+        k.part(k.poly([ca * (r + 10) - sa * 6.6, sa * (r + 10) + ca * 6.6, ca * (r + 10) + sa * 6.6, sa * (r + 10) - ca * 6.6, ca * (r - 2), sa * (r - 2)]), fill, 0),
+        k.part(k.disc(ca * (r - 4.5), sa * (r - 4.5), 3.5, 2), P.ashDark, 0),
+      ];
+    };
+    k.put(g, [k.part(k.annulus(0, 0, 13.6, 11), P.henCream, 0)], k.w * 0.6);
     const parts: Part[] = [];
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8;
-      parts.push(...dancer(1 + t * 8.2, 6 + t * 10.5, 0.62 + t * 0.3, i % 2 ? c : k.darken(c, 0.2)));
-    }
+    for (let i = 0; i < 6; i++) parts.push(...dancer((i / 6) * TAU - PI / 2, 15.5, i % 2 ? c : other));
     k.put(g, parts);
     return;
   }
-  const n = v === 0 ? 6 : 8;
-  k.put(g, [k.part(k.annulus(0, 0, v === 0 ? 13 : 14, v === 0 ? 10.6 : 11.8), P.henCream, 0)], k.w * 0.6);
-  const parts: Part[] = [];
-  for (let i = 0; i < n; i++) parts.push(...dancer((i / n) * TAU - PI / 2, 15, v === 0 ? 1 : 0.86, i % 2 ? c : k.darken(c, 0.2)));
-  k.put(g, parts);
-  if (v === 1) k.put(g, [k.part(k.disc(0, 0, 6.4, 2, 0.01), P.gardeniaLit, 0.4)], k.w * 0.8);
+  if (v === 1) k.put(g, [k.part(k.disc(0, -13, 14.5, 2, 0.012), P.gardeniaLit, 0.6)]);
+  const s = v === 0 ? 1.12 : 0.9;
+  const y = v === 0 ? 19 : 26;
+  const gap = v === 0 ? 18.5 : 17;
+  k.put(g, [...person(k, -gap, y, s, other, -0.06, 'out'), ...person(k, gap, y, s, other, 0.06, 'out')]);
+  k.put(g, person(k, 0, y + 1, s * 1.04, c, 0, 'out'));
 });
 
 def('geune', '그네', ['그네를 탄다', '빈 그네'], (g, v, tint, k) => {

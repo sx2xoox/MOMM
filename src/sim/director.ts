@@ -10,7 +10,7 @@ import type { Flock, SimEnemy } from './internal';
 import { blockedAt, bossStart } from './arena';
 import { dispatch } from './build';
 import { hurtPlayer } from './damage';
-import { spawnEnemy } from './enemies';
+import { announceSpawn, spawnEnemy } from './enemies';
 import { addRandomAffixes, joinFlock, newFlock } from './flocks';
 import { collectAllNow, pullAllPickups } from './pickups';
 import { clearEnemyShots } from './projectiles';
@@ -205,6 +205,8 @@ export function spawnFlock(
   const head = f.members[0];
   if (head.def.noLeader !== true) head.leader = true;
   if (tracked && w.director !== null) w.director.mine.add(f);
+  // 무리와 서열이 정해졌으니 다른 기기에 보낼 편지를 고쳐 쓴다
+  if (w.outbox.enabled) for (const m of f.members) announceSpawn(w, m);
   return f;
 }
 
@@ -214,7 +216,10 @@ function sendFlock(w: World, budget: number, tracked: boolean): number {
   const f = spawnFlock(w, members, at.x, at.y, tracked);
   if (f === null) return 0;
   const head = f.members[0];
-  if (head.leader && w.rng.chance(w.mods.eliteChance)) addRandomAffixes(w, head, 1);
+  if (head.leader && w.rng.chance(w.mods.eliteChance)) {
+    addRandomAffixes(w, head, 1);
+    announceSpawn(w, head);
+  }
   return f.members.length;
 }
 
@@ -318,6 +323,7 @@ function placeMark(w: World, spec: CombatSpec): void {
   mark.elite = true;
   mark.leader = true;
   addRandomAffixes(w, mark, 2);
+  announceSpawn(w, mark);
   d.markId = mark.id;
 }
 

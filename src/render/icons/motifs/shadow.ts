@@ -12,9 +12,10 @@ const PI = Math.PI;
 const TAU = PI * 2;
 
 /** 그림자 덩어리의 색 */
-const darkOf = (k: MotifKit): string => k.mix(k.P.indigo, k.P.ink, 0.4);
+// 그림자의 어둠은 기운 색을 먹으로 누른 것. 밤 바탕(쪽빛 검정)보다는 밝아야 덩어리가 보인다
+const darkOf = (k: MotifKit, c: string): string => k.mix(c, k.P.ink, 0.62);
 /** 어두운 부품: 왼쪽 위에 빛 면 */
-const dusk = (k: MotifKit, path: Path2D, rim: string, depth = 0.9): Part => k.part(path, darkOf(k), -depth, rim);
+const dusk = (k: MotifKit, path: Path2D, rim: string, depth = 0.9): Part => k.part(path, darkOf(k, rim), -depth * 1.25, rim);
 
 def('inkblot', '먹 얼룩', ['한 방울', '흘러내린다', '세 방울'], (g, v, tint, k) => {
   const c = tint ?? k.P.shade;
@@ -41,7 +42,7 @@ def('eclipse', '해 가림', ['다 가렸다', '반쯤 가렸다', '빛 한 점'
     k.put(g, [dusk(k, k.disc(7, 6, 17, 3, 0.01), c, 0.6)]);
   } else {
     k.put(g, [k.part(k.annulus(0, 1, 21, 17.2), hot, 0)]);
-    k.flat(g, k.disc(0, 1, 17.2, 3, 0.01), darkOf(k));
+    k.flat(g, k.disc(0, 1, 17.2, 3, 0.01), darkOf(k, c));
     k.put(g, [k.part(k.spark(14.5, -13.5, 11.5, 0.2, 0.24), hot, 0)]);
   }
 });
@@ -185,6 +186,6 @@ def('crow', '까마귀', ['앉았다', '운다', '날아간다'], (g, v, tint, k
     return;
   }
   k.put(g, [k.part(k.bar(-25, 19, 25, 17, 2.4), P.henBrown, 0), k.part(k.bar(10, 18, 19, 11, 1.4), P.henBrown, 0)]);
-  k.at(g, 1, 0, v === 1 ? -0.22 : 0, 1.12, (q) => perchBird(g, q, { body: darkOf(q), rim: c, tail: 21, open: v === 1 }));
+  k.at(g, 1, 0, v === 1 ? -0.22 : 0, 1.12, (q) => perchBird(g, q, { body: darkOf(q, c), rim: c, tail: 21, open: v === 1 }));
   if (v === 1) k.put(g, [k.part(k.ribbon([-22, -24, -25, -19], 2.6, 1.2), c, 0), k.part(k.ribbon([-16, -27, -17, -22], 2.6, 1.2), c, 0)], k.w * 0.7);
 });

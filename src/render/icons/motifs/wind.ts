@@ -224,7 +224,7 @@ function swallow(g: IconG, k: MotifKit, c: string, seed: boolean): void {
 }
 
 def('swallow', '제비', ['내리꽂는다', '두 마리', '박씨를 물고'], (g, v, tint, k) => {
-  const c = tint ?? k.P.indigoLit;
+  const c = tint ?? k.mix(k.P.indigoLit, k.P.ice, 0.25);
   if (v === 1) {
     k.at(g, -7, 11, 0.1, 0.62, (q) => swallow(g, q, c, false));
     k.at(g, 5, -6, -0.25, 0.52, (q) => swallow(g, q, c, false));

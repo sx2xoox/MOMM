@@ -9,7 +9,7 @@
  *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
  */
 import type { Anim } from '@/render/look';
-import type { Element, FxEvent, KillEvent, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
+import type { Element, FxEvent, KillEvent, LText, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
 import type { ZoneVisual } from '@/render/look';
 
 /** 확률·스탯 계산이 끝난 상태이상 */
@@ -132,7 +132,16 @@ export type NetFlockEvent =
   | { type: 'crowCut'; slot: number; x: number; y: number }
   | { type: 'dawn' };
 
-/** 닭 하나의 스냅숏(방장 → 손님). 보간은 net 쪽이 한다 */
+/** 우두머리 체력바가 읽는 값 (방장 → 손님) */
+export interface NetBossState {
+  phase: number;
+  invuln: boolean;
+  introT: number;
+  bark: LText | null;
+  barkT: number;
+}
+
+/** 닭 하나의 스냅숏(방장 → 손님). 보간은 net 쪽이 한다. world.snapshotEnemies 가 뜨고 world.applyEnemyState 가 받는다 */
 export interface NetEnemyState {
   id: number;
   x: number;
@@ -143,6 +152,8 @@ export interface NetEnemyState {
   crow: number;
   /** 걸려 있는 상태이상 비트 */
   afflicted: number;
+  /** 우두머리일 때만 */
+  boss: NetBossState | null;
 }
 
 /** 밤손님 하나의 스냅숏(주인 기기 → 모두) */

@@ -57,7 +57,8 @@ export function pickNext(from: Box, boxes: readonly Box[], dir: Dir): number {
     let near: number;
     if (horizontal) near = sign > 0 ? b.x - (from.x + from.w) : from.x - (b.x + b.w);
     else near = sign > 0 ? b.y - (from.y + from.h) : from.y - (b.y + b.h);
-    const far = near + (horizontal ? b.w : b.h);
+    // 진행 방향으로 겹쳐 있는 것은 "더 가까운 줄"이 될 수 없다
+    const far = near < 0 ? Infinity : near + (horizontal ? b.w : b.h);
     // 겹쳐 있으면 중심끼리의 거리로 본다
     if (near < 0) near = ahead * 0.5;
 

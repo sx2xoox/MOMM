@@ -172,9 +172,14 @@ export function spawnEnemy(w: World, defId: string, x: number, y: number, opts?:
   return e;
 }
 
+/**
+ * 함께하기: 새로 나온 닭을 다른 기기에 알린다.
+ * 내보낸 뒤 같은 틱 안에 무리·대장·수식어가 정해지는 닭은 그 뒤에 한 번 더 부른다 — 아직 보내지 않은 편지를 고쳐 쓴다.
+ */
 export function announceSpawn(w: World, e: SimEnemy): void {
   if (!w.outbox.enabled) return;
-  w.outbox.enemySpawns.push({
+  const list = w.outbox.enemySpawns;
+  const n = {
     id: e.id,
     defId: e.defId,
     boss: e.boss !== null,
@@ -188,7 +193,14 @@ export function announceSpawn(w: World, e: SimEnemy): void {
     affixes: e.affixes.slice(),
     scale: e.scale,
     spawnT: e.spawnT,
-  });
+  };
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].id === e.id) {
+      list[i] = n;
+      return;
+    }
+  }
+  list.push(n);
 }
 
 /**

@@ -51,7 +51,7 @@ export const SRC_SHOCK: SourceRef = Object.freeze({ kind: 'status', id: 'shock' 
 export const SRC_THORNS: SourceRef = Object.freeze({ kind: 'env', id: 'thorns' });
 export const SRC_ENV: SourceRef = Object.freeze({ kind: 'env', id: 'world' });
 
-const STATUS_BIT: Record<StatusId, number> = {
+export const STATUS_BIT: Record<StatusId, number> = {
   burn: SB_BURN,
   poison: SB_POISON,
   chill: SB_CHILL,
@@ -282,9 +282,10 @@ export function damageEnemy(
     e.hp -= applied;
     e.flashT = 0.12;
     if (slot >= 0) e.lastHitSlot = slot;
-    if (e.crowing && e.crow > 0) {
+    if (e.crowing) {
+      // 우는 동안은 0 까지 깎지 않는다: crow > 0 이 "울고 있다"는 표시다 (게이지 표시, 끊기 판정)
       e.crow -= (applied / e.maxHp) * 1.5;
-      if (e.crow < 0) e.crow = 0;
+      if (e.crow < 0.001) e.crow = 0.001;
     }
     if (e.moveS === 0 && e.def.move.kind === 'ambush') e.moveS = 1;
     const def = e.def;
@@ -563,7 +564,7 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
     e.teleZone.dead = true;
     e.teleZone = null;
   }
-  const crowCut = e.crowing && e.crow > 0 && slot >= 0;
+  const crowCut = e.crowing && slot >= 0;
   const ev: KillEvent = {
     defId: e.defId,
     x: e.x,

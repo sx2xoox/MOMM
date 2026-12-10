@@ -45,7 +45,10 @@ function growBuild(world: World, level: number): void {
   world.levelUp(level);
 }
 
-function playFight(spec: Partial<CombatSpec>, opts: { players?: number; maxSeconds: number; seed?: number }): FightResult {
+function playFight(
+  spec: Partial<CombatSpec>,
+  opts: { players?: number; maxSeconds: number; seed?: number; care?: number; still?: boolean },
+): FightResult {
   const { world, log } = makeTestWorld({ seed: opts.seed ?? 11, players: opts.players ?? 1, idle: false, props: true, spec });
   let level = 1;
   let need = 10;
@@ -54,7 +57,18 @@ function playFight(spec: Partial<CombatSpec>, opts: { players?: number; maxSecon
   let ticks = 0;
   const frames: ReturnType<typeof botInputs> = [];
   while (ticks < limit && !log.cleared && !log.wiped) {
-    world.step(botInputs(world, frames));
+    botInputs(world, frames, opts.care ?? 1);
+    if (opts.still === true) {
+      // 제자리에서 겨누고 쏘기만 한다
+      for (const f of frames) {
+        if (f) {
+          f.mx = 0;
+          f.my = 0;
+          f.dash = false;
+        }
+      }
+    }
+    world.step(frames);
     world.fx.length = 0;
     ticks++;
     if (log.xp - have >= need) {
@@ -132,5 +146,40 @@ describe('봇이 기준 콘텐츠로 싸운다', () => {
       if (r.cleared) cleared++;
     }
     console.log(`[bot] 섬멸 여섯 판 중 ${cleared}판 이김`);
+  });
+});
+
+/**
+ * 눈썰미를 낮춘 봇: 탄·돌진·장판의 절반(또는 전부)을 못 보고 지나친다.
+ * 사람이 받을 만한 피해를 가늠하는 숫자다 — 여기서는 지든 이기든 끝나기만 하면 된다.
+ */
+describe('서툰 봇', () => {
+  const fights: Array<[string, Partial<CombatSpec>, number]> = [
+    ['섬멸', { objective: 'purge', budget: 12 }, 300],
+    ['버티기', { objective: 'survive', budget: 10 }, 120],
+    ['울음 끊기', { objective: 'silence', budget: 10 }, 300],
+    ['우두머리', { objective: 'boss', kind: 'boss', nodeIndex: 7 }, 420],
+  ];
+  for (const care of [0.5, 0]) {
+    it(`눈썰미 ${care}`, () => {
+      let taken = 0;
+      for (const [name, spec, maxSeconds] of fights) {
+        const r = playFight(spec, { maxSeconds, care });
+        report(`${name} (눈썰미 ${care})`, r);
+        expect(r.ended).toBe(true);
+        taken += r.damageTaken;
+      }
+      // 못 본 것에는 맞는다: 닭의 공격이 실제로 아프다는 확인이기도 하다
+      expect(taken).toBeGreaterThan(0);
+    });
+  }
+
+  it('제자리에 서서 쏘기만 하면 버티지 못한다', () => {
+    for (const [name, spec, maxSeconds] of fights) {
+      const r = playFight(spec, { maxSeconds, still: true });
+      report(`${name} (서서 쏘기)`, r);
+      expect(r.ended).toBe(true);
+      expect(r.damageTaken).toBeGreaterThan(0);
+    }
   });
 });

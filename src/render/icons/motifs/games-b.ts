@@ -215,7 +215,7 @@ def('gossaum', '고싸움', ['고가 맞붙는다', '고 하나'], (g, v, tint, 
 
 def('ssireum', '씨름', ['샅바', '맞잡은 샅바'], (g, v, tint, k) => {
   const P = k.P;
-  const c = tint ?? P.indigoLit;
+  const c = tint ?? k.mix(P.indigoLit, P.ice, 0.3);
   const sash = (q: MotifKit, fill: string): void => {
     q.put(g, [q.part(q.ribbon([-3, 15, -8, 21, -7, 28], 6.5, 4, { wobble: 0.3, profile: 'even' }), fill, 0), q.part(q.ribbon([3, 15, 10, 20, 12, 27], 6.5, 4, { wobble: 0.3, profile: 'even' }), fill, 0)]);
     q.put(g, [q.part(q.annulus(0, -3, 19.5, 12.5), fill, 0.9)]);

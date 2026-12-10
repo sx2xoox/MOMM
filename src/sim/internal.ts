@@ -19,6 +19,7 @@ import type {
   SourceRef,
   StatMod,
   StatusApply,
+  StatusId,
   Zone,
 } from './types';
 import type { Stats } from './stats';
@@ -52,6 +53,8 @@ export const SB_SHOCK = 16;
 export const SB_CURSE = 32;
 export const SB_STUN = 64;
 export const SB_SLOW = 128;
+/** 상태이상 id 전부 (비트 순서) */
+export const STATUS_IDS: readonly StatusId[] = ['burn', 'poison', 'chill', 'freeze', 'shock', 'curse', 'stun', 'slow'];
 
 export interface SimPlayer extends Player {
   stats: Stats;

@@ -35,26 +35,26 @@ function whiskers(g: IconG, k: MotifKit, x: number, y: number, len: number): voi
 def('jokjebi', '족제비', VS, (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.paperAged;
-  const head = k.blob([-19, -2, -15, -15, 0, -19, 15, -15, 19, -2, 13, 13, 0, 21, -13, 13], 0.55);
+  const head = k.blob([-17, -4, -14, -16, 0, -20, 14, -16, 17, -4, 11, 12, 0, 23, -11, 12], 0.5);
   k.put(g, [
     // 머리띠 끝이 날린다
-    k.part(k.ribbon([15, -11, 23, -15, 28, -10], 5.5, 2.8, { wobble: 0.3 }), P.indigoLit, 0),
-    k.part(k.ribbon([15, -9, 22, -5, 25, 3], 5.5, 2.6, { wobble: 0.3 }), P.indigoLit, 0),
-    k.part(k.disc(-15, -15, 6.8, 2), c, 0),
-    k.part(k.disc(15, -15, 6.8, 4), c, 0),
+    k.part(k.ribbon([14, -12, 22, -16, 28, -11], 5.5, 2.8, { wobble: 0.3 }), P.indigoLit, 0),
+    k.part(k.ribbon([14, -10, 21, -6, 25, 2], 5.5, 2.6, { wobble: 0.3 }), P.indigoLit, 0),
+    k.part(k.disc(-15.5, -13, 5.6, 2), c, 0),
+    k.part(k.disc(15.5, -13, 5.6, 4), c, 0),
     k.part(head, c, 0),
   ]);
-  k.flat(g, k.disc(-15.5, -15.5, 3.2, 1), k.darken(c, 0.3));
+  k.flat(g, k.disc(-16.2, -13.4, 2.6, 1), k.darken(c, 0.3));
   k.clipped(g, head, () => {
-    k.flat(g, k.oval(0, 15, 12.5, 12.5), P.paperLit);
-    k.flat(g, k.box(0, -10.5, 46, 7, -0.04), P.indigoLit);
+    k.flat(g, k.oval(0, 17, 11, 14), P.paperLit);
+    k.flat(g, k.box(0, -11.5, 46, 7, -0.04), P.indigoLit);
   });
   k.veil(g, head);
-  k.put(g, [k.part(k.box(17, -10.5, 5.5, 8, 0.1, 2), P.jade, 0)], k.w * 0.75);
-  eyes(g, k, 7.5, -0.5, 2.7, v === 1);
-  k.flat(g, k.oval(0, 8, 3.3, 2.4), P.ink);
-  k.hair(g, [-5.5, 13, -2.5, 15, 0, 11.5, 2.5, 15, 5.5, 13], 1.3, 1.1, { profile: 'even' });
-  whiskers(g, k, 9, 10, 9);
+  k.put(g, [k.part(k.box(16, -11.5, 5.5, 8, 0.1, 2), P.jade, 0)], k.w * 0.75);
+  eyes(g, k, 7, -1.5, 2.7, v === 1);
+  k.flat(g, k.oval(0, 10, 3.3, 2.4), P.ink);
+  k.hair(g, [-5, 15, -2.3, 17, 0, 13.5, 2.3, 17, 5, 15], 1.3, 1.1, { profile: 'even' });
+  whiskers(g, k, 8, 12, 9);
 });
 
 def('yeou', '여우', VS, (g, v, tint, k) => {

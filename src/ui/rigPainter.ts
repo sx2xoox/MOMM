@@ -25,8 +25,6 @@ const FILL_W = 0.86;
 const FILL_H = 0.8;
 /** 발이 놓이는 높이 */
 const FLOOR = 0.9;
-/** 밤손님은 키만 안다. 길게 누운 몸(족제비)도 칸에 들도록 폭을 키의 이만큼으로 잡는다 */
-const GUEST_ASPECT = 1.5;
 
 /** 발밑에 먹 한 점: 종이 위에 떠 보이지 않게 */
 function ground(g: CanvasRenderingContext2D, x: number, y: number, rx: number): void {
@@ -49,16 +47,72 @@ function paintChicken(g: CanvasRenderingContext2D, look: ChickenLook, w: number,
   g.restore();
 }
 
+interface Bounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const REST: CreaturePose = { t: 0, move: 0, aim: 0, facing: 1, dash: 0, hurt: 0, downed: false, recoil: 0 };
+const guestBounds = new WeakMap<CreatureRig, Bounds>();
+
+/**
+ * 밤손님 리그는 키만 알려 준다. 길게 누운 몸도 꼬리까지 칸에 들도록, 한 번 그려 보고 차지하는 자리를 잰다.
+ * 돌려주는 값은 리그 좌표(원점 = 발)다.
+ */
+function measureGuest(rig: CreatureRig): Bounds {
+  const hit = guestBounds.get(rig);
+  if (hit) return hit;
+  let out: Bounds = { x0: -rig.height * 0.75, y0: -rig.height, x1: rig.height * 0.75, y1: 0 };
+  // 발 둘레로 가로 ±3키, 위로 3.2키, 아래로 0.8키까지 본다
+  const W = 240;
+  const H = 160;
+  const k = W / (rig.height * 6);
+  const ox = W / 2;
+  const oy = H * 0.8;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    if (g) {
+      g.translate(ox, oy);
+      g.scale(k, k);
+      rig.draw(g, REST, kit);
+      const px = g.getImageData(0, 0, W, H).data;
+      let minX = W;
+      let minY = H;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (px[(y * W + x) * 4 + 3]! < 24) continue;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+      if (maxX >= minX && maxY >= minY) out = { x0: (minX - ox) / k, y0: (minY - oy) / k, x1: (maxX + 1 - ox) / k, y1: (maxY + 1 - oy) / k };
+    }
+  } catch {
+    // 잴 수 없으면 키로 어림한 자리를 쓴다
+  }
+  guestBounds.set(rig, out);
+  return out;
+}
+
 function paintGuest(g: CanvasRenderingContext2D, rig: CreatureRig, w: number, h: number, t: number): void {
-  const k = Math.min((w * FILL_W) / (rig.height * GUEST_ASPECT), (h * FILL_H) / rig.height);
-  const ox = w / 2;
-  const oy = h * FLOOR;
-  const pose: CreaturePose = { t, move: 0, aim: 0, facing: 1, dash: 0, hurt: 0, downed: false, recoil: 0 };
-  ground(g, ox, oy, rig.height * k * 0.5);
+  const b = measureGuest(rig);
+  const k = Math.min((w * FILL_W) / (b.x1 - b.x0), (h * FILL_H) / (b.y1 - b.y0));
+  const ox = w / 2 - ((b.x0 + b.x1) / 2) * k;
+  const oy = h * FLOOR - Math.max(0, b.y1) * k;
+  ground(g, w / 2, oy, (b.x1 - b.x0) * k * 0.36);
   g.save();
   g.translate(ox, oy);
   g.scale(k, k);
-  rig.draw(g, pose, kit);
+  rig.draw(g, { ...REST, t }, kit);
   g.restore();
 }
 

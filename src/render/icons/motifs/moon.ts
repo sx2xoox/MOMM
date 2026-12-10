@@ -32,7 +32,7 @@ def('fullmoon', '보름달', ['방아 찧는 토끼', '구름 낀 달', '산 위
   if (v === 2) {
     const moon = k.disc(1, -5, 20, 2, 0.01);
     k.put(g, [k.part(moon, c, 1)]);
-    k.put(g, [k.part(k.blob([-27, 25, -24, 13, -12, 3, 0, 9, 10, 4, 24, 14, 27, 25], 0.4), k.mix(P.indigo, P.ink, 0.3), -0.9, P.indigoLit)]);
+    k.put(g, [k.part(k.blob([-27, 25, -24, 13, -12, 3, 0, 9, 10, 4, 24, 14, 27, 25], 0.4), k.mix(P.indigo, P.indigoLit, 0.45), -1.1, k.mix(P.indigoLit, P.ice, 0.3))]);
     return;
   }
   const moon = k.disc(0, 0, 24, 2, 0.01);

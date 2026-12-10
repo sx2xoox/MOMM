@@ -5,6 +5,10 @@
  * 대장닭과 우는 닭을 먼저 노리고, 쏘고, 탄이나 돌진이 곧 닿을 때 회피한다.
  * 화면이 아니라 WorldView 만 읽는다 — 사람이 볼 수 있는 것만 안다.
  * 난수를 쓰지 않으므로 같은 세계에는 늘 같은 조작이 나온다.
+ *
+ * care(0..1)는 눈썰미다. 1 이면 모든 탄·돌진·장판을 알아채고, 낮추면 그만큼을 못 보고 지나친다
+ * (어느 것을 놓칠지는 그 탄·닭·장판의 번호로 정해진다 — 역시 난수는 없다).
+ * 사람은 1 처럼 피하지 못하므로, 받은 피해를 가늠할 때는 0.5 쯤으로 돌려 본다.
  */
 import type { InputFrame } from '@/input/types';
 import type { Enemy, Player, WorldView, Zone } from '@/sim/types';
@@ -30,6 +34,11 @@ function frameOf(slot: number): InputFrame {
   f.skill = false;
   f.interact = false;
   return f;
+}
+
+/** 번호 id 의 위협을 알아챘는가. care 가 1 이면 늘 true */
+function noticed(id: number, care: number): boolean {
+  return care >= 1 || (Math.imul(id, 2654435761) >>> 0) % 1000 < care * 1000;
 }
 
 /** 대장닭·우는 닭을 먼저, 그다음 가까운 순 */
@@ -90,7 +99,7 @@ function insideZone(z: Zone, x: number, y: number, margin: number): boolean {
  * 이 자리(slot)의 밤손님이 이번 틱에 할 조작.
  * 돌려주는 객체는 자리마다 하나를 다시 쓴다 — World.step 에 바로 넘기고 쥐고 있지 말 것.
  */
-export function botInput(world: WorldView, slot: number): InputFrame {
+export function botInput(world: WorldView, slot: number, care = 1): InputFrame {
   const out = frameOf(slot);
   const p = world.getPlayer(slot);
   if (p === null || !p.alive || p.downed) return out;
@@ -135,7 +144,7 @@ export function botInput(world: WorldView, slot: number): InputFrame {
     }
     // 돌진: 빠르게, 나를 향해, 곧 닿는다
     const sp = Math.hypot(e.vx, e.vy);
-    if (e.anim === 'attack' && sp > 240) {
+    if (e.anim === 'attack' && sp > 240 && noticed(e.id + Math.floor(world.time), care)) {
       const t = (-(dx * e.vx) - dy * e.vy) / (sp * sp);
       if (t > 0 && t < 0.28) {
         const cx = e.x + e.vx * t - p.x;
@@ -170,7 +179,7 @@ export function botInput(world: WorldView, slot: number): InputFrame {
   const ps = world.projectiles;
   for (let i = 0; i < ps.length; i++) {
     const b = ps[i];
-    if (b.dead || b.team !== 1 || b.z > 0) continue;
+    if (b.dead || b.team !== 1 || b.z > 0 || !noticed(b.id, care)) continue;
     const rx = p.x - b.x;
     const ry = p.y - b.y;
     if (rx * rx + ry * ry > 240 * 240) continue;
@@ -200,7 +209,7 @@ export function botInput(world: WorldView, slot: number): InputFrame {
   const zs = world.zones;
   for (let i = 0; i < zs.length; i++) {
     const z = zs[i];
-    if (z.dead || z.team !== 1) continue;
+    if (z.dead || z.team !== 1 || !noticed(z.id, care)) continue;
     const s = z.shape;
     const dx = p.x - z.x;
     const dy = p.y - z.y;
@@ -331,12 +340,12 @@ export function botInput(world: WorldView, slot: number): InputFrame {
 }
 
 /** 모든 자리의 조작을 한꺼번에 (World.step 에 그대로 넘긴다). 남의 기기가 움직이는 자리는 null */
-export function botInputs(world: WorldView, out: Array<InputFrame | null> = []): Array<InputFrame | null> {
+export function botInputs(world: WorldView, out: Array<InputFrame | null> = [], care = 1): Array<InputFrame | null> {
   out.length = 0;
   const ps = world.players;
   for (let i = 0; i < ps.length; i++) {
     const p = ps[i];
-    out[p.slot] = p.local ? botInput(world, p.slot) : null;
+    out[p.slot] = p.local ? botInput(world, p.slot, care) : null;
   }
   return out;
 }

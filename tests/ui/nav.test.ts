@@ -88,6 +88,15 @@ describe('pickNext: 화살표로 갈 곳', () => {
     expect(pickNext(from, [below, aside], 'down')).toBe(0);
   });
 
+  it('세로 책갈피: 옆에 걸쳐 있는 긴 줄에 빼앗기지 않고 바로 아래 갈피로 간다', () => {
+    const tab = box(1200, 280, 50, 70);
+    const nextTab = box(1200, 355, 50, 70);
+    // 갈피의 아래쪽 절반과 높이가 겹치는 장부 줄
+    const row = box(60, 330, 580, 24);
+    expect(pickNext(tab, [row, nextTab], 'down')).toBe(1);
+    expect(pickNext(nextTab, [row, tab], 'up')).toBe(1);
+  });
+
   it('겹쳐 있는 것도 방향이 맞으면 갈 수 있다', () => {
     const from = box(0, 0, 100, 100);
     const inside = box(60, 30, 30, 30);
