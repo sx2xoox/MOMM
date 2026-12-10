@@ -1,10 +1,14 @@
 /**
  * 입력 관리자. 키보드·마우스·패드·터치를 듣고 틱마다 InputFrame 하나를 내놓는다.
  *
- *   const input = createInput(stage, { keys: () => settings.keys, autoAim: () => settings.autoAim, autoFire: () => settings.autoFire });
+ *   const input = createInput(stage, { keys: () => s.keys, autoAim: () => s.autoAim, autoFire: () => s.autoFire });
+ *   input.setEnabled(false);                       // 굴·메뉴에서 시작한다면. 싸움이 시작될 때 true
+ *   input.onMenu((e) => (e === 'pause' ? togglePause() : menuEvent(e)));
+ *   provideDetailSignal(input.detailHeld);         // 풍선의 "더 보기"
  *   const frame = input.sample({ playerScreenX, playerScreenY, unitsPerPixel, autoAimAngle, autoAimDist, hasTarget });
  *
- * target 은 싸움 화면을 감싼 요소다(캔버스를 넘기면 그 부모에 화면 막대를 얹는다).
+ * target 은 싸움 화면을 감싼 요소다. 화면 막대 층을 그 안에 얹는다(캔버스를 넘기면 캔버스의 부모에 얹는다).
+ * target 안에 따로 얹은 단추는 조작으로 치지 않는다(button·a·input, 또는 data-input-skip 을 단 것).
  * 셈은 core.ts 와 그 아래 파일들에 있고(DOM 없이 돈다), 여기서는 브라우저 이벤트를 옮기기만 한다.
  */
 import { signal } from '@preact/signals';

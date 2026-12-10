@@ -334,14 +334,16 @@ export function winFight(run: Run, maxSeconds = 240): void {
   const limit = Math.round(maxSeconds * 60);
   for (let i = 0; i < limit && (run.phase === 'combat' || run.phase === 'levelup'); i++) {
     if (run.phase === 'levelup') {
-      if (!pilotStep(run)) throw new Error('단계 올림에서 멈췄다');
+      // 남의 기기의 밤손님은 곧바로 골랐다고 친다
+      if (run.offer === null && run.waitingOn.length > 0) run.remoteDone(run.waitingOn[0]);
+      else if (!pilotStep(run)) throw new Error('단계 올림에서 멈췄다');
       continue;
     }
     const w = run.world;
     for (const p of w.players) (p as { iframes: number }).iframes = 1;
     if (i % 6 === 0) killAll(w, 0);
     // 주울 것은 곧장 끌어온다
-    for (const pk of w.pickups) (pk as { towardId?: number }).towardId = 0;
+    for (const pk of w.pickups) pk.towardId = 0;
     run.step([IDLE]);
     w.fx.length = 0;
   }

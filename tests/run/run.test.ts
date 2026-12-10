@@ -133,7 +133,7 @@ describe('길목 하나', () => {
     expect(trace.saves).toBe(1);
     expect(trace.phases[0]).toBe('combat');
     expect(trace.phases[trace.phases.length - 1]).toBe('map');
-    expect(trace.counters.cards).toBe(1);
+    expect(trace.counters.cards).toBe(me(run).cards.reduce((a, c) => a + c.stacks, 0));
     expect(run.kills).toBeGreaterThan(0);
   });
 
@@ -337,8 +337,8 @@ describe('판 하나를 끝까지', () => {
     expect(r.accountXp).toBe(Math.round(r.time / 4) + 5 * 40 + 150);
     expect(trace.ended).toBe(1);
     expect(trace.phases[trace.phases.length - 1]).toBe('ended');
-    // 지도에 설 때마다 저장 신호가 한 번
-    expect(trace.saves).toBe(run.depth - 5 + 5);
+    // 지도에 설 때마다 저장 신호가 한 번 (만들 때의 첫 지도는 빼고: 그때는 아직 훅이 불리지 않는다)
+    expect(trace.saves).toBe(run.depth - 1);
     // 훅으로 나간 통계는 결과의 통계와 같다 (끝에서 덧붙는 것만 빼고)
     for (const key of ['cards', 'coins', 'bossKills', 'chests', 'events', 'kill:r.leader']) {
       if (trace.counters[key] !== undefined) expect(c[key], key).toBe(trace.counters[key]);
@@ -501,6 +501,7 @@ describe('여럿이서', () => {
     winFight(run);
     expect(run.phase).toBe('offer');
     expect(run.offerSlot).toBe(0);
+    const held = run.world.players.map((p) => p.cards.reduce((a, c) => a + c.stacks, 0));
     const first = run.offer;
     run.choose(0);
     expect(run.phase).toBe('offer');
@@ -509,7 +510,7 @@ describe('여럿이서', () => {
     run.choose(0);
     expect(run.phase).toBe('map');
     expect(run.offerSlot).toBe(-1);
-    expect(run.world.players.every((p) => p.cards.length === 1)).toBe(true);
+    expect(run.world.players.map((p) => p.cards.reduce((a, c) => a + c.stacks, 0))).toEqual(held.map((n) => n + 1));
   });
 
   it('남의 기기의 밤손님은 다 골랐다는 말이 올 때까지 기다린다', () => {
