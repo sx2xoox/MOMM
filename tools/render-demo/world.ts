@@ -5,9 +5,12 @@
  */
 import { clamp01, hash01, TAU } from '@/core/math';
 import { EMPTY_INPUT } from '@/input/types';
-import type { BulletLook, ChickenLook, ZoneVisual } from '@/render/look';
+import { BULLET_SHAPES } from '@/render/bullets';
+import type { Anim, BulletLook, ChickenLook, TrailKind, ZoneVisual } from '@/render/look';
 import { P } from '@/render/palette';
 import { Affixes, Bosses, Enemies } from '@/sim/registry';
+import { CAST, castLook } from '../gallery/cast';
+import { ALLIES, GUESTS, PROPS, TOOLS } from '../gallery/guests';
 import { DT } from '@/sim/types';
 import type {
   Ally,
@@ -31,7 +34,7 @@ import type {
   ZoneShape,
 } from '@/sim/types';
 
-export type DemoScene = 'fight' | 'crowd' | 'zones' | 'calm';
+export type DemoScene = 'fight' | 'crowd' | 'zones' | 'calm' | 'cast';
 
 export interface DemoConfig {
   ground: string;
@@ -59,117 +62,86 @@ export interface DemoConfig {
   /** 장면의 중심을 싸움터의 어디에 둘까: -1..1 (0 = 한가운데, ±1 = 벽) */
   atX: number;
   atY: number;
+  /** 밤손님들이 드는 연장을 연장 목록에서 이만큼 밀어서 고른다 (0 · 8 · 16 이면 스물넷을 다 본다) */
+  toolShift: number;
+  /** 닭의 크기 배율(정예처럼 커진 닭이 구운 그림과 어긋나지 않는지 볼 때) */
+  chickenScale: number;
 }
 
 // ── 생김새 ──────────────────────────────────────────────────────────────────
+// 닭은 그림 미리보기(tools/gallery)의 출연진을 그대로 쓴다. 떠다니는 닭 귀신만 여기서 더한다(나는 닭의 길을 보려고).
 
-const L = {
-  chick: { body: 'chick', size: 16, palette: { body: P.chick }, eye: 'dot', beak: 'short', gait: 1 },
-  hen: { body: 'hen', size: 28, palette: { body: P.henWhite }, comb: 'single', wattle: true, tail: 'stub', eye: 'dot' },
-  brown: { body: 'hen', size: 30, palette: { body: P.henBrown, mark: P.henRust }, comb: 'rose', tail: 'fan', pattern: 'barred', eye: 'dot' },
-  rooster: {
-    body: 'rooster',
-    size: 40,
-    palette: { body: P.henRust, tail: P.henBlack, wing: P.henBrown },
-    comb: 'single',
-    wattle: true,
-    tail: 'sickle',
-    eye: 'angry',
-  },
-  fighter: {
-    body: 'tall',
-    size: 46,
-    palette: { body: P.henBlack, wing: '#3a322d', mark: P.henGrey },
-    comb: 'spike',
-    tail: 'long',
-    eye: 'angry',
-    beak: 'hook',
-    pattern: 'laced',
-    extras: [{ kind: 'spurs' }],
-  },
-  bone: { body: 'bone', size: 34, palette: { body: P.bone }, eye: 'hollow', pattern: 'bone', tail: 'bone', comb: 'none' },
-  egg: { body: 'egg', size: 22, palette: { body: P.henCream }, eye: 'dot', extras: [{ kind: 'crack' }] },
-  roast: { body: 'roast', size: 30, palette: { body: P.batter, mark: '#b07a2c' }, pattern: 'batter', eye: 'none', comb: 'none' },
-  ghost: { body: 'ghost', size: 32, palette: { body: '#e4e8ee', comb: '#d98a7c' }, eye: 'hollow', comb: 'droop', tail: 'none' },
-  crower: {
-    body: 'rooster',
-    size: 42,
-    palette: { body: P.henWhite, tail: P.henGrey, wing: P.henCream },
-    comb: 'flame',
-    wattle: true,
-    tail: 'sickle',
-    eye: 'crazed',
-    extras: [{ kind: 'sack' }],
-  },
-  fat: {
-    body: 'fat',
-    size: 58,
-    palette: { body: P.henCream, mark: P.henBrown },
-    comb: 'rose',
-    wattle: true,
-    tail: 'fan',
-    pattern: 'speckled',
-    eye: 'sleepy',
-    extras: [{ kind: 'helmet' }],
-  },
-  captain: {
-    body: 'rooster',
-    size: 62,
-    palette: { body: P.glaze, tail: P.henBlack, wing: P.henRust },
-    comb: 'crown',
-    wattle: true,
-    tail: 'sickle',
-    eye: 'angry',
-    beak: 'hook',
-    extras: [{ kind: 'armor' }, { kind: 'spurs' }],
-  },
-  boss: {
-    body: 'rooster',
-    size: 150,
-    palette: { body: P.henRust, tail: P.henBlack, wing: '#7a3320', comb: P.vermilion },
-    comb: 'crown',
-    wattle: true,
-    tail: 'sickle',
-    eye: 'crazed',
-    beak: 'hook',
-    pattern: 'laced',
-    extras: [{ kind: 'spurs' }, { kind: 'scarf', color: P.cinnabar }],
-  },
-} satisfies Record<string, ChickenLook>;
+const GHOST: ChickenLook = { body: 'ghost', size: 32, palette: { body: '#e4e8ee', comb: '#d98a7c' }, eye: 'hollow', comb: 'droop', tail: 'none' };
 
 function enemyDef(id: string, name: string, tier: EnemyTier, look: ChickenLook, radius: number, flying = false): EnemyDef {
   return { id, name: { ko: name }, blurb: { ko: name }, tier, look, hp: 30, speed: 60, radius, touch: 5, xp: 1, move: { kind: 'chase' }, flying };
 }
 
-const DEMO_ENEMIES = {
-  chick: enemyDef('demo.chick', '병아리', 'fodder', L.chick, 7),
-  hen: enemyDef('demo.hen', '암탉', 'grunt', L.hen, 11),
-  brown: enemyDef('demo.brown', '얼룩 암탉', 'grunt', L.brown, 12),
-  rooster: enemyDef('demo.rooster', '장닭', 'heavy', L.rooster, 14),
-  fighter: enemyDef('demo.fighter', '싸움닭', 'heavy', L.fighter, 15),
-  bone: enemyDef('demo.bone', '뼈닭', 'grunt', L.bone, 12),
-  egg: enemyDef('demo.egg', '걷는 알', 'fodder', L.egg, 9),
-  roast: enemyDef('demo.roast', '통닭', 'grunt', L.roast, 12),
-  ghost: enemyDef('demo.ghost', '닭 귀신', 'grunt', L.ghost, 12, true),
-  crower: enemyDef('demo.crower', '울음닭', 'heavy', L.crower, 14),
-  fat: enemyDef('demo.fat', '씨암탉', 'elite', L.fat, 22),
-  captain: enemyDef('demo.captain', '양념 장닭', 'elite', L.captain, 22),
-  boss: enemyDef('demo.boss', '마당 장닭', 'elite', L.boss, 46),
+/** 판정 원은 키의 0.43배쯤 (실제 콘텐츠의 닭들과 같은 비율) */
+const radiusOf = (look: ChickenLook): number => Math.round(look.size * 0.43);
+
+const castDef = (id: string, tier: EnemyTier, flying = false): EnemyDef => {
+  const c = CAST.find((m) => m.id === id)!;
+  return enemyDef(`demo.${id}`, c.name, tier, c.look, radiusOf(c.look), flying);
 };
+
+const DEMO_ENEMIES = {
+  chick: castDef('byeongari', 'fodder'),
+  hen: castDef('amtak', 'grunt'),
+  rooster: castDef('jangdak', 'heavy'),
+  fighter: castDef('ssaumdak', 'heavy'),
+  crower: castDef('ureumdak', 'heavy'),
+  black: castDef('ogolgye', 'grunt'),
+  egg: castDef('dalgyalgwisin', 'fodder'),
+  roast: castDef('tongdak', 'grunt'),
+  bone: castDef('ppyeodak', 'grunt'),
+  feet: castDef('dakbal', 'fodder'),
+  head: castDef('dakdaegari', 'grunt', true),
+  fat: castDef('ssiamtak', 'elite'),
+  spear: castDef('kkochi', 'grunt'),
+  shield: castDef('sottukkeong', 'heavy'),
+  noble: castDef('yangban', 'heavy'),
+  ghost: enemyDef('demo.ghost', '닭 귀신', 'grunt', GHOST, 13, true),
+  boss: enemyDef('demo.boss', '금관 쓴 장닭', 'elite', castLook('udumeori'), 58),
+};
+
+/** 줄 세워 볼 때의 차례 (출연진 열다섯 + 닭 귀신) */
+const LINEUP: EnemyDef[] = [
+  DEMO_ENEMIES.chick,
+  DEMO_ENEMIES.hen,
+  DEMO_ENEMIES.rooster,
+  DEMO_ENEMIES.fighter,
+  DEMO_ENEMIES.crower,
+  DEMO_ENEMIES.black,
+  DEMO_ENEMIES.egg,
+  DEMO_ENEMIES.roast,
+  DEMO_ENEMIES.bone,
+  DEMO_ENEMIES.feet,
+  DEMO_ENEMIES.head,
+  DEMO_ENEMIES.fat,
+  DEMO_ENEMIES.spear,
+  DEMO_ENEMIES.shield,
+  DEMO_ENEMIES.noble,
+  DEMO_ENEMIES.ghost,
+];
 
 const MINIONS: EnemyDef[] = [
   DEMO_ENEMIES.chick,
   DEMO_ENEMIES.chick,
   DEMO_ENEMIES.hen,
   DEMO_ENEMIES.hen,
-  DEMO_ENEMIES.brown,
+  DEMO_ENEMIES.black,
   DEMO_ENEMIES.egg,
   DEMO_ENEMIES.bone,
   DEMO_ENEMIES.roast,
   DEMO_ENEMIES.ghost,
+  DEMO_ENEMIES.feet,
+  DEMO_ENEMIES.spear,
+  DEMO_ENEMIES.head,
   DEMO_ENEMIES.hen,
+  DEMO_ENEMIES.chick,
 ];
-const LEADERS: EnemyDef[] = [DEMO_ENEMIES.rooster, DEMO_ENEMIES.fighter, DEMO_ENEMIES.rooster, DEMO_ENEMIES.crower];
+const LEADERS: EnemyDef[] = [DEMO_ENEMIES.rooster, DEMO_ENEMIES.fighter, DEMO_ENEMIES.shield, DEMO_ENEMIES.crower, DEMO_ENEMIES.noble];
 
 // ── 탄 ─────────────────────────────────────────────────────────────────────
 
@@ -249,14 +221,17 @@ const PROPS_BY_GROUND: Record<string, string[]> = {
 
 const PICKUP_KINDS: PickupKind[] = ['coin', 'heal', 'magnet', 'bomb', 'chest', 'egg', 'feather'];
 const STATUS_IDS: StatusId[] = ['burn', 'poison', 'chill', 'freeze', 'shock', 'curse', 'stun', 'slow'];
-const CHARS = ['jokjebi', 'yeou', 'bueongi', 'dokkaebi'];
-const WEAPONS = ['saechong', 'yeouguseul', 'hwal', 'buk'];
-const NAMES = ['나', '달님이', '밤톨', '솔바람'];
+const CHARS = GUESTS.map((c) => c.id);
+const TOOL_IDS = TOOLS.map((t) => t.id);
+const NAMES = ['나', '달님이', '밤톨', '솔바람', '먹구름', '이슬', '돌쇠', '개똥이'];
 
 const stats: StatSheet = { get: () => 0, setMods: () => {}, clearMods: () => {}, setBase: () => {} };
 
 const allyDef = (id: string, name: string, radius: number): AllyDef => ({ id, name: { ko: name }, rig: id, radius, life: Infinity, brain: () => {} });
-const ALLY_DEFS = [allyDef('wisp', '도깨비불', 8), allyDef('heosuabi', '허수아비', 12), allyDef('saekki', '새끼 족제비', 7)];
+const ALLY_RADIUS: Record<string, number> = { heosuabi: 12, jangseung: 13, wisp: 8, geurimja: 11, paengi: 7, saekki: 7, banditbul: 9, dukkeobi_saekki: 6 };
+const ALLY_DEFS = ALLIES.map((a) => allyDef(a.id, a.name, ALLY_RADIUS[a.id] ?? 8));
+/** 제자리를 지키는 아군 */
+const ALLY_FIXED = new Set(['heosuabi', 'jangseung']);
 
 interface Flock {
   angle: number;
@@ -314,6 +289,10 @@ export class DemoWorld implements WorldView {
     this.combat = { objective: 'purge', progress: 0.4, count: 4, goal: 10, time: 0, cleared: false, dawn: Math.max(0, cfg.dawn), bossId: -1, flocks: 0 };
     this.cx = cfg.atX * (cfg.w / 2 - 150);
     this.cy = cfg.atY === 0 ? Math.min(60, cfg.h * 0.08) : cfg.atY * (cfg.h / 2 - 130);
+    if (cfg.scene === 'cast') {
+      this.cx = 0;
+      this.cy = 0;
+    }
     if (!Affixes.has('demoHot')) {
       Affixes.define({ id: 'demoHot', name: { ko: '불붙은' }, desc: { ko: '불붙은' }, aura: { kind: 'flame', color: P.persimmon } });
       Affixes.define({ id: 'demoHard', name: { ko: '단단한' }, desc: { ko: '단단한' }, aura: { kind: 'glow', color: P.dawn } });
@@ -338,7 +317,7 @@ export class DemoWorld implements WorldView {
   }
 
   private buildPlayers(): void {
-    const n = Math.max(1, Math.min(4, this.cfg.players));
+    const n = Math.max(1, Math.min(CHARS.length, this.cfg.players));
     for (let slot = 0; slot < n; slot++) {
       this.players.push({
         id: this.nextId++,
@@ -373,7 +352,7 @@ export class DemoWorld implements WorldView {
         moveAmt: 1,
         level: 3,
         stats,
-        weapon: { defId: WEAPONS[slot]!, level: 1, awakened: false, cd: 0, charge: 0, shots: 0 },
+        weapon: { defId: TOOL_IDS[(slot + this.cfg.toolShift) % TOOL_IDS.length]!, level: 1, awakened: false, cd: 0, charge: 0, shots: 0 },
         skills: [],
         cards: [],
         sets: [],
@@ -389,7 +368,32 @@ export class DemoWorld implements WorldView {
     }
   }
 
+  private addProp(defId: string, x: number, y: number): void {
+    const dim = PROPS.find((d) => d.id === defId);
+    this.props.push({
+      id: this.nextId++,
+      defId,
+      x,
+      y,
+      r: dim?.r ?? 0,
+      w: dim?.rect?.[0] ?? 0,
+      h: dim?.rect?.[1] ?? 0,
+      solid: true,
+      hp: dim?.breaks ? 30 : Infinity,
+      shake: 0,
+      dead: false,
+    });
+  }
+
   private buildProps(): void {
+    if (this.cfg.scene === 'cast') {
+      // 소품 열아홉 가지를 위아래 두 줄로
+      const top = PROPS.slice(0, 10);
+      const bottom = PROPS.slice(10);
+      top.forEach((d, i) => this.addProp(d.id, this.cx - 545 + i * 121, this.cy - 262));
+      bottom.forEach((d, i) => this.addProp(d.id, this.cx - 520 + i * 130, this.cy + 264));
+      return;
+    }
     const ids = PROPS_BY_GROUND[this.cfg.ground] ?? PROPS_BY_GROUND.yard!;
     const { w, h } = this.cfg;
     for (let i = 0; i < this.cfg.props; i++) {
@@ -402,7 +406,7 @@ export class DemoWorld implements WorldView {
         y = (this.rnd(i * 13 + k * 101 + 2) - 0.5) * (h - 200);
         if (Math.hypot(x - this.cx, (y - this.cy) * 1.3) > 230) break;
       }
-      this.props.push({ id: this.nextId++, defId, x, y, r: 16, w: 0, h: 0, solid: true, hp: Infinity, shake: 0, dead: false });
+      this.addProp(defId, x, y);
     }
   }
 
@@ -456,7 +460,26 @@ export class DemoWorld implements WorldView {
     };
   }
 
+  /** 줄 세워 보기: 출연진을 두 줄로. 윗줄은 왼쪽을, 아랫줄은 오른쪽을 본다 */
+  private buildLineup(): void {
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < LINEUP.length; i++) {
+        const e = this.makeEnemy(LINEUP[i]!);
+        e.facing = row === 0 ? -1 : 1;
+        e.leader = row === 1 && (i === 2 || i === 13);
+        e.elite = row === 1 && i === 11;
+        if (e.elite) e.affixes = ['demoHard'];
+        if (e.leader || e.elite) e.hp = e.maxHp * 0.6;
+        this.enemies.push(e);
+      }
+    }
+  }
+
   private buildEnemies(): void {
+    if (this.cfg.scene === 'cast') {
+      this.buildLineup();
+      return;
+    }
     const n = this.cfg.chickens;
     const crowd = this.cfg.scene === 'crowd';
     const per = crowd ? 16 : 12;
@@ -477,6 +500,7 @@ export class DemoWorld implements WorldView {
       const leader = rank === 0;
       const def = this.pickDef(i, leader);
       const e = this.makeEnemy(def);
+      e.scale = this.cfg.chickenScale;
       e.flockId = f;
       e.rank = rank;
       e.leader = leader;
@@ -499,7 +523,7 @@ export class DemoWorld implements WorldView {
     // 정예 둘
     if (n >= 20) {
       for (let k = 0; k < 2; k++) {
-        const def = k === 0 ? DEMO_ENEMIES.fat : DEMO_ENEMIES.captain;
+        const def = k === 0 ? DEMO_ENEMIES.fat : DEMO_ENEMIES.fighter;
         const e = this.makeEnemy(def);
         e.elite = true;
         e.hp = e.maxHp * (k === 0 ? 0.55 : 0.8);
@@ -551,7 +575,7 @@ export class DemoWorld implements WorldView {
       bounce: 0,
       z: 0,
       status: null,
-      source: { kind: 'weapon', id: 'demo' },
+      source: { kind: team === 0 ? 'weapon' : 'env', id: 'demo' },
       args: [],
       seed: 0,
       hitIds: [],
@@ -561,7 +585,35 @@ export class DemoWorld implements WorldView {
     };
   }
 
+  /** 줄 세워 보기: 탄 꼴 스물두 가지를 진영마다 한 줄씩, 천천히 흘려보낸다 */
+  private buildShotLanes(): void {
+    const trails: TrailKind[] = ['none', 'line', 'dots', 'smoke', 'spark', 'ink', 'frost', 'ember'];
+    const teams: Array<0 | 1> = [0, 1];
+    for (const team of teams) {
+      BULLET_SHAPES.forEach((shape, i) => {
+        const look: BulletLook = { shape, trail: trails[i % trails.length]!, glow: i % 3 === 0 ? 0.6 : 0, spin: shape === 'coin' || shape === 'bone' || shape === 'star' ? 6 : 0 };
+        const p = this.makeShot(team, bulletDef(`demo.lane.${shape}.${team}`, look, shape === 'needle' ? 3 : 5.5));
+        p.angle = team === 0 ? 0 : Math.PI;
+        p.speed = 46;
+        p.vx = Math.cos(p.angle) * p.speed;
+        p.vy = 0;
+        p.x = this.cx - 580 + i * 55;
+        p.y = this.cy + (team === 0 ? -190 : -214);
+        // 포물선으로 던지는 탄도 하나씩: 그림자에서 떠 있는 모습
+        if (shape === 'egg' || shape === 'ricecake') p.z = 26;
+        p.life = 99;
+        p.source.kind = 'env';
+        this.projectiles.push(p);
+        this.shots.push({ life: 0, max: 99, kind: 0, lobFrom: { x: 0, y: 0 } });
+      });
+    }
+  }
+
   private buildShots(): void {
+    if (this.cfg.scene === 'cast') {
+      this.buildShotLanes();
+      return;
+    }
     const n = this.cfg.bullets;
     const mine = Math.round(n * 0.34);
     for (let i = 0; i < n; i++) {
@@ -589,8 +641,10 @@ export class DemoWorld implements WorldView {
       p.ownerId = owner.slot;
       p.angle = owner.aim + (this.rnd(p.id) - 0.5) * 2 * spec.spread;
       p.speed = spec.speed;
-      p.x = owner.x + Math.cos(owner.aim) * 22;
-      p.y = owner.y - 8 + Math.sin(owner.aim) * 22;
+      // 시뮬레이션과 같은 자리: 몸 중심에서 조준 방향으로 18 (src/sim/internal.ts 의 MUZZLE_DIST)
+      p.x = owner.x + Math.cos(owner.aim) * 18;
+      p.y = owner.y + Math.sin(owner.aim) * 18;
+      p.source.kind = 'weapon';
     } else {
       const spec = THEIRS[s.kind]!;
       const boss = this.bossEnemy;
@@ -627,6 +681,7 @@ export class DemoWorld implements WorldView {
   }
 
   private buildZones(): void {
+    if (this.cfg.scene === 'cast') return;
     for (let j = 0; j < this.cfg.zones; j++) {
       this.slots.push({ cycle: -1, offset: this.rnd(j + 500) * 3.6 });
       this.zones.push({
@@ -690,7 +745,17 @@ export class DemoWorld implements WorldView {
     z.duration = z.visual === 'slam' || z.visual === 'telegraph' || z.visual === 'beam' ? 0 : 2.2;
   }
 
+  private addPickup(kind: PickupKind, x: number, y: number, value: number, age: number): void {
+    this.pickups.push({ id: this.nextId++, kind, x, y, px: x, py: y, value, age, towardId: -1, dead: false });
+  }
+
   private buildPickups(): void {
+    if (this.cfg.scene === 'cast') {
+      // 줍는 것 전부: 낟알 세 크기, 엽전 세 크기, 나머지 여섯
+      const row: Array<[PickupKind, number]> = [['xp', 1], ['xp', 4], ['xp', 10], ['coin', 1], ['coin', 5], ['coin', 9], ['heal', 1], ['magnet', 1], ['bomb', 1], ['chest', 1], ['egg', 1], ['feather', 1]];
+      row.forEach(([kind, value], i) => this.addPickup(kind, this.cx - 330 + i * 60, this.cy + 186, value, 2 + i * 0.3));
+      return;
+    }
     const n = this.cfg.pickups;
     for (let i = 0; i < n; i++) {
       const special = i % 9 === 0;
@@ -699,18 +764,8 @@ export class DemoWorld implements WorldView {
       const d = 40 + this.rnd(i + 701) * 380;
       const x = this.cx + Math.cos(a) * d * 1.2;
       const y = this.cy + Math.sin(a) * d * 0.75;
-      this.pickups.push({
-        id: this.nextId++,
-        kind,
-        x,
-        y,
-        px: x,
-        py: y,
-        value: kind === 'xp' ? (i % 7 === 0 ? 10 : i % 3 === 0 ? 4 : 1) : kind === 'coin' ? 1 + (i % 3) * 4 : 1,
-        age: 1 + this.rnd(i) * 4,
-        towardId: -1,
-        dead: false,
-      });
+      const value = kind === 'xp' ? (i % 7 === 0 ? 10 : i % 3 === 0 ? 4 : 1) : kind === 'coin' ? 1 + (i % 3) * 4 : 1;
+      this.addPickup(kind, x, y, value, 1 + this.rnd(i) * 4);
     }
   }
 
@@ -750,13 +805,18 @@ export class DemoWorld implements WorldView {
     this.combat.time = t;
     this.combat.dawn = cfg.dawn >= 0 ? cfg.dawn : clamp01(0.5 - 0.62 * Math.cos(t * 0.35));
 
+    if (cfg.scene === 'cast') {
+      this.stepCast();
+      return;
+    }
+
     // 밤손님: 원을 그리며 걷는다
     const still = cfg.scene === 'zones';
     for (const p of this.players) {
       p.px = p.x;
       p.py = p.y;
-      const R = still ? 0 : 96 + p.slot * 58;
-      const a = t * (0.52 - p.slot * 0.07) * (p.slot % 2 ? -1 : 1) + p.slot * 1.9;
+      const R = still ? 0 : 96 + (p.slot % 4) * 58 + (p.slot >= 4 ? 30 : 0);
+      const a = t * (0.52 - (p.slot % 4) * 0.07) * (p.slot % 2 ? -1 : 1) + p.slot * 1.9;
       const down = p.slot === 2;
       if (down) {
         p.x = this.cx - 150;
@@ -765,13 +825,14 @@ export class DemoWorld implements WorldView {
         p.revive = (t * 0.25) % 1;
         p.moveAmt = 0;
       } else {
-        p.x = this.cx + Math.cos(a) * R + (still && p.slot > 0 ? p.slot * 60 : 0);
+        p.x = this.cx + Math.cos(a) * R + (still && p.slot > 0 ? (p.slot % 2 ? 1 : -1) * Math.ceil(p.slot / 2) * 60 : 0);
         p.y = this.cy + Math.sin(a) * R * 0.72;
         p.moveAmt = still ? 0 : 1;
       }
       p.vx = (p.x - p.px) / DT;
       p.vy = (p.y - p.py) / DT;
-      p.aim = still ? -0.5 : a + Math.PI * 0.5 + Math.sin(t * 0.8 + p.slot) * 1.5;
+      p.aim = still ? -0.5 + p.slot * 0.8 : a + Math.PI * 0.5 + Math.sin(t * 0.8 + p.slot) * 1.5;
+      p.weapon.charge = (t * 0.7 + p.slot * 0.2) % 1;
       p.facing = Math.cos(p.aim) >= 0 ? 1 : -1;
       p.input.aim = p.aim;
       // 쏘는 박자
@@ -996,25 +1057,115 @@ export class DemoWorld implements WorldView {
       }
     }
 
-    // 아군: 밤손님 곁
+    // 아군: 자리를 지키는 것은 제자리에, 나머지는 밤손님 곁을 돈다
     for (let i = 0; i < this.allies.length; i++) {
       const a = this.allies[i]!;
       a.px = a.x;
       a.py = a.y;
-      if (a.defId === 'heosuabi') {
-        a.x = this.cx + 170;
-        a.y = this.cy + 150;
+      if (ALLY_FIXED.has(a.defId)) {
+        a.x = this.cx + (a.defId === 'heosuabi' ? 170 : -210);
+        a.y = this.cy + (a.defId === 'heosuabi' ? 150 : 95);
       } else {
-        const ang = t * (1.4 - i * 0.3) + i * 2;
-        a.x = me.x + Math.cos(ang) * (44 + i * 14);
-        a.y = me.y + Math.sin(ang) * (30 + i * 10);
+        const ang = t * (1.4 - i * 0.13) + i * 2;
+        a.x = me.x + Math.cos(ang) * (44 + i * 12);
+        a.y = me.y + Math.sin(ang) * (30 + i * 8);
       }
       a.vx = (a.x - a.px) / DT;
       a.vy = (a.y - a.py) / DT;
-      a.facing = a.vx >= 0 ? 1 : -1;
+      if (Math.abs(a.vx) > 2) a.facing = a.vx >= 0 ? 1 : -1;
+      const ac = (t + i * 0.37) % 1.8;
+      a.anim = ac < 0.2 ? 'attack' : 'idle';
+      a.animT = ac < 0.2 ? ac : ac - 0.2;
     }
 
     // 소품: 가끔 하나가 맞아 흔들린다
+    if (this.props.length > 0) {
+      const hit = this.props[Math.floor(t / 2.5) % this.props.length]!;
+      const hc = t % 2.5;
+      for (const p of this.props) p.shake = 0;
+      hit.shake = hc < 0.35 ? 1 - hc / 0.35 : 0;
+    }
+  }
+
+  /**
+   * 줄 세워 보기: 이음매(발 높이, 손 자리, 뒤집기, 그림자, 겹침 순서)를 한 화면에서 살핀다.
+   * 위에서부터 소품 · 탄 두 줄 · 닭 두 줄(동작이 하나씩 다르다) · 밤손님 여덟 · 아군 여덟 · 줍는 것 · 소품.
+   */
+  private stepCast(): void {
+    const t = this.time;
+    const ANIMS: Anim[] = ['walk', 'idle', 'windup', 'attack', 'crow', 'stun', 'hurt', 'walk'];
+    const ps = this.players;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i]!;
+      p.px = p.x;
+      p.py = p.y;
+      p.x = this.cx - 490 + i * 140;
+      p.y = this.cy + 44;
+      p.aimDist = 0;
+      p.vx = 0;
+      p.vy = 0;
+      // 여덟 방향을 한꺼번에 보고, 천천히 한 바퀴 돈다
+      p.aim = ((i / ps.length) * TAU + t * 0.5) % TAU;
+      p.facing = Math.cos(p.aim) >= 0 ? 1 : -1;
+      p.input.aim = p.aim;
+      p.moveAmt = i % 2;
+      p.recoil = Math.max(0, 1 - ((t * 2 + i * 0.3) % 1) * 3);
+      p.weapon.charge = (t * 0.7 + i * 0.2) % 1;
+      p.downed = false;
+      p.dashT = i === 5 && t % 3 < 0.2 ? 0.2 - (t % 3) : 0;
+      p.hurtT = i === 3 && t % 2.5 < 0.3 ? 1 - (t % 2.5) / 0.3 : 0;
+      p.iframes = 0;
+      p.shield = i === 1 ? 20 : 0;
+    }
+    const es = this.enemies;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i]!;
+      const row = i < LINEUP.length ? 0 : 1;
+      const col = i % LINEUP.length;
+      e.px = e.x;
+      e.py = e.y;
+      e.x = this.cx - 525 + col * 70;
+      e.y = this.cy + (row === 0 ? -118 : -40) - e.radius * 0.45;
+      const anim = ANIMS[(col + row * 3) % ANIMS.length]!;
+      const cyc = (t + col * 0.21) % 2.4;
+      e.anim = e.flying && (anim === 'walk' || anim === 'idle') ? 'fly' : anim;
+      e.animT = anim === 'walk' || anim === 'idle' ? t + col : cyc;
+      e.crow = anim === 'crow' ? Math.min(1, cyc / 2.4) : 0;
+      e.flashT = anim === 'hurt' && cyc < 0.12 ? 0.1 : 0;
+    }
+    for (let i = 0; i < this.allies.length; i++) {
+      const a = this.allies[i]!;
+      a.px = a.x;
+      a.py = a.y;
+      a.x = this.cx - 490 + i * 140;
+      a.y = this.cy + 122;
+      a.vx = i % 2 ? 60 : 0;
+      a.vy = 0;
+      a.facing = i % 3 === 2 ? -1 : 1;
+      const ac = (t + i * 0.37) % 1.8;
+      a.anim = ac < 0.2 ? 'attack' : 'idle';
+      a.animT = ac < 0.2 ? ac : ac - 0.2;
+    }
+    const sh = this.projectiles;
+    for (let i = 0; i < sh.length; i++) {
+      const p = sh[i]!;
+      p.px = p.x;
+      p.py = p.y;
+      p.age += DT;
+      p.x += p.vx * DT;
+      // 화면 끝에서 반대쪽으로 넘어간다 (꼬리가 끊기지 않게 새 탄으로 친다)
+      if (p.x > this.cx + 630 || p.x < this.cx - 630) {
+        p.x = p.x > this.cx ? this.cx - 630 : this.cx + 630;
+        p.px = p.x;
+        p.id = this.nextId++;
+        p.age = 0;
+      }
+    }
+    for (const p of this.pickups) {
+      p.age += DT;
+      p.px = p.x;
+      p.py = p.y;
+    }
     if (this.props.length > 0) {
       const hit = this.props[Math.floor(t / 2.5) % this.props.length]!;
       const hc = t % 2.5;

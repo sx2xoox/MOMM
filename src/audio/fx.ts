@@ -123,7 +123,8 @@ export function fxToPlay(ev: FxEvent, known: (name: string) => boolean, ladder: 
     // 발사음은 쏜 밤손님의 자리(id)가 붙어 온다. 제 소리가 없는 연장은 기본 소리로
     return ev.id !== undefined ? { name: DEFAULT_SHOT, vol: 1, pitch: 1 } : null;
   }
-  const base = FX_SOUND[kind];
+  // 표에 직접 적힌 이름만 본다('toString' 같은 이름의 연출이 와도 조용하도록)
+  const base = Object.hasOwn(FX_SOUND, kind) ? FX_SOUND[kind] : null;
   if (base === undefined || base === null) return null;
   switch (kind) {
     case 'hit': {
@@ -149,7 +150,7 @@ export function fxToPlay(ev: FxEvent, known: (name: string) => boolean, ladder: 
     case 'pickupXp':
       return { name: base, vol: 1, pitch: ladder.next(t) };
     case 'pickupItem': {
-      const item = ev.str ? ITEM_SOUND[ev.str] : undefined;
+      const item = ev.str && Object.hasOwn(ITEM_SOUND, ev.str) ? ITEM_SOUND[ev.str] : undefined;
       return { name: item ?? base, vol: 1, pitch: 1 };
     }
     case 'spawnPoof': {

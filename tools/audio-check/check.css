@@ -9,6 +9,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 h1,
 h2 {
   margin: 0;

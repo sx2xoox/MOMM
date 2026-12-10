@@ -7,7 +7,7 @@ import { soundSeed } from '@/audio/bank';
 import { db, encodeWav, measure } from '@/audio/dsp/analyze';
 import type { Measure } from '@/audio/dsp/analyze';
 import { recipeDuration, renderRecipe } from '@/audio/dsp/render';
-import { CLIP, Engine } from '@/audio/engine';
+import { CLIP, Engine, MASTER_TRIM, MUSIC_TRIM, SFX_TRIM } from '@/audio/engine';
 import { FX_SOUND } from '@/audio/fx';
 import { defineSound, findSound, soundNames } from '@/audio/registry';
 import '@/audio/sounds';
@@ -15,6 +15,8 @@ import { CORE_FX } from '@/sim/types';
 import type { FxEvent } from '@/sim/types';
 
 export const SR = 48000;
+/** 누르개가 자리를 잡은 뒤에 잰다(엔진은 켜진 직후 0.2초 동안 누르개를 건너뛴다) */
+const SETTLE = 0.4;
 
 /** 검사용 소리: 1kHz 사인. 길(누르개·끝막이)이 크기를 어떻게 바꾸는지 잰다 */
 const TONES: readonly (readonly [string, number])[] = [
@@ -91,10 +93,10 @@ export async function sound(name: string, wav = false, volumes: Volumes = FULL):
   const t0 = performance.now();
   const r = renderRecipe(def.recipe, soundSeed(name, 0));
   const ms = performance.now() - t0;
-  const ctx = new OfflineAudioContext(2, Math.ceil(SR * (recipeDuration(def.recipe) * 1.08 + 1.3)), SR);
+  const ctx = new OfflineAudioContext(2, Math.ceil(SR * (recipeDuration(def.recipe) * 1.08 + 1.3 + SETTLE)), SR);
   const engine = new Engine(ctx);
   engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
-  engine.play(name, undefined, 0.02);
+  engine.play(name, undefined, SETTLE);
   const out = await ctx.startRendering();
   return { raw: rowOf(name, r.l, r.r, r.sr, false), out: rowOfBuffer(name, out, wav), stereo: r.r !== null, ms };
 }
@@ -116,7 +118,7 @@ export async function burst(name: string, count: number, raw: boolean, volumes: 
   const engine = new Engine(ctx, { raw });
   engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
   const rand = lcg(77);
-  for (let i = 0; i < count; i++) engine.play(name, { x: (rand() * 2 - 1) * 300, y: (rand() * 2 - 1) * 200 }, 0.05);
+  for (let i = 0; i < count; i++) engine.play(name, { x: (rand() * 2 - 1) * 300, y: (rand() * 2 - 1) * 200 }, SETTLE);
   const started = engine.stats.played;
   const out = await ctx.startRendering();
   return { ...rowOfBuffer(`${name} x${count}${raw ? ' (장부 끔)' : ''}`, out, false), notes: 0, calls: count, started };
@@ -124,11 +126,14 @@ export async function burst(name: string, count: number, raw: boolean, volumes: 
 
 /** 음악 한 장면을 seconds 초 굽는다(표본까지) */
 export async function musicBuffer(state: MusicState, seconds: number, volumes: Volumes = FULL): Promise<{ buffer: AudioBuffer; notes: number }> {
-  const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
+  const ctx = new OfflineAudioContext(2, Math.ceil(SR * (seconds + SETTLE)), SR);
   const engine = new Engine(ctx);
   engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
-  engine.music(state);
-  engine.pump(seconds);
+  void ctx.suspend(SETTLE).then(() => {
+    engine.music(state);
+    engine.pump(seconds + SETTLE);
+    void ctx.resume();
+  });
   const buffer = await ctx.startRendering();
   return { buffer, notes: engine.stats.notes };
 }
@@ -195,10 +200,6 @@ export async function fight(seconds: number, state: MusicState | null, volumes: 
   const engine = new Engine(ctx);
   engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
   engine.setListener(0, 0);
-  if (state) {
-    engine.music(state);
-    engine.pump(seconds);
-  }
   let calls = 0;
   const sink: FightSink = {
     fx: (ev) => {
@@ -212,8 +213,13 @@ export async function fight(seconds: number, state: MusicState | null, volumes: 
   };
   const frame = makeFight(density);
   const FRAME = 1 / 60;
-  for (let k = 1; k * FRAME < seconds - 0.05; k++) {
+  const first = Math.ceil(SETTLE / FRAME);
+  for (let k = first; k * FRAME < seconds - 0.05; k++) {
     void ctx.suspend(k * FRAME).then(() => {
+      if (k === first && state) {
+        engine.music(state);
+        engine.pump(seconds);
+      }
       frame(k, sink);
       void ctx.resume();
     });
@@ -224,22 +230,35 @@ export async function fight(seconds: number, state: MusicState | null, volumes: 
 }
 
 /** 길의 입출력: 1kHz 사인을 여러 크기로 넣어 나온 봉우리를 잰다 */
-export async function transfer(): Promise<{ in: number; out: number }[]> {
+export async function transfer(volumes: Volumes = FULL): Promise<{ in: number; out: number }[]> {
   const rows: { in: number; out: number }[] = [];
   for (const [name, level] of TONES) {
-    const ctx = new OfflineAudioContext(2, SR, SR);
+    const ctx = new OfflineAudioContext(2, Math.ceil(SR * (SETTLE + 0.8)), SR);
     const engine = new Engine(ctx);
-    engine.setVolumes(1, 1, 1, 0);
-    engine.play(name, undefined, 0.02);
+    engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
+    engine.play(name, undefined, SETTLE);
     const out = await ctx.startRendering();
-    // 누르개가 자리를 잡은 뒤(0.3~0.5초)의 봉우리
+    // 소리가 난 지 0.3~0.5초 사이(누르개가 다 누른 뒤)의 봉우리
     const x = out.getChannelData(0);
     let peak = 0;
-    for (let i = Math.round(0.3 * SR); i < Math.round(0.5 * SR); i++) peak = Math.max(peak, Math.abs(x[i]!));
+    for (let i = Math.round((SETTLE + 0.3) * SR); i < Math.round((SETTLE + 0.5) * SR); i++) peak = Math.max(peak, Math.abs(x[i]!));
     rows.push({ in: level, out: peak });
   }
   return rows;
 }
+
+/** 엔진이 켜진 직후 at 초에 낸 소리의 봉우리. 누르개가 삼키지 않는지 본다 */
+export async function early(name: string, at: number, volumes: Volumes = FULL): Promise<number> {
+  const ctx = new OfflineAudioContext(2, SR, SR);
+  const engine = new Engine(ctx);
+  engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
+  engine.play(name, undefined, at);
+  const out = await ctx.startRendering();
+  return rowOfBuffer(name, out, false).peak;
+}
+
+/** 길마다의 기본 크기(음량 손잡이를 끝까지 올렸을 때의 배수) */
+export const trims = (): { sfx: number; music: number } => ({ sfx: SFX_TRIM * MASTER_TRIM, music: MUSIC_TRIM * MASTER_TRIM });
 
 /** FX_SOUND 가 CORE_FX 를 빠짐없이 덮는지, 가리키는 소리가 모두 있는지 */
 export function coverage(): { missing: string[]; unknown: string[]; silent: string[] } {
@@ -255,5 +274,5 @@ export function coverage(): { missing: string[]; unknown: string[]; silent: stri
   return { missing, unknown, silent };
 }
 
-export const api = { SR, names, sound, burst, music, fight, transfer, coverage };
+export const api = { SR, names, sound, burst, music, fight, transfer, early, trims, coverage };
 export type CheckApi = typeof api;

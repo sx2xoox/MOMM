@@ -57,7 +57,7 @@ export interface SongSpec {
   buk: number | null;
   kkwaeng: number | null;
   ostinato: number | null;
-  jing: { every: number; soft: boolean; from: number } | null;
+  jing: { every: number; soft: boolean; from: number; vel?: number } | null;
   melody: { inst: 'zither' | 'flute'; table: MotifTable; span: number; density: number; vel: number; octave: number } | null;
   /** 이만큼 장단을 돌면 next 로 넘어간다 */
   cycles?: number;
@@ -124,8 +124,8 @@ export function specFor(state: MusicState): SongSpec | null {
         buk: null,
         kkwaeng: null,
         ostinato: null,
-        jing: { every: 2, soft: true, from: 0 },
-        melody: { inst: 'flute', table: FLUTE_LONE, span: 1, density: 0.62, vel: 0.8, octave: 0 },
+        jing: { every: 2, soft: true, from: 0, vel: 1.4 },
+        melody: { inst: 'flute', table: FLUTE_LONE, span: 1, density: 0.62, vel: 1.15, octave: 0 },
       };
     }
     case 'hub': {
@@ -138,12 +138,12 @@ export function specFor(state: MusicState): SongSpec | null {
         mode: PYEONG,
         tonic: 55,
         seed: mix3(SCENE_ID.hub, 0, 0),
-        janggu: { vel: 0.3, vary: 0, fills: false },
+        janggu: { vel: 0.5, vary: 0, fills: false },
         buk: null,
         kkwaeng: null,
         ostinato: null,
         jing: null,
-        melody: { inst: 'zither', table: ZITHER_DEN, span: 1, density: 0.8, vel: 0.85, octave: 0 },
+        melody: { inst: 'zither', table: ZITHER_DEN, span: 1, density: 0.8, vel: 1.25, octave: 0 },
       };
     }
     case 'map': {
@@ -157,7 +157,7 @@ export function specFor(state: MusicState): SongSpec | null {
         mode: GYEMYEON,
         tonic: 45,
         seed: mix3(SCENE_ID.map, j.id, 0),
-        janggu: { vel: 0.55, vary: 0.5, fills: true },
+        janggu: { vel: 1.1, vary: 0.5, fills: true },
         buk: null,
         kkwaeng: null,
         ostinato: null,
@@ -176,7 +176,7 @@ export function specFor(state: MusicState): SongSpec | null {
         mode: k.mode,
         tonic: k.tonic,
         seed: mix3(SCENE_ID.combat, j.id, 0),
-        janggu: { vel: 0.8, vary: 0.8, fills: true },
+        janggu: { vel: 0.95, vary: 0.8, fills: true },
         buk: 0.25,
         kkwaeng: 0.5,
         ostinato: 0.75,
@@ -200,7 +200,7 @@ export function specFor(state: MusicState): SongSpec | null {
         kkwaeng: 0,
         ostinato: 0,
         jing: { every: 2, soft: false, from: 0 },
-        melody: { inst: 'flute', table: FLUTE_BOSS, span: 2, density: 0.85, vel: 0.9, octave: t.octave },
+        melody: { inst: 'flute', table: FLUTE_BOSS, span: 2, density: 0.85, vel: 0.62, octave: t.octave },
       };
     }
     case 'win': {
@@ -218,7 +218,7 @@ export function specFor(state: MusicState): SongSpec | null {
         kkwaeng: 0,
         ostinato: null,
         jing: { every: 2, soft: false, from: 0 },
-        melody: { inst: 'zither', table: ZITHER_FEAST, span: 1, density: 1, vel: 1, octave: 1 },
+        melody: { inst: 'zither', table: ZITHER_FEAST, span: 1, density: 1, vel: 0.75, octave: 1 },
         cycles: 4,
         next: 'hub',
       };
@@ -348,7 +348,7 @@ export class Song {
       const amt = layerAmount(s.jing.from, i);
       if (amt > 0.02) {
         for (const p of j.jing) {
-          ev.push({ p, shift: 0, sound: s.jing.soft ? 'jing_soft' : 'jing', midi: 0, len: 0, orn: 'plain', vel: 0.75 * amt, pan: -0.4, group: 'drum' });
+          ev.push({ p, shift: 0, sound: s.jing.soft ? 'jing_soft' : 'jing', midi: 0, len: 0, orn: 'plain', vel: (s.jing.vel ?? 0.75) * amt, pan: -0.4, group: 'drum' });
         }
       }
     }
@@ -375,7 +375,7 @@ export class Song {
           len,
           // 짧은 음은 시김새를 넣을 틈이 없다
           orn: len >= 3 ? orn : 'plain',
-          vel: loose((strong ? 0.8 : 0.6) * ostAmt),
+          vel: loose((strong ? 0.55 : 0.41) * ostAmt),
           pan: 0.2,
           group: 'pluck',
         });

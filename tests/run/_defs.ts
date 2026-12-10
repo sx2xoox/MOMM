@@ -334,9 +334,7 @@ export function winFight(run: Run, maxSeconds = 240): void {
   const limit = Math.round(maxSeconds * 60);
   for (let i = 0; i < limit && (run.phase === 'combat' || run.phase === 'levelup'); i++) {
     if (run.phase === 'levelup') {
-      // 남의 기기의 밤손님은 곧바로 골랐다고 친다
-      if (run.offer === null && run.waitingOn.length > 0) run.remoteDone(run.waitingOn[0]);
-      else if (!pilotStep(run)) throw new Error('단계 올림에서 멈췄다');
+      if (!outside(run)) throw new Error('단계 올림에서 멈췄다');
       continue;
     }
     const w = run.world;
@@ -350,12 +348,21 @@ export function winFight(run: Run, maxSeconds = 240): void {
   if (run.phase === 'combat' || run.phase === 'levelup') throw new Error(`싸움이 ${maxSeconds}초 안에 끝나지 않았다`);
 }
 
+/** 싸움 밖의 한 걸음. 남의 기기의 밤손님은 곧바로 골랐다고 친다 */
+function outside(run: Run): boolean {
+  if ((run.phase === 'offer' || run.phase === 'levelup') && run.offer === null && run.waitingOn.length > 0) {
+    run.remoteDone(run.waitingOn[0]);
+    return true;
+  }
+  return pilotStep(run);
+}
+
 /** 판을 끝까지(또는 maxNodes 길목까지) 돈다. 싸움은 winFight 로, 나머지는 pilot 으로 */
 export function playOut(run: Run, maxNodes = Infinity): void {
   const stop = run.depth + maxNodes;
   for (let guard = 0; guard < 20000 && run.phase !== 'ended' && run.depth < stop; guard++) {
     if (run.phase === 'combat') winFight(run);
-    else if (!pilotStep(run)) throw new Error(`${run.phase} 에서 멈췄다: ${JSON.stringify(run.offer)}`);
+    else if (!outside(run)) throw new Error(`${run.phase} 에서 멈췄다: ${JSON.stringify(run.offer)}`);
   }
 }
 
@@ -363,7 +370,7 @@ export function playOut(run: Run, maxNodes = Infinity): void {
 export function toMap(run: Run): void {
   for (let guard = 0; guard < 2000 && run.phase !== 'map' && run.phase !== 'ended'; guard++) {
     if (run.phase === 'combat') winFight(run);
-    else if (!pilotStep(run)) throw new Error(`${run.phase} 에서 멈췄다`);
+    else if (!outside(run)) throw new Error(`${run.phase} 에서 멈췄다`);
   }
 }
 

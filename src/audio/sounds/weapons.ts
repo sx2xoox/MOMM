@@ -149,13 +149,13 @@ defineSound(
   {
     level: 0.46,
     layers: [
-      ...skin(84, 0.5, { drop: 4, slap: 0.6, slapHz: 1000 }),
-      thump(170, 75, 0.1, { gain: 0.5 }),
-      { kind: 'modal', freq: 215, modes: [[1, 0.3, 0.12]] },
+      ...skin(88, 0.5, { drop: 4, bright: 1.25, slap: 0.6, slapHz: 1000 }),
+      thump(175, 82, 0.1, { gain: 0.5 }),
+      { kind: 'modal', freq: 215, modes: [[1, 0.6, 0.2]] },
       air([[0, 700], [0.18, 250]], [[0, 0], [0.02, 1], [0.18, 0]], { gain: 0.25, q: 0.7 }),
     ],
     drive: 0.16,
-    filters: [{ type: 'lp', f: 4200 }],
+    filters: [{ type: 'lp', f: 4200 }, { type: 'ls', f: 110, db: -3 }, { type: 'peak', f: 205, q: 0.9, db: 4 }],
   },
   { voices: 2, gap: 90, variants: 2, vary: 0.03, prio: 2, carry: 2 },
 );

@@ -9,7 +9,8 @@
  *    (깜빡이는 것: 체력이 바닥일 때, 새벽이 코앞일 때, 재주가 막 돌아왔을 때).
  *  - 글은 전부 TextPainter 하나로 찍는다. 글꼴 이름은 cfg.fonts 로 받는다.
  *
- * 우두머리 체력바는 여기서 그리지 않는다. 자리(layout.bossBar)만 비워 두고 setBossBar 로 받은 그림꾼에게 맡긴다.
+ * 우두머리 체력바는 여기서 그리지 않는다. 자리(layout.bossBar)만 비워 두고 setBossBar 로 받은 것에게 맡긴다
+ * (그 자리를 BossBarLayer 에 이어 주는 것은 bossSlot.ts 다).
  */
 import { TAU } from '@/core/math';
 import { Characters, Skills, Weapons } from '@/sim/registry';
@@ -38,14 +39,27 @@ export interface HudLabels {
   downed: string;
 }
 
-/** 우두머리 체력바 그림꾼. g 는 CSS 픽셀 단위(화면 층과 같다), rect 는 비워 둔 자리 */
-export type BossBarDrawer = (
-  g: CanvasRenderingContext2D,
-  rect: Rect,
-  world: WorldView,
-  dt: number,
-  env: { u: number; dpr: number; painter: TextPainter },
-) => void;
+/** 우두머리 체력바 자리가 그림꾼에게 건네는 것 */
+export interface BossBarSlotEnv {
+  /** HUD 단위 하나의 CSS 픽셀 수 */
+  u: number;
+  dpr: number;
+  /** 설정의 글씨·HUD 배율 */
+  uiScale: number;
+  painter: TextPainter;
+}
+
+/**
+ * 우두머리 체력바가 끼워지는 자리. g 는 CSS 픽셀 단위(화면 층과 같다), rect 는 비워 둔 자리.
+ * 보통은 bossSlot.ts 의 createBossBarSlot 이 BossBarLayer 를 이 꼴로 감싸서 끼운다.
+ */
+export interface BossBarSlot {
+  /** 자리를 잡아 둘까: 우두머리가 있는 동안, 그리고 쓰러진 뒤 부적이 다 탈 때까지 */
+  shown(world: WorldView): boolean;
+  draw(g: CanvasRenderingContext2D, rect: Rect, world: WorldView, dt: number, env: BossBarSlotEnv): void;
+  /** 싸움터가 바뀔 때 */
+  reset?(): void;
+}
 
 export interface HudConfig {
   /** 연장·재주 도안 */
@@ -63,13 +77,13 @@ export interface HudConfig {
   /** 고유 재주 칸에 적을 글쇠 이름 */
   activeKey?: () => string;
   labels?: Partial<HudLabels>;
-  bossBar?: BossBarDrawer | null;
+  bossBar?: BossBarSlot | null;
 }
 
 export interface Hud {
   /** 지금 화면의 자리 배치 (우두머리 체력바 쪽이 읽는다) */
   layout(): HudLayout;
-  setBossBar(drawer: BossBarDrawer | null): void;
+  setBossBar(slot: BossBarSlot | null): void;
   setVisible(on: boolean): void;
   /** 싸움터가 바뀔 때: 따라붙던 값들을 바로 맞춘다 */
   reset(): void;
@@ -198,7 +212,9 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   };
   const stats = { ms: 0 };
   let visible = true;
-  let bossBar: BossBarDrawer | null = cfg.bossBar ?? null;
+  let bossBar: BossBarSlot | null = cfg.bossBar ?? null;
+  /** 이번 프레임에 우두머리 체력바가 자리를 차지하는가 */
+  let bossShown = false;
 
   // ── 자리와 구운 그림 (화면 크기가 바뀔 때만 다시 만든다) ──
   let lay: HudLayout = layoutHud(1280, 720);
@@ -602,7 +618,6 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   // ── 목표 ──
   function drawObjective(g: G, world: WorldView): void {
     const cs = world.combat;
-    const bossShown = bossBar !== null && cs.bossId >= 0;
     // 우두머리 길목은 체력바가 목표를 대신 말한다
     if (cs.objective === 'boss' && bossShown) return;
     const R = lay.objective;
@@ -705,7 +720,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   function drawTimer(g: G, world: WorldView): void {
     if (!cfg.showTimer?.()) return;
     const cs = world.combat;
-    if (cs.objective === 'boss' && bossBar !== null && cs.bossId >= 0) return;
+    if (cs.objective === 'boss' && bossShown) return;
     const R = lay.timer;
     digits(g, clockText(cs.time), R.x + R.w / 2, R.y + R.h / 2, style('num', 12, 600, P.paper, P.black), 0.5);
   }
@@ -880,6 +895,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   }
 
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
+  const slotEnv: BossBarSlotEnv = { u: 1, dpr: 1, uiScale: 1, painter };
 
   const off = host.addLayer({
     order: LAYER.HUD,
@@ -892,7 +908,8 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       D = cam.dpr;
       clock += dt;
       const scale = cfg.uiScale?.() ?? 1;
-      const boss = bossBar !== null && cs.bossId >= 0;
+      const boss = bossBar !== null && bossBar.shown(world);
+      bossShown = boss;
       const tall = cs.objective === 'silence';
       let coop = 0;
       for (let i = 0; i < world.players.length; i++) if (!world.players[i]!.local) coop++;
@@ -920,7 +937,10 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       if (coop > 0) drawCoop(g, world);
       if (boss && bossBar) {
         g.save();
-        bossBar(g, lay.bossBar, world, dt, { u: lay.u, dpr: D, painter });
+        slotEnv.u = lay.u;
+        slotEnv.dpr = D;
+        slotEnv.uiScale = scale;
+        bossBar.draw(g, lay.bossBar, world, dt, slotEnv);
         g.restore();
         g.setTransform(D, 0, 0, D, 0, 0);
         g.globalAlpha = 1;
@@ -932,14 +952,15 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
 
   return {
     layout: () => lay,
-    setBossBar(drawer) {
-      bossBar = drawer;
+    setBossBar(slot) {
+      bossBar = slot;
       layKey = '';
     },
     setVisible(on) {
       visible = on;
     },
     reset() {
+      bossBar?.reset?.();
       fresh = true;
       levelSeen = -1;
       tileCd.fill(0);

@@ -1,103 +1,39 @@
 /**
  * 렌더 시연장. http://localhost:5202/tools/render-demo/index.html
+ * 게임과 같은 문(createGameRenderer)으로 그린다: 구운 닭, 등록된 리그, 연출 층, HUD 가 전부 실제 것이다.
  *
  * 주소 뒤에 붙이는 값:
  *  ground=yard|alley|hatchery|grove|sunroot   바닥
- *  scene=fight|crowd|zones|calm               장면 (zones = 장판 견줌표, crowd = 빽빽한 무리)
- *  chickens= bullets= zones= pickups= props= players=   개수
+ *  scene=fight|crowd|zones|calm|cast          장면 (zones = 장판 견줌표, crowd = 빽빽한 무리,
+ *                                             cast = 이음매 살피기: 닭·밤손님·연장·아군·소품·줍는 것·탄을 줄 세운다)
+ *  chickens= bullets= zones= pickups= props= players=(1..8)   개수
+ *  tools=0|8|16  밤손님들이 드는 연장 묶음 · cscale=<배율> 닭의 크기
  *  boss=0|1|<우두머리 id>   dawn=0..1|cycle   seed= w= h=   atx= aty= (-1..1, 장면을 벽 쪽으로 옮긴다)
  *  shape=mix|circle|ring|rect|cone|line   zteam=mix|0|1   zphase=cycle|tele|on
  *  t=<초>&paused=1   그 시각에서 멈춘 장면 (갈무리용)
+ *  fx=1   연출을 돌린다: 닭이 맞고 쓰러지고 대장이 넘어가고 울음닭이 운다 (kills=<초당 잡는 수>)
  *  bench=<프레임 수>  프레임 시간을 잰다 (prof=1 이면 층별로)
- *  stub=1 임시 그림으로 · content=1 실제 콘텐츠를 읽어 닭·우두머리를 쓴다 · biome=<id> 그 경의 분위기 색으로(content=1 과 함께) · ui=0 글자 숨김
- *  bold=1 굵은 탄 · reduce=1 번쩍임 줄이기 · shake=0..1
+ *  content=1 실제 콘텐츠를 읽어 닭·우두머리를 쓴다 · biome=<id> 그 경의 분위기 색으로(content=1 과 함께)
+ *  ui=0 글자 숨김 · hud=0 HUD 숨김 · light=0 밤의 어둠을 걷어 낸다
+ *  bold=1 굵은 탄 · reduce=1 번쩍임 줄이기 · shake=0..1 · uiscale= · objective= · bossslot=1
  */
-import 'pretendard/dist/web/variable/pretendardvariable.css';
+import '@/styles/fonts.css';
 import { groundNames } from '@/render/ground/index';
-import { createRenderer, LAYER, type RenderSettings, type RigSet } from '@/render/renderer';
-import type { AllyRig, BossOverlayRig, CreatureRig, HeldRig, PropRig, SpriteBank } from '@/render/rigs/api';
-import { drawChicken } from '@/render/rigs/chicken';
-import { kit } from '@/render/rigs/kit';
+import { LAYER } from '@/render/index';
 import { DT } from '@/sim/types';
-import { createLocalBank, stubBullet, stubChicken } from './stubs';
-import { DemoWorld, type DemoConfig, type DemoScene } from './world';
+import { Director } from './director';
+import { createDemo, GROUND_LABEL, num, OBJECTIVES, pick, q, readConfig, type SceneDefaults } from './setup';
+import type { DemoScene } from './world';
 
-// 아직 없을 수도 있는 이웃 파일들: 있으면 쓰고 없으면 임시 그림으로 돈다
-type BankFactory = (ratio: number, opts?: { boldBullets?: boolean }) => SpriteBank;
-const bakeMods = import.meta.glob<{ createSpriteBank?: BankFactory }>('/src/render/bake.ts');
-const bulletMods = import.meta.glob<{ drawBullet?: typeof stubBullet }>('/src/render/bullets.ts');
-interface RigIndex {
-  creatureRigs: Record<string, CreatureRig>;
-  heldRigs: Record<string, HeldRig>;
-  propRigs: Record<string, PropRig>;
-  allyRigs: Record<string, AllyRig>;
-  bossOverlays: Record<string, BossOverlayRig>;
-}
-const rigMods = import.meta.glob<Partial<RigIndex>>('/src/render/rigs/index.ts');
-const contentMods = import.meta.glob('/src/content/index.ts');
-
-async function optional<T>(mods: Record<string, () => Promise<T>>): Promise<T | null> {
-  const load = Object.values(mods)[0];
-  if (!load) return null;
-  try {
-    return await load();
-  } catch (err) {
-    console.warn('[render-demo] 읽지 못한 파일이 있다. 임시 그림으로 대신한다.', err);
-    return null;
-  }
-}
-
-const q = new URLSearchParams(location.search);
-const num = (key: string, fallback: number): number => {
-  const v = q.get(key);
-  if (v === null || v === '') return fallback;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : fallback;
+const scene = pick<DemoScene>('scene', ['fight', 'crowd', 'zones', 'calm', 'cast'], 'fight');
+const defaults: Record<DemoScene, SceneDefaults> = {
+  fight: { chickens: 120, bullets: 160, zones: 8, pickups: 70, props: 10, players: 2, boss: '1' },
+  crowd: { chickens: 200, bullets: 60, zones: 3, pickups: 40, props: 8, players: 2, boss: '0' },
+  zones: { chickens: 0, bullets: 0, zones: 14, pickups: 0, props: 0, players: 1, boss: '0' },
+  calm: { chickens: 24, bullets: 0, zones: 0, pickups: 30, props: 14, players: 2, boss: '0' },
+  cast: { chickens: 32, bullets: 44, zones: 0, pickups: 12, props: 19, players: 8, boss: '0' },
 };
-const pick = <T extends string>(key: string, options: readonly T[], fallback: T): T => {
-  const v = q.get(key);
-  return v !== null && (options as readonly string[]).includes(v) ? (v as T) : fallback;
-};
-
-const scene = pick<DemoScene>('scene', ['fight', 'crowd', 'zones', 'calm'], 'fight');
-const defaults: Record<DemoScene, { chickens: number; bullets: number; zones: number; pickups: number; props: number }> = {
-  fight: { chickens: 120, bullets: 160, zones: 8, pickups: 70, props: 10 },
-  crowd: { chickens: 200, bullets: 60, zones: 3, pickups: 40, props: 8 },
-  zones: { chickens: 0, bullets: 0, zones: 14, pickups: 0, props: 0 },
-  calm: { chickens: 24, bullets: 0, zones: 0, pickups: 30, props: 14 },
-};
-const d = defaults[scene];
-const ground = pick('ground', groundNames(), 'yard');
-const zteamRaw = q.get('zteam');
-const cfg: DemoConfig = {
-  ground,
-  seed: num('seed', 7),
-  w: num('w', 2200),
-  h: num('h', 1500),
-  scene,
-  chickens: num('chickens', d.chickens),
-  bullets: num('bullets', d.bullets),
-  zones: num('zones', d.zones),
-  pickups: num('pickups', d.pickups),
-  props: num('props', d.props),
-  players: num('players', scene === 'zones' ? 1 : 2),
-  boss: q.get('boss') ?? (scene === 'fight' ? '1' : '0'),
-  dawn: q.get('dawn') === 'cycle' ? -1 : num('dawn', 0),
-  shape: pick('shape', ['mix', 'circle', 'ring', 'rect', 'cone', 'line'], 'mix'),
-  zteam: zteamRaw === '0' ? 0 : zteamRaw === '1' ? 1 : 'mix',
-  zphase: pick('zphase', ['cycle', 'tele', 'on'], 'cycle'),
-  realEnemies: q.get('content') === '1',
-  biome: q.get('biome') ?? '',
-  atX: Math.max(-1, Math.min(1, num('atx', 0))),
-  atY: Math.max(-1, Math.min(1, num('aty', 0))),
-};
-
-const settings: RenderSettings = {
-  shake: num('shake', 1),
-  reduceFlash: q.get('reduce') === '1',
-  boldBullets: q.get('bold') === '1',
-  damageNumbers: true,
-};
+const cfg = readConfig(scene, defaults[scene]);
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const readout = document.getElementById('readout') as HTMLPreElement;
@@ -107,63 +43,58 @@ if (!showUi) {
   readout.style.display = 'none';
   nav.style.display = 'none';
 }
-const GROUND_LABEL: Record<string, string> = { yard: '닭장 마을', alley: '통닭 골목', hatchery: '알무덤', grove: '계림', sunroot: '부상' };
 for (const name of groundNames()) {
   const a = document.createElement('a');
   const nq = new URLSearchParams(q);
   nq.set('ground', name);
   a.href = `?${nq.toString()}`;
   a.textContent = GROUND_LABEL[name] ?? name;
-  if (name === ground) a.setAttribute('aria-current', 'true');
+  if (name === cfg.ground) a.setAttribute('aria-current', 'true');
   nav.appendChild(a);
 }
 
 async function main(): Promise<void> {
-  const useStub = q.get('stub') === '1';
-  const bake = useStub ? null : await optional(bakeMods);
-  const bullets = useStub ? null : await optional(bulletMods);
-  const rigIndex = await optional(rigMods);
-  if (cfg.realEnemies) await optional(contentMods);
+  let director: Director | null = null;
+  const { game, world } = await createDemo(canvas, cfg, () => director?.run ?? null);
+  const { renderer, fxApi, hud, bank } = game;
 
-  const chicken = useStub ? stubChicken : drawChicken;
-  const rigs: RigSet = {
-    creatures: rigIndex?.creatureRigs ?? {},
-    held: rigIndex?.heldRigs ?? {},
-    props: rigIndex?.propRigs ?? {},
-    allies: rigIndex?.allyRigs ?? {},
-    bossOverlays: rigIndex?.bossOverlays ?? {},
-    drawChicken: chicken,
+  const withFx = q.get('fx') === '1';
+  const benchFrames = num('bench', 0);
+  if (withFx) {
+    director = new Director(world, renderer.camera, {
+      only: new Set((q.get('only') ?? 'kills,leader,crow,player,pickups').split(',')),
+      killRate: num('kills', 6),
+      objective: pick('objective', OBJECTIVES, cfg.boss !== '0' ? 'boss' : 'purge'),
+      bench: benchFrames > 0,
+      fxKind: '',
+      every: 1.5,
+      fixedDawn: q.has('dawn'),
+    });
+  } else {
+    world.combat.objective = pick('objective', OBJECTIVES, 'purge');
+  }
+
+  const step = (): void => {
+    world.step();
+    director?.tick();
+    fxApi.play(world.fx, world);
+    world.fx.length = 0;
   };
-  const makeBank = (ratio: number): SpriteBank =>
-    bake?.createSpriteBank ? bake.createSpriteBank(ratio, { boldBullets: settings.boldBullets }) : createLocalBank(ratio, chicken, bullets?.drawBullet ?? stubBullet);
 
-  await document.fonts.ready;
-  const renderer = createRenderer(canvas, { bank: createLocalBank(1, chicken, stubBullet), rigs, kit, settings: () => settings });
-  let bankScale = renderer.pixelScale;
-  renderer.setBank(makeBank(bankScale));
-  window.addEventListener('resize', () => {
-    renderer.resize();
-    if (Math.abs(renderer.pixelScale - bankScale) > 1e-6) {
-      bankScale = renderer.pixelScale;
-      renderer.setBank(makeBank(bankScale));
-    }
-  });
-
-  const world = new DemoWorld(cfg);
   // 콘솔에서 들여다볼 수 있게
-  Object.assign(window, { __renderer: renderer, __world: world });
+  Object.assign(window, { __game: game, __renderer: renderer, __world: world });
   const fixedT = q.has('t') ? num('t', 0) : null;
   const paused = q.get('paused') === '1';
   if (fixedT !== null) {
     const steps = Math.round(fixedT / DT);
     for (let i = 0; i < steps; i++) {
-      world.step();
+      step();
       // 마지막 한동안은 그리기도 같이 돌려 카메라·탄 꼬리·잔상이 자리를 잡게 한다
       if (steps - i <= 75) renderer.draw(world, 1, DT);
     }
   }
 
-  // 발밑에 남는 자국 몇 개 (연출 쪽이 하는 일을 흉내 낸다)
+  // 발밑에 남는 자국 몇 개 (연출을 돌리지 않을 때에도 자국의 생김새를 본다)
   const decalKinds = ['scorch', 'ink', 'feather', 'shell', 'ash', 'crack', 'frost', 'puddle'] as const;
   for (let i = 0; i < 16; i++) {
     const a = i * 2.4;
@@ -176,11 +107,10 @@ async function main(): Promise<void> {
     renderer.addLayer({
       order: LAYER.LIGHT - 0.5,
       space: 'screen',
-      draw(c) {
+      draw() {
         keep.width = canvas.width;
         keep.height = canvas.height;
         keep.getContext('2d')!.drawImage(canvas, 0, 0);
-        void c;
       },
     });
     renderer.addLayer({
@@ -194,7 +124,6 @@ async function main(): Promise<void> {
   }
 
   // ── 재기 ────────────────────────────────────────────────────────────────
-  const benchFrames = num('bench', 0);
   const profile = q.get('prof') === '1';
   const g = canvas.getContext('2d')!;
   const flush = (): void => {
@@ -205,11 +134,15 @@ async function main(): Promise<void> {
     ['장판', LAYER.ZONES],
     ['그림자', LAYER.SHADOWS],
     ['몸', LAYER.ENTITIES],
+    ['입자', LAYER.ENTITIES + 60],
     ['빛', LAYER.LIGHT],
     ['탄', LAYER.PROJECTILES],
+    ['불티', LAYER.PROJECTILES + 20],
     ['표식', LAYER.MARKERS],
+    ['숫자', LAYER.MARKERS + 20],
     ['물', LAYER.WASH],
-    ['종이결', LAYER.GRAIN],
+    ['가장자리', LAYER.WASH + 40],
+    ['HUD', LAYER.HUD],
   ];
   const layerMs = new Map<string, number[]>();
   const layerJs = new Map<string, number[]>();
@@ -235,6 +168,8 @@ async function main(): Promise<void> {
 
   const jsMs: number[] = [];
   const fullMs: number[] = [];
+  const playMs: number[] = [];
+  let particlePeak = 0;
   const stat = (xs: number[]): { avg: number; med: number; p95: number; max: number } => {
     if (xs.length === 0) return { avg: 0, med: 0, p95: 0, max: 0 };
     const s = [...xs].sort((a, b) => a - b);
@@ -258,9 +193,15 @@ async function main(): Promise<void> {
     last = now;
     let alpha = 1;
     let dt = real;
+    let tPlay = 0;
     if (benchFrames > 0) {
-      // 재는 동안은 프레임마다 정확히 한 틱
+      // 재는 동안은 프레임마다 정확히 한 틱. 연출을 옮기는 시간도 프레임에 넣는다
       world.step();
+      director?.tick();
+      const p0 = performance.now();
+      fxApi.play(world.fx, world);
+      tPlay = performance.now() - p0;
+      world.fx.length = 0;
       dt = DT;
     } else if (paused) {
       dt = 0;
@@ -268,7 +209,7 @@ async function main(): Promise<void> {
       acc += real;
       let n = 0;
       while (acc >= DT && n < 5) {
-        world.step();
+        step();
         acc -= DT;
         n++;
       }
@@ -288,8 +229,10 @@ async function main(): Promise<void> {
       flush();
       const t2 = performance.now();
       if (frame > warmup) {
-        jsMs.push(t1 - t0);
-        fullMs.push(t2 - t0);
+        jsMs.push(t1 - t0 + tPlay);
+        fullMs.push(t2 - t0 + tPlay);
+        playMs.push(tPlay);
+        particlePeak = Math.max(particlePeak, fxApi.stats.particles);
       }
       if (frame >= warmup + benchFrames) {
         benchDone = true;
@@ -299,15 +242,20 @@ async function main(): Promise<void> {
         const result = {
           frames: benchFrames,
           size: [canvas.width, canvas.height],
+          dpr: renderer.camera.dpr,
           chickens: world.enemies.length,
           bullets: world.projectiles.length,
           zones: world.zones.length,
           js: stat(jsMs),
           full: stat(fullMs),
+          play: stat(playMs),
           layers,
           items: renderer.stats.items,
           lights: renderer.stats.lights,
+          particlePeak,
+          kills: director?.kills ?? 0,
           groundBakeMs: renderer.stats.groundBakeMs,
+          bank: bank.stats(),
         };
         (window as unknown as { __bench: unknown }).__bench = result;
       }
@@ -315,16 +263,18 @@ async function main(): Promise<void> {
 
     if (showUi && frame % 20 === 0) {
       const r = stat(recent);
+      const bs = bank.stats();
       const lines = [
-        `${GROUND_LABEL[ground] ?? ground} · ${canvas.width}×${canvas.height} · 닭 ${world.enemies.length} · 탄 ${world.projectiles.length} · 장판 ${world.zones.length}`,
+        `${GROUND_LABEL[cfg.ground] ?? cfg.ground} · ${canvas.width}×${canvas.height} · 닭 ${world.enemies.length} · 탄 ${world.projectiles.length} · 장판 ${world.zones.length}`,
         `그리기 ${r.avg.toFixed(2)} ms (가장 느린 ${r.max.toFixed(2)}) · 몸 ${renderer.stats.items} · 빛 ${renderer.stats.lights}`,
-        `바닥 굽기 ${renderer.stats.groundBakeMs.toFixed(0)} ms · ${bake?.createSpriteBank && !useStub ? '구운 그림' : '임시 그림'} · ${rigIndex ? '리그 있음' : '리그 없음(대신 그림)'}`,
+        `연출 ${fxApi.stats.ms.toFixed(2)} ms · 입자 ${fxApi.stats.particles} · HUD ${hud.stats.ms.toFixed(2)} ms`,
+        `구운 닭 ${bs.frames}장 ${(bs.bytes / 1048576).toFixed(1)}MB · 탄 ${bs.bullets} · 바닥 굽기 ${renderer.stats.groundBakeMs.toFixed(0)} ms`,
       ];
       if (benchFrames > 0) {
         if (benchDone) {
           const f = stat(fullMs);
           const j = stat(jsMs);
-          lines.push(`잰 값(${benchFrames}장): 화면까지 가운데 ${f.med.toFixed(2)} · 95% ${f.p95.toFixed(2)} ms / 그리기만 ${j.med.toFixed(2)} ms`);
+          lines.push(`잰 값(${benchFrames}장): 화면까지 가운데 ${f.med.toFixed(2)} · 95% ${f.p95.toFixed(2)} · 가장 느린 ${f.max.toFixed(2)} ms / 그리기만 ${j.med.toFixed(2)} ms`);
           if (profile) lines.push([...layerMs].map(([n, xs]) => `${n} ${stat(xs.slice(warmup)).med.toFixed(2)}`).join(' · '));
         } else {
           lines.push(`재는 중… ${Math.max(0, frame - warmup)}/${benchFrames}`);

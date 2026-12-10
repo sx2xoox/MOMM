@@ -1,10 +1,14 @@
 /**
  * 소리 엔진. 구운 소리를 길에 실어 내보낸다.
  *
- *   효과음 ──┬──────────────► 누르개 ─► 효과음 크기 ─┐
- *            └► 방(짧은 울림) ─┘                      ├─► 으뜸 크기 ─► 끝누르개 ─► 끝막이 ─► 스피커
+ *   효과음 ──┬──────────────► 누르개 ─┐
+ *            └► 방(짧은 울림) ─┘        ├─► 효과음 크기 ─┐
+ *   큰 사건(prio 3) ───────────────────┘                ├─► 으뜸 크기 ─► 끝누르개 ─► 끝막이 ─► 스피커
  *   음악 ────┬──────────────► 여닫이 ─► 음악 크기 ─► 낮춤 ─┘
  *  (타악·줄·바람) └► 마당(긴 울림) ─┘
+ *
+ * 큰 사건(울음, 우두머리, 쓰러짐 …)은 누르개를 건너뛴다 — 싸움 소리에 묻히지 않고,
+ * 끝누르개가 그 순간 나머지를 살짝 눌러 자리를 내준다.
  *
  * 실제 스피커(AudioContext)와 검사용(OfflineAudioContext) 어느 쪽에도 물릴 수 있다.
  * 닭 200마리가 한꺼번에 맞아도 찢어지지 않게 세 겹으로 막는다: 목소리 장부(같은 소리는 뭉친다) →
@@ -28,13 +32,27 @@ export const SFX_COMP = { threshold: -15, knee: 10, ratio: 4, attack: 0.004, rel
 /** 끝누르개: 음악과 효과음을 더한 것이 넘칠 때만 */
 export const LIMITER = { threshold: -5, knee: 3, ratio: 14, attack: 0.002, release: 0.1 };
 /** 끝막이: KNEE 까지는 그대로, 그 위는 눕혀서 CEILING 을 넘지 않는다. RANGE 는 받아 낼 수 있는 가장 큰 입력 */
-export const CLIP = { range: 4, knee: 0.72, ceiling: 0.96 };
+export const CLIP = { range: 4, knee: 0.8, ceiling: 0.96 };
 
-/** 음악 길 전체의 기본 크기. 음량 손잡이를 끝까지 올려도 음악만으로는 0.9 를 넘지 않게 잡았다 */
-export const MUSIC_TRIM = 0.8;
+/**
+ * 길마다의 기본 크기. 음량 손잡이의 기본값(으뜸 0.8 · 음악 0.6 · 효과음 0.8)에서
+ * 한창 싸울 때의 효과음이 -20dB(RMS)쯤, 음악이 그보다 6~8dB 아래에 오도록 잡았다.
+ * 손잡이를 끝까지 올리면 끝누르개가 일을 한다.
+ */
+export const MASTER_TRIM = 1.6;
+export const SFX_TRIM = 1.2;
+export const MUSIC_TRIM = 1.2;
+/**
+ * 누르개는 켜진 직후 0.15초쯤 소리를 삼킨다(안의 저울이 0 에서 출발한다).
+ * 그동안은 누르개를 건너뛰는 길로 내보낸다 — 첫 누름 소리가 묻히지 않게.
+ */
+const WARMUP = 0.2;
+const WARMUP_FADE = 0.03;
 /** 마당 울림으로 보내는 양 — 타악은 조금, 줄은 더, 바람은 넉넉히 */
 const MUSIC_SEND: Record<Group, number> = { drum: 0.1, pluck: 0.22, wind: 0.4 };
 const SFX_SEND = 0.055;
+/** 이 순서(prio)부터는 큰 사건이다: 누르개를 건너뛴다 */
+const FORE_PRIO = 3;
 const YARD: Room = { time: 1.7, pre: 0.018, damp: 0.6 };
 const ROOM: Room = { time: 0.8, pre: 0.008, damp: 0.75 };
 
@@ -91,6 +109,7 @@ export class Engine implements MusicOut {
 
   private readonly master: GainNode;
   private readonly sfxIn: GainNode;
+  private readonly foreIn: GainNode;
   private readonly sfxVol: GainNode;
   private readonly groups: Record<Group, GainNode>;
   private readonly musicFade: GainNode;
@@ -107,7 +126,9 @@ export class Engine implements MusicOut {
       g.gain.value = v;
       return g;
     };
-    const squeeze = (c: typeof SFX_COMP): [DynamicsCompressorNode, GainNode] => {
+    const t0 = ctx.currentTime;
+    /** 누르개 하나: from → 누르개 → to. 켜진 직후에는 from → to 로 곧장 보낸다. trim 은 나가는 크기 */
+    const squeeze = (c: typeof SFX_COMP, from: AudioNode, to: AudioNode, trim: number): DynamicsCompressorNode => {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = c.threshold;
       comp.knee.value = c.knee;
@@ -115,9 +136,18 @@ export class Engine implements MusicOut {
       comp.attack.value = c.attack;
       comp.release.value = c.release;
       // 누르개가 스스로 얹는 이득을 되돌린다 — 작은 소리는 들어온 크기 그대로 나간다
-      const undo = gain(1 / compressorMakeup(c.threshold, c.knee, c.ratio));
-      comp.connect(undo);
-      return [comp, undo];
+      const warm = gain(0);
+      warm.gain.setValueAtTime(0, t0 + WARMUP);
+      warm.gain.linearRampToValueAtTime(trim / compressorMakeup(c.threshold, c.knee, c.ratio), t0 + WARMUP + WARMUP_FADE);
+      const cold = gain(trim);
+      cold.gain.setValueAtTime(trim, t0 + WARMUP);
+      cold.gain.linearRampToValueAtTime(0, t0 + WARMUP + WARMUP_FADE);
+      from.connect(comp);
+      comp.connect(warm);
+      warm.connect(to);
+      from.connect(cold);
+      cold.connect(to);
+      return comp;
     };
     const room = (r: Room, seed: number): ConvolverNode => {
       const [l, rr] = roomImpulse(ctx.sampleRate, r, seed);
@@ -132,26 +162,26 @@ export class Engine implements MusicOut {
 
     // 끝: 으뜸 크기 → 끝누르개 → 끝막이 → 스피커
     this.master = gain(1);
-    const [limiter, limiterOut] = squeeze(LIMITER);
     const clipIn = gain(1 / CLIP.range);
     const clip = ctx.createWaveShaper();
     clip.curve = softClipCurve(CLIP.range, CLIP.knee, CLIP.ceiling);
-    this.master.connect(limiter);
-    limiterOut.connect(clipIn);
+    const boost = gain(MASTER_TRIM);
+    this.master.connect(boost);
+    squeeze(LIMITER, boost, clipIn, 1);
     clipIn.connect(clip);
     clip.connect(ctx.destination);
 
     // 효과음
     this.sfxIn = gain(1);
     this.sfxVol = gain(1);
-    const [sfxComp, sfxOut] = squeeze(SFX_COMP);
+    const sfxComp = squeeze(SFX_COMP, this.sfxIn, this.sfxVol, SFX_TRIM);
     const sfxSend = gain(SFX_SEND);
     const sfxRoom = room(ROOM, 11);
-    this.sfxIn.connect(sfxComp);
     this.sfxIn.connect(sfxSend);
     sfxSend.connect(sfxRoom);
     sfxRoom.connect(sfxComp);
-    sfxOut.connect(this.sfxVol);
+    this.foreIn = gain(SFX_TRIM);
+    this.foreIn.connect(this.sfxVol);
     this.sfxVol.connect(this.master);
 
     // 음악
@@ -295,7 +325,7 @@ export class Engine implements MusicOut {
       g.connect(p);
       tail = p;
     }
-    tail.connect(this.sfxIn);
+    tail.connect((def.prio ?? 1) >= FORE_PRIO ? this.foreIn : this.sfxIn);
     this.voices.set(id, { src, gain: g, base: level, end: t + dur });
     src.onended = (): void => {
       this.voices.delete(id);

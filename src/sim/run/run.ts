@@ -124,6 +124,7 @@ interface Seat {
   queue: Offer[];
   rerollsUsed: number;
   banishesUsed: number;
+  /** 치운 것 ('card:<id>' · 'skill:<id>') */
   banished: string[];
   /** 사건·덤으로 얻어 판이 끝날 때까지 가는 보정 */
   boons: StatMod[];
@@ -297,7 +298,14 @@ export class Run implements RunState {
 
   private constructor(config: RunConfig, hooks: Partial<RunHooks> | undefined) {
     this.config = deep(config);
-    this.hooks = { ...NO_HOOKS, ...hooks };
+    this.hooks = {
+      phase: hooks?.phase ?? NO_HOOKS.phase,
+      counter: hooks?.counter ?? NO_HOOKS.counter,
+      bossIntro: hooks?.bossIntro ?? NO_HOOKS.bossIntro,
+      saved: hooks?.saved ?? NO_HOOKS.saved,
+      ended: hooks?.ended ?? NO_HOOKS.ended,
+      seenStory: hooks?.seenStory ?? NO_HOOKS.seenStory,
+    };
     this.unlocked = new Set(config.unlocked);
     this.solo = config.players.length === 1;
     const built = buildRunMods(config.depth, config.whims);
@@ -583,9 +591,7 @@ export class Run implements RunState {
           first.heal = Math.round(healOutside(p, p.maxHp * BOSS_HEAL, this.mods));
           if (eggs > 0) first.eggs = eggs;
         }
-        const out: Offer[] = [first];
-        for (; seat.chests > 0; seat.chests--) out.push(this.chestOffer(seat, p));
-        return out;
+        return [first];
       },
       after,
     );
@@ -637,7 +643,7 @@ export class Run implements RunState {
 
   private openEvent(node: MapNode): void {
     const def = pickEvent(new Rng(`${this.config.seed}/event/${this.act}/${node.id}`), this.act, this.seenEvents);
-    if (def === undefined || def === null) {
+    if (def === null) {
       // 꺼낼 사건이 떨어졌다: 보따리로 갈음한다
       this.openChest();
       return;
@@ -659,6 +665,8 @@ export class Run implements RunState {
         if (elite !== null) this.startCombat('hunt', 'hunt', undefined, elite);
         else this.startCombat('fight', 'purge');
       },
+      // 사건은 방장 쪽에서 한 번 고르면 끝난다: 남의 기기를 기다리지 않는다
+      false,
     );
   }
 
@@ -703,6 +711,7 @@ export class Run implements RunState {
     this.world.paused = false;
     this.world.endCombat();
     for (const seat of this.seats) {
+      seat.chests = 0;
       const p = this.playerOf(seat);
       if (p.local) this.settle(seat, p, p);
     }
@@ -738,8 +747,8 @@ export class Run implements RunState {
     if (pool.length > 0) out.push(new Rng(`${this.config.seed}/boss/${act}`).pick(pool));
     if (act === LAST_ACT && this.config.mode !== 'endless') {
       if (Bosses.has(FINAL_BOSS)) out.push(FINAL_BOSS);
-      // 어느 경에도 속하지 않는 숨은 우두머리: 조건을 채웠으면 끝 우두머리 뒤에 나온다
-      for (const b of Bosses.all()) if (b.act === 0 && b.id !== FINAL_BOSS && isOpen(b, this.unlocked)) out.push(b.id);
+      // 어느 경에도 속하지 않는 숨은 우두머리: 풀린 목록에 올라 있을 때만 끝 우두머리 뒤에 나온다
+      for (const b of Bosses.all()) if (b.act === 0 && b.id !== FINAL_BOSS && this.unlocked.has(b.id)) out.push(b.id);
     }
     return out;
   }
@@ -758,8 +767,8 @@ export class Run implements RunState {
     const offer = seat?.queue[0];
     if (!seat || !offer || (offer.kind !== 'levelup' && offer.kind !== 'reward')) return false;
     const opt = offer.options[index];
-    if (opt === undefined) return false;
-    this.applyPick(seat, this.playerOf(seat), opt);
+    // 그새 받을 수 없게 된 것(다 겹친 패 따위)은 고를 수 없다 — 다른 것을 고르거나 넘기면 된다
+    if (opt === undefined || !this.applyPick(seat, this.playerOf(seat), opt)) return false;
     this.closeOffer(seat);
     return true;
   }
@@ -799,7 +808,7 @@ export class Run implements RunState {
     const opt = offer.options[index];
     if (opt === undefined || (opt.kind !== 'card' && opt.kind !== 'skill') || this.banishesLeft(seat, p) <= 0) return false;
     seat.banishesUsed++;
-    seat.banished.push(opt.id);
+    seat.banished.push(`${opt.kind}:${opt.id}`);
     const others = offer.options.filter((_, i) => i !== index);
     offer.options[index] = replacementOption(p, this.offerCtx(seat), others);
     offer.banishes = this.banishesLeft(seat, p);
@@ -981,16 +990,16 @@ export class Run implements RunState {
 
   /**
    * 고르기 국면을 연다. build 는 이 기기의 밤손님마다 불려 그 손님이 차례로 고를 것들을 돌려준다.
-   * 모두 고르고 나면(남의 기기 포함) then 으로 넘어간다.
+   * 모두 고르고 나면(waitRemote 면 남의 기기의 밤손님까지) then 으로 넘어간다.
    */
-  private openOffers(phase: 'levelup' | 'offer', build: (seat: Seat, p: SimPlayer) => Offer[], then: () => void): void {
+  private openOffers(phase: 'levelup' | 'offer', build: (seat: Seat, p: SimPlayer) => Offer[], then: () => void, waitRemote = true): void {
     this.waiting = [];
     for (const seat of this.seats) {
       const p = this.playerOf(seat);
       if (p.local) {
         syncStats(p);
         seat.queue.push(...build(seat, p));
-      } else {
+      } else if (waitRemote) {
         this.waiting.push(seat.slot);
       }
     }
@@ -1001,6 +1010,11 @@ export class Run implements RunState {
 
   private closeOffer(seat: Seat): void {
     seat.queue.shift();
+    // 싸움터에서 주운 보따리는 싸움의 보상을 고른 뒤에 하나씩 연다 (그때의 구성에 맞춰 짓는다)
+    if (seat.queue.length === 0 && seat.chests > 0 && this._phase === 'offer') {
+      seat.chests--;
+      seat.queue.push(this.chestOffer(seat, this.playerOf(seat)));
+    }
     this.advance();
   }
 

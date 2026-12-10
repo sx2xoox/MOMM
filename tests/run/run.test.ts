@@ -8,7 +8,9 @@ import { hurtPlayer } from '@/sim/damage';
 import type { SimPlayer } from '@/sim/internal';
 import { buildRunMods, MAP_COLS, pilotStep, xpToNext } from '@/sim/run';
 import type { MapNode } from '@/sim/types';
-import { config, playOut, Run, toMap, tracedHooks, winFight } from './_defs';
+import { cardStacks, giveCard } from '@/sim/build';
+import { Cards } from '@/sim/registry';
+import { config, playOut, Run, seek, toMap, tracedHooks, winFight } from './_defs';
 
 const seenAll = (): boolean => true;
 const quiet = { seenStory: seenAll };
@@ -119,6 +121,32 @@ describe('길목 하나', () => {
     expect(trace.phases[trace.phases.length - 1]).toBe('map');
     expect(trace.counters.cards).toBe(me(run).cards.reduce((a, c) => a + c.stacks, 0));
     expect(run.kills).toBeGreaterThan(0);
+  });
+
+  it('그새 받을 수 없게 된 것은 고를 수 없다. 다른 것을 고르거나 넘긴다', () => {
+    const run = Run.create(config(), quiet);
+    run.pickNode(run.choices()[0].id);
+    winFight(run);
+    const offer = run.offer!;
+    if (offer.kind !== 'reward') throw new Error('보상이 아니다');
+    const id = offer.options[0].id;
+    const max = Cards.get(id).maxStacks ?? { pi: 5, tti: 3, kkut: 2, gwang: 1 }[Cards.get(id).rank];
+    while (cardStacks(me(run), id) < max) giveCard(me(run), id);
+    expect(run.choose(0)).toBe(false);
+    expect(run.phase).toBe('offer');
+    expect(run.offer).toBe(offer);
+    expect(run.choose(1)).toBe(true);
+    expect(run.phase).toBe('map');
+  });
+
+  it('훅은 일부만 줘도 되고, 빈 칸이 있어도 된다', () => {
+    const phases: string[] = [];
+    const run = Run.create(config(), { phase: (p) => void phases.push(p), counter: undefined, seenStory: seenAll });
+    run.pickNode(run.choices()[0].id);
+    winFight(run);
+    run.skipOffer();
+    expect(phases).toContain('combat');
+    expect(phases[phases.length - 1]).toBe('map');
   });
 
   it('보상은 넘길 수 있다', () => {
@@ -513,6 +541,19 @@ describe('여럿이서', () => {
     run.remoteDone(1);
     expect(run.phase).toBe('map');
     expect(run.waitingOn).toEqual([]);
+  });
+
+  it('사건은 방장 쪽에서 고르면 끝난다: 남의 기기를 기다리지 않는다', () => {
+    const { run, node } = seek('remote-event', 'event', { players: two(false) });
+    run.pickNode(node.id);
+    expect(run.offer!.kind).toBe('event');
+    expect(run.waitingOn).toEqual([]);
+    // 고를 수 있는 말을 고르거나, 없으면 지나친다
+    let chose = false;
+    for (let i = 0; i < 4 && !chose; i++) chose = run.eventChoose(i);
+    if (chose) run.eventDone();
+    else run.leaveOffer();
+    expect(run.phase === 'map' || run.phase === 'combat').toBe(true);
   });
 
   it('겉모습(view)은 평범한 값이다', () => {

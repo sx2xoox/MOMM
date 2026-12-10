@@ -53,7 +53,7 @@ export interface OfferCtx {
   rng: Rng;
   /** 풀린 콘텐츠 id (RunConfig.unlocked) */
   unlocked: ReadonlySet<string>;
-  /** 이 밤손님이 치운 것 — 이번 판에는 다시 나오지 않는다 */
+  /** 이 밤손님이 치운 것 ('card:<id>' · 'skill:<id>') — 이번 판에는 다시 나오지 않는다 */
   banished: ReadonlySet<string>;
   act: number;
   mods: RunMods;
@@ -77,7 +77,7 @@ export function rankWeights(odds: RankOdds, luck: number): number[] {
 export function cardPool(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>): CardDef[] {
   const out: CardDef[] = [];
   for (const def of Cards.all()) {
-    if (def.special === true || !isOpen(def, ctx.unlocked) || ctx.banished.has(def.id)) continue;
+    if (def.special === true || !isOpen(def, ctx.unlocked) || ctx.banished.has(`card:${def.id}`)) continue;
     if (taken.has(`card:${def.id}`)) continue;
     if (cardStacks(player, def.id) >= maxStacksOf(def)) continue;
     out.push(def);
@@ -110,7 +110,7 @@ function cardOption(player: Player, def: CardDef): UpgradeOption {
 function newSkillOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>): UpgradeOption | null {
   if (player.skills.length >= skillSlots(player)) return null;
   const pool = Skills.all().filter(
-    (s) => isOpen(s, ctx.unlocked) && !ctx.banished.has(s.id) && !taken.has(`skill:${s.id}`) && !player.skills.some((o) => o.defId === s.id),
+    (s) => isOpen(s, ctx.unlocked) && !ctx.banished.has(`skill:${s.id}`) && !taken.has(`skill:${s.id}`) && !player.skills.some((o) => o.defId === s.id),
   );
   if (pool.length === 0) return null;
   return { kind: 'skill', id: ctx.rng.pick(pool).id, level: 1 };
@@ -215,7 +215,7 @@ function fillCards(player: Player, ctx: OfferCtx, out: UpgradeOption[], taken: S
 
 /** 지금 든 것 말고, 풀려 있는 연장 하나 (지금 단계 그대로 바꿔 든다) */
 function swapOption(player: Player, ctx: OfferCtx): UpgradeOption | null {
-  const pool = Weapons.all().filter((w) => w.id !== player.weapon.defId && isOpen(w, ctx.unlocked) && !ctx.banished.has(w.id));
+  const pool = Weapons.all().filter((w) => w.id !== player.weapon.defId && isOpen(w, ctx.unlocked));
   if (pool.length === 0) return null;
   return { kind: 'weaponSwap', id: ctx.rng.pick(pool).id, level: player.weapon.level };
 }

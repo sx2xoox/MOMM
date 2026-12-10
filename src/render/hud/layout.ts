@@ -37,7 +37,11 @@ export interface HudLayout {
   objective: Rect;
   /** 길목에서 흐른 시간 (설정에서 켰을 때) */
   timer: Rect;
-  /** 우두머리 체력바 자리: 가운데 위, 화면 너비의 46% (좁은 화면에서는 여백을 뺀 전체) */
+  /**
+   * 우두머리 체력바 자리: 가운데 위, 화면 너비의 46% (420..860 px 로 묶는다. 좁은 화면에서는 여백을 뺀 전체).
+   * 높이 60u 안에 작은 호칭 줄 · 이름 · 종이띠 · 단계 눈금이 들어간다. 한 줄 대사는 이 아래 18u 까지 내려써도 된다
+   * (우두머리 길목에서는 목표표가 그 자리를 비운다).
+   */
   bossBar: Rect;
   /** 동료 표 (최대 3) */
   coop: Rect[];
@@ -59,6 +63,10 @@ export interface LayoutOpts {
 
 export const SAFE_MARGIN = 16;
 export const BOSS_BAR_WIDTH = 0.46;
+export const BOSS_BAR_MIN = 420;
+export const BOSS_BAR_MAX = 860;
+/** 우두머리 체력바 자리의 높이 (HUD 단위) */
+export const BOSS_BAR_H = 60;
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -77,7 +85,7 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     // 화면이 클수록 같이 커진다(게임 화면도 높이에 맞춰 커진다)
     let u = scale * clamp(Math.min(w / 1180, h / 720), 0.8, 1.7);
     // 낮은 화면(휴대폰 가로): 위에 쌓이는 것들이 한가운데까지 내려오지 않게 줄인다
-    const stack = (opts.boss ? 62 : 0) + (opts.tall ? 62 : 32) + 20;
+    const stack = (opts.boss ? BOSS_BAR_H + 8 : 0) + (opts.tall ? 62 : 32) + 20;
     u = Math.min(u, (h * 0.3 - m) / stack);
     const xpH = Math.max(3, Math.round(4 * u));
     // 낟알 줄과 아래 칸들 사이: 단계 숫자표가 들어갈 틈
@@ -112,8 +120,8 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     const coinH = Math.round(26 * u);
     const coins = rect(w - m - coinW, baseY - coinH, coinW, coinH);
 
-    const bossW = Math.round(w * BOSS_BAR_WIDTH);
-    const bossBar = rect(Math.round((w - bossW) / 2), m, bossW, Math.round(54 * u));
+    const bossW = Math.round(Math.min(w - m * 2, clamp(w * BOSS_BAR_WIDTH, BOSS_BAR_MIN, BOSS_BAR_MAX * scale)));
+    const bossBar = rect(Math.round((w - bossW) / 2), m, bossW, Math.round(BOSS_BAR_H * u));
     const objW = Math.round(Math.min(w * BOSS_BAR_WIDTH, (opts.tall ? 300 : 236) * u));
     const objH = Math.round((opts.tall ? 62 : 32) * u);
     const objY = opts.boss ? bossBar.y + bossBar.h + Math.round(8 * u) : m;
@@ -139,7 +147,7 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     const inner = w - m * 2;
     let y = m;
 
-    const bossBar = rect(m, y, inner, Math.round(42 * u));
+    const bossBar = rect(m, y, inner, Math.round(48 * u));
     if (opts.boss) y += bossBar.h + Math.round(6 * u);
 
     const objW = Math.round(Math.min(inner, (opts.tall ? 260 : 210) * u));

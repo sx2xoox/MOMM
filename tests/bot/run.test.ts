@@ -9,7 +9,7 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import { Bosses, Characters, Enemies, Mutators } from '@/sim/registry';
 import { pilotStep, Run } from '@/sim/run';
-import type { RunConfig, RunResult, StatMod } from '@/sim/types';
+import type { MapNode, RunConfig, RunResult, StatMod } from '@/sim/types';
 import { botInputs } from '../../tools/bot/bot';
 
 /** 한 판에 주는 싸움 시간(초). 넘기면 그만둔다 — 콘텐츠가 늘어 판이 길어져도 시험은 끝난다 */
@@ -88,7 +88,6 @@ function play(plan: Plan): Played {
   let act = run.act;
   let ticks = 0;
   let savedAt = -1;
-  let where = '';
   for (let guard = 0; guard < 20_000_000 && run.phase !== 'ended'; guard++) {
     if (run.act !== act) {
       acts.push({ level: run.level, time: run.time });
@@ -111,12 +110,9 @@ function play(plan: Plan): Played {
         expect(Run.restore(saved).serialize()).toEqual(saved);
       }
     }
-    const node = run.node;
-    if (node !== null) where = `${run.act}경 ${node.col + 1}째 길목(${node.kind})`;
     if (!pilotStep(run)) throw new Error(`${run.phase} 에서 멈췄다: ${JSON.stringify(run.offer)}`);
   }
-  const node = run.node;
-  if (node !== null) where = `${run.act}경 ${node.col + 1}째 길목(${node.kind})`;
+  const where = place(run);
   const timedOut = run.phase !== 'ended';
   if (timedOut) run.abandon();
   const result = run.result;
@@ -125,7 +121,15 @@ function play(plan: Plan): Played {
   return { result, run, timedOut, acts, where, wall: performance.now() - t0 };
 }
 
-const clock = (s: number): string => `${Math.floor(s / 60)}분 ${String(Math.round(s % 60)).padStart(2, '0')}초`;
+const clock = (s: number): string => {
+  const t = Math.round(s);
+  return `${Math.floor(t / 60)}분 ${String(t % 60).padStart(2, '0')}초`;
+};
+const KIND: Record<MapNode['kind'], string> = { fight: '싸움', hunt: '사냥', boss: '우두머리', event: '사건', shop: '장터', rest: '쉼터', chest: '보따리' };
+const place = (run: Run): string => {
+  const node = run.node;
+  return node === null ? `${run.act}경 들머리` : `${run.act}경 ${node.col + 1}째 길목(${KIND[node.kind]})`;
+};
 const nameOf = (id: string | null): string => (id === null ? '—' : (Enemies.find(id)?.name.ko ?? Bosses.find(id)?.name.ko ?? id));
 
 function report(plan: Plan, r: Played): void {

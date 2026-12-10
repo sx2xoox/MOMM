@@ -125,10 +125,10 @@ describe('단계 올림의 고를 것', () => {
 
   it('치운 것은 이번 판에 다시 나오지 않는다', () => {
     const p = player();
-    const banished = new Set(['r.pi1', 'r.tti1', 'r.s1', 'r.s2']);
+    const banished = new Set(['card:r.pi1', 'card:r.tti1', 'skill:r.s1', 'skill:r.s2']);
     for (let s = 0; s < SEEDS; s++) {
-      for (const o of levelUpOptions(p, ctx(s, { banished }), 4)) expect(banished.has(o.id)).toBe(false);
-      expect(banished.has(replacementOption(p, ctx(s, { banished }), []).id)).toBe(false);
+      for (const o of levelUpOptions(p, ctx(s, { banished }), 4)) expect(banished.has(key(o))).toBe(false);
+      expect(banished.has(key(replacementOption(p, ctx(s, { banished }), [])))).toBe(false);
     }
   });
 
@@ -170,7 +170,7 @@ describe('단계 올림의 고를 것', () => {
   it('줄 것이 떨어지면 덤으로 채운다: 다쳤으면 홍시, 엽전, 체력', () => {
     const p = player();
     while (upgradeWeapon(p));
-    const banished = new Set([...Cards.ids(), ...Skills.ids()]);
+    const banished = new Set([...Cards.ids().map((id) => `card:${id}`), ...Skills.ids().map((id) => `skill:${id}`)]);
     const full = levelUpOptions(p, ctx(1, { banished }), 3);
     expect(full.every((o) => o.kind === 'boon')).toBe(true);
     // 다치지 않았으면 홍시는 나오지 않는다
@@ -229,7 +229,7 @@ describe('급과 운', () => {
 
   it('그 급에 줄 패가 없으면 아래 급에서, 그것도 없으면 위 급에서 찾는다', () => {
     const p = player();
-    const only = (keep: string[]): Set<string> => new Set(Cards.ids().filter((id) => !keep.includes(id)));
+    const only = (keep: string[]): Set<string> => new Set(Cards.ids().filter((id) => !keep.includes(id)).map((id) => `card:${id}`));
     // 광만 뽑으라는데 광이 없다 → 열끗
     expect(rollCard(p, ctx(1, { banished: only(['r.kkut1', 'r.pi1']) }), [0, 0, 0, 1], new Set())!.id).toBe('r.kkut1');
     // 피만 뽑으라는데 피가 없다 → 위에서
@@ -292,7 +292,7 @@ describe('길목 보상', () => {
 
   it('줄 패가 모자라면 덤으로 채운다', () => {
     const p = player();
-    const banished = new Set(Cards.ids().filter((id) => id !== 'r.pi1'));
+    const banished = new Set(Cards.ids().filter((id) => id !== 'r.pi1').map((id) => `card:${id}`));
     const opts = rewardOptions(p, ctx(3, { banished }), 'fight');
     expect(opts.map(key)).toEqual(['card:r.pi1', 'boon:coins', 'boon:maxHp']);
   });

@@ -12,8 +12,9 @@ defineSound(
   'jg_kung',
   {
     level: 0.62,
-    layers: [...skin(104, 0.42, { drop: 2.6, bright: 0.9, slap: 0.3, slapHz: 650 }), thump(180, 100, 0.07, { gain: 0.3 })],
-    filters: [{ type: 'lp', f: 3200 }],
+    layers: [...skin(108, 0.42, { drop: 2.6, bright: 1.25, slap: 0.3, slapHz: 650 }), thump(190, 108, 0.07, { gain: 0.3 })],
+    // 맨 아래 울림을 덜고 통 울림(200Hz 언저리)을 세운다 — 작은 스피커에서도 '쿵'이 들리게
+    filters: [{ type: 'lp', f: 3200 }, { type: 'ls', f: 120, db: -2 }, { type: 'peak', f: 215, q: 1, db: 4 }],
   },
   { voices: 3, gap: 20, vary: 0.012, carry: 0 },
 );
@@ -43,11 +44,11 @@ defineSound(
   {
     level: 0.49,
     layers: [
-      ...skin(80, 0.6, { drop: 3.6, bright: 1, slap: 0.5, slapHz: 900 }),
-      thump(160, 72, 0.11, { gain: 0.4 }),
-      { kind: 'modal', freq: 212, modes: [[1, 0.5, 0.16], [1.9, 0.25, 0.09]] },
+      ...skin(86, 0.6, { drop: 3.6, bright: 1.3, slap: 0.5, slapHz: 900 }),
+      thump(170, 80, 0.11, { gain: 0.4 }),
+      { kind: 'modal', freq: 212, modes: [[1, 0.8, 0.24], [1.9, 0.35, 0.12]] },
     ],
-    filters: [{ type: 'lp', f: 4200 }],
+    filters: [{ type: 'lp', f: 4200 }, { type: 'ls', f: 110, db: -3 }, { type: 'peak', f: 200, q: 0.9, db: 4 }],
     drive: 0.12,
   },
   { voices: 3, gap: 20, vary: 0.012, carry: 0 },
@@ -152,7 +153,7 @@ defineInstrument('zither', ({ freq, dur, orn }) => {
       [decay, -2],
     ];
   return {
-    level: 0.34,
+    level: 0.5,
     layers: [
       { kind: 'pluck', freq, decay, bright: 0.4, pos: 0.17, vib, bend },
       // 손끝이 줄을 놓는 소리
@@ -228,5 +229,5 @@ defineInstrument('flute', ({ freq, dur, orn }) => {
       tremolo: { rate: 38, depth: 0.35 },
     });
   }
-  return { level: 0.22, layers, filters: [{ type: 'lp', f: 7200 }] };
+  return { level: 0.32, layers, filters: [{ type: 'lp', f: 7200 }] };
 });

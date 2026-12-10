@@ -43,6 +43,11 @@ export interface RendererOptions {
   settings: () => RenderSettings;
   /** 이름표 글꼴 (CSS font-family). 생략하면 화면 기본 글꼴 */
   font?: string;
+  /**
+   * 그림 배율(기기 픽셀 / 월드 단위)이 달라졌을 때 불린다 — 창 크기나 기기 배율이 바뀐 resize 뒤.
+   * 그림 창고는 배율마다 따로 구우므로, 여기서 새 창고를 만들어 setBank 로 넘긴다.
+   */
+  onScale?: (pixelScale: number) => void;
 }
 
 export interface RenderStats {
@@ -405,11 +410,13 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
       light.resize(w, h, dpr);
       dawnEdge = bakeDawnEdge(light.canvas.width, light.canvas.height);
     }
-    if (!sized || Math.abs(before - camera.scale) > 1e-6) {
+    const rescaled = sized && Math.abs(before - camera.scale) > 1e-6;
+    if (!sized || rescaled) {
       clearScaleCaches();
       rebuildGround();
     }
     sized = true;
+    if (rescaled) opts.onScale?.(camera.scale);
   }
 
   function setBiome(b: BiomeLook, a: Arena): void {
