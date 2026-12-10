@@ -215,7 +215,8 @@ function updateWeapon(w: World, p: SimPlayer, holding: boolean): void {
   const wp = p.weapon;
   const def = b.weaponDef;
   if (def.update !== undefined) def.update(b.weaponCtx);
-  const interval = 1 / Math.max(0.05, def.rate * p.stats.get('fireRate'));
+  const rate = def.rateAt !== undefined ? def.rateAt(wp.level, wp.awakened) : def.rate;
+  const interval = 1 / Math.max(0.05, rate * p.stats.get('fireRate'));
   if (def.mode === 'charge') {
     if (wp.cd > 0) wp.cd -= DT;
     if (holding && wp.cd <= 0) {
@@ -259,8 +260,9 @@ function updateSkills(w: World, p: SimPlayer): void {
     s.maxCd = def.cooldown / haste;
     if (s.cd > 0) s.cd -= DT;
     if (s.cd <= 0 && ready) {
-      if (def.cast !== undefined) def.cast(ctx);
+      // 재사용을 먼저 건다: cast 안에서 부른 ctx.refund 가 덮어쓰이지 않게
       s.cd = s.maxCd;
+      if (def.cast !== undefined) def.cast(ctx);
       if (b.lists.onSkill.length > 0) dispatch(w, p, 'onSkill', def.id);
     }
   }
@@ -422,9 +424,9 @@ function updateOne(w: World, p: SimPlayer, input: InputFrame | null | undefined)
   if (p.activeCd > 0) p.activeCd -= DT;
   if (inp.skill && p.activeCd <= 0) {
     const b = p.build;
-    p.charDef.active.cast(b.activeCtx);
     p.activeMaxCd = p.charDef.active.cooldown / (1 + st.get('skillHaste'));
     p.activeCd = p.activeMaxCd;
+    p.charDef.active.cast(b.activeCtx);
     dispatch(w, p, 'onActive');
   }
   if (p.build.lists.onTick.length > 0) dispatch(w, p, 'onTick');

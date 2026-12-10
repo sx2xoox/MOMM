@@ -35,8 +35,23 @@ body {
   overflow-wrap: break-word;
 }
 
-#app {
+/*
+ * 무대: 싸움 화면(캔버스)이 맨 아래에 깔리고, 그 위에 화면 틀(#app)이 얹힌다.
+ * 입력 관리자가 이 요소에서 조작을 듣고, 터치 막대 층도 여기에 얹는다(그 층이 화면 틀보다 위다).
+ */
+#stage {
   position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+#stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#app {
+  position: absolute;
   inset: 0;
   overflow: hidden;
 }

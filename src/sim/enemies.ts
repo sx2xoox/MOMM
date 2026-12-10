@@ -254,15 +254,16 @@ function acquire(w: World, e: SimEnemy): void {
   e.taunt = null;
   const taunts = w.taunts;
   if (taunts.length > 0) {
-    let td = TAUNT_RANGE * TAUNT_RANGE;
+    let td = Infinity;
     for (let i = 0; i < taunts.length; i++) {
       const a = taunts[i];
       if (a.dead) continue;
+      const range = a.def.tauntRange ?? TAUNT_RANGE;
       const d = (a.x - e.x) * (a.x - e.x) + (a.y - e.y) * (a.y - e.y);
-      if (d < td) {
-        td = d;
-        e.taunt = a;
-      }
+      if (d >= td || d >= range * range) continue;
+      if (a.def.tauntFilter !== undefined && !a.def.tauntFilter(e)) continue;
+      td = d;
+      e.taunt = a;
     }
   }
 }
@@ -1032,7 +1033,7 @@ export function touchPlayers(w: World): void {
       if ((e.afflicted & (SB_STUN | SB_FREEZE)) !== 0) continue;
       const touch = e.def.touch;
       if (touch <= 0) continue;
-      if (hurtPlayer(w, p, touch * w.threat * e.dmgMul, e.id, e.defId, e.x, e.y, null, false)) {
+      if (hurtPlayer(w, p, touch * w.threat * e.dmgMul, e.id, e.defId, e.x, e.y, null, false, 'touch')) {
         e.touchCd = TOUCH_LOCKOUT;
         break;
       }

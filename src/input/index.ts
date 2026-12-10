@@ -173,8 +173,9 @@ export function createInput(target: HTMLElement, opts: InputOptions): InputManag
     if (core.enabled && !onWidget(ev.target, target)) ev.preventDefault();
   };
 
+  /** 글 칸 안에서는 브라우저의 메뉴(붙여넣기)와 끌기를 그대로 둔다 — 게임 요소가 화면 틀까지 감쌀 때 */
   const suppress = (ev: Event): void => {
-    ev.preventDefault();
+    if (!isTyping(ev.target)) ev.preventDefault();
   };
 
   // ── 패드 ─────────────────────────────────────────────────────────────────

@@ -254,6 +254,8 @@ describe('콘텐츠 규칙', () => {
         if (m.kind === 'homing') r.num(d.id, 'motion.turn', m.turn, 0, true);
         if (m.kind === 'drag') r.num(d.id, 'motion.drag', m.drag, 0);
       }
+      // 0 이면 틱마다 맞힌다 — 적은 사람의 뜻이 아닐 것이다
+      if (d.rehit !== undefined) r.num(d.id, 'rehit', d.rehit, 0.05);
       r.vocabulary(d.id, d);
     }
     r.check();
@@ -267,6 +269,14 @@ describe('콘텐츠 규칙', () => {
       awaken(r, d.id, d.awaken);
       unlock(r, d.id, d.unlock);
       r.num(d.id, 'rate', d.rate, 0, true);
+      if (d.rateAt !== undefined) {
+        for (let lv = 1; lv <= 5; lv++) {
+          r.num(d.id, `rateAt(${lv}, false)`, d.rateAt(lv, false), 0, true);
+          r.num(d.id, `rateAt(${lv}, true)`, d.rateAt(lv, true), 0, true);
+        }
+        // rate 는 고르기 화면의 기준값이다: 1단계의 실제 값과 같아야 한다
+        if (d.rateAt(1, false) !== d.rate) r.add(d.id, `rateAt(1, false) = ${d.rateAt(1, false)} 인데 rate = ${d.rate} 다 (같아야 한다)`);
+      }
       if (!ELEMENTS.includes(d.element)) r.add(d.id, `element "${d.element}" 은(는) 없는 기운이다`);
       if (d.mode === 'charge') r.num(d.id, 'chargeTime (mode 가 charge 면 있어야 한다)', d.chargeTime, 0, true);
       if (typeof d.fire !== 'function') r.add(d.id, 'fire 가 없다');
@@ -338,6 +348,8 @@ describe('콘텐츠 규칙', () => {
       r.text(d.id, 'name', d.name, NAME);
       r.num(d.id, 'radius', d.radius, 0, true);
       r.num(d.id, 'life', d.life, 0, true);
+      if (d.tauntRange !== undefined) r.num(d.id, 'tauntRange', d.tauntRange, 0, true);
+      if ((d.tauntRange !== undefined || d.tauntFilter !== undefined) && d.taunt !== true) r.add(d.id, 'tauntRange·tauntFilter 는 taunt 가 true 일 때만 뜻이 있다');
       if (typeof d.brain !== 'function') r.add(d.id, 'brain 이 없다');
       r.vocabulary(d.id, d);
     }

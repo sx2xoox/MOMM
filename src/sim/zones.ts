@@ -292,9 +292,9 @@ function applyToPlayers(w: World, z: SimZone, field: boolean): void {
       p.zoneSlowT = 0.25;
     } else if (z.sweep) {
       const bit = 1 << p.slot;
-      if ((z.swept & bit) === 0 && hurtPlayer(w, p, z.damage, z.ownerId, z.attacker, z.x, z.y, z.status, false)) z.swept |= bit;
+      if ((z.swept & bit) === 0 && hurtPlayer(w, p, z.damage, z.ownerId, z.attacker, z.x, z.y, z.status, false, z.visual === 'dawn' ? 'dawn' : 'zone')) z.swept |= bit;
     } else {
-      hurtPlayer(w, p, z.damage, z.ownerId, z.attacker, z.x, z.y, z.status, false);
+      hurtPlayer(w, p, z.damage, z.ownerId, z.attacker, z.x, z.y, z.status, false, z.visual === 'dawn' ? 'dawn' : 'zone');
     }
   }
 }

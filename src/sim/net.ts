@@ -5,6 +5,7 @@
  * 솔로에서는 enabled = false 라 아무것도 쌓이지 않는다.
  *
  *  손님 → 방장: hits · eatenBullets · pickupTakes
+ *  방장 → 손님: eatenBullets 가운데 방장의 밤손님이 ctx.clearBullets 로 지운 것 (받은 쪽은 applyEatenBullets)
  *  주인 → 모두(겉모습): shots · zones · fx
  *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
  */

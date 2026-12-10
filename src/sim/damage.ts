@@ -7,7 +7,7 @@
  * 손님 기기에서는 playerHit 의 앞부분만 돌고, 뒷부분은 편지함(outbox.hits)을 거쳐 방장이 처리한다.
  */
 import { DT } from './types';
-import type { Element, HitEvent, HitSpec, HurtEvent, KillEvent, SourceRef, StatusApply, StatusId } from './types';
+import type { Element, HitEvent, HitSpec, HurtEvent, HurtKind, KillEvent, SourceRef, StatusApply, StatusId } from './types';
 import { ELEMENT_STAT } from './stats';
 import {
   HURT_IFRAMES,
@@ -78,6 +78,29 @@ export interface PendingKill {
 }
 
 /** 닭이 지금 기운 el 의 피해를 몇 배로 받는가 (저항 × 저주) */
+/**
+ * 닭과 수식어의 막기(guard)를 거친 피해. 막는 닭이 아니면 그대로 돌려준다.
+ * 방장의 판정과 손님의 미리 보기가 같은 함수를 쓴다.
+ */
+export function guarded(w: World, e: SimEnemy, dmg: number, slot: number, el: Element): number {
+  const own = e.def.guard;
+  const affixes = e.affixDefs;
+  if (own === undefined && affixes.length === 0) return dmg;
+  const by = slot >= 0 ? (w.bySlot[slot] ?? null) : null;
+  if (own !== undefined) dmg = guardOut(own(e, dmg, by, el, w), dmg);
+  for (let i = 0; i < affixes.length && dmg > 0; i++) {
+    const fn = affixes[i].guard;
+    if (fn !== undefined) dmg = guardOut(fn(e, dmg, by, el, w), dmg);
+  }
+  return dmg;
+}
+
+/** 값을 돌려주지 않은 막기(실수)가 피해를 NaN 으로 만들지 않게 한다. 막기는 피해를 늘리지도 못한다 */
+function guardOut(out: number, dmg: number): number {
+  if (typeof out !== 'number' || out !== out) return dmg;
+  return out <= 0 ? 0 : out < dmg ? out : dmg;
+}
+
 export function resistMul(e: SimEnemy, el: Element): number {
   let m = 1;
   const res = e.def.resist;
@@ -199,11 +222,12 @@ export function playerHit(
     killed = target.dead || (boss !== null && target.hp <= 0);
   } else {
     // 손님: 방장에 알리고, 화면에서는 미리 깎아 보인다
-    const est = dmg * resistMul(target, el);
+    let est = dmg * resistMul(target, el);
+    if (est > 0 && src.kind !== 'status') est = guarded(w, target, est, pl.slot, el);
     applied = est < target.hp ? est : target.hp;
-    killed = est >= target.hp;
+    killed = est > 0 && est >= target.hp;
     target.hp = killed ? 1 : target.hp - est;
-    target.flashT = 0.12;
+    if (est > 0) target.flashT = 0.12;
     if (w.outbox.enabled) {
       let statuses: NetStatus[] | null = null;
       if (ns > 0) {
@@ -276,6 +300,10 @@ export function damageEnemy(
   if (boss !== null && boss.invuln) return 0;
 
   dmg *= resistMul(e, el);
+  if (dmg > 0 && src.kind !== 'status') {
+    dmg = guarded(w, e, dmg, slot, el);
+    if (dmg <= 0) w.emitShared('spark', e.x, e.y, undefined, undefined, undefined, e.id);
+  }
   let applied = 0;
   if (dmg > 0) {
     applied = dmg;
@@ -575,6 +603,8 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
   const crowCut = e.crowing && slot >= 0;
   const ev: KillEvent = {
     defId: e.defId,
+    enemyId: e.id,
+    flockId: e.flockId,
     x: e.x,
     y: e.y,
     elite: e.elite,
@@ -690,6 +720,7 @@ export function hurtPlayer(
   y: number,
   status: readonly StatusApply[] | readonly NetStatus[] | null | undefined,
   through: boolean,
+  kind: HurtKind = 'env',
 ): boolean {
   if (!p.local || !p.alive || p.downed || w.combat.cleared || w.truce) return false;
   if (!through) {
@@ -703,7 +734,7 @@ export function hurtPlayer(
   }
   const sts = p.statuses;
   for (let i = 0; i < sts.length; i++) if (sts[i].id === 'curse') dmg *= 1 + sts[i].power;
-  if (p.build.lists.modifyHurt.length > 0) dmg = runModifyHurt(w, p, dmg, attackerId);
+  if (p.build.lists.modifyHurt.length > 0) dmg = runModifyHurt(w, p, dmg, attackerId, kind);
   if (!(dmg > 0)) return false;
   if (!through) {
     const armor = p.stats.get('armor');
@@ -735,7 +766,7 @@ export function hurtPlayer(
   }
   const lethal = p.hp <= 0;
   if (p.build.lists.onHurt.length > 0) {
-    const hev: HurtEvent = { damage: dmg, attackerId, x, y, lethal };
+    const hev: HurtEvent = { damage: dmg, kind, attackerId, x, y, lethal };
     dispatch(w, p, 'onHurt', hev);
   }
   const thorns = p.stats.get('thorns');
@@ -768,7 +799,7 @@ export function strikePlayers(
     if ((skip & bit) !== 0) continue;
     const rr = r + p.hurtRadius;
     if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > rr * rr) continue;
-    if (hurtPlayer(w, p, damage, attackerId, attackerDef, x, y, status, false)) mask |= bit;
+    if (hurtPlayer(w, p, damage, attackerId, attackerDef, x, y, status, false, 'strike')) mask |= bit;
   }
   return mask;
 }

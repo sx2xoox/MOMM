@@ -1,26 +1,16 @@
 /**
- * 개발용 견본 콘텐츠. 화면을 혼자 띄워 볼 때만 등록한다(주소에 ?fixtures, 개발 서버에서만).
- * 빌드에는 들어가지 않는다. 진짜 콘텐츠는 src/content 에 있다.
- *  ?fixtures      고르게 채운 견본
- *  ?fixtures=1    종류마다 하나씩만 (목록이 비다시피 할 때의 모습)
+ * 개발용 견본 콘텐츠. 화면이 빽빽할 때의 모습을 볼 때만 등록한다(주소에 ?fill=1 또는 ?fixtures, 개발 서버에서만).
+ * 빌드에는 들어가지 않는다. 진짜 콘텐츠는 src/content 에 있고, 견본은 진짜를 덮어쓰지 않는다
+ * (같은 id 가 이미 있으면 그 견본은 건너뛴다).
+ *  ?fill=1        고르게 채운 견본: 패 40장, 밤손님 8자리, 연장 17, 재주 12, 살림 12 …
+ *  ?fixtures=1    종류마다 견본을 하나씩만
  *  ?fixtures=100  종류마다 백 개쯤 (목록이 넘칠 때의 모습)
  */
+import { MOTIFS, motifInfo } from '@/render/icons';
 import { P } from '@/render/palette';
 import type { ChickenLook } from '@/render/look';
-import {
-  defineAchievement,
-  defineBoss,
-  defineCard,
-  defineCharacter,
-  defineEnemy,
-  defineLore,
-  defineMetaUpgrade,
-  defineMutator,
-  defineSet,
-  defineSkill,
-  defineStory,
-  defineWeapon,
-} from '@/sim/registry';
+import { Achievements, Bosses, Cards, Characters, Enemies, Lores, MetaUpgrades, Mutators, Sets, Skills, Stories, Weapons } from '@/sim/registry';
+import type { Registry } from '@/sim/registry';
 import type { CardRank, Element, EnemyTier, LText, Suit, WeaponLevel } from '@/sim/types';
 
 const ko = (s: string): LText => ({ ko: s });
@@ -172,22 +162,39 @@ function fit<T extends unknown[] | []>(list: T[], n: number, rename: (row: T, i:
   return out;
 }
 
+/** 진짜 콘텐츠가 이미 쓰는 id 는 건드리지 않는다 */
+function add<T extends { id: string }>(reg: Registry<T>, def: T): void {
+  if (!reg.has(def.id)) reg.define(def);
+}
+
+/** 견본의 짧은 이름 → 도안 이름 (도안은 src/render/icons, 목록은 docs/plan/motifs.md) */
+const MOTIF_FOR: Record<string, string> = {
+  neol: 'neolttwigi',
+  ganggang: 'ganggangsullae',
+  sumba: 'sumbakkokjil',
+  regen: 'den',
+  skill: 'jwibul',
+  revive: 'talisman',
+  choice: 'yut',
+};
+const motifOf = (key: string): string => MOTIF_FOR[key] ?? key;
+
 export function registerFixtures(count = 0): void {
   const n = count;
   const tag = (i: number): string => String(i + 1);
 
   for (const [id, name, desc, counter, gte, feathers, hidden] of fit(FEATS, n, (r, i) => [`${r[0]}.${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], r[4] * (i + 1), r[5], r[6]])) {
-    defineAchievement({ id, name: ko(name), desc: ko(desc), hidden: !!hidden, goal: { counter, gte }, reward: { feathers } });
+    add(Achievements, { id, name: ko(name), desc: ko(desc), hidden: !!hidden, goal: { counter, gte }, reward: { feathers } });
   }
 
   for (const [id, name, element, desc] of fit(TOOLS, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3]])) {
-    defineWeapon({
+    add(Weapons, {
       id,
       name: ko(name),
       desc: ko(desc),
       detail: [ko('피해 12 · 초당 2.4발'), ko('사거리 480')],
       element,
-      icon: { motif: id.replace(/\d+$/, '') },
+      icon: { motif: motifOf(id.replace(/\d+$/, '')) },
       held: id,
       rate: 2.4,
       levels: LV,
@@ -198,13 +205,13 @@ export function registerFixtures(count = 0): void {
   }
 
   for (const [id, name, element, desc, cooldown] of fit(SKILLS, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], r[4]])) {
-    defineSkill({
+    add(Skills, {
       id: `s.${id}`,
       name: ko(name),
       desc: ko(desc),
       detail: [ko('피해 8 · 맞힌 닭에게 화상 3초'), ko('단계마다 하나씩 는다.')],
       element,
-      icon: { motif: id.replace(/\d+$/, '') },
+      icon: { motif: motifOf(id.replace(/\d+$/, '')) },
       cooldown,
       levels: LV,
       unlock: id === 'bulkkot' ? 'a.depth5' : undefined,
@@ -214,25 +221,27 @@ export function registerFixtures(count = 0): void {
   const perSuit = n > 0 ? Math.max(1, Math.ceil(n / SUITS.length)) : 5;
   let made = 0;
   for (const suit of SUITS) {
+    // 그 기운의 도안을 돌려 가며 쓴다. 한 바퀴 돌면 변주가 바뀐다
+    const pool = MOTIFS.filter((m) => motifInfo(m)?.group === suit);
     for (let i = 0; i < perSuit; i++) {
       if (n > 0 && made >= n) break;
       made++;
       const rank = RANKS[i % RANKS.length]!;
       const base = CARD_NAMES[suit][i % 5]!;
-      defineCard({
+      add(Cards, {
         id: `c.${suit}.${i}`,
         name: ko(i < 5 ? base : `${base} ${i + 1}`),
         desc: ko(CARD_DESC[rank]),
         detail: [ko('피해 +8% (겹칠 때마다)'), ko('화상에 걸린 닭에게는 곱절.')],
         suit,
         rank,
-        icon: { motif: `${suit}${i % 5}`, variant: i % 3 },
+        icon: pool.length > 0 ? { motif: pool[i % pool.length]!, variant: Math.floor(i / pool.length) + (i % 2) } : { motif: suit },
       });
     }
   }
 
   for (const [i, suit] of fit(SUITS.map((s) => [s] as [Suit]), n, (r) => r).map((r, i) => [i, r[0]] as const)) {
-    defineSet({
+    add(Sets, {
       id: `set.${suit}.${i}`,
       name: ko(['불놀이', '세한', '마른하늘', '오독', '먹칠', '달맞이', '손 없는 날', '고도리'][i % 8]! + (i >= 8 ? ` ${i + 1}` : '')),
       desc: ko('같은 기운의 패 셋이 모이면 선다.'),
@@ -242,11 +251,11 @@ export function registerFixtures(count = 0): void {
   }
 
   for (const [id, name, blurb, tier, look, lore] of fit(HENS, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], r[4], r[5]])) {
-    defineEnemy({ id, name: ko(name), blurb: ko(blurb), lore: lore?.map(ko), tier, look, hp: 20, speed: 60, radius: 12, touch: 5, xp: 1, move: { kind: 'chase' } });
+    add(Enemies, { id, name: ko(name), blurb: ko(blurb), lore: lore?.map(ko), tier, look, hp: 20, speed: 60, radius: 12, touch: 5, xp: 1, move: { kind: 'chase' } });
   }
 
   for (const [id, name, title, act, blurb, look] of fit(BOSSES, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], r[4], r[5]])) {
-    defineBoss({
+    add(Bosses, {
       id,
       name: ko(name),
       title: ko(title),
@@ -265,7 +274,7 @@ export function registerFixtures(count = 0): void {
   }
 
   for (const [id, name, epithet, b1, b2, weapon, passive, alts, unlock] of fit(GUESTS, Math.min(n, 12), (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], r[4], r[5], r[6], r[7], r[8]])) {
-    defineCharacter({
+    add(Characters, {
       id,
       name: ko(name),
       epithet: ko(epithet),
@@ -281,12 +290,12 @@ export function registerFixtures(count = 0): void {
   }
 
   for (const [id, name, desc, maxRank, at, req, currency] of fit(UPGRADES, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], [i % 10, Math.floor(i / 10) + 5] as [number, number], undefined, r[6]])) {
-    defineMetaUpgrade({
+    add(MetaUpgrades, {
       id,
       name: ko(name),
       desc: ko(desc),
       detail: [ko('단계마다 +4%')],
-      icon: { motif: id.replace(/^m\./, '').replace(/\d+$/, '') },
+      icon: { motif: motifOf(id.replace(/^m\./, '').replace(/\d+$/, '')) },
       maxRank,
       cost: (rank) => (currency === 'eggs' ? 1 + rank : 40 + rank * 35),
       currency: currency ?? 'feathers',
@@ -296,10 +305,10 @@ export function registerFixtures(count = 0): void {
   }
 
   for (const [id, name, desc, bounty] of fit(WHIMS, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3]])) {
-    defineMutator({ id, kind: 'whim', name: ko(name), desc: ko(desc), bounty, apply: noop });
+    add(Mutators, { id, kind: 'whim', name: ko(name), desc: ko(desc), bounty, apply: noop });
   }
   for (let d = 1; d <= 20; d++) {
-    defineMutator({ id: `d.${d}`, kind: 'depth', depth: d, name: ko(`깊이 ${d}`), desc: ko(DEPTHS[(d - 1) % DEPTHS.length]!), apply: noop });
+    add(Mutators, { id: `d.${d}`, kind: 'depth', depth: d, name: ko(`깊이 ${d}`), desc: ko(DEPTHS[(d - 1) % DEPTHS.length]!), apply: noop });
   }
 
   const lores: Array<[string, string, string[], string, number]> = [
@@ -311,7 +320,7 @@ export function registerFixtures(count = 0): void {
     ['l.mother', '어미', ['해를 품은 것이 있다고 한다.', '본 이는 돌아오지 않았다.'], 'boss:eomi', 1],
   ];
   for (const [id, title, lines, counter, gte] of fit(lores, n, (r, i) => [`${r[0]}${tag(i)}`, `${r[1]} ${tag(i)}`, r[2], r[3], r[4]])) {
-    defineLore({ id, title: ko(title), lines: lines.map(ko), when: { counter, gte } });
+    add(Lores, { id, title: ko(title), lines: lines.map(ko), when: { counter, gte } });
   }
   const stories: Array<[string, string, string[]]> = [
     ['st.intro', 'intro', ['밤에 닭이 울었다. 좋은 징조는 아니다.', '닭이 울면 날이 밝는다.', '날이 밝으면 밤에 사는 것들은 설 자리가 없다.', '그래서 족제비가 굴을 나섰다.']],
@@ -322,6 +331,6 @@ export function registerFixtures(count = 0): void {
     ['st.yeou', 'char:yeou', ['여우는 닭을 먹으러 가는 게 아니라고 했다.', '아무도 믿지 않았다.']],
   ];
   for (const [id, when, lines] of fit(stories, n, (r, i) => [`${r[0]}${tag(i)}`, r[1], r[2]])) {
-    defineStory({ id, when, lines: lines.map(ko) });
+    add(Stories, { id, when, lines: lines.map(ko) });
   }
 }

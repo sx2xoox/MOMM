@@ -774,6 +774,10 @@ export interface HitEvent {
 export interface KillEvent {
   /** 쓰러진 닭의 정의 id */
   defId: string;
+  /** 쓰러진 닭의 번호 (이미 쓰러졌으므로 world.getEnemy 로는 찾지 못한다) */
+  enemyId: number;
+  /** 속해 있던 무리. -1 = 무리 없음. 남은 무리는 Enemy.flockId 가 이 값인 닭들이다 */
+  flockId: number;
   x: number;
   y: number;
   elite: boolean;
@@ -786,9 +790,17 @@ export interface KillEvent {
   /** 쓰러질 때 걸려 있던 상태이상 */
   statuses: StatusId[];
 }
+/**
+ * 밤손님이 무엇에 맞았는가.
+ *  touch 닭의 몸 · bullet 닭의 탄 · zone 닭의 장판 · strike 돌진·내려찍기·자폭 같은 한 방
+ *  dawn 거짓 새벽(다 모인 울음) · env 그 밖
+ */
+export type HurtKind = 'touch' | 'bullet' | 'zone' | 'strike' | 'dawn' | 'env';
+
 export interface HurtEvent {
   /** 실제로 받은 피해 */
   damage: number;
+  kind: HurtKind;
   /** 가해 닭 id (-1 = 환경) */
   attackerId: number;
   x: number;
@@ -813,6 +825,10 @@ export interface PlayerCtx {
   readonly rng: Rng;
   readonly time: number;
   readonly dt: number;
+  /** 지금 경 (1부터) */
+  readonly act: number;
+  /** 지금 길목의 닭 체력 배율 (경·깊이·인원). 고정 피해를 닭의 체력에 맞춰 키울 때 읽는다 */
+  readonly hpMul: number;
 
   stat(id: StatId): number;
 
@@ -841,8 +857,10 @@ export interface PlayerCtx {
   addShield(amount: number): void;
   addIframes(seconds: number): void;
   addCoins(n: number): void;
-  /** 재주·고유 재주의 남은 쿨다운을 줄인다(초). skillId 생략 시 전부 */
+  /** 재주·고유 재주의 남은 쿨다운을 줄인다(초). skillId 생략 시 전부. cast 안에서 불러도 듣는다 */
   refund(seconds: number, skillId?: string): void;
+  /** 원 안에 있는 닭의 탄을 지운다(터지지 않고 사라진다). 지운 수를 돌려준다 */
+  clearBullets(x: number, y: number, r: number): number;
 
   nearestEnemy(x?: number, y?: number, maxDist?: number, filter?: (e: Enemy) => boolean): Enemy | null;
   enemiesIn(x: number, y: number, r: number): Enemy[];
@@ -1034,6 +1052,11 @@ export interface ProjectileDef {
   /** 벽·장애물을 통과 (기본 false) */
   ghost?: boolean;
   /**
+   * 같은 닭을 다시 맞히기까지의 간격(초). 생략하면 한 닭을 한 번만 맞힌다
+   * (orbit · boomerang 은 생략해도 0.25초마다 다시 맞힌다).
+   */
+  rehit?: number;
+  /**
    * 움직임 뒤에 매 틱 호출. 복제본에서도 돈다 → p 와 world 읽기만으로 결정적이어야 하며
    * 피해·생성 같은 부작용은 금지(그건 onHit/onExpire 에서).
    */
@@ -1080,6 +1103,13 @@ export interface WeaponDef extends Described {
   fire(ctx: PlayerCtx, ev: FireEvent): void;
   /** 매 틱 (들고만 있어도). 광선·회전 연장용 */
   update?(ctx: PlayerCtx): void;
+  /** 단계·각성에 따라 달라지는 발사 횟수(초당). 있으면 rate 대신 쓴다 (rate 는 고르기 화면의 기준값으로 남는다) */
+  rateAt?(level: number, awakened: boolean): number;
+  /**
+   * 이 연장을 들고 있는 동안 도는 훅. ctx 는 fire/update 와 같은 것(mem·level 을 함께 쓴다).
+   * 훅은 내 모든 타격에 온다 — 연장으로 낸 것만 보려면 ev.source.kind === 'weapon' 으로 가른다.
+   */
+  hooks?: PlayerHooks;
   /** 발사음 이름 (src/audio 의 소리). 생략 시 기본 */
   sound?: string;
 }
@@ -1104,6 +1134,8 @@ export interface SkillDef extends Described {
   update?(ctx: PlayerCtx): void;
   /** 처음 얻었을 때 / 길목에 들어설 때마다 */
   onEnter?(ctx: PlayerCtx): void;
+  /** 이 재주를 쥐고 있는 동안 도는 훅. ctx 는 cast/update 와 같은 것(mem·level 을 함께 쓴다) */
+  hooks?: PlayerHooks;
 }
 
 /** 패·족보·캐릭터 패시브가 거는 훅. 전부 선택. */
@@ -1139,8 +1171,8 @@ export interface PlayerHooks {
   modifyHit?(ctx: PlayerCtx, spec: HitSpec, target: Enemy): void;
   /** 발사 직전. spec 을 고쳐 쓴다 (예: 다섯 번째 발은 크게) */
   modifyShot?(ctx: PlayerCtx, spec: ShootSpec): void;
-  /** 받을 피해를 고쳐 돌려준다 */
-  modifyHurt?(ctx: PlayerCtx, damage: number, attackerId: number): number;
+  /** 받을 피해를 고쳐 돌려준다. 0 을 돌려주면 맞지 않은 것이 된다 */
+  modifyHurt?(ctx: PlayerCtx, damage: number, attackerId: number, kind: HurtKind): number;
 }
 
 /**
@@ -1156,6 +1188,8 @@ export interface CardDef extends Described {
   maxStacks?: number;
   mods?: (stacks: number) => StatMod[];
   hooks?: PlayerHooks;
+  /** modifyHit·modifyShot·modifyHurt 를 다른 출처가 다 돈 뒤에 돌린다 (남이 고친 값을 읽어야 하는 패) */
+  modifyLast?: boolean;
   unlock?: string;
   /** 고르기에 나오지 않는다 (사건·우두머리 전용) */
   special?: boolean;
@@ -1168,6 +1202,8 @@ export interface SetDef extends Described {
   need: { suit: Suit; count: number } | { cards: string[] };
   mods?: StatMod[];
   hooks?: PlayerHooks;
+  /** CardDef.modifyLast 와 같다 */
+  modifyLast?: boolean;
 }
 
 export interface AllyDef {
@@ -1180,6 +1216,10 @@ export interface AllyDef {
   life: number;
   /** 닭의 눈길을 끄는가 (허수아비) */
   taunt?: boolean;
+  /** 눈길을 끄는 거리 (기본 260) */
+  tauntRange?: number;
+  /** 이 닭의 눈길도 끄는가. 방장에서 돈다 — e 만 읽고 정한다. 생략하면 우두머리가 아닌 닭 전부 */
+  tauntFilter?(e: Enemy): boolean;
   hp?: number;
   /** 주인 기기에서 매 틱. 위치는 ally.x/y 를 직접 고친다 */
   brain(ally: Ally, ctx: PlayerCtx): void;
@@ -1315,6 +1355,14 @@ export interface EnemyDef {
   onHurt?(e: Enemy, ctx: EnemyCtx, damage: number): void;
   /** 매 틱 추가 행동 (move/attacks 와 함께 돈다) */
   onTick?(e: Enemy, ctx: EnemyCtx): void;
+  /**
+   * 막기. 직접 맞은 피해(기운 저항까지 곱한 값)를 받아 실제로 들어갈 피해를 돌려준다. 0 = 다 막았다.
+   * by = 때린 밤손님(환경이면 null). 정면 방패는 by 의 자리와 e.facing 을 견줘 만든다.
+   * 화상·중독·감전 같은 상태이상의 피해는 여기를 거치지 않는다(막는 닭을 푸는 길이다).
+   * 손님 기기의 복제본에서도 돈다(맞힌 것을 미리 보여 주려고) → e·by·world 읽기만으로 정하고 부작용을 내지 않는다.
+   * e.data 는 복제되지 않으니 e.anim · e.facing · 자리 · 체력으로 가른다.
+   */
+  guard?(e: Enemy, damage: number, by: Player | null, element: Element, world: WorldView): number;
 }
 
 /** 정예 수식어. 대장을 물려받은 닭과 정예에게 붙는다. 이름 앞에 붙는 말: "날쌘 싸움닭" */
@@ -1332,6 +1380,8 @@ export interface AffixDef {
   onTick?(e: Enemy, ctx: EnemyCtx): void;
   onHurt?(e: Enemy, ctx: EnemyCtx, damage: number): void;
   onDeath?(e: Enemy, ctx: EnemyCtx): void;
+  /** EnemyDef.guard 와 같다. 닭의 것 뒤에 수식어의 것이 붙은 순서대로 돈다 */
+  guard?(e: Enemy, damage: number, by: Player | null, element: Element, world: WorldView): number;
   /** 이 깊이(누적 길목 수)부터 나온다 */
   minDepth?: number;
 }

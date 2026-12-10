@@ -43,7 +43,7 @@ import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer } from './internal';
 import { F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
 import { BUFF_MARK, runModifyShot } from './build';
-import { spawnEnemyShot, spawnPlayerShot } from './projectiles';
+import { clearEnemyShotsIn, spawnEnemyShot, spawnPlayerShot } from './projectiles';
 import { createEnemyZone, createPlayerZone, MIN_ENEMY_ZONE_DELAY } from './zones';
 import { spawnAlly } from './allies';
 import { beginCrow, chargeCrow, crowRelease, endCrow, setAnim, spawnEnemy, strike } from './enemies';
@@ -125,6 +125,14 @@ export class PlayerCtxImpl implements PlayerCtx {
 
   get time(): number {
     return this.world.time;
+  }
+
+  get act(): number {
+    return this.world.act;
+  }
+
+  get hpMul(): number {
+    return this.world.hpMul;
   }
 
   /** 길목이 바뀔 때: mem 과 주기 시계를 비운다 */
@@ -287,6 +295,10 @@ export class PlayerCtxImpl implements PlayerCtx {
     k.dirX = dirX;
     k.dirY = dirY;
     playerHit(this.world, pl, this.source, target as SimEnemy, k, pl.x, pl.y, F_RAW, true);
+  }
+
+  clearBullets(x: number, y: number, r: number): number {
+    return clearEnemyShotsIn(this.world, x, y, r);
   }
 
   heal(amount: number): void {

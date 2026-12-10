@@ -401,7 +401,7 @@ export function dawnBreaks(w: World): void {
   w.emit('shake', x, y, undefined, 0.8);
   w.emit('sfx', x, y, undefined, undefined, undefined, undefined, undefined, 'crow_full');
   for (const p of w.players) {
-    if (p.local && p.alive && !p.downed) hurtPlayer(w, p, p.maxHp * DAWN_HURT, -1, null, p.x, p.y - 1, null, true);
+    if (p.local && p.alive && !p.downed) hurtPlayer(w, p, p.maxHp * DAWN_HURT, -1, null, p.x, p.y - 1, null, true, 'dawn');
   }
   if (w.director !== null) w.director.rushT = DAWN_RUSH_TIME;
   w.rushMul = DAWN_RUSH;

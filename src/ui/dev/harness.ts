@@ -2,13 +2,14 @@
  * 개발용 길잡이. 개발 서버에서만 불린다(빌드에는 들어가지 않는다).
  * 주소로 화면을 곧장 연다 — 화면을 찍어 보고 고칠 때 쓴다.
  *
- *  ?fixtures[=n]     견본 콘텐츠를 등록한다 (dev/fixtures.ts). n 을 주면 갈래마다 n 개로 맞춘다
+ *  ?fill=1           진짜 콘텐츠 위에 견본을 채운다: 패 40장, 밤손님 8자리 … (dev/fixtures.ts)
+ *  ?fixtures=n       견본을 갈래마다 n 개로 맞춘다 (1 = 하나씩만, 100 = 넘칠 만큼)
  *  ?save=veteran     오래 논 저장으로 시작한다 · ?save=fresh 빈 저장 · ?save=volatile 저장소가 막힌 곳
  *  ?screen=title|hub ?tab=depart|home|codex|feats|settings|lobby  ?sub=<도감·설정의 갈래>
  *  ?pick=<id>        도감에서 고를 것
  *  ?run=1            이어하기가 보이도록 저장된 판을 하나 둔다
  *
- * ?fixtures 나 ?save 가 있으면 굴은 기억 속 선반에만 쓴다(dev/sandbox.ts) — 진짜 저장은 건드리지 않는다.
+ * ?fill, ?fixtures, ?save 가 있으면 굴은 기억 속 선반에만 쓴다(dev/sandbox.ts) — 진짜 저장은 건드리지 않는다.
  */
 import { screen } from '@/game/bridge';
 import type { Screen } from '@/game/bridge';
@@ -19,7 +20,7 @@ import { fallbackIcons, icons, provideIcons } from '../icons';
 import { meta } from '../meta';
 import { CODEX_TABS, codexPick, codexTab, hubTab, settingsGroup } from '../state';
 import type { CodexTab, HubTab, SettingsGroup } from '../state';
-import { shelve } from './sandbox';
+import { shelve, useShelf } from './sandbox';
 
 const q = (): URLSearchParams => new URLSearchParams(location.search);
 
@@ -82,10 +83,12 @@ function veteranSave(): SaveData {
 /** 콘텐츠를 읽은 뒤, 굴을 불러오기 전에 */
 export async function devBefore(): Promise<void> {
   const p = q();
-  if (p.has('fixtures')) {
+  const sample = p.has('fill') || p.has('fixtures');
+  if (sample || p.has('save')) useShelf(p.get('save') === 'volatile');
+  if (sample) {
     const { registerFixtures } = await import('./fixtures');
     registerFixtures(Number(p.get('fixtures')) || 0);
-    // 견본 콘텐츠의 도안 이름은 아직 없는 것이 많다. 없는 것은 붓 동그라미로 그린다
+    // 견본의 도안 이름 가운데 없는 것은 붓 동그라미로 그린다(물음표 얼룩은 진짜 콘텐츠의 빠진 그림에만)
     const real = icons.value;
     provideIcons({
       motifs: () => real.motifs(),

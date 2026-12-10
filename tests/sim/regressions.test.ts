@@ -7,9 +7,10 @@ import { defineCard, defineEnemy, defineProjectile, Props } from '@/sim/registry
 import { giveCard, removeCard, World } from '@/sim';
 import { damageEnemy, hurtPlayer, SRC_ENV } from '@/sim/damage';
 import { findSpawnPoint } from '@/sim/director';
+import { ST_EXEC } from '@/sim/internal';
 import type { SimEnemy, SimPlayer, SimProjectile, SimProp } from '@/sim/internal';
 import type { Enemy } from '@/sim/types';
-import { enemyCtx, holdStill, playerCtx, runTicks, spawnTestEnemy, testSpec } from '@/sim/testkit';
+import { countFx, enemyCtx, holdStill, playerCtx, runTicks, spawnTestEnemy, testSpec } from '@/sim/testkit';
 import { simWorld, trace } from './_defs';
 
 const sim = (e: unknown): SimEnemy => e as SimEnemy;
@@ -454,5 +455,62 @@ describe('닭의 손잡이', () => {
     expect(boss.boss!.phase).toBe(1);
     expect(tele[0].dead).toBe(true);
     expect(enemyCtx(t.world).world).toBe(t.world);
+  });
+});
+
+describe('전조와 뒷정리', () => {
+  it('터지려던 닭이 기절하면 전조도 같이 멈춘다 (풀린 뒤 전조 없이 터지지 않는다)', () => {
+    const { world, player } = simWorld();
+    (player as SimPlayer).iframes = 1e9;
+    const e = sim(spawnTestEnemy(world, 't.burster', 30, 0));
+    runTicks(world, 120, undefined, () => e.state === ST_EXEC && e.teleZone !== null);
+    expect(e.state).toBe(ST_EXEC);
+    const tele = e.teleZone!;
+    const left = tele.delay - tele.age;
+    expect(left).toBeGreaterThan(0.3);
+    // 심지가 타는 0.6초보다 긴 기절
+    playerCtx(player).hit(e, { damage: 0, raw: true, status: [{ id: 'stun', power: 1, duration: 1.2 }] });
+    runTicks(world, 60);
+    expect(e.dead).toBe(false);
+    expect(tele.dead).toBe(false);
+    expect(tele.delay - tele.age).toBeCloseTo(left, 1);
+    // 기절이 풀리면 남은 심지만큼 전조가 보인 뒤에 터진다
+    let shown = 0;
+    runTicks(world, 120, undefined, () => {
+      if (!tele.dead && !e.dead) shown++;
+      return e.dead;
+    });
+    expect(e.dead).toBe(true);
+    expect(shown).toBeGreaterThan(12);
+    expect(countFx(world, 'explode')).toBe(1);
+  });
+
+  it('목표를 이루면 울던 닭의 울음도 그친다 (이긴 뒤에 거짓 새벽이 번지지 않는다)', () => {
+    const { world, log } = simWorld({ idle: false, spec: { objective: 'survive' } });
+    const crier = sim(spawnTestEnemy(world, 't.crier', 150, 0));
+    runTicks(world, 200, undefined, () => crier.crowing && crier.crow > 0.3);
+    expect(crier.crowing).toBe(true);
+    const rings = world.zones.filter((z) => z.ownerId === crier.id);
+    expect(rings.length).toBeGreaterThan(0);
+    world.director!.surviveT = world.combat.time;
+    world.fx.length = 0;
+    runTicks(world, 300, undefined, () => log.cleared);
+    expect(log.cleared).toBe(true);
+    expect(crier.crowing).toBe(false);
+    expect(countFx(world, 'crowRelease')).toBe(0);
+    for (const z of rings) expect(z.dead).toBe(true);
+  });
+
+  it('주인이 쓰러지면 둘레를 돌던 탄도 사라진다', () => {
+    const { world } = simWorld({ players: 2 });
+    const p0 = world.players[0] as SimPlayer;
+    playerCtx(p0).shoot({ proj: 'r.hover', angle: 0, speed: 0, damage: 1, life: 30, raw: true });
+    runTicks(world, 5);
+    expect(world.projectiles.filter((s) => s.team === 0 && !s.dead).length).toBe(1);
+    p0.iframes = 0;
+    hurtPlayer(world, p0, 99999, -1, null, p0.x + 1, p0.y, null, true);
+    expect(p0.downed).toBe(true);
+    runTicks(world, 3);
+    expect(world.projectiles.filter((s) => s.team === 0 && !s.dead).length).toBe(0);
   });
 });

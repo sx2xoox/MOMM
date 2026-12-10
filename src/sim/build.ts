@@ -14,6 +14,7 @@ import type {
   CardDef,
   CardStack,
   HitSpec,
+  HurtKind,
   Player,
   PlayerCtx,
   PlayerHooks,
@@ -58,12 +59,14 @@ export const MAX_LEVEL = 5;
 export const BASE_SKILL_SLOTS = 4;
 
 export interface HookSource {
-  kind: 'card' | 'set' | 'char';
+  kind: 'card' | 'set' | 'char' | 'weapon' | 'skill';
   id: string;
   hooks: PlayerHooks;
   ctx: PlayerCtxImpl;
   /** 지금 돌고 있는 훅들 (HOOK_BIT 의 합). 같은 훅이 저를 다시 부르는 것을 막는다 */
   busy: number;
+  /** modify* 훅을 남들 뒤에 돌린다 (CardDef.modifyLast) */
+  last?: boolean;
 }
 
 const HOOK_BIT = {} as Record<HookName, number>;
@@ -71,13 +74,17 @@ for (let i = 0; i < HOOK_NAMES.length; i++) HOOK_BIT[HOOK_NAMES[i]] = 1 << i;
 
 export interface PlayerBuild {
   world: World;
-  /** 타고난 재주 → 패(얻은 순서) → 족보 순으로 돈다 */
+  /** 타고난 재주 → 패(얻은 순서) → 족보. 훅은 타고난 재주 → 연장 → 재주 → 패 → 족보 순으로 돈다 */
   sources: HookSource[];
   lists: Record<HookName, HookSource[]>;
   weaponDef: WeaponDef;
   weaponCtx: PlayerCtxImpl;
+  /** 연장이 건 훅 (WeaponDef.hooks). 없으면 null */
+  weaponSrc: HookSource | null;
   skillDefs: SkillDef[];
   skillCtx: PlayerCtxImpl[];
+  /** 재주가 건 훅 (SkillDef.hooks). skills 와 같은 차례, 없으면 null */
+  skillSrc: Array<HookSource | null>;
   /** 고유 재주 */
   activeCtx: PlayerCtxImpl;
   /** 이번 판에 한 번이라도 선 족보 */
@@ -90,12 +97,31 @@ function emptyLists(): Record<HookName, HookSource[]> {
   return lists;
 }
 
+const MODIFY_HOOKS: readonly HookName[] = ['modifyHit', 'modifyShot', 'modifyHurt'];
+
 function rebuildLists(b: PlayerBuild): void {
   const lists = emptyLists();
-  for (const s of b.sources) {
+  const order: HookSource[] = [];
+  let at = 0;
+  // 타고난 재주가 맨 앞, 그 뒤에 연장과 재주, 그리고 패와 족보
+  while (at < b.sources.length && b.sources[at].kind === 'char') order.push(b.sources[at++]);
+  if (b.weaponSrc !== null) order.push(b.weaponSrc);
+  for (const s of b.skillSrc) if (s !== null) order.push(s);
+  for (; at < b.sources.length; at++) order.push(b.sources[at]);
+  for (const s of order) {
     for (const n of HOOK_NAMES) if (s.hooks[n] !== undefined) lists[n].push(s);
   }
+  // 남이 고친 값을 읽어야 하는 출처는 고쳐 쓰는 훅에서만 맨 뒤로 보낸다 (서로의 차례는 그대로)
+  for (const n of MODIFY_HOOKS) {
+    const l = lists[n];
+    if (l.some((s) => s.last === true)) lists[n] = [...l.filter((s) => s.last !== true), ...l.filter((s) => s.last === true)];
+  }
   b.lists = lists;
+}
+
+function weaponSource(b: PlayerBuild): HookSource | null {
+  const def = b.weaponDef;
+  return def.hooks ? { kind: 'weapon', id: def.id, hooks: def.hooks, ctx: b.weaponCtx, busy: 0 } : null;
 }
 
 const sim = (p: Player): SimPlayer => p as SimPlayer;
@@ -117,8 +143,10 @@ export function initBuild(w: World, p: SimPlayer, weaponId: string | undefined):
     lists: emptyLists(),
     weaponDef: wdef,
     weaponCtx: new PlayerCtxImpl(w, p, { kind: 'weapon', id: wdef.id }, p.weapon),
+    weaponSrc: null,
     skillDefs: [],
     skillCtx: [],
+    skillSrc: [],
     activeCtx: new PlayerCtxImpl(w, p, { kind: 'char', id: ch.id }, null),
     setsSeen: {},
   };
@@ -133,8 +161,10 @@ export function initBuild(w: World, p: SimPlayer, weaponId: string | undefined):
       ctx: new PlayerCtxImpl(w, p, { kind: 'char', id: ch.id }, null),
       busy: 0,
     });
-    rebuildLists(b);
   }
+  b.weaponSrc = weaponSource(b);
+  rebuildLists(b);
+  if (b.weaponSrc !== null) acquire(w, p, b.weaponSrc);
   if (ch.startSkill) giveSkill(p, ch.startSkill);
   if (ch.startCards) for (const id of ch.startCards) giveCard(p, id);
 }
@@ -220,7 +250,7 @@ export function runModifyShot(w: World, p: SimPlayer, spec: ShootSpec): void {
   }
 }
 
-export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId: number): number {
+export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId: number, kind: HurtKind): number {
   const list = p.build.lists.modifyHurt;
   if (list.length === 0 || !p.local || w.hookDepth >= MAX_HOOK_DEPTH) return damage;
   w.hookDepth++;
@@ -230,7 +260,7 @@ export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId
       if ((s.busy & BIT_MODIFY_HURT) !== 0) continue;
       s.busy |= BIT_MODIFY_HURT;
       try {
-        const out = s.hooks.modifyHurt!(s.ctx, damage, attackerId);
+        const out = s.hooks.modifyHurt!(s.ctx, damage, attackerId, kind);
         // 값을 돌려주지 않은 훅(실수)이 피해를 NaN 으로 만들지 않게 한다
         if (typeof out === 'number' && out === out) damage = out;
       } finally {
@@ -335,6 +365,7 @@ export function giveCard(player: Player, id: string): boolean {
         hooks: def.hooks,
         ctx: new PlayerCtxImpl(b.world, p, { kind: 'card', id }, stack),
         busy: 0,
+        last: def.modifyLast === true,
       });
       rebuildLists(b);
     }
@@ -413,6 +444,7 @@ export function recomputeSets(player: Player): void {
           hooks: def.hooks,
           ctx: new PlayerCtxImpl(b.world, p, { kind: 'set', id: def.id }, null),
           busy: 0,
+          last: def.modifyLast === true,
         };
         b.sources.push(src);
         changed = true;
@@ -447,8 +479,12 @@ export function findSkill(player: Player, id: string): SkillInstance | undefined
 
 /** 새 재주를 준다. 이미 있거나 칸이 없으면 false */
 export function giveSkill(player: Player, id: string): boolean {
-  const p = sim(player);
-  if (findSkill(p, id) || p.skills.length >= skillSlots(p)) return false;
+  return addSkill(sim(player), id, false);
+}
+
+/** force = 칸 수를 따지지 않는다 (이어하기: 칸을 늘려 주던 족보가 깨진 뒤에도 쥐고 있던 재주는 판이 끝날 때까지 남는다) */
+function addSkill(p: SimPlayer, id: string, force: boolean): boolean {
+  if (findSkill(p, id) || (!force && p.skills.length >= skillSlots(p))) return false;
   const def = Skills.get(id);
   const b = p.build;
   const haste = 1 + p.stats.get('skillHaste');
@@ -459,6 +495,12 @@ export function giveSkill(player: Player, id: string): boolean {
   const ctx = new PlayerCtxImpl(b.world, p, { kind: 'skill', id }, inst);
   b.skillDefs.push(def);
   b.skillCtx.push(ctx);
+  const src: HookSource | null = def.hooks ? { kind: 'skill', id, hooks: def.hooks, ctx, busy: 0 } : null;
+  b.skillSrc.push(src);
+  if (src !== null) {
+    rebuildLists(b);
+    if (!restoring) acquire(b.world, p, src);
+  }
   if (def.onEnter && b.world.inCombat && p.local) def.onEnter(ctx);
   return true;
 }
@@ -482,6 +524,8 @@ function takeSkill(p: SimPlayer, id: string, purge: boolean): boolean {
   p.skills.splice(i, 1);
   p.build.skillDefs.splice(i, 1);
   p.build.skillCtx.splice(i, 1);
+  const had = p.build.skillSrc.splice(i, 1)[0];
+  if (had !== null && had !== undefined) rebuildLists(p.build);
   if (purge) dropOwnedMods(p, `skill:${id}`);
   return true;
 }
@@ -501,6 +545,8 @@ export function swapWeapon(player: Player, id: string, keepLevel = true): void {
   const p = sim(player);
   if (p.weapon.defId !== id) dropOwnedMods(p, `weapon:${p.weapon.defId}`);
   holdWeapon(p, id, keepLevel);
+  const src = p.build.weaponSrc;
+  if (src !== null) acquire(p.build.world, p, src);
 }
 
 function holdWeapon(p: SimPlayer, id: string, keepLevel: boolean): void {
@@ -509,6 +555,8 @@ function holdWeapon(p: SimPlayer, id: string, keepLevel: boolean): void {
   p.weapon = { defId: id, level, awakened: false, cd: 0.2, charge: 0, shots: 0 };
   p.build.weaponDef = def;
   p.build.weaponCtx = new PlayerCtxImpl(p.build.world, p, { kind: 'weapon', id }, p.weapon);
+  p.build.weaponSrc = weaponSource(p.build);
+  rebuildLists(p.build);
 }
 
 /**
@@ -561,7 +609,14 @@ export function restoreBuild(
       const stack: CardStack = { defId: c.defId, stacks: Math.min(c.stacks, maxStacksOf(def)) };
       p.cards.push(stack);
       if (def.hooks) {
-        b.sources.push({ kind: 'card', id: c.defId, hooks: def.hooks, ctx: new PlayerCtxImpl(b.world, p, { kind: 'card', id: c.defId }, stack), busy: 0 });
+        b.sources.push({
+          kind: 'card',
+          id: c.defId,
+          hooks: def.hooks,
+          ctx: new PlayerCtxImpl(b.world, p, { kind: 'card', id: c.defId }, stack),
+          busy: 0,
+          last: def.modifyLast === true,
+        });
       }
       syncCardMods(p, def, stack.stacks);
     }
@@ -569,16 +624,16 @@ export function restoreBuild(
     b.sources.sort((x, y) => rank(x) - rank(y));
     rebuildLists(b);
     recomputeSets(p);
+    // 재주는 칸 수를 따지지 않고 되살린다: 칸을 늘려 주던 족보가 깨졌어도 쥐고 있던 재주는 판 끝까지 남는다
+    for (const s of saved.skills) {
+      if (Skills.has(s.defId) && addSkill(p, s.defId, true)) {
+        const inst = findSkill(p, s.defId)!;
+        inst.level = s.level;
+        inst.awakened = s.awakened;
+      }
+    }
   } finally {
     restoring = false;
-  }
-  // 재주는 패와 족보 뒤에: 재주 칸을 늘려 주는 패·족보가 먼저 서 있어야 다섯째 재주가 떨어지지 않는다
-  for (const s of saved.skills) {
-    if (giveSkill(p, s.defId)) {
-      const inst = findSkill(p, s.defId)!;
-      inst.level = s.level;
-      inst.awakened = s.awakened;
-    }
   }
 }
 

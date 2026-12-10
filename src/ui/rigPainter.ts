@@ -34,8 +34,24 @@ function ground(g: CanvasRenderingContext2D, x: number, y: number, rx: number): 
   g.fill();
 }
 
+/**
+ * 기운(둘레에 일렁이는 빛)까지 다 넣어 맞추면 몸이 콩알만 해진다.
+ * 몸에 맞추되 기운이 숨 쉴 자리를 이만큼만 남긴다 — 나머지는 칸 가장자리에서 잘려도 된다.
+ */
+const AURA_ROOM = 0.15;
+
+function chickenFit(look: ChickenLook): Bounds {
+  const full = chickenBounds(look, 'idle');
+  if (!look.aura) return full;
+  const bare: ChickenLook = { ...look };
+  delete bare.aura;
+  const body = chickenBounds(bare, 'idle');
+  const mix = (a: number, b: number): number => a + (b - a) * AURA_ROOM;
+  return { x0: mix(body.x0, full.x0), y0: mix(body.y0, full.y0), x1: mix(body.x1, full.x1), y1: mix(body.y1, full.y1) };
+}
+
 function paintChicken(g: CanvasRenderingContext2D, look: ChickenLook, w: number, h: number, t: number): void {
-  const b = chickenBounds(look, 'idle');
+  const b = chickenFit(look);
   const k = Math.min((w * FILL_W) / (b.x1 - b.x0), (h * FILL_H) / (b.y1 - b.y0));
   const ox = w / 2 - ((b.x0 + b.x1) / 2) * k;
   const oy = h * FLOOR - b.y1 * k;

@@ -1,10 +1,12 @@
 /**
- * 화살표 키(와 나중의 패드)로 화면 안을 돌아다니는 길잡이.
+ * 화살표 키와 패드로 화면 안을 돌아다니는 길잡이.
  * 누를 수 있는 것들의 자리를 보고, 누른 방향에서 가장 가까운 것으로 초점을 옮긴다.
  *
- *  - 지금은 키보드 화살표가 몬다. 패드·터치의 메뉴 신호는 menuEvent() 로 넣는다.
+ *  - 키보드 화살표는 여기서 직접 듣는다. 패드의 방향·확인·뒤로(와 키보드의 WASD)는 입력 관리자의
+ *    메뉴 신호로 오고, menuEvent() 가 받는다(src/ui/wire.ts 가 잇는다).
  *  - 대화상자처럼 가둬야 하는 곳에는 data-nav-scope="modal" 을 단다.
  *  - 처음 초점이 갈 곳에는 data-nav-default 를 단다.
+ *  - 초점이 넘치는 글(두루마리) 위에 있으면 위아래는 먼저 그 글을 민다. 다 밀고 나서야 초점이 옮겨 간다.
  */
 import { signal } from '@preact/signals';
 import { uiSound } from './sound';
@@ -57,15 +59,19 @@ export function pickNext(from: Box, boxes: readonly Box[], dir: Dir): number {
     let near: number;
     if (horizontal) near = sign > 0 ? b.x - (from.x + from.w) : from.x - (b.x + b.w);
     else near = sign > 0 ? b.y - (from.y + from.h) : from.y - (b.y + b.h);
-    // 진행 방향으로 겹쳐 있는 것은 "더 가까운 줄"이 될 수 없다
-    const far = near < 0 ? Infinity : near + (horizontal ? b.w : b.h);
-    // 겹쳐 있으면 중심끼리의 거리로 본다
-    if (near < 0) near = ahead * 0.5;
-
     // 옆으로 어긋난 거리(겹치는 구간이 있으면 0)
     let side: number;
     if (horizontal) side = Math.max(0, Math.max(b.y - (from.y + from.h), from.y - (b.y + b.h)));
     else side = Math.max(0, Math.max(b.x - (from.x + from.w), from.x - (b.x + b.w)));
+
+    // 진행 방향으로는 나와 겹쳐 있고 옆으로만 비껴 선 것(바로 위아래의 이웃)은 그쪽에 있는 것이 아니다.
+    // 중심이 조금 더 나가 있다고 그리로 건너뛰지 않는다(색인표에서 오른쪽을 눌렀을 때 등)
+    if (near < 0 && side > 0 && ahead < (horizontal ? from.w : from.h) / 2) continue;
+
+    // 진행 방향으로 겹쳐 있는 것은 "더 가까운 줄"이 될 수 없다
+    const far = near < 0 ? Infinity : near + (horizontal ? b.w : b.h);
+    // 겹쳐 있으면 중심끼리의 거리로 본다
+    if (near < 0) near = ahead * 0.5;
 
     const drift = horizontal ? Math.abs(bc.y - fc.y) : Math.abs(bc.x - fc.x);
     cands.push({ i, near, far, beam: side === 0, score: near + side * 3 + drift * 0.15 });
@@ -118,11 +124,49 @@ export function focusFirst(root?: HTMLElement | null): boolean {
   return true;
 }
 
+/** 한 번에 미는 양: 글 서너 줄 */
+const SCROLL_STEP = 0.32;
+
+/**
+ * 초점이 넘치는 글 상자(누를 것이 없는 두루마리) 위에 있을 때: 그 방향으로 밀 데가 남았으면 민다.
+ * 밀었으면 true — 초점은 그대로 둔다.
+ */
+function scrollFocused(el: HTMLElement, dir: Dir): boolean {
+  if (el instanceof HTMLInputElement || el instanceof HTMLButtonElement) return false;
+  const horizontal = dir === 'left' || dir === 'right';
+  const sign = dir === 'right' || dir === 'down' ? 1 : -1;
+  const size = horizontal ? el.clientWidth : el.clientHeight;
+  const full = horizontal ? el.scrollWidth : el.scrollHeight;
+  if (full <= size + 1) return false;
+  const style = getComputedStyle(el);
+  if (!/(auto|scroll)/.test(horizontal ? style.overflowX : style.overflowY)) return false;
+  const at = horizontal ? el.scrollLeft : el.scrollTop;
+  if (sign > 0 ? at >= full - size - 1 : at <= 0) return false;
+  const by = Math.max(40, size * SCROLL_STEP) * sign;
+  el.scrollBy(horizontal ? { left: by } : { top: by });
+  return true;
+}
+
+/** 미는 막대 위에서 좌우: 값을 한 칸 옮긴다(키보드는 브라우저가 하고, 패드는 여기서 한다) */
+function nudgeRange(el: HTMLElement, dir: Dir): boolean {
+  if (!(el instanceof HTMLInputElement) || el.type !== 'range') return false;
+  if (dir !== 'left' && dir !== 'right') return false;
+  const before = el.value;
+  if (dir === 'right') el.stepUp();
+  else el.stepDown();
+  if (el.value !== before) {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  return true;
+}
+
 export function moveFocus(dir: Dir): boolean {
   const s = scope();
   if (!s) return false;
   const active = document.activeElement as HTMLElement | null;
   if (!active || active === document.body || !s.contains(active)) return focusFirst(s);
+  if (scrollFocused(active, dir)) return true;
 
   const list = focusables(s).filter((e) => e !== active);
   const toBox = (e: HTMLElement): Box => {
@@ -152,22 +196,25 @@ export function pushBack(fn: () => void): () => void {
 function goBack(): boolean {
   const fn = backStack[backStack.length - 1];
   if (!fn) return false;
+  uiSound('back');
   fn();
   return true;
 }
 
 // ── 바깥에서 넣는 메뉴 신호 ──────────────────────────────────────────────────
 
-/** 패드·터치의 메뉴 신호를 넣는다(입력 관리자의 onMenu 에 그대로 물린다). 처리했으면 true */
+/** 패드의 메뉴 신호(와 키보드의 WASD)를 넣는다. 입력 관리자의 onMenu 에 물린다. 처리했으면 true */
 export function menuEvent(e: MenuEventName): boolean {
   inputMode.value = 'keys';
+  const el = document.activeElement as HTMLElement | null;
+  const here = el && el !== document.body && scope()?.contains(el) ? el : null;
   if (e === 'ok') {
-    const el = document.activeElement as HTMLElement | null;
-    if (!el || el === document.body) return focusFirst();
-    el.click();
+    if (!here) return focusFirst();
+    here.click();
     return true;
   }
   if (e === 'back') return goBack();
+  if (here && nudgeRange(here, e)) return true;
   return moveFocus(e);
 }
 

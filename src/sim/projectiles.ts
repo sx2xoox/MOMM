@@ -701,7 +701,7 @@ function hitPlayers(w: World, p: SimProjectile): void {
     const rr = pl.hurtRadius + p.radius;
     if (distToSegment2(pl.x, pl.y, p.px, p.py, p.x, p.y) > rr * rr) continue;
     const owner = p.ownerId >= 0 ? w.enemyById.get(p.ownerId) : undefined;
-    if (hurtPlayer(w, pl, p.damage * p.scale, p.ownerId, owner !== undefined ? owner.defId : null, p.x, p.y, p.status, false)) {
+    if (hurtPlayer(w, pl, p.damage * p.scale, p.ownerId, owner !== undefined ? owner.defId : null, p.x, p.y, p.status, false, 'bullet')) {
       if (!w.isHost && w.outbox.enabled) w.outbox.eatenBullets.push(p.id);
       expireProjectile(w, p, false);
       return;
@@ -755,7 +755,8 @@ export function updateProjectiles(w: World): void {
     if (p.airtime > 0) continue;
     if (p.team === 0) {
       const m = def.motion;
-      const rehit = m !== undefined && (m.kind === 'orbit' || m.kind === 'boomerang') ? REHIT_TIME : Infinity;
+      const rehit =
+        def.rehit !== undefined && def.rehit > 0 ? def.rehit : m !== undefined && (m.kind === 'orbit' || m.kind === 'boomerang') ? REHIT_TIME : Infinity;
       // 빠른 탄이 작은 닭을 건너뛰지 않게, 한 틱에 지나온 길을 몇 토막으로 나눠 본다.
       // 벽·소품보다 먼저 본다: 끝점이 벽 너머여도 그 앞에 선 닭은 맞아야 한다
       const sx = p.x - p.px;
@@ -805,6 +806,27 @@ export function sweepProjectiles(w: World): void {
     }
   }
   arr.length = k;
+}
+
+/**
+ * 원 안에 있는 닭의 탄을 지운다(onExpireEnemy 없이). 지운 수를 돌려준다.
+ * 지운 탄의 번호는 편지함의 eatenBullets 에 싣는다 — 다른 기기에 있는 같은 탄도 지워지게.
+ */
+export function clearEnemyShotsIn(w: World, x: number, y: number, r: number): number {
+  const arr = w.projectiles;
+  const tell = w.outbox.enabled;
+  let n = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const p = arr[i];
+    if (p.dead || p.team !== 1) continue;
+    const rr = r + p.radius;
+    if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > rr * rr) continue;
+    p.dead = true;
+    w.liveProjectiles--;
+    if (tell) w.outbox.eatenBullets.push(p.id);
+    n++;
+  }
+  return n;
 }
 
 /** 닭의 탄을 전부 치운다 (우두머리가 쓰러질 때, 길목 목표 달성 때) */
