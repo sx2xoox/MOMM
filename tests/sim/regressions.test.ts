@@ -64,6 +64,26 @@ defineCard({
   },
 });
 defineCard({
+  id: 'r.thick',
+  name: T('덧칠'),
+  desc: T('독이 한 겹 더 쌓인다.'),
+  suit: 'poison',
+  rank: 'pi',
+  icon: ICON,
+  hooks: {
+    modifyHit(_ctx, spec) {
+      // 일부러 제자리에서 고친다: 엔진의 목록이 다음 번까지 더럽혀지지 않는지 본다
+      const list = spec.status;
+      if (!list) return;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (a.id === 'poison') list[i] = { ...a, stacks: (a.stacks ?? 1) + 1 };
+      }
+      if (list.some((a) => a.id === 'poison')) list.push({ id: 'curse', power: 0.1, duration: 1 });
+    },
+  },
+});
+defineCard({
   id: 'r.venge',
   name: T('앙갚음'),
   desc: T('맞으면 가까운 닭을 느리게 한다.'),
@@ -269,19 +289,31 @@ describe('훅의 되부름', () => {
     expect(calls.leech).toBe(1);
   });
 
-  it('상태이상만 거는 것(applyStatus)과 밀치기(knock)는 modifyHit 을 거치지 않는다', () => {
+  it('상태이상만 거는 것(applyStatus)은 modifyHit 을 거쳐도 피해가 되지 않고, 밀치기(knock)는 거치지 않는다', () => {
     const { world, player } = simWorld();
     giveCard(player, 'r.flat');
+    giveCard(player, 'r.thick');
     const e = spawnTestEnemy(world, 't.dummy', 100, 0);
     const ctx = playerCtx(player);
     calls.flat = 0;
+    ctx.applyStatus(e, { id: 'poison', power: 1, duration: 5, stacks: 1 });
+    // 훅은 돌았다: 겹을 더하는 패가 듣는다. 그러나 피해를 얹는 패가 있어도 닭은 다치지 않는다
+    expect(calls.flat).toBe(1);
+    expect(e.statuses.poison?.stacks).toBe(2);
+    expect(e.hp).toBe(100);
+    expect(player.damageDealt).toBe(0);
+    // 훅이 제자리에서 목록을 늘려도 다음 번 걸기에 묻어가지 않는다
     ctx.applyStatus(e, { id: 'slow', power: 0.3, duration: 2 });
+    expect(e.statuses.slow).toBeDefined();
+    expect(e.statuses.poison?.stacks).toBe(2);
+    expect(e.hp).toBe(100);
+    calls.flat = 0;
     ctx.knock(e, 1, 0, 100);
     expect(calls.flat).toBe(0);
     expect(e.hp).toBe(100);
-    expect(e.statuses.slow).toBeDefined();
     ctx.hit(e, { damage: 10, raw: false });
     expect(calls.flat).toBe(1);
+    expect(e.hp).toBeLessThan(100);
   });
 
   it('겹쳐 들어간 타격이 바깥 타격의 상태이상을 덮어쓰지 않는다', () => {

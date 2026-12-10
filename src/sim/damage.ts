@@ -36,8 +36,11 @@ import type { World } from './world';
 export const F_RAW = 1;
 /** 피해·넉백에 스탯이 이미 곱해져 있다 (투사체) */
 export const F_PRESCALED = 2;
-/** modifyHit 훅을 거치지 않는다 (상태이상만 걸기, 밀치기) */
-export const F_NOMOD = 4;
+/**
+ * 상태이상만 건다 (ctx.applyStatus). modifyHit 훅은 돈다 — 겹을 더하거나 오래 가게 하는 패가 여기에도 듣게 —
+ * 하지만 훅이 피해를 얹어도 이 타격은 끝까지 피해 0 이고, 치명타도 굴리지 않는다.
+ */
+export const F_STATUS = 4;
 
 const MAX_HIT_DEPTH = 8;
 const ARC_RANGE = 140;
@@ -125,12 +128,13 @@ export function playerHit(
 
   const st = pl.stats;
   const lists = pl.build.lists;
-  if (!raw && (flags & F_NOMOD) === 0 && lists.modifyHit.length > 0) runModifyHit(w, pl, s, target);
+  if (!raw && lists.modifyHit.length > 0) runModifyHit(w, pl, s, target);
+  const statusOnly = (flags & F_STATUS) !== 0;
 
-  let dmg = s.damage;
+  let dmg = statusOnly ? 0 : s.damage;
   const el: Element = s.element ?? 'phys';
   let crit = false;
-  if (!raw) {
+  if (!raw && !statusOnly) {
     if ((flags & F_PRESCALED) === 0) {
       dmg *= st.get('damage') * st.get(ELEMENT_STAT[el]);
       if (src.kind === 'skill') dmg *= st.get('skillPower');

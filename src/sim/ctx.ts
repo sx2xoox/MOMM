@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer } from './internal';
-import { F_NOMOD, F_RAW, healPlayer, playerHit } from './damage';
+import { F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
 import { BUFF_MARK, runModifyShot } from './build';
 import { spawnEnemyShot, spawnPlayerShot } from './projectiles';
 import { createEnemyZone, createPlayerZone, MIN_ENEMY_ZONE_DELAY } from './zones';
@@ -268,13 +268,16 @@ export class PlayerCtxImpl implements PlayerCtx {
   }
 
   /**
-   * 상태이상만 건다(피해 없음). 확률·세기·지속에는 스탯이 붙지만 modifyHit 훅은 거치지 않는다 —
-   * "모든 타격에 피해를 얹는다" 같은 패가 상태이상 걸기를 타격으로 바꿔 놓지 않게.
+   * 상태이상만 건다(피해 없음). 확률·세기·지속에 스탯이 붙고 modifyHit 훅도 돈다 —
+   * 겹을 더하거나 다른 상태이상을 얹는 패가 여기에도 듣는다. 다만 훅이 피해를 얹어도 피해는 끝까지 0 이다
+   * ("모든 타격에 피해를 얹는다" 같은 패가 상태이상 걸기를 타격으로 바꿔 놓지 않게).
    */
   applyStatus(target: Enemy, status: StatusApply): void {
     const pl = this.player;
+    // 훅이 이 목록을 제자리에서 늘려 놓았더라도 다음 번까지 끌고 가지 않는다
+    this.oneStatus.length = 1;
     this.oneStatus[0] = status;
-    playerHit(this.world, pl, this.source, target as SimEnemy, this.statusSpec, pl.x, pl.y, F_NOMOD, true);
+    playerHit(this.world, pl, this.source, target as SimEnemy, this.statusSpec, pl.x, pl.y, F_STATUS, true);
   }
 
   knock(target: Enemy, dirX: number, dirY: number, force: number): void {
@@ -283,7 +286,7 @@ export class PlayerCtxImpl implements PlayerCtx {
     k.knockback = force;
     k.dirX = dirX;
     k.dirY = dirY;
-    playerHit(this.world, pl, this.source, target as SimEnemy, k, pl.x, pl.y, F_RAW | F_NOMOD, true);
+    playerHit(this.world, pl, this.source, target as SimEnemy, k, pl.x, pl.y, F_RAW, true);
   }
 
   heal(amount: number): void {
