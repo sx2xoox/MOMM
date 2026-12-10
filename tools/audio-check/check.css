@@ -1,0 +1,171 @@
+/* 소리 검사대. 색은 main.ts 가 palette.ts 에서 읽어 --c-* 로 적는다 */
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--c-night-deep);
+  color: var(--c-paper);
+  font: 13px/1.5 'Cheotdak UI', 'IBM Plex Sans KR', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+h1 {
+  font-size: 16px;
+}
+
+h2 {
+  font-size: 13px;
+  color: var(--c-paper-shade);
+}
+
+button,
+input[type='search'] {
+  font: inherit;
+  color: var(--c-paper);
+  background: var(--c-ink);
+  border: 1px solid var(--c-ash-dark);
+  border-radius: 2px;
+  padding: 5px 9px;
+}
+
+button {
+  cursor: pointer;
+  text-align: left;
+}
+
+button:hover {
+  border-color: var(--c-paper-shade);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--c-jade);
+  outline-offset: 1px;
+}
+
+button[aria-pressed='true'],
+button[data-on='1'] {
+  background: var(--c-indigo);
+  border-color: var(--c-jade);
+}
+
+input[type='range'] {
+  accent-color: var(--c-jade);
+  vertical-align: middle;
+}
+
+#bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 16px;
+  background: var(--c-night);
+  border-bottom: 1px solid var(--c-ash-dark);
+}
+
+#state {
+  margin-left: auto;
+  color: var(--c-paper-shade);
+  white-space: pre;
+}
+
+#desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 520px;
+  gap: 18px;
+  padding: 14px 16px 28px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+#grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 4px;
+}
+
+#grid button {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#grid button[data-kind='music'] {
+  border-left: 3px solid var(--c-gardenia);
+}
+
+#side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wide input {
+  flex: 1;
+}
+
+.panel {
+  background: var(--c-ink);
+  border: 1px solid var(--c-ash-dark);
+  padding: 8px;
+}
+
+.panel h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.panel canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+.panel p {
+  margin: 4px 0 0;
+  color: var(--c-paper-shade);
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
+#sheet {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+
+@media (max-width: 1100px) {
+  #desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

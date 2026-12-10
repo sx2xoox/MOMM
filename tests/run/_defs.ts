@@ -24,7 +24,7 @@ import type { ChickenLook } from '@/render/look';
 import { Run, pilotStep } from '@/sim/run';
 import type { RunHooks } from '@/sim/run';
 import { killAll } from '@/sim/testkit';
-import type { CardRank, RunConfig, StatMod, Suit } from '@/sim/types';
+import type { CardRank, MapNode, RunConfig, StatMod, Suit } from '@/sim/types';
 
 const LOOK: ChickenLook = { body: 'hen', size: 28, palette: { body: '#c8b79a' } };
 const ICON = { motif: 'test' };
@@ -365,6 +365,38 @@ export function toMap(run: Run): void {
     if (run.phase === 'combat') winFight(run);
     else if (!pilotStep(run)) throw new Error(`${run.phase} 에서 멈췄다`);
   }
+}
+
+/**
+ * kind 길목을 고를 수 있게 될 때까지 판을 돈다(씨앗을 바꿔 가며). 그 길목은 아직 고르지 않은 채로 돌려준다.
+ * 가는 길에는 싸움을 먼저 골라 엽전과 단계를 모은다.
+ */
+export function seek(seedBase: string, kind: MapNode['kind'], over: Partial<RunConfig> = {}, from = 0): { run: Run; node: MapNode; tried: number } {
+  for (let i = from; i < from + 60; i++) {
+    const run = Run.create(config({ seed: `${seedBase}/${i}`, ...over }), { seenStory: () => true });
+    for (let guard = 0; guard < 12 && run.phase === 'map'; guard++) {
+      const node = run.choices().find((n) => n.kind === kind);
+      if (node) return { run, node, tried: i };
+      const next = run.choices().find((n) => n.kind === 'fight') ?? run.choices()[0];
+      run.pickNode(next.id);
+      toMap(run);
+    }
+  }
+  throw new Error(`${kind} 길목을 찾지 못했다`);
+}
+
+/** 사건 id 가 열린 판을 찾는다 (그 사건의 고르기가 떠 있는 채로 돌려준다). nth 로 몇 번째로 찾은 판인지 고른다 */
+export function openEvent(id: string, over: Partial<RunConfig> = {}, nth = 0): Run {
+  let from = 0;
+  let found = 0;
+  for (let i = 0; i < 200; i++) {
+    const { run, node, tried } = seek(`event/${id}`, 'event', over, from);
+    run.pickNode(node.id);
+    const offer = run.offer;
+    if (offer !== null && offer.kind === 'event' && offer.eventId === id && found++ === nth) return run;
+    from = tried + 1;
+  }
+  throw new Error(`사건 ${id} 이 나오지 않았다`);
 }
 
 export { Run };

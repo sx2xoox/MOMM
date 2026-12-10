@@ -86,16 +86,16 @@ export function cardPool(player: Player, ctx: OfferCtx, taken: ReadonlySet<strin
 }
 
 /**
- * 급을 먼저 굴리고 그 급에서 패 하나를 뽑는다. 그 급에 줄 패가 없으면 아래 급, 그것도 없으면 위 급에서 찾는다.
+ * 급을 먼저 굴리고 그 급에서 패 하나를 뽑는다. 그 급에 줄 패가 없으면 가까운 급에서 찾는다 —
+ * 가중치가 있는 급(이 보상이 원래 주려던 급)부터, 같은 거리면 낮은 급부터.
  */
 export function rollCard(player: Player, ctx: OfferCtx, odds: RankOdds, taken: ReadonlySet<string>): CardDef | null {
   const pool = cardPool(player, ctx, taken);
   if (pool.length === 0) return null;
   const weights = rankWeights(odds, player.stats.get('luck'));
   const want = RANKS.indexOf(ctx.rng.weighted(RANKS, weights));
-  const tryOrder: number[] = [];
-  for (let r = want; r >= 0; r--) tryOrder.push(r);
-  for (let r = want + 1; r < RANKS.length; r++) tryOrder.push(r);
+  const near = [0, 1, 2, 3].filter((r) => r !== want).sort((x, y) => Math.abs(x - want) - Math.abs(y - want) || x - y);
+  const tryOrder = [want, ...near.filter((r) => weights[r] > 0), ...near.filter((r) => !(weights[r] > 0))];
   for (const r of tryOrder) {
     const same = pool.filter((c) => c.rank === RANKS[r]);
     if (same.length > 0) return ctx.rng.pick(same);

@@ -15,22 +15,6 @@ const quiet = { seenStory: seenAll };
 const me = (run: Run): SimPlayer => run.world.players[0] as SimPlayer;
 const firstOf = (run: Run, kind: MapNode['kind']): MapNode | undefined => run.choices().find((n) => n.kind === kind);
 
-/** kind 길목이 고를 수 있게 될 때까지 판을 돈다. 그 길목을 돌려준다 (아직 고르지 않았다) */
-function seek(seedBase: string, kind: MapNode['kind'], over: Parameters<typeof config>[0] = {}): { run: Run; node: MapNode } {
-  for (let i = 0; i < 40; i++) {
-    const run = Run.create(config({ seed: `${seedBase}/${i}`, ...over }), quiet);
-    for (let guard = 0; guard < 12 && run.phase === 'map'; guard++) {
-      const node = firstOf(run, kind);
-      if (node) return { run, node };
-      // 조용한 길목보다 싸움을 먼저 골라 엽전과 단계를 모은다
-      const next = run.choices().find((n) => n.kind === 'fight') ?? run.choices()[0];
-      run.pickNode(next.id);
-      toMap(run);
-    }
-  }
-  throw new Error(`${kind} 길목을 찾지 못했다`);
-}
-
 describe('판의 시작', () => {
   it('혼자면 이야기부터: 첫머리 → 밤손님 → 초경, 다 읽으면 지도', () => {
     const { hooks, trace } = tracedHooks();

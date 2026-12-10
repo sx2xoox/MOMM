@@ -84,6 +84,7 @@ export class Engine implements MusicOut {
   private readonly warned = new Set<string>();
   private rawId = 0;
   private plays = 0;
+  private musicNotes = 0;
   private seed = 0x2f6e2b1;
   private lx = 0;
   private ly = 0;
@@ -197,12 +198,17 @@ export class Engine implements MusicOut {
 
   readonly known = (name: string): boolean => findSound(name) !== undefined;
 
-  /** 지금 울리는 효과음 수 · 음악 음 수 · 구운 소리 수 · 굽기를 기다리는 수 */
-  get stats(): { voices: number; music: number; baked: number; pending: number } {
+  /**
+   * 지금 울리는 효과음 수 · 지금 울리는 음악 음 수 · 지금까지 낸 효과음 수 · 지금까지 건 음악 음 수 ·
+   * 구운 소리 수 · 굽기를 기다리는 수
+   */
+  get stats(): { voices: number; music: number; played: number; notes: number; baked: number; pending: number } {
     const now = this.ctx.currentTime;
     return {
       voices: this.raw ? this.voices.size : this.book.active(now),
-      music: this.musicVoices.reduce((n, v) => n + (v.end > now ? 1 : 0), 0),
+      music: this.musicVoices.reduce((n, v) => n + (v.start <= now && v.end > now ? 1 : 0), 0),
+      played: this.plays,
+      notes: this.musicNotes,
       baked: this.bank.baked,
       pending: this.bank.pending,
     };
@@ -397,6 +403,7 @@ export class Engine implements MusicOut {
     tail.connect(this.groups[group]);
     src.onended = (): void => tail.disconnect();
     src.start(t);
+    this.musicNotes++;
     if (this.musicVoices.length > 96) this.musicVoices = this.musicVoices.filter((v) => v.end > now);
     this.musicVoices.push({ src, start: t, end: t + buffer.duration / rate });
   }

@@ -1,6 +1,6 @@
 /*
  * 화면 막대와 단추. 싸움 화면 위에 얹는다.
- * 색은 touch-view.ts 가 palette.ts 에서 읽어 --tl-* 로 적는다 — 여기에는 색 값을 적지 않는다.
+ * 색은 touch-view.touch-stick 가 palette.touch-stick 에서 읽어 --tl-* 로 적는다 — 여기에는 색 값을 적지 않는다.
  * 붓으로 돌린 고리와 평평한 꼭지뿐이다. 번들거림·번짐·그림자 없음.
  */
 
@@ -32,7 +32,7 @@
   --tl-safe-r: env(safe-area-inset-right, 0px);
   --tl-safe-t: env(safe-area-inset-top, 0px);
   --tl-safe-b: env(safe-area-inset-bottom, 0px);
-  /* 막대가 쉬는 자리: 가장자리에서 고리 가운데까지. 화면 크기에 맞춰 touch-view.ts 가 다시 적는다 */
+  /* 막대가 쉬는 자리: 가장자리에서 고리 가운데까지. 화면 크기에 맞춰 touch-view.touch-stick 가 다시 적는다 */
   --tl-rest-x: 96px;
   --tl-rest-y: 92px;
   --tl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -53,7 +53,7 @@
 }
 
 /* 붓 획: 소색 먹에 먹 테 하나. 밝은 바닥(거짓 새벽) 위에서도 읽힌다 */
-.tl-stroke {
+.touch-stroke {
   fill: var(--tl-line);
   stroke: var(--tl-edge);
   stroke-width: 3;
@@ -63,7 +63,7 @@
 
 /* ── 막대 ─────────────────────────────────────────────────────────────────── */
 
-.ts {
+.touch-stick {
   position: absolute;
   width: 128px;
   height: 128px;
@@ -75,25 +75,25 @@
     opacity 200ms ease-out;
 }
 
-.ts--move {
+.touch-stick--move {
   left: calc(var(--tl-rest-x) - 64px + var(--tl-safe-l));
 }
 
-.ts--aim {
+.touch-stick--aim {
   right: calc(var(--tl-rest-x) - 64px + var(--tl-safe-r));
 }
 
 /* 두 고리는 마주 본다 */
-.ts--aim .ts__ring {
+.touch-stick--aim .touch-stick__ring {
   transform: scaleX(-1);
 }
 
-.ts[data-held='true'] {
+.touch-stick[data-held='true'] {
   opacity: 1;
   transition: opacity 80ms ease-out;
 }
 
-.ts__ring {
+.touch-stick__ring {
   position: absolute;
   top: 0;
   left: 0;
@@ -101,7 +101,7 @@
   height: 100%;
 }
 
-.ts__knob {
+.touch-stick__knob {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -112,33 +112,33 @@
   transition: transform 160ms var(--tl-ease);
 }
 
-.ts[data-held='true'] .ts__knob {
+.touch-stick[data-held='true'] .touch-stick__knob {
   transition: none;
 }
 
-.ts__knob-shade {
+.touch-stick__knob-shade {
   fill: var(--tl-knob-shade);
   stroke: var(--tl-edge);
   stroke-width: 3;
   paint-order: stroke;
 }
 
-.ts__knob-face {
+.touch-stick__knob-face {
   fill: var(--tl-knob);
 }
 
 /* 겨누는 막대의 꼭지는 밤손님의 색 */
-.ts--aim .ts__knob-shade {
+.touch-stick--aim .touch-stick__knob-shade {
   fill: var(--tl-own-shade);
 }
 
-.ts--aim .ts__knob-face {
+.touch-stick--aim .touch-stick__knob-face {
   fill: var(--tl-own);
 }
 
 /* ── 단추 ─────────────────────────────────────────────────────────────────── */
 
-.tb {
+.touch-btn {
   position: absolute;
   width: 64px;
   height: 64px;
@@ -162,38 +162,38 @@
     transform 140ms var(--tl-stamp);
 }
 
-.tb--dash {
+.touch-btn--dash {
   right: calc(var(--tl-rest-x) + 78px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) - 76px + var(--tl-safe-b));
 }
 
-.tb--skill {
+.touch-btn--skill {
   right: calc(var(--tl-rest-x) + 52px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) + 14px + var(--tl-safe-b));
 }
 
-.tb--interact {
+.touch-btn--interact {
   right: calc(var(--tl-rest-x) - 44px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) + 78px + var(--tl-safe-b));
 }
 
 /* 세워 든 화면은 좁다: 단추를 겨누는 막대 위로 둘러 세운다 */
-.touch-layer[data-tall='true'] .tb--dash {
+.touch-layer[data-tall='true'] .touch-btn--dash {
   right: calc(var(--tl-rest-x) + 42px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) + 52px + var(--tl-safe-b));
 }
 
-.touch-layer[data-tall='true'] .tb--skill {
+.touch-layer[data-tall='true'] .touch-btn--skill {
   right: calc(var(--tl-rest-x) - 40px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) + 80px + var(--tl-safe-b));
 }
 
-.touch-layer[data-tall='true'] .tb--interact {
+.touch-layer[data-tall='true'] .touch-btn--interact {
   right: calc(var(--tl-rest-x) + 52px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) + 128px + var(--tl-safe-b));
 }
 
-.tb--pause {
+.touch-btn--pause {
   top: calc(6px + var(--tl-safe-t));
   right: calc(8px + var(--tl-safe-r));
   width: 52px;
@@ -201,21 +201,21 @@
   opacity: 0.7;
 }
 
-.tb[hidden] {
+.touch-btn[hidden] {
   display: none;
 }
 
-.tb__disc {
+.touch-btn__disc {
   fill: var(--tl-line);
   opacity: 0;
   transition: opacity 90ms ease-out;
 }
 
-.tb__ring {
+.touch-btn__ring {
   transition: opacity 160ms ease-out;
 }
 
-.tb__glyph {
+.touch-btn__glyph {
   fill: var(--tl-line);
   stroke: var(--tl-edge);
   stroke-width: 2.4;
@@ -224,12 +224,12 @@
   transition: opacity 160ms ease-out;
 }
 
-.tb--skill .tb__glyph {
+.touch-btn--skill .touch-btn__glyph {
   fill: var(--tl-own);
 }
 
 /* 재사용이 차오르는 획 */
-.tb__ready {
+.touch-btn__ready {
   fill: none;
   stroke: var(--tl-line);
   stroke-width: 2.6;
@@ -237,44 +237,44 @@
   opacity: 0;
 }
 
-.tb--skill .tb__ready {
+.touch-btn--skill .touch-btn__ready {
   stroke: var(--tl-own);
 }
 
-.tb[data-ready='false'] .tb__ring {
+.touch-btn[data-ready='false'] .touch-btn__ring {
   opacity: 0.32;
 }
 
-.tb[data-ready='false'] .tb__glyph {
+.touch-btn[data-ready='false'] .touch-btn__glyph {
   opacity: 0.38;
 }
 
-.tb[data-ready='false'] .tb__ready {
+.touch-btn[data-ready='false'] .touch-btn__ready {
   opacity: 1;
 }
 
 /* 눌렀을 때: 도장처럼 면이 찬다 */
-.tb[data-down='true'] {
+.touch-btn[data-down='true'] {
   opacity: 1;
   transform: scale(0.92);
   transition: none;
 }
 
-.tb[data-down='true'] .tb__disc {
+.touch-btn[data-down='true'] .touch-btn__disc {
   opacity: 0.94;
   transition: none;
 }
 
-.tb[data-down='true'] .tb__glyph {
+.touch-btn[data-down='true'] .touch-btn__glyph {
   fill: var(--tl-ink);
   stroke: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .touch-layer,
-  .ts,
-  .ts__knob,
-  .tb {
+  .touch-stick,
+  .touch-stick__knob,
+  .touch-btn {
     transition: none;
   }
 }

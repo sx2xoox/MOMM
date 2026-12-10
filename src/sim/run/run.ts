@@ -1263,7 +1263,11 @@ export class Run implements RunState {
   serialize(): unknown {
     if (this._phase !== 'map') throw new Error('[run] 길목 경계(지도)에서만 저장할 수 있다');
     const streams: SavedState['streams'] = {};
-    for (const [name, rng] of this.streams) streams[name] = rng.getState();
+    for (const [name, rng] of this.streams) {
+      // 부호 없는 수로 맞춘다: 같은 상태가 늘 같은 글자로 저장되게
+      const [x, y, z, w] = rng.getState();
+      streams[name] = [x >>> 0, y >>> 0, z >>> 0, w >>> 0];
+    }
     const s: SavedState = {
       v: RUN_SAVE_VERSION,
       config: this.config,

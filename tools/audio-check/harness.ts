@@ -117,38 +117,29 @@ export async function burst(name: string, count: number, raw: boolean, volumes: 
   engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
   const rand = lcg(77);
   for (let i = 0; i < count; i++) engine.play(name, { x: (rand() * 2 - 1) * 300, y: (rand() * 2 - 1) * 200 }, 0.05);
-  const started = engine.stats.voices;
+  const started = engine.stats.played;
   const out = await ctx.startRendering();
   return { ...rowOfBuffer(`${name} x${count}${raw ? ' (장부 끔)' : ''}`, out, false), notes: 0, calls: count, started };
 }
 
-/** 음악 한 장면을 seconds 초 굽는다 */
-export async function music(state: MusicState, seconds = 20, wav = false, volumes: Volumes = FULL): Promise<MixRow> {
+/** 음악 한 장면을 seconds 초 굽는다(표본까지) */
+export async function musicBuffer(state: MusicState, seconds: number, volumes: Volumes = FULL): Promise<{ buffer: AudioBuffer; notes: number }> {
   const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
   const engine = new Engine(ctx);
   engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
-  const notes = countNotes(engine);
   engine.music(state);
   engine.pump(seconds);
-  const out = await ctx.startRendering();
-  const tag = `${state.scene}${state.jangdan !== undefined ? ` j${state.jangdan}` : ''}${state.theme !== undefined ? ` t${state.theme}` : ''} i${state.intensity ?? '-'}`;
-  return { ...rowOfBuffer(tag, out, wav), notes: notes(), calls: 0, started: 0 };
+  const buffer = await ctx.startRendering();
+  return { buffer, notes: engine.stats.notes };
 }
 
-/** 엔진이 받는 음악 음을 센다 */
-function countNotes(engine: Engine): () => number {
-  let n = 0;
-  const hit = engine.hit.bind(engine);
-  const note = engine.note.bind(engine);
-  engine.hit = (...a): void => {
-    n++;
-    hit(...a);
-  };
-  engine.note = (...a): void => {
-    n++;
-    note(...a);
-  };
-  return () => n;
+export const musicTag = (state: MusicState): string =>
+  `${state.scene}${state.jangdan !== undefined ? ` j${state.jangdan}` : ''}${state.theme !== undefined ? ` t${state.theme}` : ''} i${state.intensity ?? '-'}`;
+
+/** 음악 한 장면을 seconds 초 구워 잰다 */
+export async function music(state: MusicState, seconds = 20, wav = false, volumes: Volumes = FULL): Promise<MixRow> {
+  const { buffer, notes } = await musicBuffer(state, seconds, volumes);
+  return { ...rowOfBuffer(musicTag(state), buffer, wav), notes, calls: 0, started: 0 };
 }
 
 function lcg(seed: number): () => number {
@@ -159,21 +150,17 @@ function lcg(seed: number): () => number {
   };
 }
 
+export interface FightSink {
+  fx(ev: FxEvent): void;
+  play(name: string, x: number, y: number): void;
+}
+
 /**
- * 꾸민 싸움. 초당 60번, 닭 200마리쯤과 싸울 때 나올 만한 연출 이벤트를 엔진에 쏟는다.
- * 음악까지 함께 돌려, 다 섞인 소리가 넘치지 않는지 본다. density 1 이 그 싸움이다.
+ * 꾸민 싸움의 한 프레임(1/60초)을 만드는 함수를 돌려준다.
+ * 닭 200마리쯤과 싸울 때 나올 만한 연출 이벤트를 쏟는다. density 1 이 그 싸움이다.
  */
-export async function fight(seconds: number, state: MusicState | null, volumes: Volumes, density = 1, wav = false): Promise<MixRow> {
-  const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
-  const engine = new Engine(ctx);
-  engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
-  engine.setListener(0, 0);
-  const notes = countNotes(engine);
-  if (state) {
-    engine.music(state);
-    engine.pump(seconds);
-  }
-  const rand = lcg(4242);
+export function makeFight(density = 1, seed = 4242): (k: number, sink: FightSink) => void {
+  const rand = lcg(seed);
   const some = (mean: number): number => {
     // 평균이 mean 인 횟수(푸아송)
     const limit = Math.exp(-mean * density);
@@ -182,49 +169,58 @@ export async function fight(seconds: number, state: MusicState | null, volumes: 
     return k;
   };
   const at = (kind: string, extra: Partial<FxEvent> = {}): FxEvent => ({ kind, x: (rand() * 2 - 1) * 640, y: (rand() * 2 - 1) * 360, ...extra });
+  return (k, sink) => {
+    for (let i = some(12); i > 0; i--) sink.fx(at('hit', { n: 4 + rand() * 60 }));
+    for (let i = some(0.8); i > 0; i--) sink.fx(at('crit', { n: 40 + rand() * 200 }));
+    for (let i = some(1.5); i > 0; i--) sink.fx(at('kill', { s: 0.8 + rand() * 0.8 }));
+    for (let i = some(1); i > 0; i--) sink.fx(at('pickupXp'));
+    for (let i = some(0.1); i > 0; i--) sink.fx(at('pickupCoin'));
+    for (let i = some(0.3); i > 0; i--) sink.fx(at('statusBurn'));
+    for (let i = some(0.2); i > 0; i--) sink.fx(at('wallHit'));
+    for (let i = some(0.05); i > 0; i--) sink.play(rand() < 0.5 ? 'cluck' : 'squawk', (rand() * 2 - 1) * 640, (rand() * 2 - 1) * 360);
+    if (k % 6 === 0) sink.fx({ kind: 'sfx', x: 0, y: 0, id: 0, str: 'saechong' });
+    if (k % 14 === 3) sink.fx({ kind: 'sfx', x: 0, y: 0, id: 0, str: 'ttakchong' });
+    if (k % 40 === 9) sink.fx({ kind: 'sfx', x: 0, y: 0, id: 0, str: 'buk' });
+    if (k % 30 === 17) sink.fx(at('explode', { s: 60 + rand() * 200 }));
+    if (k % 90 === 45) sink.fx({ kind: 'hurt', x: 0, y: 0 });
+    if (k % 600 === 60) sink.fx(at('crowCharge'));
+    if (k % 600 === 150) sink.fx(at('crowRelease'));
+    if (k % 600 === 200) sink.fx({ kind: 'levelUp', x: 0, y: 0 });
+  };
+}
+
+/** 꾸민 싸움을 seconds 초 굽는다. 음악까지 함께 돌려, 다 섞인 소리가 넘치지 않는지 본다 */
+export async function fight(seconds: number, state: MusicState | null, volumes: Volumes, density = 1, wav = false): Promise<MixRow> {
+  const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
+  const engine = new Engine(ctx);
+  engine.setVolumes(volumes[0], volumes[1], volumes[2], 0);
+  engine.setListener(0, 0);
+  if (state) {
+    engine.music(state);
+    engine.pump(seconds);
+  }
   let calls = 0;
-  let started = 0;
-  const play = engine.play.bind(engine);
-  engine.play = (...a): void => {
-    const before = engine.stats.voices;
-    play(...a);
-    if (engine.stats.voices > before) started++;
-  };
-  const fx = (ev: FxEvent): void => {
-    calls++;
-    engine.playFx(ev);
-  };
-  const frame = (k: number): void => {
-    for (let i = some(12); i > 0; i--) fx(at('hit', { n: 4 + rand() * 60 }));
-    for (let i = some(0.8); i > 0; i--) fx(at('crit', { n: 40 + rand() * 200 }));
-    for (let i = some(1.5); i > 0; i--) fx(at('kill', { s: 0.8 + rand() * 0.8 }));
-    for (let i = some(1); i > 0; i--) fx(at('pickupXp'));
-    for (let i = some(0.1); i > 0; i--) fx(at('pickupCoin'));
-    for (let i = some(0.3); i > 0; i--) fx(at('statusBurn'));
-    for (let i = some(0.2); i > 0; i--) fx(at('wallHit'));
-    for (let i = some(0.05); i > 0; i--) {
+  const sink: FightSink = {
+    fx: (ev) => {
       calls++;
-      engine.play(rand() < 0.5 ? 'cluck' : 'squawk', { x: (rand() * 2 - 1) * 640, y: (rand() * 2 - 1) * 360 });
-    }
-    if (k % 6 === 0) fx({ kind: 'sfx', x: 0, y: 0, id: 0, str: 'saechong' });
-    if (k % 14 === 3) fx({ kind: 'sfx', x: 0, y: 0, id: 0, str: 'ttakchong' });
-    if (k % 40 === 9) fx({ kind: 'sfx', x: 0, y: 0, id: 0, str: 'buk' });
-    if (k % 30 === 17) fx(at('explode', { s: 60 + rand() * 200 }));
-    if (k % 90 === 45) fx({ kind: 'hurt', x: 0, y: 0 });
-    if (k === 60) fx(at('crowCharge'));
-    if (k === 150) fx(at('crowRelease'));
-    if (k === 200) fx({ kind: 'levelUp', x: 0, y: 0 });
+      engine.playFx(ev);
+    },
+    play: (name, x, y) => {
+      calls++;
+      engine.play(name, { x, y });
+    },
   };
+  const frame = makeFight(density);
   const FRAME = 1 / 60;
   for (let k = 1; k * FRAME < seconds - 0.05; k++) {
     void ctx.suspend(k * FRAME).then(() => {
-      frame(k);
+      frame(k, sink);
       void ctx.resume();
     });
   }
   const out = await ctx.startRendering();
   const tag = `싸움 x${density} · ${state ? `${state.scene} i${state.intensity ?? '-'}` : '음악 없음'} · 음량 ${volumes.join('/')}`;
-  return { ...rowOfBuffer(tag, out, wav), notes: notes(), calls, started };
+  return { ...rowOfBuffer(tag, out, wav), notes: engine.stats.notes, calls, started: engine.stats.played };
 }
 
 /** 길의 입출력: 1kHz 사인을 여러 크기로 넣어 나온 봉우리를 잰다 */

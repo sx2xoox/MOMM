@@ -43,12 +43,12 @@ const clampPx = (v: number, lo: number, hi: number): number => Math.round(Math.m
 const svg = (box: number, body: string): string => `<svg viewBox="${-box} ${-box} ${box * 2} ${box * 2}" aria-hidden="true" focusable="false">${body}</svg>`;
 
 function ringSvg(): string {
-  return svg(64, `<path class="tl-stroke" d="${brushRing(RING_R, 4.2, 3)}"/>`);
+  return svg(64, `<path class="touch-stroke" d="${brushRing(RING_R, 4.2, 3)}"/>`);
 }
 
 function knobSvg(): string {
   // 평평한 면 하나에 그림자 면 하나
-  return svg(22, '<circle class="ts__knob-shade" r="17"/><circle class="ts__knob-face" cx="-2.4" cy="-2.6" r="14.2"/>');
+  return svg(22, '<circle class="touch-stick__knob-shade" r="17"/><circle class="touch-stick__knob-face" cx="-2.4" cy="-2.6" r="14.2"/>');
 }
 
 const GLYPH: Record<EdgeAction | 'pause', string> = {
@@ -73,13 +73,13 @@ const READY_R = 26;
 const READY_LEN = Math.PI * 2 * READY_R;
 
 function buttonSvg(kind: EdgeAction | 'pause', seed: number): string {
-  if (kind === 'pause') return svg(26, `<g class="tb__glyph">${GLYPH.pause}</g>`);
+  if (kind === 'pause') return svg(26, `<g class="touch-btn__glyph">${GLYPH.pause}</g>`);
   return svg(
     32,
-    `<circle class="tb__disc" r="27"/>` +
-      `<path class="tl-stroke tb__ring" d="${brushRing(READY_R, 3.2, seed, { start: 118, sweep: 342 })}"/>` +
-      `<circle class="tb__ready" r="${READY_R}" transform="rotate(-90)" stroke-dasharray="0 ${READY_LEN.toFixed(1)}"/>` +
-      `<g class="tb__glyph">${GLYPH[kind]}</g>`,
+    `<circle class="touch-btn__disc" r="27"/>` +
+      `<path class="touch-stroke touch-btn__ring" d="${brushRing(READY_R, 3.2, seed, { start: 118, sweep: 342 })}"/>` +
+      `<circle class="touch-btn__ready" r="${READY_R}" transform="rotate(-90)" stroke-dasharray="0 ${READY_LEN.toFixed(1)}"/>` +
+      `<g class="touch-btn__glyph">${GLYPH[kind]}</g>`,
   );
 }
 
@@ -149,6 +149,8 @@ export class TouchView {
     parent.appendChild(layer);
 
     surface.addEventListener('pointerdown', this.onDown);
+    surface.addEventListener('touchstart', this.onTouch, { passive: false });
+    surface.addEventListener('touchmove', this.onTouch, { passive: false });
     window.addEventListener('pointerdown', this.onAnyDown, true);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
@@ -196,6 +198,8 @@ export class TouchView {
 
   destroy(): void {
     this.surface.removeEventListener('pointerdown', this.onDown);
+    this.surface.removeEventListener('touchstart', this.onTouch);
+    this.surface.removeEventListener('touchmove', this.onTouch);
     window.removeEventListener('pointerdown', this.onAnyDown, true);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
@@ -212,9 +216,9 @@ export class TouchView {
 
   private makeStick(kind: 'move' | 'aim'): StickEl {
     const el = document.createElement('div');
-    el.className = `ts ts--${kind}`;
+    el.className = `touch-stick touch-stick--${kind}`;
     el.dataset.held = 'false';
-    el.innerHTML = `<div class="ts__ring">${ringSvg()}</div><div class="ts__knob">${knobSvg()}</div>`;
+    el.innerHTML = `<div class="touch-stick__ring">${ringSvg()}</div><div class="touch-stick__knob">${knobSvg()}</div>`;
     this.layer.appendChild(el);
     return { model: new FloatingStick(TRAVEL, TOUCH_DEAD), el, knob: el.lastElementChild as HTMLElement, restX: 0, restY: 0 };
   }
@@ -222,7 +226,7 @@ export class TouchView {
   private makeButton(kind: EdgeAction | 'pause', seed: number): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `tb tb--${kind}`;
+    b.className = `touch-btn touch-btn--${kind}`;
     b.tabIndex = -1;
     b.dataset.down = 'false';
     b.dataset.ready = 'true';
@@ -262,7 +266,7 @@ export class TouchView {
     this.ready[kind] = v;
     const b = this.buttons[kind];
     b.dataset.ready = String(v >= 1);
-    const arc = b.querySelector('.tb__ready');
+    const arc = b.querySelector('.touch-btn__ready');
     arc?.setAttribute('stroke-dasharray', `${(READY_LEN * v).toFixed(1)} ${READY_LEN.toFixed(1)}`);
   }
 
@@ -339,6 +343,14 @@ export class TouchView {
       this.host.detail(false);
     }
   }
+
+  /** touch-action 을 모르는 옛 브라우저에서도 손가락이 화면을 밀거나 키우지 않게 */
+  private readonly onTouch = (ev: TouchEvent): void => {
+    if (!this.active || !ev.cancelable) return;
+    const target = ev.target;
+    if (target instanceof Element && target !== this.surface && target.closest(NOT_STICK)) return;
+    ev.preventDefault();
+  };
 
   private readonly onDown = (ev: PointerEvent): void => {
     if (ev.pointerType !== 'touch' || !this.active) return;

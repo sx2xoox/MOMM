@@ -120,10 +120,10 @@ const SPRITE: readonly boolean[] = (() => {
 /** 판의 크기 사다리 (월드 단위) */
 const LADDER: readonly number[] = [4, 5.6, 8, 11, 15, 21, 30, 42];
 const ATLAS_CAP = 160;
-/** 판 하나의 넓이 상한(px). 넘으면 낮은 배율로 굽고 늘려 찍는다: 큰 깃은 드물고 금세 지나간다 */
-const ATLAS_PX_MAX = 132_000;
-/** 판 전체의 메모리 상한. 한 프레임이 쓰는 그림이 수십 MB 를 넘으면 브라우저가 프레임 중간에 그려 버린다 */
-const ATLAS_BYTES_MAX = 20 * 1024 * 1024;
+/** 판 하나의 넓이 상한(px). 넘으면 낮은 배율로 굽고 늘려 찍는다: 그만큼 큰 깃은 드물고 금세 지나간다 */
+const ATLAS_PX_MAX = 240_000;
+/** 판 전체의 메모리 상한. 색과 크기가 아무리 늘어도 이만큼만 쥔다 */
+const ATLAS_BYTES_MAX = 32 * 1024 * 1024;
 /** 판을 굽는 배율의 상한: 이보다 큰 화면에서는 늘려 찍는다(날리는 부스러기라 흐려도 티가 안 난다) */
 const ATLAS_SCALE_MAX = 1.6;
 /** 한 프레임에 새로 굽는 판의 수. 넘치면 그 입자는 다음 프레임부터 보인다 */
@@ -196,7 +196,7 @@ interface Atlas {
 
 type G = CanvasRenderingContext2D;
 
-const INK = '#0b0908';
+const INK = P.black;
 
 function parseHex(c: string): [number, number, number] | null {
   if (c.charCodeAt(0) !== 35) return null;

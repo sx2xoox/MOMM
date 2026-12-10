@@ -385,9 +385,9 @@ async function touch(browser, w, h) {
 
   // 단추들이 서로, 그리고 쉬는 막대와 겹치지 않고 화면 안에 있다
   const boxes = await page.evaluate(() =>
-    ['.ts--move', '.ts--aim', '.tb--dash', '.tb--skill', '.tb--pause'].map((sel) => {
+    ['.touch-stick--move', '.touch-stick--aim', '.touch-btn--dash', '.touch-btn--skill', '.touch-btn--pause'].map((sel) => {
       const r = document.querySelector(sel).getBoundingClientRect();
-      return { sel, x: r.left + r.width / 2, y: r.top + r.height / 2, r: sel.startsWith('.ts') ? 56 : r.width / 2 - 4 };
+      return { sel, x: r.left + r.width / 2, y: r.top + r.height / 2, r: sel.startsWith('.touch-stick') ? 56 : r.width / 2 - 4 };
     }),
   );
   for (const b of boxes) ok(b.x - b.r >= 0 && b.y - b.r >= 0 && b.x + b.r <= w && b.y + b.r <= h, `${b.sel} 이 화면 안에 있다`, b);
@@ -404,8 +404,8 @@ async function touch(browser, w, h) {
   await send('touchStart', [{ x: lx, y: ly, id: 1 }]);
   await settle(page);
   const base = await page.evaluate(() => {
-    const r = document.querySelector('.ts--move').getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, held: document.querySelector('.ts--move').dataset.held };
+    const r = document.querySelector('.touch-stick--move').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, held: document.querySelector('.touch-stick--move').dataset.held };
   });
   ok(base.held === 'true' && near(base.x, lx, 1.5) && near(base.y, ly, 1.5), '걷는 막대가 손가락 자리에 생긴다', base);
   await send('touchMove', [{ x: lx + 40, y: ly, id: 1 }]);
@@ -447,36 +447,36 @@ async function touch(browser, w, h) {
 
   // 단추
   const c0 = s.counts;
-  const dash = await center('.tb--dash');
+  const dash = await center('.touch-btn--dash');
   await send('touchStart', [{ x: dash.x, y: dash.y, id: 3 }]);
   await settle(page, 60);
-  ok((await page.evaluate(() => document.querySelector('.tb--dash').dataset.down)) === 'true', '누른 단추는 눌린 모습이다');
+  ok((await page.evaluate(() => document.querySelector('.touch-btn--dash').dataset.down)) === 'true', '누른 단추는 눌린 모습이다');
   await settle(page, 600);
   await send('touchEnd', []);
   await settle(page);
   s = await state(page);
   ok(s.counts.dash === c0.dash + 1, '회피 단추: 길게 눌러도 한 번', s.counts.dash - c0.dash);
-  ok((await page.evaluate(() => document.querySelector('.tb--dash').dataset.down)) === 'false', '떼면 눌린 모습이 풀린다');
-  ok(s.frame.fire === false && (await page.evaluate(() => document.querySelector('.ts--aim').dataset.held)) === 'false', '단추 위에서는 겨누는 막대가 생기지 않는다');
-  const skill = await center('.tb--skill');
+  ok((await page.evaluate(() => document.querySelector('.touch-btn--dash').dataset.down)) === 'false', '떼면 눌린 모습이 풀린다');
+  ok(s.frame.fire === false && (await page.evaluate(() => document.querySelector('.touch-stick--aim').dataset.held)) === 'false', '단추 위에서는 겨누는 막대가 생기지 않는다');
+  const skill = await center('.touch-btn--skill');
   await send('touchStart', [{ x: skill.x, y: skill.y, id: 4 }]);
   await send('touchEnd', []);
   await settle(page, 150);
   s = await state(page);
   ok(s.counts.skill === c0.skill + 1, '고유 재주 단추', s.counts.skill - c0.skill);
-  ok((await page.evaluate(() => document.querySelector('.tb--skill').dataset.ready)) === 'false', '쓴 뒤에는 차오르는 고리가 돈다');
+  ok((await page.evaluate(() => document.querySelector('.touch-btn--skill').dataset.ready)) === 'false', '쓴 뒤에는 차오르는 고리가 돈다');
   await shot('touch-cooldown');
 
   // 멈춤 단추 → 메뉴. 막대가 숨는다
   await send('touchStart', [{ x: lx, y: ly, id: 5 }]);
-  const pause = await center('.tb--pause');
+  const pause = await center('.touch-btn--pause');
   await send('touchStart', [{ x: lx, y: ly, id: 5 }, { x: pause.x, y: pause.y, id: 6 }]);
   await settle(page);
   s = await state(page);
   ok(s.menu === true, '멈춤 단추로 멈춘다', s);
   const layer = await page.evaluate(() => {
     const l = document.querySelector('.touch-layer');
-    return { on: l.dataset.on, inert: l.inert, held: document.querySelector('.ts--move').dataset.held };
+    return { on: l.dataset.on, inert: l.inert, held: document.querySelector('.touch-stick--move').dataset.held };
   });
   ok(layer.on === 'false' && layer.inert === true && layer.held === 'false', '메뉴가 열리면 막대가 숨고 놓인다', layer);
   await send('touchEnd', []);
@@ -508,9 +508,9 @@ async function layout(browser, w, h) {
   await page.evaluate(() => window.__input.input.setTouchHints({ canInteract: true, skillReady: 0.4 }));
   await settle(page, 250);
   const boxes = await page.evaluate(() =>
-    ['.ts--move', '.ts--aim', '.tb--dash', '.tb--skill', '.tb--interact', '.tb--pause'].map((sel) => {
+    ['.touch-stick--move', '.touch-stick--aim', '.touch-btn--dash', '.touch-btn--skill', '.touch-btn--interact', '.touch-btn--pause'].map((sel) => {
       const r = document.querySelector(sel).getBoundingClientRect();
-      return { sel, x: r.left + r.width / 2, y: r.top + r.height / 2, r: sel.startsWith('.ts') ? 56 : r.width / 2 - 4 };
+      return { sel, x: r.left + r.width / 2, y: r.top + r.height / 2, r: sel.startsWith('.touch-stick') ? 56 : r.width / 2 - 4 };
     }),
   );
   for (const b of boxes) ok(b.x - b.r >= 0 && b.y - b.r >= 0 && b.x + b.r <= w && b.y + b.r <= h, `${b.sel} 이 화면 안에 있다`, b);
@@ -521,7 +521,7 @@ async function layout(browser, w, h) {
       ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r + 4, `${a.sel} 과 ${b.sel} 사이에 틈이 있다`, [a, b]);
     }
   // 단추는 손가락으로 누를 만큼 크다
-  for (const b of boxes.filter((x) => x.sel.startsWith('.tb'))) ok((b.r + 4) * 2 >= 48, `${b.sel} 은 48px 보다 작지 않다`, b);
+  for (const b of boxes.filter((x) => x.sel.startsWith('.touch-btn'))) ok((b.r + 4) * 2 >= 48, `${b.sel} 은 48px 보다 작지 않다`, b);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/layout-${w}x${h}.png` });
   ok(errors.length === 0, '콘솔에 오류가 없다', errors);
   await ctx.close();
