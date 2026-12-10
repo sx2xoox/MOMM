@@ -756,8 +756,8 @@ function exec(w: World, e: SimEnemy): void {
 }
 
 function think(w: World, e: SimEnemy): void {
-  const phase = (w.tick + e.id) % 20;
-  if (phase === 0 || (e.targetId < 0 && phase % 5 === 0)) acquire(w, e);
+  // 표적이 없으면 바로 찾는다 (갓 나온 닭이 몇 틱씩 헤매지 않게). 있으면 가끔만 다시 고른다
+  if (e.targetId < 0 || (w.tick + e.id) % 20 === 0) acquire(w, e);
   refreshAim(w, e);
   const cds = e.cds;
   for (let k = 0; k < cds.length; k++) if (cds[k] > 0) cds[k] -= DT;

@@ -465,6 +465,18 @@ defineEnemy({
     },
   ],
 });
+defineEnemy({
+  ...base,
+  id: 't.hasty',
+  name: T('성급한 닭'),
+  tier: 'grunt',
+  hp: 60,
+  speed: 0,
+  touch: 0,
+  move: { kind: 'static' },
+  // 전조 0.1 은 엔진이 0.35 로 올려야 한다
+  attacks: [{ kind: 'slam', cooldown: 2, windup: 0.1, radius: 80, damage: 5, range: [0, 200] }],
+});
 for (const kind of ['chase', 'swarm', 'wander', 'flee', 'static'] as const) {
   defineEnemy({ ...base, id: `t.move.${kind}`, name: T('걸음'), tier: 'grunt', hp: 50, speed: 80, touch: 0, move: { kind } });
 }

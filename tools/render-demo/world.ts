@@ -35,6 +35,8 @@ export type DemoScene = 'fight' | 'crowd' | 'zones' | 'calm';
 
 export interface DemoConfig {
   ground: string;
+  /** 실제 경(BiomeDef)의 id. 비우면 바닥 이름에 딸린 기본 분위기를 쓴다 */
+  biome: string;
   seed: number;
   w: number;
   h: number;
@@ -308,7 +310,7 @@ export class DemoWorld implements WorldView {
   private cy = 0;
 
   constructor(readonly cfg: DemoConfig) {
-    this.arena = { biomeId: `demo.${cfg.ground}`, w: cfg.w, h: cfg.h, seed: cfg.seed, ground: cfg.ground };
+    this.arena = { biomeId: cfg.biome || `demo.${cfg.ground}`, w: cfg.w, h: cfg.h, seed: cfg.seed, ground: cfg.ground };
     this.combat = { objective: 'purge', progress: 0.4, count: 4, goal: 10, time: 0, cleared: false, dawn: Math.max(0, cfg.dawn), bossId: -1, flocks: 0 };
     this.cx = cfg.atX * (cfg.w / 2 - 150);
     this.cy = cfg.atY === 0 ? Math.min(60, cfg.h * 0.08) : cfg.atY * (cfg.h / 2 - 130);

@@ -6,7 +6,8 @@
  *  ring   원점 중심, r 이 바깥 반지름, 띠는 안쪽으로 width (안쪽 r − width) — src/sim/zones.ts 의 판정과 같다
  *  rect   원점 중심, 각도 방향으로 w, 그 수직으로 h
  *  cone   원점이 꼭짓점, 각도 방향으로 반지름 r, 전체 벌어짐 arc
- *  line   원점에서 각도 방향으로 len 만큼, 너비 width (가운데 정렬)
+ *  line   원점에서 각도 방향으로 len 만큼, 너비 width (가운데 정렬). 양 끝은 반지름 width/2 로 둥글다 —
+ *         판정이 선분까지의 거리로 셈하기 때문이다. 그린 꼴과 맞는 자리가 어긋나면 안 된다.
  */
 import { TAU } from '@/core/math';
 import type { ZoneShape } from '@/sim/types';
@@ -51,9 +52,17 @@ export function traceZone(g: PathG, shape: ZoneShape, k = 1): void {
       g.closePath();
       break;
     }
-    case 'line':
-      g.rect(0, -shape.width / 2, shape.len * k, shape.width);
+    case 'line': {
+      const hw = shape.width / 2;
+      const len = shape.len * k;
+      g.moveTo(0, -hw);
+      g.lineTo(len, -hw);
+      g.arc(len, 0, hw, -Math.PI / 2, Math.PI / 2);
+      g.lineTo(0, hw);
+      g.arc(0, 0, hw, Math.PI / 2, Math.PI * 1.5);
+      g.closePath();
       break;
+    }
   }
 }
 
@@ -69,7 +78,7 @@ export function zoneReach(shape: ZoneShape): number {
     case 'cone':
       return shape.r;
     case 'line':
-      return Math.hypot(shape.len, shape.width / 2);
+      return shape.len + shape.width / 2;
   }
 }
 
@@ -96,8 +105,11 @@ export function zoneContains(shape: ZoneShape, lx: number, ly: number): boolean 
       if (d > shape.r) return false;
       return Math.abs(Math.atan2(ly, lx)) <= shape.arc / 2;
     }
-    case 'line':
-      return lx >= 0 && lx <= shape.len && Math.abs(ly) <= shape.width / 2;
+    case 'line': {
+      const cx = lx < 0 ? 0 : lx > shape.len ? shape.len : lx;
+      const hw = shape.width / 2;
+      return (lx - cx) * (lx - cx) + ly * ly <= hw * hw;
+    }
   }
 }
 
@@ -148,11 +160,19 @@ export function zoneOutline(shape: ZoneShape, step: number, out: number[]): numb
     }
     case 'line': {
       const hh = shape.width / 2;
+      const cap = (cx: number, a0: number): number => {
+        const m = Math.max(3, Math.round((Math.PI * hh) / step));
+        for (let i = 0; i < m; i++) {
+          const a = a0 + (Math.PI * i) / m;
+          out.push(cx + Math.cos(a) * hh, Math.sin(a) * hh, Math.cos(a), Math.sin(a));
+        }
+        return m;
+      };
       let n = 0;
       n += seg(0, -hh, shape.len, -hh, 0, -1);
-      n += seg(shape.len, -hh, shape.len, hh, 1, 0);
+      n += cap(shape.len, -Math.PI / 2);
       n += seg(shape.len, hh, 0, hh, 0, 1);
-      n += seg(0, hh, 0, -hh, -1, 0);
+      n += cap(0, Math.PI / 2);
       loops.push(n);
       break;
     }

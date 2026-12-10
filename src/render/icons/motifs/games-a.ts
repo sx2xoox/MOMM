@@ -4,27 +4,12 @@
  */
 import type { IconG } from '../api';
 import type { MotifKit, Part } from '../kit';
-import { fire, glints } from '../parts';
+import { fire, glints, person } from '../parts';
 import { aliasMotif, motifGroup } from '../registry';
 
 const def = motifGroup('games');
 const PI = Math.PI;
 const TAU = PI * 2;
-
-/** 놀이하는 사람. 머리와 저고리·치마뿐이다. 원점 = 발 */
-export function person(k: MotifKit, x: number, y: number, s: number, c: string, rot = 0, arms: 'up' | 'out' | 'none' = 'none'): Part[] {
-  const P = k.P;
-  const at = (pts: number[]): number[] => k.place(pts, x, y, rot, s);
-  const head = at([0, -23]);
-  const parts: Part[] = [];
-  if (arms === 'up') parts.push(k.part(k.poly(at([-5, -17, -12, -27, -8, -29, -2, -19])), c, 0), k.part(k.poly(at([5, -17, 12, -27, 8, -29, 2, -19])), c, 0));
-  if (arms === 'out') parts.push(k.part(k.poly(at([-5, -18, -15, -13, -14, -9, -4, -13])), c, 0), k.part(k.poly(at([5, -18, 15, -13, 14, -9, 4, -13])), c, 0));
-  parts.push(k.part(k.blob(at([-5, -19, 5, -19, 10, -2, 8, 0, -8, 0, -10, -2]), 0.3), c, 0.6 * s));
-  parts.push(k.part(k.disc(head[0]!, head[1]!, 5.2 * s, 3), P.henCream, 0));
-  const hair = at([0, -25.4]);
-  parts.push(k.part(k.sector(hair[0]!, hair[1]!, 0, 5.4 * s, PI + rot, TAU + rot), P.inkSoft, 0));
-  return parts;
-}
 
 /** 쥐불 깡통. 원점 = 깡통 가운데 */
 function fireCan(g: IconG, k: MotifKit, c: string): void {

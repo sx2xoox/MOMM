@@ -22,6 +22,8 @@ import { mix, P } from './palette';
 /** 어둠의 밝기(가장 밝은 채널)와, 밤 색의 빛깔을 얼마나 따르는가 */
 const NIGHT_LEVEL = 0.56;
 const NIGHT_HUE = 0.58;
+/** 둘레 빛이 빛 색의 빛깔을 얼마나 따르는가 */
+const LIGHT_HUE = 0.42;
 const PULSE_MAX = 48;
 
 interface Pulse {
@@ -47,6 +49,17 @@ export function darknessOf(night: Color): Color {
   const [r, g, b] = rgb(night);
   const m = Math.max(r, g, b, 1);
   const ch = (v: number): number => Math.round(255 * NIGHT_LEVEL * (1 - NIGHT_HUE + (NIGHT_HUE * v) / m));
+  return `#${((1 << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b)).toString(16).slice(1)}`;
+}
+
+/**
+ * 밤손님 둘레 빛의 색. 빛 색(ambient.light)에서도 빛깔만 조금 빌린다 —
+ * 빛은 화면에 곱해지므로 짙은 색을 그대로 쓰면 닭과 주울 것의 색(더운 색·치자색의 뜻)까지 물든다.
+ */
+export function lightOf(light: Color): Color {
+  const [r, g, b] = rgb(light);
+  const m = Math.max(r, g, b, 1);
+  const ch = (v: number): number => Math.round(255 * (1 - LIGHT_HUE + (LIGHT_HUE * v) / m));
   return `#${((1 << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b)).toString(16).slice(1)}`;
 }
 

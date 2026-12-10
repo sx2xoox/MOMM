@@ -191,21 +191,21 @@ function drawHere(g: G): void {
   g.lineJoin = 'round';
   g.beginPath();
   g.moveTo(0, 0);
-  g.lineTo(-6.6, -9.6);
-  g.quadraticCurveTo(0, -7.2, 6.6, -9.6);
+  g.lineTo(-9, -13);
+  g.quadraticCurveTo(0, -9.6, 9, -13);
   g.closePath();
   g.strokeStyle = P.black;
-  g.lineWidth = 3;
+  g.lineWidth = 4.2;
   g.stroke();
   g.fillStyle = P.celadon;
   g.fill();
   g.strokeStyle = P.white;
-  g.globalAlpha = 0.75;
-  g.lineWidth = 1.1;
+  g.globalAlpha = 0.8;
+  g.lineWidth = 1.4;
   g.lineCap = 'round';
   g.beginPath();
-  g.moveTo(-3.4, -7.4);
-  g.quadraticCurveTo(0, -6.2, 3.4, -7.4);
+  g.moveTo(-4.8, -10.2);
+  g.quadraticCurveTo(0, -8.4, 4.8, -10.2);
   g.stroke();
   g.globalAlpha = 1;
 }
@@ -219,13 +219,15 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
   let crownScale = 0;
   const status = new Map<StatusId, Glyph>();
   let here: Glyph | null = null;
+  let hereScale = 0;
 
   function hereGlyph(s: number): Glyph {
-    if (here) return here;
-    const img = makeCanvas(20 * s, 16 * s);
+    if (here && hereScale === s) return here;
+    hereScale = s;
+    const img = makeCanvas(26 * s, 21 * s);
     const g = img.getContext('2d')!;
-    const cx = Math.round(10 * s);
-    const cy = Math.round(13 * s);
+    const cx = Math.round(13 * s);
+    const cy = Math.round(17 * s);
     g.setTransform(s, 0, 0, s, cx, cy);
     drawHere(g);
     here = { img, cx, cy };
@@ -244,7 +246,6 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     crown = { img, cx, cy };
     crownScale = s;
     status.clear();
-    here = null;
     return crown;
   }
 
@@ -388,8 +389,8 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     if (p.local && !p.downed) {
       // 무리 속에서도 내 자리가 한눈에 잡히게: 빛을 받지 않는 비취 쐐기 하나
       const gl = hereGlyph(s);
-      const bob = Math.sin(sh.time * 3.4) * 1.5;
-      g.drawImage(gl.img, X - gl.cx, cam.dy(fy - h - 9 + bob) - gl.cy);
+      const bob = Math.sin(sh.time * 3.4) * 1.8;
+      g.drawImage(gl.img, X - gl.cx, cam.dy(fy - h - 10 + bob) - gl.cy);
     }
     if (!p.local && p.name) {
       const y = cam.dy(fy - h - (p.downed ? -6 : 9));
@@ -416,7 +417,11 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
       for (let i = 0; i < items.length; i++) {
         const it = items[i]!;
         if (it.kind === Kind.Enemy) enemyMarks(g, it.ref as Enemy, it.x, it.fy, cam);
-        else if (it.kind === Kind.Player) playerMarks(g, it.ref as Player, it.x, it.fy, cam);
+      }
+      // 밤손님의 표식은 닭의 표식 위에 — 무리에 덮여도 내 자리는 보인다
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i]!;
+        if (it.kind === Kind.Player) playerMarks(g, it.ref as Player, it.x, it.fy, cam);
       }
     },
     reset() {

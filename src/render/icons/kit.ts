@@ -39,6 +39,8 @@ export interface MotifKit extends DrawKit {
   one(g: IconG, path: Path2D, fill: string, depth?: number, plane?: string): void;
   /** 테두리 없이 색만 */
   flat(g: IconG, path: Path2D, fill: string): void;
+  /** 여러 색을 칠한 면 위에 그림자 면을 덧씌운다(얼굴처럼 무늬가 있는 것) */
+  veil(g: IconG, path: Path2D, depth?: number): void;
   /**
    * 옮기고(x, y) 돌리고(rot) 줄여서(s) 그린다. draw 가 받는 도구는 줄인 만큼 테두리를 굵혀 둔 것이라
    * 작게 그린 조각도 같은 굵기의 먹선을 두른다. flip = 좌우로 뒤집기
@@ -244,35 +246,36 @@ function makeKit(w: number, fine: boolean, rich: boolean): MotifKit {
       shadeDy: SHADE_DY * depth,
     };
   };
+  // 그림자 면에 칼자국(빗금)을 넣는다. 목판으로 찍은 그림의 그늘
+  const hatch = (g: IconG, path: Path2D, dx: number, dy: number): void => {
+    g.save();
+    g.clip(path);
+    g.translate(dx, dy);
+    const cut = new Path2D();
+    cut.rect(-1e4, -1e4, 2e4, 2e4);
+    cut.addPath(path);
+    g.clip(cut, 'evenodd');
+    g.translate(-dx, -dy);
+    g.strokeStyle = P.ink;
+    g.lineCap = 'butt';
+    const gap = w * 1.5;
+    for (let i = -26; i <= 26; i++) {
+      const c = i * gap + (base.hash2(i, 7) - 0.5) * gap * 0.3;
+      const lean = (base.hash2(i, 11) - 0.5) * 3;
+      g.lineWidth = w * (0.3 + 0.16 * base.hash2(i, 3));
+      g.beginPath();
+      g.moveTo(c + 45 + lean, -45);
+      g.lineTo(c - 45, 45);
+      g.stroke();
+    }
+    g.restore();
+  };
   const put = (g: IconG, parts: readonly Part[], weight: number = w): void => {
     base.group(g, parts, weight);
     if (!rich) return;
-    // 그림자 면에 칼자국(빗금)을 넣는다. 목판으로 찍은 그림의 그늘
     for (const p of parts) {
-      const dx = p.shadeDx ?? 0;
       const dy = p.shadeDy ?? 0;
-      if (!p.shade || Math.abs(dy) < 1.5) continue;
-      g.save();
-      g.clip(p.path);
-      g.translate(dx, dy);
-      const cut = new Path2D();
-      cut.rect(-1e4, -1e4, 2e4, 2e4);
-      cut.addPath(p.path);
-      g.clip(cut, 'evenodd');
-      g.translate(-dx, -dy);
-      g.strokeStyle = P.ink;
-      g.lineCap = 'butt';
-      const gap = w * 1.5;
-      for (let i = -26; i <= 26; i++) {
-        const c = i * gap + (base.hash2(i, 7) - 0.5) * gap * 0.3;
-        const lean = (base.hash2(i, 11) - 0.5) * 3;
-        g.lineWidth = w * (0.3 + 0.16 * base.hash2(i, 3));
-        g.beginPath();
-        g.moveTo(c + 45 + lean, -45);
-        g.lineTo(c - 45, 45);
-        g.stroke();
-      }
-      g.restore();
+      if (p.shade && Math.abs(dy) >= 1.5) hatch(g, p.path, p.shadeDx ?? 0, dy);
     }
   };
   const self: MotifKit = {
@@ -287,6 +290,10 @@ function makeKit(w: number, fine: boolean, rich: boolean): MotifKit {
     flat: (g, path, fill) => {
       g.fillStyle = fill;
       g.fill(path);
+    },
+    veil: (g, path, depth = 1) => {
+      base.shade(g, path, base.alpha(P.indigo, 0.24), SHADE_DX * depth, SHADE_DY * depth);
+      if (rich && Math.abs(SHADE_DY * depth) >= 1.5) hatch(g, path, SHADE_DX * depth, SHADE_DY * depth);
     },
     at: (g, x, y, rot, s, draw, flip = false) => {
       g.save();

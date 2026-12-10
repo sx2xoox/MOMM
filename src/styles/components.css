@@ -175,7 +175,7 @@ button.seal:active {
   position: absolute;
   inset: -3%;
   background: var(--u-seal);
-  border-radius: 14%;
+  border-radius: var(--radius);
   filter: blur(0.3rem);
   opacity: 0;
   pointer-events: none;

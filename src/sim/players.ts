@@ -373,17 +373,15 @@ function updateOne(w: World, p: SimPlayer, input: InputFrame | null | undefined)
     p.dashRecharge = 0;
   }
 
+  let dashEnded = false;
   if (p.dashT > 0) {
     p.vx = p.dashDx * p.dashSpeed;
     p.vy = p.dashDy * p.dashSpeed;
     p.dashT -= DT;
-    if (p.dashT <= 0) {
+    // 0.2초가 틱 열두 번에 딱 떨어지게, 부동소수 찌꺼기는 끝난 것으로 친다
+    if (p.dashT <= 1e-6) {
       p.dashT = 0;
-      // 회피가 끝나면 걷던 속도로 돌아온다
-      p.vx = p.dashDx * speed;
-      p.vy = p.dashDy * speed;
-      w.emit('dashEnd', p.x, p.y, undefined, undefined, undefined, p.slot);
-      dispatch(w, p, 'onDashEnd');
+      dashEnded = true;
     }
   } else {
     const tx = mx * speed;
@@ -404,6 +402,13 @@ function updateOne(w: World, p: SimPlayer, input: InputFrame | null | undefined)
   p.y += p.vy * DT;
   pushOutOfProps(w, p, PLAYER_RADIUS);
   clampToArena(w.arena, p, PLAYER_RADIUS);
+  if (dashEnded) {
+    // 마지막 틱까지 회피 속도로 가고, 끝나면 걷던 속도로 돌아온다
+    p.vx = p.dashDx * speed;
+    p.vy = p.dashDy * speed;
+    w.emit('dashEnd', p.x, p.y, undefined, undefined, undefined, p.slot);
+    dispatch(w, p, 'onDashEnd');
+  }
   const amt = speed > 0 ? Math.min(1, Math.hypot(p.vx, p.vy) / speed) : 0;
   p.moveAmt += (amt - p.moveAmt) * 0.3;
 

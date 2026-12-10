@@ -18,7 +18,7 @@ import { paintYard } from './yard';
 
 export type { Ambient, GroundPainter, GroundPlan, StaticLight } from './common';
 
-const GROUNDS: Record<string, GroundPainter> = {
+export const GROUNDS: Record<string, GroundPainter> = {
   yard: paintYard,
   alley: paintAlley,
   hatchery: paintHatchery,

@@ -19,7 +19,7 @@ import { Kind, Scene, type RenderSettings, type RigSet, type Shared } from './la
 import { FlipCache, idPhase, RotCache, ShadowCache } from './layers/util';
 import { drawZone, zoneGlow } from './layers/zones';
 import { traceZone, zoneReach } from './layers/zoneShapes';
-import { bakeDawnEdge, LightBuffer } from './light';
+import { bakeDawnEdge, LightBuffer, lightOf } from './light';
 import type { Color } from './look';
 import { P } from './palette';
 import type { SpriteBank } from './rigs/api';
@@ -132,6 +132,8 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   };
 
   let dawnEdge: HTMLCanvasElement | null = null;
+  /** 밤손님 둘레 빛의 색 (경의 빛 색에서 빛깔만 빌린 것) */
+  let playerGlow = lightOf(GROUND_AMBIENT.yard!.light);
   let sized = false;
   let freezeT = 0;
   let arenaKey = '';
@@ -149,6 +151,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   function rebuildGround(): void {
     if (!biome || !arena) return;
     sh.ambient = biome.ambient;
+    playerGlow = lightOf(biome.ambient.light);
     light.setAmbient(biome.ambient);
     ground.build(biome.ground, arena, biome.ambient, camera.scale);
     stats.groundBakeMs = ground.bakeMs;
@@ -233,8 +236,8 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         if (it.kind === Kind.Player) {
           const p = it.ref as WorldView['players'][number];
           // 내 빛이 가장 넓고 밝다: 빛 웅덩이의 한가운데가 곧 내 자리다
-          if (p.local) light.point(it.x, it.y, LIGHT_PLAYER, sh.ambient.light, p.downed ? 0.5 : 1);
-          else light.point(it.x, it.y, LIGHT_PLAYER * 0.72, sh.ambient.light, p.downed ? 0.35 : 0.8);
+          if (p.local) light.point(it.x, it.y, LIGHT_PLAYER, playerGlow, p.downed ? 0.5 : 1);
+          else light.point(it.x, it.y, LIGHT_PLAYER * 0.72, playerGlow, p.downed ? 0.35 : 0.8);
         } else if (it.kind === Kind.Enemy) {
           const e = it.ref as WorldView['enemies'][number];
           if (e.crow > 0.02) light.point(it.x, it.y, 60 + e.crow * 80, P.dawn, 0.25 + e.crow * 0.6);
@@ -331,8 +334,10 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         c.globalCompositeOperation = 'lighter';
         const beat = dawn > 0.7 ? 0.06 * Math.sin(sh.time * 9) : 0;
         c.globalAlpha = Math.min(1, Math.pow(dawn, 1.35) * (reduce ? 0.6 : 0.95) + beat);
-        if (dawnEdge.width === sh.canvasW) c.drawImage(dawnEdge, 0, 0);
-        else c.drawImage(dawnEdge, 0, 0, sh.canvasW, sh.canvasH);
+        // 빛판과 같은 크기로 구워 두고 그대로 키워 얹는다(번진 빛이라 계단이 보이지 않는다)
+        c.imageSmoothingEnabled = false;
+        c.drawImage(dawnEdge, 0, 0, sh.canvasW, sh.canvasH);
+        c.imageSmoothingEnabled = true;
         c.globalAlpha = dawn * 0.09;
         c.fillStyle = P.dawn;
         c.fillRect(0, 0, sh.canvasW, sh.canvasH);

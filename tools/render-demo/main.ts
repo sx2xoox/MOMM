@@ -9,7 +9,7 @@
  *  shape=mix|circle|ring|rect|cone|line   zteam=mix|0|1   zphase=cycle|tele|on
  *  t=<초>&paused=1   그 시각에서 멈춘 장면 (갈무리용)
  *  bench=<프레임 수>  프레임 시간을 잰다 (prof=1 이면 층별로)
- *  stub=1 임시 그림으로 · content=1 실제 콘텐츠를 읽어 닭·우두머리를 쓴다 · ui=0 글자 숨김
+ *  stub=1 임시 그림으로 · content=1 실제 콘텐츠를 읽어 닭·우두머리를 쓴다 · biome=<id> 그 경의 분위기 색으로(content=1 과 함께) · ui=0 글자 숨김
  *  bold=1 굵은 탄 · reduce=1 번쩍임 줄이기 · shake=0..1
  */
 import 'pretendard/dist/web/variable/pretendardvariable.css';
@@ -87,6 +87,7 @@ const cfg: DemoConfig = {
   zteam: zteamRaw === '0' ? 0 : zteamRaw === '1' ? 1 : 'mix',
   zphase: pick('zphase', ['cycle', 'tele', 'on'], 'cycle'),
   realEnemies: q.get('content') === '1',
+  biome: q.get('biome') ?? '',
   atX: Math.max(-1, Math.min(1, num('atx', 0))),
   atY: Math.max(-1, Math.min(1, num('aty', 0))),
 };

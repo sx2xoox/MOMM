@@ -24,14 +24,29 @@ export const inputMode = signal<'pointer' | 'keys'>('pointer');
 
 /**
  * from 에서 dir 쪽으로 갈 곳을 고른다. boxes 안의 번호를 돌려주고, 없으면 -1.
- * 곧장 가는 거리보다 옆으로 어긋난 거리를 세 배 무겁게 본다 — 같은 줄·같은 열에 있는 것이 먼저다.
+ *
+ * 같은 줄(가로로 갈 때)·같은 열(세로로 갈 때)에 걸쳐 있는 것이 먼저다.
+ *  - 가로로 갈 때는 같은 줄에 있는 것이 하나라도 있으면 줄 밖의 것은 보지 않는다.
+ *  - 세로로 갈 때는 같은 열의 것이 먼저지만, 줄 밖의 것이 통째로 더 가까이 있으면 그쪽으로 간다
+ *    (끝줄이 덜 찬 바둑판에서 그 줄을 건너뛰지 않게).
+ * 같은 처지끼리는 가까운 것, 덜 어긋난 것이 이긴다.
  */
 export function pickNext(from: Box, boxes: readonly Box[], dir: Dir): number {
   const horizontal = dir === 'left' || dir === 'right';
   const sign = dir === 'right' || dir === 'down' ? 1 : -1;
   const fc = { x: from.x + from.w / 2, y: from.y + from.h / 2 };
-  let best = -1;
-  let bestScore = Infinity;
+
+  interface Cand {
+    i: number;
+    /** 진행 방향으로 가까운 가장자리까지 */
+    near: number;
+    /** 먼 가장자리까지 */
+    far: number;
+    /** 같은 줄·같은 열에 걸쳐 있는가 */
+    beam: boolean;
+    score: number;
+  }
+  const cands: Cand[] = [];
 
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i]!;
@@ -39,12 +54,12 @@ export function pickNext(from: Box, boxes: readonly Box[], dir: Dir): number {
     const ahead = horizontal ? (bc.x - fc.x) * sign : (bc.y - fc.y) * sign;
     if (ahead <= 0.5) continue;
 
-    // 진행 방향으로 떨어진 거리(가장자리 사이)
-    let primary: number;
-    if (horizontal) primary = sign > 0 ? b.x - (from.x + from.w) : from.x - (b.x + b.w);
-    else primary = sign > 0 ? b.y - (from.y + from.h) : from.y - (b.y + b.h);
+    let near: number;
+    if (horizontal) near = sign > 0 ? b.x - (from.x + from.w) : from.x - (b.x + b.w);
+    else near = sign > 0 ? b.y - (from.y + from.h) : from.y - (b.y + b.h);
+    const far = near + (horizontal ? b.w : b.h);
     // 겹쳐 있으면 중심끼리의 거리로 본다
-    if (primary < 0) primary = ahead * 0.5;
+    if (near < 0) near = ahead * 0.5;
 
     // 옆으로 어긋난 거리(겹치는 구간이 있으면 0)
     let side: number;
@@ -52,13 +67,16 @@ export function pickNext(from: Box, boxes: readonly Box[], dir: Dir): number {
     else side = Math.max(0, Math.max(b.x - (from.x + from.w), from.x - (b.x + b.w)));
 
     const drift = horizontal ? Math.abs(bc.y - fc.y) : Math.abs(bc.x - fc.x);
-    const score = primary + side * 3 + drift * 0.15;
-    if (score < bestScore) {
-      bestScore = score;
-      best = i;
-    }
+    cands.push({ i, near, far, beam: side === 0, score: near + side * 3 + drift * 0.15 });
   }
-  return best;
+
+  const best = (list: readonly Cand[]): Cand | undefined => list.reduce<Cand | undefined>((a, c) => (!a || c.score < a.score ? c : a), undefined);
+
+  const inBeam = best(cands.filter((c) => c.beam));
+  if (!inBeam) return best(cands)?.i ?? -1;
+  if (horizontal) return inBeam.i;
+  const closer = best(cands.filter((c) => !c.beam && c.far <= inBeam.near));
+  return (closer ?? inBeam).i;
 }
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
