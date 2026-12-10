@@ -186,6 +186,30 @@ function drawStatus(g: G, id: StatusId): void {
   }
 }
 
+/** 내 자리: 머리 위에서 아래를 가리키는 비취 쐐기. 원점 = 뾰족한 끝 */
+function drawHere(g: G): void {
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(-6.6, -9.6);
+  g.quadraticCurveTo(0, -7.2, 6.6, -9.6);
+  g.closePath();
+  g.strokeStyle = P.black;
+  g.lineWidth = 3;
+  g.stroke();
+  g.fillStyle = P.celadon;
+  g.fill();
+  g.strokeStyle = P.white;
+  g.globalAlpha = 0.75;
+  g.lineWidth = 1.1;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(-3.4, -7.4);
+  g.quadraticCurveTo(0, -6.2, 3.4, -7.4);
+  g.stroke();
+  g.globalAlpha = 1;
+}
+
 export interface MarkerLayer extends RenderLayer {
   reset(): void;
 }
@@ -194,6 +218,19 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
   let crown: Glyph | null = null;
   let crownScale = 0;
   const status = new Map<StatusId, Glyph>();
+  let here: Glyph | null = null;
+
+  function hereGlyph(s: number): Glyph {
+    if (here) return here;
+    const img = makeCanvas(20 * s, 16 * s);
+    const g = img.getContext('2d')!;
+    const cx = Math.round(10 * s);
+    const cy = Math.round(13 * s);
+    g.setTransform(s, 0, 0, s, cx, cy);
+    drawHere(g);
+    here = { img, cx, cy };
+    return here;
+  }
 
   function crownGlyph(s: number): Glyph {
     if (crown && crownScale === s) return crown;
@@ -207,6 +244,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     crown = { img, cx, cy };
     crownScale = s;
     status.clear();
+    here = null;
     return crown;
   }
 
@@ -347,6 +385,12 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
         g.stroke();
       }
     }
+    if (p.local && !p.downed) {
+      // 무리 속에서도 내 자리가 한눈에 잡히게: 빛을 받지 않는 비취 쐐기 하나
+      const gl = hereGlyph(s);
+      const bob = Math.sin(sh.time * 3.4) * 1.5;
+      g.drawImage(gl.img, X - gl.cx, cam.dy(fy - h - 9 + bob) - gl.cy);
+    }
     if (!p.local && p.name) {
       const y = cam.dy(fy - h - (p.downed ? -6 : 9));
       const px = Math.max(10, Math.round(11.5 * cam.dpr * Math.max(1, cam.zoom * 0.9)));
@@ -377,6 +421,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     },
     reset() {
       crown = null;
+      here = null;
       status.clear();
     },
   };

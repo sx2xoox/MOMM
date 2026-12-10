@@ -207,8 +207,7 @@ export const ko = {
     group: {
       sound: '소리',
       screen: '화면',
-      play: '조작',
-      keys: '키',
+      keys: '조작',
       name: '이름과 말',
       save: '저장',
     },

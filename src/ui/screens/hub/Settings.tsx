@@ -11,7 +11,7 @@ import { uiSound } from '../../sound';
 import { settingsGroup } from '../../state';
 import type { SettingsGroup } from '../../state';
 
-const GROUPS: readonly SettingsGroup[] = ['sound', 'screen', 'play', 'keys', 'name', 'save'];
+const GROUPS: readonly SettingsGroup[] = ['sound', 'screen', 'keys', 'name', 'save'];
 
 type BoolKey = { [K in keyof SettingsData]: SettingsData[K] extends boolean ? K : never }[keyof SettingsData];
 
@@ -47,15 +47,6 @@ function Screen() {
   );
 }
 
-function Play() {
-  return (
-    <div class="set__rows">
-      <Check k="autoAim" />
-      <Check k="autoFire" />
-    </div>
-  );
-}
-
 /** 키로 받은 마우스 누름이 그 아래 단추까지 눌러 버리지 않게, 뒤따라오는 click 한 번을 삼킨다 */
 function swallowNextClick(): void {
   const types = ['click', 'auxclick', 'contextmenu'] as const;
@@ -72,7 +63,7 @@ function swallowNextClick(): void {
   const timer = window.setTimeout(off, 800);
 }
 
-/** 키 배정. 키를 누르면 떼고, 더하기를 누른 뒤 원하는 키를 누르면 건다. */
+/** 조작: 손을 덜어 주는 것 둘과 키 배정. 키를 누르면 떼고, 더하기를 누른 뒤 원하는 키를 누르면 건다. */
 function Keys() {
   const keys = meta.save.value.settings.keys;
   const [waiting, setWaiting] = useState<GameAction | null>(null);
@@ -123,6 +114,10 @@ function Keys() {
 
   return (
     <div class="set__keys">
+      <div class="set__rows set__assist">
+        <Check k="autoAim" />
+        <Check k="autoFire" />
+      </div>
       <ul class="keys scroll">
         {GAME_ACTIONS.map((action) => {
           const mine = keys[action] ?? [];
@@ -304,7 +299,7 @@ function Save() {
   );
 }
 
-const PAGES: Record<SettingsGroup, () => JSX.Element> = { sound: Sound, screen: Screen, play: Play, keys: Keys, name: Name, save: Save };
+const PAGES: Record<SettingsGroup, () => JSX.Element> = { sound: Sound, screen: Screen, keys: Keys, name: Name, save: Save };
 
 /**
  * 설정: 한 번에 한 갈래만 편다. 바꾸는 즉시 적용되고 저장된다 — 확인 단추가 없다.

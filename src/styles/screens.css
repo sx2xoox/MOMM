@@ -184,6 +184,7 @@
   position: absolute;
   inset: 0.8rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   padding: 0.34rem;
   border: var(--ln-bold) solid var(--c-ink);
@@ -292,7 +293,7 @@
 
 /* ── 좁은 화면(세로로 든 전화기) ──────────────────────────────────────────── */
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
   .title__head {
     top: 7%;
     right: 9%;
@@ -305,8 +306,8 @@
     top: auto;
     right: auto;
     left: 9%;
-    bottom: 9%;
-    flex-direction: row;
+    /* 표식이 닭 발치에 걸리지 않게 용마루 아래로 내린다 */
+    bottom: 5.5%;
   }
   .title__frame {
     inset: 0.6rem;
@@ -370,5 +371,9 @@
   }
   .hub__page {
     padding: 0.9rem 0.8rem 1rem;
+  }
+  /* 출발은 아래에 인장 띠가 붙는다 */
+  .hub--depart .hub__page {
+    padding-bottom: 0;
   }
 }

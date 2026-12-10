@@ -6,8 +6,9 @@
  */
 import { EMPTY_INPUT } from '@/input/types';
 import type { InputFrame } from '@/input/types';
-import type { CombatSpec, Enemy, KillEvent, PickupKind, Player, SpawnOpts } from './types';
-import type { SimEnemy } from './internal';
+import type { CombatSpec, Enemy, EnemyCtx, KillEvent, PickupKind, Player, PlayerCtx, SpawnOpts } from './types';
+import type { SimEnemy, SimPlayer } from './internal';
+import { damageEnemy, drainKills, SRC_ENV } from './damage';
 import { spawnEnemy } from './enemies';
 import { spawnFlock } from './director';
 import { baseRunMods } from './mods';
@@ -150,6 +151,8 @@ export function spawnTestEnemy(world: World, defId: string, x: number, y: number
   const e = spawnEnemy(world, defId, x, y, { spawnT: 0, ...opts });
   if (e === null) throw new Error(`[testkit] 닭을 세우지 못했다: ${defId}`);
   if (e.spawnT <= 0) e.anim = 'idle';
+  // 다음 틱을 기다리지 않고 바로 범위 판정(ctx.hitCircle 등)에 잡히게 한다
+  world.grid.rebuild(world.enemies);
   return e;
 }
 
@@ -161,13 +164,42 @@ export function spawnTestFlock(world: World, members: Array<{ enemy: string; cou
     m.spawnT = 0;
     m.anim = 'idle';
   }
+  world.grid.rebuild(world.enemies);
   return f.members;
 }
 
 /** 닭을 그 자리에 세워 둔다 (걷지도 공격하지도 않는다). 과녁으로 쓸 때 */
-export function freeze(e: Enemy): void {
+export function holdStill(e: Enemy): void {
   const s = e as SimEnemy;
   s.baseSpeed = 0;
   s.attacks = null;
   s.cds.length = 0;
+}
+
+/**
+ * 밤손님의 손잡이 하나(연장의 것)를 꺼낸다. ctx.hit · ctx.zone · ctx.shoot 같은 것을 시험에서 직접 불러 볼 때.
+ * 출처는 { kind: 'weapon', id: 들고 있는 연장 } 으로 찍힌다.
+ */
+export function playerCtx(player: Player): PlayerCtx {
+  return (player as SimPlayer).build.weaponCtx;
+}
+
+/** 닭 쪽 손잡이 (월드에 하나) */
+export function enemyCtx(world: World): EnemyCtx {
+  return world.ectx;
+}
+
+/** 겨눌 수 있는 닭을 전부 쓰러뜨린다 (slot 의 밤손님이 잡은 것으로 친다). 쓰러뜨린 수를 돌려준다 */
+export function killAll(world: World, slot = 0): number {
+  const targets = world.enemies.filter((e) => !e.dead && e.spawnT <= 0 && e.fleeT <= 0 && !(e.boss !== null && e.boss.invuln));
+  for (const e of targets) damageEnemy(world, e, e.hp + 1, slot, SRC_ENV, 'phys', false, 0, 0, null, 0, false);
+  drainKills(world);
+  return targets.length;
+}
+
+/** 쌓여 있는 연출 가운데 kind 가 몇 번 나왔는가 (world.fx 는 시험에서 비우지 않는 한 4096개까지 남는다) */
+export function countFx(world: World, kind: string): number {
+  let n = 0;
+  for (const f of world.fx) if (f.kind === kind) n++;
+  return n;
 }

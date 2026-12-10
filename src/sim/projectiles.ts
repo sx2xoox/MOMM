@@ -4,7 +4,7 @@
  * 권한: auth 가 아닌 밤손님 탄은 움직이고 사라질 뿐 피해도 콜백도 없다.
  * 닭의 탄은 어느 기기에서든 "이 기기의 밤손님"과의 충돌만 본다.
  */
-import { angleDiff, TAU } from '@/core/math';
+import { angleDiff, distToSegment2, TAU } from '@/core/math';
 import { Projectiles } from './registry';
 import { DT } from './types';
 import type { Element, EnemyShootSpec, HitSpec, ProjectileDef, ShootSpec, Team } from './types';
@@ -20,6 +20,9 @@ import type { World } from './world';
 const REHIT_TIME = 0.25;
 const MAX_HIT_IDS = 16;
 const HOMING_RETARGET = 0.2;
+/** 가장 작은 닭의 반지름쯤. 탄이 한 틱에 (제 반지름 + 이 값)보다 멀리 가면 길을 나눠 본다 */
+const SWEEP_MARGIN = 8;
+const MAX_SWEEP_PARTS = 4;
 
 const ENV_SOURCE = Object.freeze({ kind: 'env' as const, id: 'world' });
 const scratchHit: HitSpec = { damage: 0 };
@@ -643,10 +646,9 @@ function hitPlayers(w: World, p: SimProjectile): void {
   for (let i = 0; i < ps.length; i++) {
     const pl = ps[i];
     if (!pl.local || !pl.alive || pl.downed) continue;
-    const dx = pl.x - p.x;
-    const dy = pl.y - p.y;
+    // 한 틱에 지나온 길 전체로 본다 (빠른 탄이 작은 피격 원을 건너뛰지 않게)
     const rr = pl.hurtRadius + p.radius;
-    if (dx * dx + dy * dy > rr * rr) continue;
+    if (distToSegment2(pl.x, pl.y, p.px, p.py, p.x, p.y) > rr * rr) continue;
     const owner = p.ownerId >= 0 ? w.enemyById.get(p.ownerId) : undefined;
     if (hurtPlayer(w, pl, p.damage * p.scale, p.ownerId, owner !== undefined ? owner.defId : null, p.x, p.y, p.status, false)) {
       if (!w.isHost && w.outbox.enabled) w.outbox.eatenBullets.push(p.id);
@@ -707,6 +709,24 @@ export function updateProjectiles(w: World): void {
     if (p.team === 0) {
       const m = def.motion;
       const rehit = m !== undefined && (m.kind === 'orbit' || m.kind === 'boomerang') ? REHIT_TIME : Infinity;
+      // 빠른 탄이 작은 닭을 건너뛰지 않게, 한 틱에 지나온 길을 몇 토막으로 나눠 본다
+      const sx = p.x - p.px;
+      const sy = p.y - p.py;
+      const reach = p.radius + SWEEP_MARGIN;
+      const step2 = sx * sx + sy * sy;
+      if (step2 > reach * reach) {
+        const ex = p.x;
+        const ey = p.y;
+        const parts = Math.min(MAX_SWEEP_PARTS, Math.ceil(Math.sqrt(step2) / reach));
+        for (let k = 1; k < parts && !p.dead; k++) {
+          p.x = p.px + (sx * k) / parts;
+          p.y = p.py + (sy * k) / parts;
+          hitEnemies(w, p, rehit);
+        }
+        if (p.dead) continue;
+        p.x = ex;
+        p.y = ey;
+      }
       hitEnemies(w, p, rehit);
     } else {
       hitPlayers(w, p);

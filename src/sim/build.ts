@@ -265,6 +265,9 @@ export function removeCard(player: Player, id: string, all = false): boolean {
 
 // ── 족보 ────────────────────────────────────────────────────────────────────
 
+/** 이어하기로 구성을 되살리는 중: 족보가 다시 서도 onAcquire 와 통계는 건너뛴다 (이미 한 번 치른 일이다) */
+let restoring = false;
+
 /**
  * 족보를 다시 센다. 조건을 채운 족보는 서고, 깨진 족보는 내려간다.
  * "같은 기운 n 장"은 겹친 장수까지 센다. 판에서 처음 선 족보는 통계 set:<id> 를 올린다.
@@ -297,7 +300,7 @@ export function recomputeSets(player: Player): void {
         };
         b.sources.push(src);
         changed = true;
-        if (def.hooks.onAcquire) {
+        if (def.hooks.onAcquire && !restoring) {
           b.world.hookDepth++;
           def.hooks.onAcquire(src.ctx);
           b.world.hookDepth--;
@@ -305,7 +308,7 @@ export function recomputeSets(player: Player): void {
       }
       if (!b.setsSeen[def.id]) {
         b.setsSeen[def.id] = true;
-        b.world.hooks.counter(`set:${def.id}`, 1);
+        if (!restoring) b.world.hooks.counter(`set:${def.id}`, 1);
       }
     } else if (!ok && has >= 0) {
       p.sets.splice(has, 1);
@@ -446,10 +449,12 @@ export function restoreBuild(
   // 패가 족보보다 앞에 오게 다시 줄 세운다
   b.sources.sort((x, y) => rank(x) - rank(y));
   rebuildLists(b);
-  const hooksWas = b.world.hooks.counter;
-  b.world.hooks.counter = () => {};
-  recomputeSets(p);
-  b.world.hooks.counter = hooksWas;
+  restoring = true;
+  try {
+    recomputeSets(p);
+  } finally {
+    restoring = false;
+  }
 }
 
 const rank = (s: HookSource): number => (s.kind === 'char' ? 0 : s.kind === 'card' ? 1 : 2);

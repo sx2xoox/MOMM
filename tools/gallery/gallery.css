@@ -133,3 +133,11 @@ section.sheet > p {
   transform: translateX(-50%);
   text-align: center;
 }
+
+/* 자리 재기: 넘친 곳 목록 */
+.spills {
+  margin: 8px 0 0;
+  font: 500 12px/1.5 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  color: var(--cinnabar);
+  white-space: pre-wrap;
+}

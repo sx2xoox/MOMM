@@ -125,6 +125,7 @@ export interface SimEnemy extends Enemy {
   touchCd: number;
   /** 걸려 있는 상태이상 (SB_* 비트) */
   afflicted: number;
+  /** 지난 지속 피해 뒤로 흐른 틱 수 */
   burnAcc: number;
   poisonAcc: number;
   chillImmune: number;

@@ -403,7 +403,7 @@ export function tail(rc: Rc, x: number, y: number, ang: number, s: number, style
       const order = [0, 4, 1, 3, 2];
       for (const i of order) {
         const fa = a + (i - 2) * 0.3;
-        const len = 0.31 * s * (1 - 0.1 * Math.abs(i - 2));
+        const len = 0.35 * s * (1 - 0.1 * Math.abs(i - 2));
         parts.push({ path: kit.feather(x, y, len, 0.1 * s, fa, (i - 2) * -0.12), fill: i % 2 ? col.tailShade : col.tail });
       }
       kit.group(g, parts, w, col.outline);

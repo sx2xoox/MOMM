@@ -1205,7 +1205,7 @@ button.seal:active {
 }
 
 /* 좁은 화면: 색인표가 아래로 내려와 눕는다 */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
   .tabs {
     flex-direction: row;
     width: 100%;
@@ -1236,6 +1236,9 @@ button.seal:active {
   .tabs__fresh {
     top: 0.3rem;
     right: 0.3rem;
+  }
+  .ttabs {
+    gap: 0.95rem;
   }
   .toasts {
     left: 0.75rem;

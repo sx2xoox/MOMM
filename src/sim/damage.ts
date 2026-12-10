@@ -61,6 +61,9 @@ const STATUS_BIT: Record<StatusId, number> = {
   stun: SB_STUN,
   slow: SB_SLOW,
 };
+/** 화상은 0.25초, 중독은 0.5초마다 한 번 깎는다 (틱 수) */
+const BURN_TICKS = 15;
+const POISON_TICKS = 30;
 const STATUS_ORDER: StatusId[] = ['burn', 'poison', 'chill', 'freeze', 'shock', 'curse', 'stun', 'slow'];
 
 export interface PendingKill {
@@ -454,27 +457,29 @@ export function tickStatuses(w: World, e: SimEnemy): void {
   if (e.chillImmune > 0) e.chillImmune -= DT;
   if (bits === 0) return;
 
+  // 지속 피해는 틱 수로 센다(초로 세면 0.25 가 15틱에 딱 떨어지지 않아 한 번씩 밀린다).
+  // 끝날 때 남은 조각까지 주므로 총 피해는 "초당 피해 × 지속 시간" 그대로다.
   if ((bits & SB_BURN) !== 0) {
     const s = st.burn!;
     s.t -= DT;
-    e.burnAcc += DT;
-    if (e.burnAcc >= 0.25) {
-      e.burnAcc -= 0.25;
-      dot(w, e, s.power * 0.25, s.by, SRC_BURN, 'fire');
+    const over = s.t <= 0;
+    if (++e.burnAcc >= BURN_TICKS || over) {
+      dot(w, e, s.power * e.burnAcc * DT, s.by, SRC_BURN, 'fire');
+      e.burnAcc = 0;
       if (e.dead) return;
     }
-    if (s.t <= 0) bits &= ~SB_BURN;
+    if (over) bits &= ~SB_BURN;
   }
   if ((bits & SB_POISON) !== 0) {
     const s = st.poison!;
     s.t -= DT;
-    e.poisonAcc += DT;
-    if (e.poisonAcc >= 0.5) {
-      e.poisonAcc -= 0.5;
-      dot(w, e, s.power * s.stacks * 0.5, s.by, SRC_POISON, 'poison');
+    const over = s.t <= 0;
+    if (++e.poisonAcc >= POISON_TICKS || over) {
+      dot(w, e, s.power * s.stacks * e.poisonAcc * DT, s.by, SRC_POISON, 'poison');
+      e.poisonAcc = 0;
       if (e.dead) return;
     }
-    if (s.t <= 0) {
+    if (over) {
       bits &= ~SB_POISON;
       s.stacks = 0;
     }

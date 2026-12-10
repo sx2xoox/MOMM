@@ -2,7 +2,7 @@
  * 구운 스프라이트 창고.
  *
  * 닭은 수백 마리가 나온다. 매 프레임 리그를 그리지 않고, (생김새 × 동작 × 장) 마다 한 번 그려 둔 그림을 찍는다.
- *  - 처음 쓰일 때 굽는다. prewarm 은 한가한 틈에 조금씩(한 번에 5ms 이하) 미리 굽는다.
+ *  - 처음 쓰일 때 굽는다. prewarm 은 한가한 틈에 조금씩(한 번에 6ms 이하) 미리 굽는다.
  *  - 구운 장은 빈 가장자리를 잘라 낸다 — 메모리도, 찍는 넓이도 줄어든다.
  *  - 다 합쳐 maxBytes(기본 96MB)를 넘으면 오래 안 쓴 장부터 버린다.
  *  - size > 96 인 닭(우두머리)은 굽지 않는다. 생김새마다 캔버스 한 장을 두고 (동작, 장)이 바뀔 때만 다시 그린다.
@@ -12,6 +12,7 @@
  */
 import { drawBullet, bulletReach } from './bullets';
 import type { Anim, BulletLook, ChickenLook } from './look';
+import { P } from './palette';
 import type { G, SpriteBank, SpriteFrame } from './rigs/api';
 import { ANIMS, ANIM_FRAMES, animFrame, chickenBounds, drawChicken, frameTime, lookKey } from './rigs/chicken';
 
@@ -34,6 +35,8 @@ export interface BankStats {
   bakes: number;
   /** 한도 때문에 버린 횟수 */
   evictions: number;
+  /** 어림한 네모가 모자라 넓혀서 다시 구운 횟수. 0 이 아니면 chicken/bounds.ts 를 다시 재야 한다 */
+  regrows: number;
   /** 탄 그림 수 */
   bullets: number;
   /** 우두머리용 캔버스 수 */
@@ -81,6 +84,10 @@ const ANIM_INDEX: Record<Anim, number> = Object.fromEntries(ANIMS.map((a, i) => 
 const PREWARM_ANIMS: readonly Anim[] = ['walk', 'idle', 'windup', 'attack', 'hurt', 'spawn', 'stun'];
 
 const PAD = 2;
+/** 피격 번쩍임의 흰색 */
+const FLASH_WHITE = P.white;
+/** 우두머리 캔버스에 두르는 여유(size 의 몇 배). 굽지 않으니 잘려도 알아챌 길이 없어 넉넉히 둔다 */
+const LIVE_MARGIN = 0.2;
 
 export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {}): ChickenSpriteBank {
   const ratio = pixelRatio > 0 ? pixelRatio : 1;
@@ -96,6 +103,7 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
   let bytes = 0;
   let frames = 0;
   let bakes = 0;
+  let regrows = 0;
   let evictions = 0;
   let clock = 0;
 
@@ -161,50 +169,59 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
 
   function bake(look: ChickenLook, anim: Anim, frame: number, flash: boolean, slot: number, set: Map<number, Baked>): Baked {
     const b = chickenBounds(look, anim);
-    const ox = Math.ceil(-b.x0 * ratio) + PAD;
-    const oy = Math.ceil(-b.y0 * ratio) + PAD;
-    const w = ox + Math.ceil(b.x1 * ratio) + PAD;
-    const h = oy + Math.ceil(b.y1 * ratio) + PAD;
-    const g = scratchFor(w, h);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, w, h);
-
     // 기운 없는 닭의 흰 실루엣은 이미 구운 장을 하얗게 덮어 만든다(리그를 다시 돌리지 않는다)
     const plain = flash && !look.aura ? set.get(slot - 1) : undefined;
-    if (plain) {
-      const px = ox - Math.round(plain.ax * ratio);
-      const py = oy - Math.round(plain.ay * ratio);
-      g.drawImage(plain.img, px, py);
-      g.globalCompositeOperation = 'source-in';
-      g.fillStyle = '#fbf7ee';
-      g.fillRect(0, 0, w, h);
-      g.globalCompositeOperation = 'source-over';
-    } else {
-      g.setTransform(ratio, 0, 0, ratio, ox, oy);
-      drawChicken(g, look, { anim, t: frameTime(look, anim, frame), facing: 1, flash: flash ? 1 : 0 });
+    let grow = 0;
+    for (;;) {
+      const extra = Math.ceil(grow * look.size * ratio);
+      const ox = Math.ceil(-b.x0 * ratio) + PAD + extra;
+      const oy = Math.ceil(-b.y0 * ratio) + PAD + extra;
+      const w = ox + Math.ceil(b.x1 * ratio) + PAD + extra;
+      const h = oy + Math.ceil(b.y1 * ratio) + PAD + extra;
+      const g = scratchFor(w, h);
       g.setTransform(1, 0, 0, 1, 0, 0);
-    }
+      g.clearRect(0, 0, w, h);
+      if (plain) {
+        const px = ox - Math.round(plain.ax * ratio);
+        const py = oy - Math.round(plain.ay * ratio);
+        g.drawImage(plain.img, px, py);
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = FLASH_WHITE;
+        g.fillRect(0, 0, w, h);
+        g.globalCompositeOperation = 'source-over';
+      } else {
+        g.setTransform(ratio, 0, 0, ratio, ox, oy);
+        drawChicken(g, look, { anim, t: frameTime(look, anim, frame), facing: 1, flash: flash ? 1 : 0 });
+        g.setTransform(1, 0, 0, 1, 0, 0);
+      }
 
-    const box = trim(g, w, h);
-    bakes++;
-    const used = ++clock;
-    if (!box) {
-      // 빈 장(완전히 묻힌 순간 등): 1픽셀짜리 투명 그림
-      const img = lift(scratch!, 0, 0, 1, 1);
-      return { img, w: 1 / ratio, h: 1 / ratio, ax: 0, ay: 0, bytes: 4, used };
+      const box = trim(g, w, h);
+      // 그림이 가장자리에 닿았다 = 어림한 네모가 모자랐다. 잘린 닭을 내보내느니 넓혀서 다시 굽는다
+      if (box && grow < 3 && (box[0] <= 0 || box[1] <= 0 || box[2] >= w - 1 || box[3] >= h - 1)) {
+        grow = grow === 0 ? 0.5 : grow * 2;
+        regrows++;
+        continue;
+      }
+      bakes++;
+      const used = ++clock;
+      if (!box) {
+        // 빈 장(완전히 묻힌 순간 등): 1픽셀짜리 투명 그림
+        const img = lift(scratch!, 0, 0, 1, 1);
+        return { img, w: 1 / ratio, h: 1 / ratio, ax: 0, ay: 0, bytes: 4, used };
+      }
+      const [x0, y0, x1, y1] = box;
+      const cw = x1 - x0 + 1;
+      const ch = y1 - y0 + 1;
+      return {
+        img: lift(scratch!, x0, y0, cw, ch),
+        w: cw / ratio,
+        h: ch / ratio,
+        ax: (ox - x0) / ratio,
+        ay: (oy - y0) / ratio,
+        bytes: cw * ch * 4,
+        used,
+      };
     }
-    const [x0, y0, x1, y1] = box;
-    const cw = x1 - x0 + 1;
-    const ch = y1 - y0 + 1;
-    return {
-      img: lift(scratch!, x0, y0, cw, ch),
-      w: cw / ratio,
-      h: ch / ratio,
-      ax: (ox - x0) / ratio,
-      ay: (oy - y0) / ratio,
-      bytes: cw * ch * 4,
-      used,
-    };
   }
 
   function discard(f: Baked): void {
@@ -258,10 +275,11 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
     let s = live.get(key);
     if (!s) {
       const b = chickenBounds(look);
-      const ox = Math.ceil(-b.x0 * ratio) + PAD;
-      const oy = Math.ceil(-b.y0 * ratio) + PAD;
-      const w = ox + Math.ceil(b.x1 * ratio) + PAD;
-      const h = oy + Math.ceil(b.y1 * ratio) + PAD;
+      const more = Math.ceil(LIVE_MARGIN * look.size * ratio) + PAD;
+      const ox = Math.ceil(-b.x0 * ratio) + more;
+      const oy = Math.ceil(-b.y0 * ratio) + more;
+      const w = ox + Math.ceil(b.x1 * ratio) + more;
+      const h = oy + Math.ceil(b.y1 * ratio) + more;
       const canvas = makeCanvas(w, h);
       s = { canvas, g: context(canvas), img: canvas, w: w / ratio, h: h / ratio, ax: ox / ratio, ay: oy / ratio, shown: '' };
       live.set(key, s);
@@ -326,8 +344,8 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
       let i = 0;
       const slice = (): void => {
         const start = now();
-        // 한 번에 5ms 까지만: 프레임을 6ms 넘게 붙잡지 않는다
-        while (i < jobs.length && now() - start < 5) {
+        // 3.5ms 가 지나면 새 장을 시작하지 않는다: 마지막 장(보통 1~2.5ms)을 더해도 6ms 안쪽이다
+        while (i < jobs.length && now() - start < 3.5) {
           const [look, anim, frame] = jobs[i++]!;
           baked(look, anim, frame, false);
         }
@@ -359,7 +377,7 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
     bullet,
     prewarm,
     clear,
-    stats: () => ({ frames, bytes, bakes, evictions, bullets: bullets.size, live: live.size }),
+    stats: () => ({ frames, bytes, bakes, evictions, regrows, bullets: bullets.size, live: live.size }),
     setBoldBullets(on: boolean): void {
       if (on === bold) return;
       bold = on;

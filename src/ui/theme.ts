@@ -63,16 +63,21 @@ export function themeVars(): Record<string, string> {
 
 // ── 크기 ─────────────────────────────────────────────────────────────────────
 
+/** 한 줄 배치를 쓰는 화면. styles 의 좁은 화면 미디어 질의와 같은 조건이다. */
+export function isNarrow(vw: number, vh: number): boolean {
+  return vw <= 640 || (vw <= 960 && vh >= vw);
+}
+
 /** 기준 화면. 여기서 1rem = 16px. 더 큰 화면에서는 같은 비율로 커진다. */
 const BASE_W = 1280;
 const BASE_H = 720;
 
 /**
  * 뿌리 글자 크기(px). 화면이 커지면 틀 전체가 따라 커지고, 설정의 글씨 크기 배율이 곱해진다.
- * 세로로 긴 좁은 화면(전화기)은 늘리지 않는다.
+ * 좁은 화면(전화기, 세워 든 판)은 늘리지도 줄이지도 않는다 — 한 줄로 흐르는 배치를 쓴다.
  */
 export function rootFontPx(vw: number, vh: number, uiScale: number): number {
-  const narrow = vw <= 640 || vh <= 480;
+  const narrow = isNarrow(vw, vh) || vh <= 480;
   const fit = narrow ? 1 : Math.min(2.25, Math.max(0.85, Math.min(vw / BASE_W, vh / BASE_H)));
   const user = Math.min(1.3, Math.max(0.85, uiScale || 1));
   return Math.round(16 * fit * user * 100) / 100;

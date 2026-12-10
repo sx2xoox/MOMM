@@ -7,10 +7,10 @@
  * 늘 오른쪽을 보는 모습으로 그린다 — 왼쪽은 부르는 쪽이 g.scale(-1, 1) 로 뒤집는다(pose.facing 은 읽지 않는다).
  * 그림자(바닥 타원)는 그리지 않는다.
  *
- * look.size 는 "발에서 정수리까지"다. 볏·모자·꼬리는 그 밖으로 나간다(chickenBounds 참고).
+ * look.size 는 "발에서 정수리까지"다. 볏·모자·꼬리는 그 밖으로 나간다(chicken/bounds.ts 의 chickenBounds 참고).
  * 생김새 객체는 바꾸지 않는 것으로 본다(이름표와 씨앗을 객체에 붙여 둔다). 바꾸려면 새 객체를 만든다.
  */
-import type { Anim, ChickenLook, ChickenPose } from '../look';
+import type { ChickenLook, ChickenPose } from '../look';
 import { P } from '../palette';
 import type { G } from './api';
 import { auraBack, auraFront } from './chicken/aura';
@@ -26,6 +26,8 @@ import { kit } from './kit';
 
 export { ANIMS, ANIM_FRAMES, SPAWN_TIME, animFrame, frameTime, walkPeriod } from './chicken/pose';
 export { lookHash, lookKey } from './chicken/key';
+export { chickenBounds } from './chicken/bounds';
+export type { Bounds } from './chicken/bounds';
 
 /** 닭 한 마리를 그린다. pose.t 는 그 동작이 시작된 뒤 흐른 시간(초) */
 export function drawChicken(g: G, look: ChickenLook, pose: ChickenPose): void {
@@ -114,139 +116,4 @@ function groundWidth(look: ChickenLook): number {
     default:
       return 0.38;
   }
-}
-
-export interface Bounds {
-  /** 원점(발) 기준 네모: 왼쪽·위·오른쪽·아래 (월드 단위) */
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-/**
- * 이 생김새·동작의 그림이 벗어나지 않는 넉넉한 네모(월드 단위, 원점 = 발).
- * 굽는 쪽은 이만한 캔버스에 그린 뒤 빈 가장자리를 잘라 낸다. 오른쪽을 보는 기준.
- */
-export function chickenBounds(look: ChickenLook, anim?: Anim): Bounds {
-  const s = look.size;
-  // size = 1 기준
-  let left = 0.72;
-  let right = 0.82;
-  let up = 1.5;
-  let down = 0.16;
-  switch (look.body) {
-    case 'fat':
-      left = 0.86;
-      right = 0.92;
-      break;
-    case 'chick':
-      left = 0.55;
-      right = 0.72;
-      up = 1.3;
-      break;
-    case 'tall':
-      left = 0.66;
-      right = 0.72;
-      up = 1.5;
-      break;
-    case 'serpent':
-      left = 1.75;
-      right = 1.0;
-      up = 1.55;
-      break;
-    case 'feet':
-      left = 0.6;
-      right = 0.75;
-      up = 1.3;
-      break;
-    case 'head':
-    case 'ghost':
-      left = 0.9;
-      right = 0.9;
-      up = 1.55;
-      break;
-    default:
-      break;
-  }
-  const r = resolveLook(look);
-  if (r.tail === 'sickle') left = Math.max(left, 1.02);
-  if (r.tail === 'long') left = Math.max(left, look.body === 'serpent' ? 2.5 : 1.42);
-  if (r.tail === 'flame') left = Math.max(left, look.body === 'serpent' ? 2.1 : 1.0);
-  if (r.tail === 'fan' || r.tail === 'bone') left = Math.max(left, 0.9);
-  if (r.beak === 'long' || r.beak === 'saw') right += 0.3;
-  if (r.comb === 'spike' || r.comb === 'flame' || r.comb === 'crown') up += 0.12;
-  for (const e of r.extras) {
-    const k = 0.75 + 0.5 * clamp01(e.amount ?? 0.5);
-    switch (e.kind) {
-      case 'skewer':
-        right = Math.max(right, 0.9 + 0.75 * k);
-        left = Math.max(left, 0.95);
-        break;
-      case 'gat':
-      case 'satgat':
-        up = Math.max(up, 1.5 + 0.25 * k);
-        right = Math.max(right, 1.0);
-        break;
-      case 'candle':
-      case 'halo':
-      case 'crownGold':
-      case 'horn':
-        up = Math.max(up, 1.62 + 0.2 * k);
-        break;
-      case 'lidShield':
-        right = Math.max(right, 1.05);
-        break;
-      case 'chain':
-        left = Math.max(left, 1.3);
-        break;
-      case 'bomb':
-      case 'drum':
-        left = Math.max(left, 0.95);
-        up = Math.max(up, 1.55);
-        break;
-      case 'wingBlade':
-        left = Math.max(left, 1.1);
-        up = Math.max(up, 1.6);
-        break;
-      case 'bandana':
-      case 'scarf':
-      case 'blindfold':
-        left = Math.max(left, 1.0);
-        break;
-      case 'secondHead':
-        right = Math.max(right, 1.05);
-        up = Math.max(up, 1.6);
-        break;
-      default:
-        break;
-    }
-  }
-  if (look.aura) {
-    left += 0.3;
-    right += 0.3;
-    up += 0.34;
-    down += 0.08;
-  }
-  // 동작이 더 내미는 만큼
-  if (anim === undefined || anim === 'attack') right += 0.42;
-  if (anim === undefined || anim === 'fly') {
-    up += 0.42;
-    left += 0.1;
-  }
-  if (anim === undefined || anim === 'crow' || anim === 'windup' || anim === 'hurt' || anim === 'stun') {
-    left += 0.16;
-    up += 0.14;
-    right += 0.1;
-  }
-  if (anim === undefined || anim === 'spawn') {
-    up += spawnStyle(look.body) === 'drop' ? 1.6 : 0.5;
-    left += 0.3;
-    right += 0.3;
-  }
-  if (anim === undefined || anim === 'burrow') {
-    left += 0.25;
-    right += 0.25;
-  }
-  return { x0: -left * s, y0: -up * s, x1: right * s, y1: down * s };
 }

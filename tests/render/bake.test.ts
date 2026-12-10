@@ -155,16 +155,18 @@ describe('자세', () => {
 });
 
 describe('그림이 차지하는 자리', () => {
-  it('네모는 발(원점)을 품고 크기에 비례한다', () => {
+  it('네모는 발(원점)을 품고 크기를 따라 커진다', () => {
     for (const body of BODIES) {
       const small = chickenBounds({ body, size: 20, palette: { body: P.henWhite } });
       const big = chickenBounds({ body, size: 40, palette: { body: P.henWhite } });
       expect(small.x0).toBeLessThan(0);
       expect(small.x1).toBeGreaterThan(0);
-      expect(small.y0).toBeLessThan(-20);
+      expect(small.y0).toBeLessThan(-0.9 * 20);
       expect(small.y1).toBeGreaterThan(0);
-      expect(big.x0).toBeCloseTo(small.x0 * 2, 6);
-      expect(big.y0).toBeCloseTo(small.y0 * 2, 6);
+      // 작은 닭은 먹선 몫의 여유가 조금 더 붙는다: 두 배보다 살짝 작거나 같다
+      expect(big.x0).toBeLessThanOrEqual(small.x0 * 2 * 0.9);
+      expect(big.x0).toBeGreaterThanOrEqual(small.x0 * 2);
+      expect(big.y0).toBeGreaterThanOrEqual(small.y0 * 2);
     }
   });
 

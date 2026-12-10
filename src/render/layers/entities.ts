@@ -1,7 +1,8 @@
 /**
  * 몸 있는 것들: 그림자, 줍는 것, 소품, 닭, 밤손님, 아군.
  *
- * 닭은 구운 그림을 정수 자리에 그대로 찍는다(왼쪽을 볼 때는 뒤집어 둔 그림). 우두머리와 큰 닭은 리그로 바로 그린다.
+ * 닭은 구운 그림을 정수 자리에 그대로 찍는다(그림자까지 한 장에, 왼쪽을 볼 때는 뒤집어 둔 그림).
+ * 우두머리와 큰 닭은 그림 창고가 한 장에 그때그때 다시 그려 주는 것을 찍고, 덧그림만 리그로 바로 그린다.
  * 발 높이 순으로 그려서 앞에 선 것이 뒤에 선 것을 가린다.
  */
 import { clamp01, TAU } from '@/core/math';
@@ -14,7 +15,7 @@ import { P } from '../palette';
 import type { PropRig } from '../rigs/api';
 import { fallbackAlly, fallbackCreature, fallbackHeld, fallbackProp, warnMissing } from './fallback';
 import { Kind, type Shared } from './shared';
-import { idPhase, imgW, makeCanvas } from './util';
+import { idPhase, imgH, imgW, makeCanvas } from './util';
 
 type G = CanvasRenderingContext2D;
 
@@ -37,15 +38,28 @@ interface PropSprite {
   oy: number;
 }
 
+/** 그림자를 같이 구운 닭 한 장. (x − ox, y − oy) 에 찍으면 발이 (x, y) 에 온다 */
+interface Body {
+  img: HTMLCanvasElement;
+  ox: number;
+  oy: number;
+}
+
+/** 그림자 구운 닭 그림을 다 합쳐 이만큼(픽셀)까지 둔다 */
+const BODY_BUDGET = 14_000_000;
+
 export interface EntityLayers {
   shadows: RenderLayer;
   entities: RenderLayer;
-  /** 싸움터가 바뀌었을 때: 소품 그림과 잔상을 비운다 */
+  /** 싸움터나 그림 창고가 바뀌었을 때: 구워 둔 그림과 잔상을 비운다 */
   reset(): void;
 }
 
 export function createEntityLayers(sh: Shared): EntityLayers {
   const propSprites = new Map<string, PropSprite>();
+  const bodiesR = new Map<CanvasImageSource, Body>();
+  const bodiesL = new Map<CanvasImageSource, Body>();
+  let bodyPixels = 0;
   const ghosts = new Map<number, Ghost[]>();
   const ghostClock = new Map<number, number>();
   const chickenPose: ChickenPose = { anim: 'idle', t: 0, facing: 1, flash: 0, charge: 0 };
@@ -62,10 +76,10 @@ export function createEntityLayers(sh: Shared): EntityLayers {
       let r: number;
       if (it.kind === Kind.Enemy) {
         const e = it.ref as Enemy;
-        if (e.spawnT > 0.3) continue;
-        if (e.anim === 'burrow') continue;
-        r = e.radius * e.scale * (e.flying ? 0.7 : 0.95);
         if (e.elite || e.affixes.length > 0) drawAura(g, e, cam.dx(it.x), cam.dy(it.fy), s);
+        // 땅을 딛고 선 닭의 그림자는 몸 그림에 같이 구워 둔다(한 번에 찍으려고). 여기서는 떠 있는 닭만
+        if (!e.flying || e.spawnT > 0.3) continue;
+        r = e.radius * e.scale * 0.7;
       } else if (it.kind === Kind.Player) {
         const p = it.ref as Player;
         r = p.radius * 0.92;
@@ -170,19 +184,74 @@ export function createEntityLayers(sh: Shared): EntityLayers {
 
   // ── 닭 ────────────────────────────────────────────────────────────────────
 
+  /** 구운 닭 한 장 + 발밑 그림자를 한 그림으로. 원본 그림마다, 보는 쪽마다 하나 */
+  function bodyOf(img: CanvasImageSource, flip: boolean, axPx: number, ayPx: number, rxPx: number): Body {
+    const map = flip ? bodiesL : bodiesR;
+    let b = map.get(img);
+    if (b) return b;
+    const w = imgW(img);
+    const h = imgH(img);
+    const shd = sh.shadows.get(rxPx);
+    const sw = shd.width >> 1;
+    const shh = shd.height >> 1;
+    // 발(원점)에서 왼쪽·위·오른쪽·아래로 얼마나 뻗는가
+    const ax = flip ? w - axPx : axPx;
+    const left = Math.max(ax, sw);
+    const right = Math.max(w - ax, sw);
+    const top = Math.max(ayPx, shh);
+    const bottom = Math.max(h - ayPx, shh);
+    const c = makeCanvas(left + right, top + bottom);
+    const cg = c.getContext('2d')!;
+    cg.drawImage(shd, left - sw, top - shh);
+    if (flip) {
+      cg.setTransform(-1, 0, 0, 1, left - ax + w, top - ayPx);
+      cg.drawImage(img, 0, 0);
+    } else {
+      cg.drawImage(img, left - ax, top - ayPx);
+    }
+    b = { img: c, ox: left, oy: top };
+    map.set(img, b);
+    bodyPixels += c.width * c.height;
+    if (bodyPixels > BODY_BUDGET) {
+      // 넘치면 통째로 비운다: 지금 화면에 있는 것만 다음 프레임에 다시 만들어진다
+      bodiesL.clear();
+      bodiesR.clear();
+      bodyPixels = c.width * c.height;
+      map.set(img, b);
+    }
+    return b;
+  }
+
   function drawEnemy(g: G, e: Enemy, x: number, fy: number, cam: Camera): void {
     const s = cam.scale;
     const look = e.def.look;
     const X = cam.dx(x);
     let Y = cam.dy(fy);
-    if (e.flying) Y -= Math.round((look.size * 0.42 + Math.sin(sh.time * 4 + e.id) * 2) * e.scale * s);
     const fade = e.spawnT > 0 ? clamp01(1 - e.spawnT / 0.55) : 1;
     if (fade <= 0.02) return;
     if (fade < 1) g.globalAlpha = 0.25 + 0.75 * fade;
+    const f = sh.bank.chicken(look, e.anim, e.animT, e.flashT > 0);
+    const exact = e.scale === 1 && Math.abs(imgW(f.img) - f.w * s) < 1.01;
+    const big = look.size > LIVE_SIZE || e.boss !== null;
 
-    if (look.size > LIVE_SIZE || e.boss) {
+    if (exact && !big && !e.flying && e.anim !== 'burrow') {
+      // 가장 흔한 길: 그림자까지 구워 둔 한 장을 정수 자리에 찍는다
+      const b = bodyOf(f.img, e.facing < 0, Math.round(f.ax * s), Math.round(f.ay * s), e.radius * 0.95 * s);
+      g.drawImage(b.img, X - b.ox, Y - b.oy);
+      if (fade < 1) g.globalAlpha = 1;
+      return;
+    }
+
+    if (!e.flying && e.anim !== 'burrow' && e.spawnT <= 0.3) {
+      const shd = sh.shadows.get(e.radius * e.scale * 0.95 * s);
+      g.drawImage(shd, X - (shd.width >> 1), Y - (shd.height >> 1));
+    }
+    if (e.flying) Y -= Math.round((look.size * 0.42 + Math.sin(sh.time * 4 + e.id) * 2) * e.scale * s);
+
+    if (big) {
+      // 우두머리와 큰 닭: 그림 창고가 생김새마다 한 장을 두고 동작이 바뀔 때만 다시 그린다.
+      // 그 한 장은 내용이 바뀌므로 뒤집은 그림을 따로 두지 않고 변환으로 뒤집는다
       const k = s * e.scale;
-      g.setTransform(k * e.facing, 0, 0, k, X, Y);
       const pose = chickenPose;
       pose.anim = e.anim;
       pose.t = e.animT;
@@ -192,20 +261,34 @@ export function createEntityLayers(sh: Shared): EntityLayers {
       const overlayName = e.boss ? Bosses.find(e.boss.defId)?.overlay : undefined;
       const overlay = overlayName ? sh.rigs.bossOverlays[overlayName] : undefined;
       const phase = e.boss ? e.boss.phase : 0;
-      overlay?.under?.(g, look, pose, sh.kit, phase);
-      sh.rigs.drawChicken(g, look, pose);
-      overlay?.over?.(g, look, pose, sh.kit, phase);
+      if (overlay?.under) {
+        g.setTransform(k * e.facing, 0, 0, k, X, Y);
+        overlay.under(g, look, pose, sh.kit, phase);
+      }
+      if (!exact) {
+        // 제 배율이 아닐 때(커졌다 작아지는 우두머리)는 늘린 그림이 뭉개지므로 리그로 바로 그린다
+        g.setTransform(k * e.facing, 0, 0, k, X, Y);
+        sh.rigs.drawChicken(g, look, pose);
+      } else if (e.facing > 0) {
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.drawImage(f.img, X - Math.round(f.ax * s), Y - Math.round(f.ay * s));
+      } else {
+        g.setTransform(-1, 0, 0, 1, X + Math.round(f.ax * s), Y - Math.round(f.ay * s));
+        g.drawImage(f.img, 0, 0);
+      }
+      if (overlay?.over) {
+        g.setTransform(k * e.facing, 0, 0, k, X, Y);
+        overlay.over(g, look, pose, sh.kit, phase);
+      }
       g.setTransform(1, 0, 0, 1, 0, 0);
     } else {
-      const f = sh.bank.chicken(look, e.anim, e.animT, e.flashT > 0);
       let img = f.img;
       let ax = f.ax;
       if (e.facing < 0) {
         img = sh.flips.get(f.img);
         ax = f.w - f.ax;
       }
-      const pw = imgW(img);
-      if (e.scale === 1 && Math.abs(pw - f.w * s) < 1.01) {
+      if (exact) {
         g.drawImage(img, X - Math.round(ax * s), Y - Math.round(f.ay * s));
       } else {
         const k = s * e.scale;
@@ -428,6 +511,9 @@ export function createEntityLayers(sh: Shared): EntityLayers {
     entities,
     reset() {
       propSprites.clear();
+      bodiesR.clear();
+      bodiesL.clear();
+      bodyPixels = 0;
       ghosts.clear();
       ghostClock.clear();
     },

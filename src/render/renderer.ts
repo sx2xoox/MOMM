@@ -1,8 +1,8 @@
 /**
  * 싸움 화면 렌더러. WorldView 를 읽어 그림으로 옮긴다. 월드를 고치지 않는다.
  *
- * 한 프레임: 바닥 → 장판 → 그림자·줍는 것 → 몸들(발 높이 순) → [밤의 어둠을 곱한다] → 탄 → 머리 위 표식
- *           → 거짓 새벽의 물·번쩍임 → 종이결. 연출과 HUD 는 addLayer 로 이 사이에 끼운다(순서는 fx/api.ts 의 LAYER).
+ * 한 프레임: 바닥 → 장판 → 그림자·줍는 것 → 몸들(발 높이 순) → [밤의 어둠과 종이결을 곱한다] → 탄 → 머리 위 표식
+ *           → 거짓 새벽의 물·번쩍임. 연출과 HUD 는 addLayer 로 이 사이에 끼운다(순서는 fx/api.ts 의 LAYER).
  *
  * 그림 창고(bank)·리그(rigs)·그림 도구(kit)는 밖에서 넣어 준다.
  */
@@ -19,7 +19,7 @@ import { Kind, Scene, type RenderSettings, type RigSet, type Shared } from './la
 import { FlipCache, idPhase, RotCache, ShadowCache } from './layers/util';
 import { drawZone, zoneGlow } from './layers/zones';
 import { traceZone, zoneReach } from './layers/zoneShapes';
-import { bakeDawnEdge, bakeGrain, LightBuffer } from './light';
+import { bakeDawnEdge, LightBuffer } from './light';
 import type { Color } from './look';
 import { P } from './palette';
 import type { SpriteBank } from './rigs/api';
@@ -88,8 +88,8 @@ interface Flash {
 const LIGHT_PLAYER = 236;
 const WARM_LIGHT = '#ffc890';
 const COOL_LIGHT = '#a8dcff';
-const BULLET_LIGHT_BUDGET = 110;
-const XP_LIGHT_BUDGET = 48;
+const BULLET_LIGHT_BUDGET = 36;
+const XP_LIGHT_BUDGET = 20;
 
 /** 스스로 빛을 내는 소품 */
 const PROP_LIGHT: Readonly<Record<string, { r: number; k: number; h: number }>> = {
@@ -131,7 +131,6 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     font: opts.font ?? "'Pretendard Variable', Pretendard, system-ui, sans-serif",
   };
 
-  let grain: HTMLCanvasElement | null = null;
   let dawnEdge: HTMLCanvasElement | null = null;
   let sized = false;
   let freezeT = 0;
@@ -270,7 +269,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         const x = p.px + (p.x - p.px) * alpha;
         const y = p.py + (p.y - p.py) * alpha - p.z;
         if (x < v.x0 - 80 || x > v.x1 + 80 || y < v.y0 - 80 || y > v.y1 + 80) continue;
-        light.point(x, y, 22 + glow * 46 + p.radius * 1.5, p.team === 1 ? WARM_LIGHT : COOL_LIGHT, (0.26 + glow * 0.5) / Math.sqrt(keep < 1 ? keep * 1.6 : 1));
+        light.point(x, y, 18 + glow * 36 + p.radius * 1.4, p.team === 1 ? WARM_LIGHT : COOL_LIGHT, 0.3 + glow * 0.55);
       }
 
       // 줍는 것: 희미하게
@@ -284,7 +283,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         if (p.x < v.x0 - 50 || p.x > v.x1 + 50 || p.y < v.y0 - 50 || p.y > v.y1 + 50) continue;
         if (p.kind === 'xp') {
           if (keepXp < 1 && idPhase(p.id) > keepXp) continue;
-          light.point(p.x, p.y, 22, '#ffe2a0', 0.22);
+          light.point(p.x, p.y, 20, '#ffe2a0', 0.26);
         } else {
           light.point(p.x, p.y, p.kind === 'coin' ? 26 : 50, '#ffe2a0', p.kind === 'coin' ? 0.24 : 0.4);
         }
@@ -357,16 +356,6 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     },
   };
 
-  const grainLayer: RenderLayer = {
-    order: LAYER.GRAIN,
-    space: 'screen',
-    draw(c) {
-      if (!grain) return;
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.drawImage(grain, 0, 0);
-    },
-  };
-
   function addLayer(layer: RenderLayer): () => void {
     layers.push(layer);
     layers.sort((a, b) => a.order - b.order);
@@ -384,7 +373,6 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   addLayer(projectiles);
   addLayer(markers);
   addLayer(washLayer);
-  addLayer(grainLayer);
 
   function clearScaleCaches(): void {
     sh.rots.clear();
@@ -410,7 +398,6 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     camera.setViewport(cssW, cssH, dpr);
     if (changed) {
       light.resize(w, h, dpr);
-      grain = bakeGrain(w, h, dpr);
       dawnEdge = bakeDawnEdge(light.canvas.width, light.canvas.height);
     }
     if (!sized || Math.abs(before - camera.scale) > 1e-6) {
@@ -500,6 +487,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
       sh.bank = bank;
       sh.flips.clear();
       sh.rots.clear();
+      ent.reset();
       projectiles.reset();
     },
     get pixelScale() {
@@ -524,7 +512,6 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
       ground.dispose();
       sh.flips.clear();
       clearScaleCaches();
-      grain = null;
       dawnEdge = null;
     },
   };

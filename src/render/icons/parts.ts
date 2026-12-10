@@ -43,3 +43,96 @@ export function arrow(k: MotifKit, pts: Pts, w0: number, w1: number, head: numbe
 export function band(k: MotifKit, x: number, y: number, w: number, h: number, rot: number, c: string): Part {
   return k.part(k.box(x, y, w, h, rot, Math.min(w, h) * 0.3), c, 0);
 }
+
+export interface BirdLook {
+  /** 몸 색 */
+  body: string;
+  /** 어두운 몸일 때 왼쪽 위에 얹는 빛 면의 색 */
+  rim?: string;
+  /** 배의 색(까치의 흰 배) */
+  belly?: string;
+  /** 꼬리 길이 */
+  tail: number;
+  /** 부리를 벌렸다 */
+  open?: boolean;
+  /** 날개 색 */
+  wing?: string;
+}
+
+/** 가지에 앉은 새(왼쪽을 본다). 원점 = 몸 가운데. 까마귀와 까치가 같은 틀을 쓴다 */
+export function perchBird(g: IconG, k: MotifKit, o: BirdLook): void {
+  const P = k.P;
+  const tone = (path: Path2D, depth: number): Part => (o.rim ? k.part(path, o.body, -depth, o.rim) : k.part(path, o.body, depth));
+  k.cord(g, [-3, 9, -4, 17], 1.5, P.ochre, false);
+  k.cord(g, [3, 9, 3.5, 17], 1.5, P.ochre, false);
+  const body = k.oval(0, 2, 13.5, 9.5, -0.38, 3);
+  const beak = o.open
+    ? [k.part(k.poly([-15, -13, -26, -14.5, -15.5, -9.5]), P.ashDark, 0), k.part(k.poly([-15.5, -8.5, -23.5, -4.5, -14, -5.5]), P.ashDark, 0)]
+    : [k.part(k.poly([-15.5, -12, -26.5, -8.5, -15, -5.5]), P.ashDark, 0)];
+  k.put(g, [...beak, tone(k.feather(7, 2, o.tail, 9.5, 0.72, 0.08), 0.5), tone(body, 0.9), tone(k.disc(-10, -9, 7.8, 5), 0.7)]);
+  if (o.belly) k.clipped(g, body, () => k.flat(g, k.oval(-4, 8, 10, 6.5, -0.3), o.belly!));
+  k.put(g, [k.part(k.feather(-5, -1, 19, 9.5, 0.5, 0.1), o.wing ?? o.body, 0)], k.w * 0.7);
+  k.dot(g, -11.5, -10.5, 2.3, P.paperLit);
+  k.dot(g, -11.9, -10.5, 1.1);
+}
+
+/**
+ * 소용돌이 띠. (x, y) = 중심. 반지름 r0 에서 r1 로, a0 에서 turns 바퀴 돌며 풀린다.
+ * w0·w1 = 시작·끝 굵기
+ */
+export function swirl(k: MotifKit, x: number, y: number, r0: number, r1: number, a0: number, turns: number, w0: number, w1: number): Path2D {
+  const pts: number[] = [];
+  const n = Math.max(6, Math.round(Math.abs(turns) * 12));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const a = a0 + t * turns * Math.PI * 2;
+    const r = r0 + (r1 - r0) * t;
+    pts.push(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  return k.ribbon(pts, w0, w1, { wobble: 0.15, profile: 'even' });
+}
+
+const TAU = Math.PI * 2;
+
+/** 엽전 한 닢. 네모 구멍은 정말 뚫려 있다 */
+export function coinAt(g: IconG, k: MotifKit, x: number, y: number, r: number, c: string, rot = 0): void {
+  k.at(g, x, y, rot, r / 20, (q) => {
+    q.put(g, [q.part(q.annulus(0, 0, 20, 5.2, true), c, 1)]);
+    if (!q.fine) return;
+    g.strokeStyle = q.darken(c, 0.38);
+    g.lineWidth = 1.3;
+    g.beginPath();
+    g.arc(0, 0, 16.4, 0, TAU);
+    g.stroke();
+    g.strokeRect(-7.4, -7.4, 14.8, 14.8);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU;
+      q.stroke(g, [Math.cos(a) * 10, Math.sin(a) * 10, Math.cos(a) * 14.5, Math.sin(a) * 14.5], 2.6, 2.2, { profile: 'even', smooth: false, color: q.darken(c, 0.38) });
+    }
+  });
+}
+
+/** 감 한 알. 원점 = 가운데 */
+export function persimmonAt(g: IconG, k: MotifKit, x: number, y: number, s: number, c: string, bite = false): void {
+  const P = k.P;
+  k.at(g, x, y, 0, s, (q) => {
+    const fruit = q.blob([-18, -4, -14, -15, 0, -17.5, 14, -15, 18, -4, 16, 10, 8, 19, -8, 19, -16, 10], 0.58);
+    if (bite) {
+      g.save();
+      const keep = new Path2D();
+      keep.rect(-40, -40, 80, 80);
+      keep.arc(19, -9, 12.5, 0, TAU);
+      g.clip(keep, 'evenodd');
+    }
+    q.put(g, [q.part(fruit, c, 1.1)]);
+    if (bite) {
+      g.restore();
+      // 베어 문 자리의 속살
+      q.clipped(g, fruit, () => q.put(g, [q.part(q.annulus(19, -9, 16, 12.5), q.lighten(c, 0.6), 0)], q.w * 0.8));
+    }
+    q.hair(g, [-11, -5, -12.5, 4, -9, 11], 2.6, 0.9, { color: q.lighten(c, 0.6) });
+    // 꼭지
+    q.put(g, [q.part(q.bar(0, -17, -1, -22, 1.5), P.henBrown, 0), q.part(q.star(-0.5, -15.5, 9.5, 4, 0.42, 0.3), q.darken(P.venom, 0.35), 0)], q.w * 0.85);
+  });
+}
+

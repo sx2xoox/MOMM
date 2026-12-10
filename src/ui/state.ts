@@ -24,7 +24,7 @@ export function openHub(tab: HubTab): void {
 /** 출발 장에서 고른 밤의 방식. 저장에는 남기지 않는다(굴을 나가면 이야기로 돌아온다) */
 export const departMode = signal<'story' | 'endless' | 'daily'>('story');
 
-export type SettingsGroup = 'sound' | 'screen' | 'play' | 'keys' | 'name' | 'save';
+export type SettingsGroup = 'sound' | 'screen' | 'keys' | 'name' | 'save';
 
 /** 설정에서 펴 놓은 갈래 */
 export const settingsGroup = signal<SettingsGroup>('sound');

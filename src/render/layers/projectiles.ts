@@ -40,7 +40,8 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
   const trails = new Map<number, Trail>();
   const free: Trail[] = [];
   let frames = new WeakMap<ProjectileDef, FrameSlot[]>();
-  const order: Projectile[] = [];
+  const mine = new Map<ProjectileDef, Projectile[]>();
+  const theirs = new Map<ProjectileDef, Projectile[]>();
 
   function frameOf(p: Projectile): SpriteFrame {
     let slots = frames.get(p.def);
@@ -181,45 +182,47 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
   const cx: number[] = [];
   const cy: number[] = [];
 
-  function draw(g: G, world: WorldView, cam: Camera, alpha: number): void {
-    const ps = world.projectiles;
+  /** 같은 정의의 탄끼리 모은다: 꼬리를 한 번에 채우고, 같은 그림을 이어서 찍는다 */
+  function bucketOf(def: ProjectileDef, team: number): Projectile[] {
+    const map = team === 0 ? mine : theirs;
+    let b = map.get(def);
+    if (!b) {
+      b = [];
+      map.set(def, b);
+    }
+    return b;
+  }
+
+  function drawBucket(g: G, list: Projectile[], cam: Camera, alpha: number): void {
+    if (list.length === 0) return;
     const v = cam.view;
     const s = cam.scale;
-    // 밤손님의 탄 먼저, 닭의 탄을 그 위에
-    order.length = 0;
-    for (let i = 0; i < ps.length; i++) {
-      const p = ps[i]!;
-      if (!p.dead && p.team === 0) order.push(p);
+    const look = list[0]!.def.look;
+    const kind = look.trail;
+    if (kind && kind !== 'none') {
+      // 꼬리 (월드 단위)
+      g.setTransform(s, 0, 0, s, cam.tx, cam.ty);
+      const color = look.color ?? (list[0]!.team === 1 ? P.persimmon : P.celadon);
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i]!;
+        const x = p.px + (p.x - p.px) * alpha;
+        const y = p.py + (p.y - p.py) * alpha - p.z;
+        const t = trailOf(p, x, y);
+        if (x < v.x0 - 80 || x > v.x1 + 80 || y < v.y0 - 80 || y > v.y1 + 80) continue;
+        drawTrail(g, p, t, x, y, kind, color);
+      }
+      flush(g);
+      g.globalAlpha = 1;
+      g.setTransform(1, 0, 0, 1, 0, 0);
     }
-    const split = order.length;
-    for (let i = 0; i < ps.length; i++) {
-      const p = ps[i]!;
-      if (!p.dead && p.team === 1) order.push(p);
-    }
-
-    // 꼬리 (월드 단위)
-    g.setTransform(s, 0, 0, s, cam.tx, cam.ty);
-    for (let i = 0; i < order.length; i++) {
-      const p = order[i]!;
-      const kind = p.def.look.trail;
-      if (!kind || kind === 'none') continue;
-      const x = p.px + (p.x - p.px) * alpha;
-      const y = p.py + (p.y - p.py) * alpha - p.z;
-      const t = trailOf(p, x, y);
-      if (x < v.x0 - 80 || x > v.x1 + 80 || y < v.y0 - 80 || y > v.y1 + 80) continue;
-      drawTrail(g, p, t, x, y, kind, p.def.look.color ?? (p.team === 1 ? P.persimmon : P.celadon));
-    }
-    flush(g);
-    g.globalAlpha = 1;
-
     // 몸 (기기 픽셀, 정수 자리)
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    for (let i = 0; i < order.length; i++) {
-      const p = order[i]!;
+    const round = ROUND[look.shape] === true && !look.spin;
+    const spin = look.spin ?? 0;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i]!;
       const x = p.px + (p.x - p.px) * alpha;
       const y = p.py + (p.y - p.py) * alpha;
       if (x < v.x0 - 40 || x > v.x1 + 40 || y - p.z < v.y0 - 40 || y > v.y1 + 40) continue;
-      const look = p.def.look;
       const X = cam.dx(x);
       if (p.z > 0.5) {
         // 던져 올린 탄: 바닥에 그림자가 남고 몸이 떠오른다
@@ -228,13 +231,22 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
         g.drawImage(shd, X - (shd.width >> 1), cam.dy(y) - (shd.height >> 1));
         g.globalAlpha = 1;
       }
-      const Y = cam.dy(y - p.z);
-      const f = frameOf(p);
-      const angle = ROUND[look.shape] && !look.spin ? 0 : p.angle + (look.spin ?? 0) * p.age;
-      const r = sh.rots.get(f, angle, s);
-      g.drawImage(r.img, X - r.half, Y - r.half);
+      const r = sh.rots.get(frameOf(p), round ? 0 : p.angle + spin * p.age, s);
+      g.drawImage(r.img, X - r.half, cam.dy(y - p.z) - r.half);
     }
-    void split;
+    list.length = 0;
+  }
+
+  function draw(g: G, world: WorldView, cam: Camera, alpha: number): void {
+    const ps = world.projectiles;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i]!;
+      if (!p.dead) bucketOf(p.def, p.team).push(p);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // 밤손님의 탄 먼저, 닭의 탄을 그 위에
+    for (const list of mine.values()) drawBucket(g, list, cam, alpha);
+    for (const list of theirs.values()) drawBucket(g, list, cam, alpha);
 
     // 사라진 탄의 꼬리를 거둔다
     if (sh.frame % 30 === 0) {
@@ -254,6 +266,8 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     reset() {
       trails.clear();
       frames = new WeakMap();
+      mine.clear();
+      theirs.clear();
     },
   };
 }

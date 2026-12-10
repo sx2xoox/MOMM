@@ -4,11 +4,13 @@
  * 빛판(버퍼)을 어둠의 색으로 칠하고, 빛이 있는 자리를 밝힌 다음, 그린 화면에 곱한다.
  * 빛 밖은 쪽빛으로 가라앉고 빛 안은 제 색이 난다. 먹선은 어디서나 검게 남는다.
  *
- * 빛판의 크기는 CSS 픽셀 해상도다(DPR 1 에서 화면과 1:1, DPR 2 에서 절반).
- * 더 작게(¼) 잡고 늘려 붙이는 쪽이 GPU 에서는 싸지만, GPU 없는 기기에서는 늘려 붙이는 한 번(약 3ms)이
- * 1:1 로 곱하는 것(약 0.8ms)보다 훨씬 비싸서 이쪽을 골랐다. 빛 하나하나는 미리 구운 그림을 정수 자리에 찍는다.
+ * 빛판은 CSS 픽셀의 절반 해상도다(1280×720 화면에서 640×360). 빛을 찍는 값이 넓이에 비례해서,
+ * 1:1 로 두면 GPU 없는 기기에서 빛판을 채우는 데만 5ms 가까이 든다(절반이면 2ms 아래).
+ * 화면에 곱할 때는 부드럽게 늘리지 않고 그대로 키운다 — 부드럽게 늘리는 한 번(약 3.4ms)이 그대로 키워 곱하는 것(약 1.6ms)의
+ * 두 배라서다. 빛은 본래 번져 있어 2픽셀 계단이 눈에 띄지 않고, 장판 빛의 가장자리는 장판의 먹선이 덮는다.
  *
- * 그 위에 얹는 것: 거짓 새벽의 누런 물(화면이 밝아질수록 위험하다), 번쩍임, 종이결과 가장자리 어둠.
+ * 종이결과 가장자리 어둠은 어둠의 바탕에 미리 얹어 둔다(따로 화면을 덮지 않는다).
+ * 그 위에 얹는 것: 거짓 새벽의 누런 물(화면이 밝아질수록 위험하다), 번쩍임.
  */
 import { clamp01, TAU } from '@/core/math';
 import type { Camera } from './camera';
@@ -58,6 +60,9 @@ export class LightBuffer {
   private sprites = new Map<string, HTMLCanvasElement>();
   private mistSprite: HTMLCanvasElement | null = null;
   private mistColor = '';
+  /** 어둠의 바탕: 어둠의 색 + 가장자리 어둠 + 종이결. 색이 바뀔 때만 다시 굽는다 */
+  private nightImg: HTMLCanvasElement | null = null;
+  private nightKey = '';
   private pulses: Pulse[] = [];
   private night: Color = '#101a3a';
   private dark: Color = darknessOf('#101a3a');
@@ -70,13 +75,14 @@ export class LightBuffer {
   count = 0;
 
   resize(deviceW: number, deviceH: number, dpr: number): void {
-    this.k = 1 / Math.max(1, Math.ceil(dpr - 0.001));
+    this.k = 0.5 / Math.max(1, Math.ceil(dpr - 0.001));
     this.w = Math.max(2, Math.round(deviceW * this.k));
     this.h = Math.max(2, Math.round(deviceH * this.k));
     this.canvas.width = this.w;
     this.canvas.height = this.h;
     this.sprites.clear();
     this.mistSprite = null;
+    this.nightImg = null;
   }
 
   setAmbient(ambient: Ambient): void {
@@ -93,14 +99,18 @@ export class LightBuffer {
     this.ty = cam.ty * this.k;
     this.count = 0;
     let base = this.dark;
-    // 거짓 새벽이 차오르면 어둠 자체가 누렇게 걷힌다
-    if (dawn > 0.01) base = mix(base, '#fff0c2', clamp01(dawn) * 0.82);
+    // 거짓 새벽이 차오르면 어둠 자체가 누렇게 걷힌다 (바탕을 자주 굽지 않게 40단계로 끊는다)
+    const dq = Math.round(clamp01(dawn) * 40) / 40;
+    if (dq > 0) base = mix(base, '#fff0c2', dq * 0.82);
     this.base = base;
+    if (!this.nightImg || this.nightKey !== base) {
+      this.nightImg = bakeNight(this.w, this.h, base);
+      this.nightKey = base;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
-    g.fillStyle = base;
-    g.fillRect(0, 0, this.w, this.h);
+    g.drawImage(this.nightImg, 0, 0);
     g.globalCompositeOperation = 'lighter';
   }
 
@@ -210,8 +220,9 @@ export class LightBuffer {
     this.g.globalCompositeOperation = 'source-over';
     this.g.globalAlpha = 1;
     main.globalCompositeOperation = 'multiply';
-    if (this.k === 1) main.drawImage(this.canvas, 0, 0);
-    else main.drawImage(this.canvas, 0, 0, deviceW, deviceH);
+    main.imageSmoothingEnabled = false;
+    main.drawImage(this.canvas, 0, 0, deviceW, deviceH);
+    main.imageSmoothingEnabled = true;
     main.globalCompositeOperation = 'source-over';
   }
 
@@ -253,25 +264,27 @@ export class LightBuffer {
 }
 
 /**
- * 화면 맨 위에 얹는 종이결과 가장자리 어둠. 크기가 바뀔 때 한 번 굽는다.
- * 섬유와 티는 화면에 붙박여 있다 — 찍힌 종이를 들여다보는 느낌.
+ * 어둠의 바탕 그림: 어둠의 색 위에 가장자리 어둠과 종이결(섬유·티)을 미리 얹어 둔다.
+ * 빛판에 깔리므로 화면에 곱해질 때 같이 묻어 나온다 — 화면 전체를 한 번 더 덮는 일이 없다.
+ * 결은 화면에 붙박여 있다(찍힌 종이를 들여다보는 느낌).
  */
-export function bakeGrain(deviceW: number, deviceH: number, dpr: number): HTMLCanvasElement {
-  const c = makeCanvas(deviceW, deviceH);
-  const g = c.getContext('2d')!;
-  // 가장자리 어둠: 가운데가 뚫린 먹
-  const cx = deviceW / 2;
-  const cy = deviceH / 2;
+function bakeNight(w: number, h: number, base: Color): HTMLCanvasElement {
+  const c = makeCanvas(w, h);
+  const g = c.getContext('2d', { alpha: false })!;
+  g.fillStyle = base;
+  g.fillRect(0, 0, w, h);
+
+  // 가장자리 어둠
   g.save();
-  g.translate(cx, cy);
-  g.scale(1, deviceH / deviceW);
-  const R = Math.hypot(deviceW / 2, deviceW / 2);
+  g.translate(w / 2, h / 2);
+  g.scale(1, h / w);
+  const R = Math.hypot(w / 2, w / 2);
   const v = g.createRadialGradient(0, 0, R * 0.55, 0, 0, R);
   v.addColorStop(0, 'rgba(6,7,14,0)');
   v.addColorStop(0.6, 'rgba(6,7,14,0.2)');
   v.addColorStop(1, 'rgba(6,7,14,0.56)');
   g.fillStyle = v;
-  g.fillRect(-deviceW / 2, -deviceW / 2, deviceW, deviceW);
+  g.fillRect(-w / 2, -w / 2, w, w);
   g.restore();
 
   // 결: 값싼 고정 난수 (화면마다 같은 무늬여도 된다)
@@ -282,18 +295,18 @@ export function bakeGrain(deviceW: number, deviceH: number, dpr: number): HTMLCa
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const area = (deviceW * deviceH) / (dpr * dpr);
+  const area = w * h;
   const fibres = Math.round(area / 5200);
   g.lineCap = 'round';
   for (let pass = 0; pass < 2; pass++) {
-    g.strokeStyle = pass === 0 ? 'rgba(236,228,206,0.055)' : 'rgba(3,3,8,0.1)';
-    g.lineWidth = dpr * (pass === 0 ? 1 : 0.9);
+    g.strokeStyle = pass === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(3,3,8,0.13)';
+    g.lineWidth = 1;
     g.beginPath();
     for (let i = 0; i < fibres; i++) {
-      const x = rnd() * deviceW;
-      const y = rnd() * deviceH;
+      const x = rnd() * w;
+      const y = rnd() * h;
       const a = rnd() * TAU;
-      const len = (6 + rnd() * 22) * dpr;
+      const len = 6 + rnd() * 22;
       const bend = (rnd() - 0.5) * len * 0.8;
       const ex = x + Math.cos(a) * len;
       const ey = y + Math.sin(a) * len;
@@ -304,12 +317,9 @@ export function bakeGrain(deviceW: number, deviceH: number, dpr: number): HTMLCa
   }
   const specks = Math.round(area / 260);
   for (let pass = 0; pass < 2; pass++) {
-    g.fillStyle = pass === 0 ? 'rgba(236,228,206,0.05)' : 'rgba(3,3,8,0.11)';
+    g.fillStyle = pass === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(3,3,8,0.13)';
     g.beginPath();
-    for (let i = 0; i < specks; i++) {
-      const s = Math.max(1, Math.round((0.6 + rnd() * 0.9) * dpr));
-      g.rect(Math.floor(rnd() * deviceW), Math.floor(rnd() * deviceH), s, s);
-    }
+    for (let i = 0; i < specks; i++) g.rect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
     g.fill();
   }
   return c;
