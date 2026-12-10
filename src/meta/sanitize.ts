@@ -2,7 +2,7 @@
  * 저장을 믿지 않는다. 어디서 왔든(저장소, 내보낸 글, 옛 판) 여기를 거쳐야 SaveData 가 된다.
  * 틀린 칸은 버리고 기본값으로 메운다. 던지지 않는다.
  */
-import { accountLevelAt } from './account';
+import { ACCOUNT_XP_MAX, accountLevelAt } from './account';
 import {
   DEFAULT_CHAR,
   DEFAULT_NICKNAME,
@@ -33,8 +33,11 @@ const isBag = (v: unknown): v is Bag => typeof v === 'object' && v !== null && !
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 export const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
 
+/** 깃털·황금알·횟수가 이보다 클 일은 없다. 망가진 값을 막는 울타리 */
+const COUNT_MAX = 1e12;
+
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
-const count = (v: unknown, fallback = 0): number => (isNum(v) ? Math.max(0, Math.round(v)) : fallback);
+const count = (v: unknown, fallback = 0): number => (isNum(v) ? clamp(Math.round(v), 0, COUNT_MAX) : fallback);
 
 /** 객체에 그 이름의 "자기" 숫자 칸이 있으면 그 값. (constructor 같은 이름에 속지 않는다) */
 export function num(rec: Record<string, number>, key: string): number | undefined {
@@ -177,7 +180,7 @@ export function sanitizeSave(raw: unknown, now: number): SaveData {
   if (!isBag(raw)) return base;
 
   const account = isBag(raw.account) ? raw.account : {};
-  const xp = count(account.xp);
+  const xp = Math.min(ACCOUNT_XP_MAX, count(account.xp));
   const codex = isBag(raw.codex) ? raw.codex : {};
   const last = isBag(raw.last) ? raw.last : {};
   const counters: Counters = numbers(raw.counters);

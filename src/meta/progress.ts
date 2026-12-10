@@ -33,10 +33,15 @@ export interface Gains {
 
 export const owns = (rec: object, key: string): boolean => Object.prototype.hasOwnProperty.call(rec, key);
 
-/** 카운터가 조건을 채웠는가. 한 번도 적힌 적 없는 카운터는 채운 것으로 치지 않는다 */
+/**
+ * 카운터가 조건을 채웠는가.
+ * 아직 적힌 적 없는 카운터는, 더하는 값이면 0 으로 보고 max: 값이면 채우지 못한 것으로 본다
+ * ("깊이 0 을 이겼다"와 "아직 못 이겼다"가 달라야 한다).
+ */
 export function met(counters: Counters, cond: { counter: string; gte: number }): boolean {
   const v = num(counters, cond.counter);
-  return v !== undefined && v >= cond.gte;
+  if (v === undefined) return !cond.counter.startsWith('max:') && cond.gte <= 0;
+  return v >= cond.gte;
 }
 
 /** 더 큰 값만 남긴다. 바뀌었으면 true */

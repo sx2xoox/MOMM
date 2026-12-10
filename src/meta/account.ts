@@ -17,6 +17,9 @@ export const ACCOUNT_XP_PER_HOUR = 900;
 /** 한 단계에 드는 양의 끝. 여기부터는 6시간에 한 단계 */
 export const ACCOUNT_NEED_CAP = 5400;
 
+/** 저장이 믿는 경험치의 끝 (18만 단계 남짓, 백만 시간). 망가진 값이 계산을 붙들지 못하게 하는 울타리일 뿐이다 */
+export const ACCOUNT_XP_MAX = 1e9;
+
 /**
  * level → level + 1 에 드는 양.
  * 가정대로 놀면: 1시간 6단계 · 20시간 30단계 · 100시간 57단계 · 400시간 108단계 · 그 뒤 6시간에 한 단계.
@@ -41,8 +44,10 @@ export function accountXpAt(level: number): number {
   return STARTS[FLAT_FROM - 1]! + (l - FLAT_FROM) * ACCOUNT_NEED_CAP;
 }
 
+const fenced = (xp: number): number => (Number.isFinite(xp) ? Math.min(ACCOUNT_XP_MAX, Math.max(0, xp)) : 0);
+
 export function accountLevelAt(xp: number): number {
-  const x = Number.isFinite(xp) ? Math.max(0, xp) : 0;
+  const x = fenced(xp);
   const flatStart = STARTS[FLAT_FROM - 1]!;
   if (x >= flatStart) return FLAT_FROM + Math.floor((x - flatStart) / ACCOUNT_NEED_CAP);
   let lo = 0;
@@ -56,7 +61,7 @@ export function accountLevelAt(xp: number): number {
 }
 
 export function accountLevelInfo(xp: number): LevelInfo {
-  const x = Number.isFinite(xp) ? Math.max(0, xp) : 0;
+  const x = fenced(xp);
   const level = accountLevelAt(x);
   return { level, into: x - accountXpAt(level), need: accountNeed(level) };
 }
@@ -181,10 +186,12 @@ interface Walk {
 }
 
 const walks = new Map<number, Walk>();
+/** ACCOUNT_XP_MAX 로 닿을 수 있는 단계보다 조금 위 */
+const LEVEL_FENCE = 200_000;
 
 /** 2단계부터 level 까지 걸으며 무엇이 몇 번 올랐는지 센다 */
 function walk(level: number): Walk {
-  const target = Math.max(1, Math.floor(Number.isFinite(level) ? level : 1));
+  const target = Math.min(LEVEL_FENCE, Math.max(1, Math.floor(Number.isFinite(level) ? level : 1)));
   const hit = walks.get(target);
   if (hit) return hit;
 

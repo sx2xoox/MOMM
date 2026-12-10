@@ -1,0 +1,520 @@
+/**
+ * 싸움 화면 렌더러. WorldView 를 읽어 그림으로 옮긴다. 월드를 고치지 않는다.
+ *
+ * 한 프레임: 바닥 → 장판 → 그림자·줍는 것 → 몸들(발 높이 순) → [밤의 어둠을 곱한다] → 탄 → 머리 위 표식
+ *           → 거짓 새벽의 물·번쩍임 → 종이결. 연출과 HUD 는 addLayer 로 이 사이에 끼운다(순서는 fx/api.ts 의 LAYER).
+ *
+ * 그림 창고(bank)·리그(rigs)·그림 도구(kit)는 밖에서 넣어 준다.
+ */
+import { Biomes } from '@/sim/registry';
+import type { Arena, WorldView } from '@/sim/types';
+import { Camera } from './camera';
+import { LAYER, type DecalKind, type DecalOpts, type FxHost, type RenderLayer } from './fx/api';
+import { GROUND_AMBIENT, GroundCache, type Ambient } from './ground/index';
+import { createEntityLayers } from './layers/entities';
+import { createMarkerLayer } from './layers/markers';
+import { PickupSprites } from './layers/pickups';
+import { createProjectileLayer } from './layers/projectiles';
+import { Kind, Scene, type RenderSettings, type RigSet, type Shared } from './layers/shared';
+import { FlipCache, idPhase, RotCache, ShadowCache } from './layers/util';
+import { drawZone, zoneGlow } from './layers/zones';
+import { traceZone, zoneReach } from './layers/zoneShapes';
+import { bakeDawnEdge, bakeGrain, LightBuffer } from './light';
+import type { Color } from './look';
+import { P } from './palette';
+import type { SpriteBank } from './rigs/api';
+import type { DrawKit } from './rigs/kit';
+
+export type { RenderSettings, RigSet } from './layers/shared';
+export type { RenderLayer, FxHost, DecalKind, DecalOpts } from './fx/api';
+export { LAYER } from './fx/api';
+export { Camera } from './camera';
+
+export interface BiomeLook {
+  /** 바닥 그림 이름 (BiomeDef.ground) */
+  ground: string;
+  ambient: Ambient;
+}
+
+export interface RendererOptions {
+  bank: SpriteBank;
+  rigs: RigSet;
+  kit: DrawKit;
+  settings: () => RenderSettings;
+  /** 이름표 글꼴 (CSS font-family). 생략하면 화면 기본 글꼴 */
+  font?: string;
+}
+
+export interface RenderStats {
+  /** 마지막 draw 에 걸린 시간(ms, 자바스크립트 쪽) */
+  drawMs: number;
+  /** 화면에 걸친 몸의 수 */
+  items: number;
+  /** 빛판에 찍은 빛의 수 */
+  lights: number;
+  /** 바닥을 굽는 데 걸린 시간(ms) */
+  groundBakeMs: number;
+}
+
+export interface Renderer extends FxHost {
+  /** 창 크기가 바뀌었을 때. DPR 은 2 까지만 쓴다 */
+  resize(): void;
+  /** alpha = 직전 틱과 현재 틱 사이 보간값 0..1, dt = 지난 프레임 뒤 흐른 실제 시간(초) */
+  draw(world: WorldView, alpha: number, dt: number): void;
+  readonly camera: Camera;
+  /** 층을 끼운다. 돌려준 함수를 부르면 뺀다 */
+  addLayer(layer: RenderLayer): () => void;
+  /** 싸움터가 바뀔 때: 바닥을 새로 굽는다. 부르지 않아도 draw 가 싸움터가 달라진 것을 알아채고 굽는다 */
+  setBiome(biome: BiomeLook, arena: Arena): void;
+  /** 히트스톱: seconds 동안 그림을 붙잡아 둔다 */
+  freeze(seconds: number): void;
+  /** 지금 그림이 멈춰 있는가 (게임 루프가 시뮬레이션도 같이 세울 때 본다) */
+  readonly frozen: boolean;
+  /** 그림 창고를 바꾼다 (배율이 달라졌거나 굵은 탄 설정이 바뀌었을 때) */
+  setBank(bank: SpriteBank): void;
+  /** 기기 픽셀 / 월드 단위. 그림 창고는 이 배율로 굽는다 */
+  readonly pixelScale: number;
+  readonly stats: RenderStats;
+  destroy(): void;
+}
+
+interface Flash {
+  color: Color;
+  strength: number;
+  t: number;
+  life: number;
+}
+
+const LIGHT_PLAYER = 236;
+const WARM_LIGHT = '#ffc890';
+const COOL_LIGHT = '#a8dcff';
+const BULLET_LIGHT_BUDGET = 110;
+const XP_LIGHT_BUDGET = 48;
+
+/** 스스로 빛을 내는 소품 */
+const PROP_LIGHT: Readonly<Record<string, { r: number; k: number; h: number }>> = {
+  deungrong: { r: 140, k: 0.5, h: 30 },
+  hwaro: { r: 130, k: 0.5, h: 14 },
+  pojangmacha: { r: 150, k: 0.35, h: 30 },
+};
+
+/** 빛을 품은 아군 */
+const ALLY_LIGHT: Readonly<Record<string, { r: number; k: number }>> = {
+  wisp: { r: 120, k: 0.6 },
+  banditbul: { r: 110, k: 0.5 },
+};
+
+export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions): Renderer {
+  const g = canvas.getContext('2d', { alpha: false, desynchronized: true })!;
+  const camera = new Camera();
+  const light = new LightBuffer();
+  const ground = new GroundCache();
+  const stats: RenderStats = { drawMs: 0, items: 0, lights: 0, groundBakeMs: 0 };
+
+  const sh: Shared = {
+    bank: opts.bank,
+    rigs: opts.rigs,
+    kit: opts.kit,
+    settings: opts.settings,
+    time: 0,
+    frame: 0,
+    canvasW: 1,
+    canvasH: 1,
+    scene: new Scene(),
+    flips: new FlipCache(),
+    rots: new RotCache(),
+    shadows: new ShadowCache(),
+    pickups: new PickupSprites(),
+    light,
+    ground,
+    ambient: GROUND_AMBIENT.yard!,
+    font: opts.font ?? "'Pretendard Variable', Pretendard, system-ui, sans-serif",
+  };
+
+  let grain: HTMLCanvasElement | null = null;
+  let dawnEdge: HTMLCanvasElement | null = null;
+  let sized = false;
+  let freezeT = 0;
+  let arenaKey = '';
+  let biome: BiomeLook | null = null;
+  let arena: Arena | null = null;
+  const flashes: Flash[] = [];
+  const layers: RenderLayer[] = [];
+
+  const ent = createEntityLayers(sh);
+  const projectiles = createProjectileLayer(sh);
+  const markers = createMarkerLayer(sh);
+
+  const keyOf = (a: Arena): string => `${a.ground}|${a.seed}|${a.w}|${a.h}`;
+
+  function rebuildGround(): void {
+    if (!biome || !arena) return;
+    sh.ambient = biome.ambient;
+    light.setAmbient(biome.ambient);
+    ground.build(biome.ground, arena, biome.ambient, camera.scale);
+    stats.groundBakeMs = ground.bakeMs;
+    camera.setBounds(arena.w, arena.h);
+  }
+
+  // ── 붙박이 층 ─────────────────────────────────────────────────────────────
+
+  const groundLayer: RenderLayer = {
+    order: LAYER.GROUND,
+    space: 'screen',
+    draw(c, _world, cam) {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      ground.draw(c, cam, sh.canvasW, sh.canvasH);
+    },
+  };
+
+  const zoneLayer: RenderLayer = {
+    order: LAYER.ZONES,
+    space: 'world',
+    draw(c, world, cam) {
+      const zs = world.zones;
+      const reduce = sh.settings().reduceFlash;
+      // 밤손님의 장판을 먼저, 닭의 장판을 그 위에
+      for (let team = 0; team <= 1; team++) {
+        for (let i = 0; i < zs.length; i++) {
+          const z = zs[i]!;
+          if (z.dead || z.team !== team) continue;
+          if (!cam.sees(z.x, z.y, zoneReach(z.shape) + 16)) continue;
+          drawZone(c, z, sh.time, reduce);
+        }
+      }
+      c.globalAlpha = 1;
+    },
+  };
+
+  const lightLayer: RenderLayer = {
+    order: LAYER.LIGHT,
+    space: 'screen',
+    draw(c, world, cam, alpha, dt) {
+      const t = sh.time;
+      const plan = ground.plan;
+      light.begin(cam, world.combat.dawn);
+      if (plan) {
+        light.mist(cam, plan.mist, sh.ambient.fog, t);
+        const sl = plan.lights;
+        for (let i = 0; i < sl.length; i++) {
+          const l = sl[i]!;
+          if (!cam.sees(l.x, l.y, l.r)) continue;
+          const f = l.flicker ? 1 - l.flicker * (0.5 + 0.5 * Math.sin(t * 7.3 + i * 2.7) * Math.sin(t * 3.1 + i)) : 1;
+          light.point(l.x, l.y, l.r, l.color, l.strength * f);
+        }
+      }
+
+      // 장판: 꼴 그대로 바닥이 밝아진다
+      const zs = world.zones;
+      for (let i = 0; i < zs.length; i++) {
+        const z = zs[i]!;
+        if (z.dead) continue;
+        const gl = zoneGlow(z);
+        if (!gl || !cam.sees(z.x, z.y, zoneReach(z.shape))) continue;
+        light.shape(gl.warm ? WARM_LIGHT : COOL_LIGHT, gl.strength, z.shape.kind === 'ring', (lg) => {
+          lg.translate(z.x, z.y);
+          if (z.angle !== 0) lg.rotate(z.angle);
+          traceZone(lg, z.shape, gl.fill);
+        });
+      }
+
+      // 몸들: 밤손님의 빛, 울음을 모으는 닭, 우두머리
+      const items = sh.scene.items;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i]!;
+        if (it.kind === Kind.Player) {
+          const p = it.ref as WorldView['players'][number];
+          light.point(it.x, it.y, LIGHT_PLAYER, sh.ambient.light, p.downed ? 0.45 : 1);
+        } else if (it.kind === Kind.Enemy) {
+          const e = it.ref as WorldView['enemies'][number];
+          if (e.crow > 0.02) light.point(it.x, it.y, 60 + e.crow * 80, P.dawn, 0.25 + e.crow * 0.6);
+          if (e.boss) light.point(it.x, it.y, e.def.look.size * e.scale * 1.5, '#ffe2c0', 0.4);
+        } else if (it.kind === Kind.Ally) {
+          const a = it.ref as WorldView['allies'][number];
+          const al = ALLY_LIGHT[a.def.rig];
+          if (al) light.point(it.x, it.y, al.r, COOL_LIGHT, al.k);
+          else light.point(it.x, it.y, 64, COOL_LIGHT, 0.28);
+        } else {
+          const p = it.ref as WorldView['props'][number];
+          const pl = PROP_LIGHT[p.defId];
+          if (pl) light.point(p.x, p.y - pl.h, pl.r, WARM_LIGHT, pl.k * (0.9 + 0.1 * Math.sin(t * 6 + p.id)));
+        }
+      }
+
+      // 빛나는 탄: 많을 때는 고르게 솎는다 (id 로 정해서 깜빡이지 않게)
+      const v = cam.view;
+      const ps = world.projectiles;
+      let glowing = 0;
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i]!;
+        if (!p.dead && (p.def.look.glow ?? 0) > 0.05) glowing++;
+      }
+      const keep = glowing > BULLET_LIGHT_BUDGET ? BULLET_LIGHT_BUDGET / glowing : 1;
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i]!;
+        if (p.dead) continue;
+        const glow = p.def.look.glow ?? 0;
+        if (glow <= 0.05) continue;
+        if (keep < 1 && idPhase(p.id) > keep) continue;
+        const x = p.px + (p.x - p.px) * alpha;
+        const y = p.py + (p.y - p.py) * alpha - p.z;
+        if (x < v.x0 - 80 || x > v.x1 + 80 || y < v.y0 - 80 || y > v.y1 + 80) continue;
+        light.point(x, y, 22 + glow * 46 + p.radius * 1.5, p.team === 1 ? WARM_LIGHT : COOL_LIGHT, (0.26 + glow * 0.5) / Math.sqrt(keep < 1 ? keep * 1.6 : 1));
+      }
+
+      // 줍는 것: 희미하게
+      const pk = world.pickups;
+      let grains = 0;
+      for (let i = 0; i < pk.length; i++) if (!pk[i]!.dead && pk[i]!.kind === 'xp') grains++;
+      const keepXp = grains > XP_LIGHT_BUDGET ? XP_LIGHT_BUDGET / grains : 1;
+      for (let i = 0; i < pk.length; i++) {
+        const p = pk[i]!;
+        if (p.dead) continue;
+        if (p.x < v.x0 - 50 || p.x > v.x1 + 50 || p.y < v.y0 - 50 || p.y > v.y1 + 50) continue;
+        if (p.kind === 'xp') {
+          if (keepXp < 1 && idPhase(p.id) > keepXp) continue;
+          light.point(p.x, p.y, 22, '#ffe2a0', 0.22);
+        } else {
+          light.point(p.x, p.y, p.kind === 'coin' ? 26 : 50, '#ffe2a0', p.kind === 'coin' ? 0.24 : 0.4);
+        }
+      }
+
+      light.drawPulses(dt);
+      stats.lights = light.count;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      light.composite(c, sh.canvasW, sh.canvasH);
+    },
+  };
+
+  const washLayer: RenderLayer = {
+    order: LAYER.WASH,
+    space: 'world',
+    draw(c, world, cam, _alpha, dt) {
+      const reduce = sh.settings().reduceFlash;
+      // 거짓 새벽의 장판: 바닥보다 더 밝게, 넘치게
+      const zs = world.zones;
+      let any = false;
+      for (let i = 0; i < zs.length; i++) {
+        const z = zs[i]!;
+        if (z.dead || z.visual !== 'dawn' || z.team !== 1 || z.age < z.delay) continue;
+        if (!cam.sees(z.x, z.y, zoneReach(z.shape))) continue;
+        if (!any) {
+          any = true;
+          c.globalCompositeOperation = 'lighter';
+          c.fillStyle = P.dawn;
+        }
+        c.save();
+        c.translate(z.x, z.y);
+        if (z.angle !== 0) c.rotate(z.angle);
+        c.globalAlpha = (reduce ? 0.12 : 0.24) * (z.duration > 0 ? Math.min(1, (z.delay + z.duration - z.age) / 0.3) : Math.max(0.3, z.pulse));
+        c.beginPath();
+        traceZone(c, z.shape);
+        if (z.shape.kind === 'ring') c.fill('evenodd');
+        else c.fill();
+        c.restore();
+      }
+
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      // 싸움터 전체의 거짓 새벽: 가장자리에서 누런 빛이 밀려든다
+      const dawn = world.combat.dawn;
+      if (dawn > 0.02 && dawnEdge) {
+        c.globalCompositeOperation = 'lighter';
+        const beat = dawn > 0.7 ? 0.06 * Math.sin(sh.time * 9) : 0;
+        c.globalAlpha = Math.min(1, Math.pow(dawn, 1.35) * (reduce ? 0.6 : 0.95) + beat);
+        if (dawnEdge.width === sh.canvasW) c.drawImage(dawnEdge, 0, 0);
+        else c.drawImage(dawnEdge, 0, 0, sh.canvasW, sh.canvasH);
+        c.globalAlpha = dawn * 0.09;
+        c.fillStyle = P.dawn;
+        c.fillRect(0, 0, sh.canvasW, sh.canvasH);
+      }
+      c.globalCompositeOperation = 'source-over';
+
+      // 번쩍임
+      for (let i = flashes.length - 1; i >= 0; i--) {
+        const f = flashes[i]!;
+        f.t += dt;
+        const k = 1 - f.t / f.life;
+        if (k <= 0) {
+          flashes.splice(i, 1);
+          continue;
+        }
+        c.globalAlpha = Math.min(0.85, f.strength * k * k * (reduce ? 0.3 : 1));
+        c.fillStyle = f.color;
+        c.fillRect(0, 0, sh.canvasW, sh.canvasH);
+      }
+      c.globalAlpha = 1;
+    },
+  };
+
+  const grainLayer: RenderLayer = {
+    order: LAYER.GRAIN,
+    space: 'screen',
+    draw(c) {
+      if (!grain) return;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(grain, 0, 0);
+    },
+  };
+
+  function addLayer(layer: RenderLayer): () => void {
+    layers.push(layer);
+    layers.sort((a, b) => a.order - b.order);
+    return () => {
+      const i = layers.indexOf(layer);
+      if (i >= 0) layers.splice(i, 1);
+    };
+  }
+
+  addLayer(groundLayer);
+  addLayer(zoneLayer);
+  addLayer(ent.shadows);
+  addLayer(ent.entities);
+  addLayer(lightLayer);
+  addLayer(projectiles);
+  addLayer(markers);
+  addLayer(washLayer);
+  addLayer(grainLayer);
+
+  function clearScaleCaches(): void {
+    sh.rots.clear();
+    sh.shadows.clear();
+    sh.pickups.clear();
+    ent.reset();
+    markers.reset();
+    projectiles.reset();
+  }
+
+  function resize(): void {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = canvas.clientWidth || window.innerWidth;
+    const cssH = canvas.clientHeight || window.innerHeight;
+    const w = Math.max(1, Math.round(cssW * dpr));
+    const h = Math.max(1, Math.round(cssH * dpr));
+    const before = camera.scale;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    const changed = !sized || w !== sh.canvasW || h !== sh.canvasH;
+    sh.canvasW = w;
+    sh.canvasH = h;
+    camera.setViewport(cssW, cssH, dpr);
+    if (changed) {
+      light.resize(w, h, dpr);
+      grain = bakeGrain(w, h, dpr);
+      dawnEdge = bakeDawnEdge(light.canvas.width, light.canvas.height);
+    }
+    if (!sized || Math.abs(before - camera.scale) > 1e-6) {
+      clearScaleCaches();
+      rebuildGround();
+    }
+    sized = true;
+  }
+
+  function setBiome(b: BiomeLook, a: Arena): void {
+    if (!sized) resize();
+    biome = b;
+    arena = a;
+    arenaKey = keyOf(a);
+    ent.reset();
+    projectiles.reset();
+    light.clearPulses();
+    flashes.length = 0;
+    rebuildGround();
+    camera.cut();
+  }
+
+  function draw(world: WorldView, alpha: number, dt: number): void {
+    if (!sized) resize();
+    if (freezeT > 0) {
+      freezeT -= dt;
+      if (freezeT > 0) return;
+    }
+    const t0 = performance.now();
+
+    // 싸움터가 바뀌었는데 알려 주지 않았으면 스스로 굽는다
+    const a = world.arena;
+    if (keyOf(a) !== arenaKey) {
+      const def = Biomes.find(a.biomeId);
+      setBiome({ ground: a.ground, ambient: def?.ambient ?? GROUND_AMBIENT[a.ground] ?? GROUND_AMBIENT.yard! }, a);
+    }
+
+    sh.time += dt;
+    sh.frame++;
+
+    let lp: WorldView['players'][number] | undefined;
+    for (let i = 0; i < world.players.length; i++) {
+      if (world.players[i]!.local) {
+        lp = world.players[i];
+        break;
+      }
+    }
+    lp ??= world.players[0];
+    if (lp) {
+      const x = lp.px + (lp.x - lp.px) * alpha;
+      const y = lp.py + (lp.y - lp.py) * alpha;
+      camera.follow(x, y, lp.aim, lp.alive && !lp.downed ? lp.aimDist : 0, dt);
+    }
+    camera.update(dt, sh.settings().shake);
+    sh.scene.build(world, camera, alpha);
+    stats.items = sh.scene.items.length;
+
+    const s = camera.scale;
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i]!;
+      if (layer.space === 'world') g.setTransform(s, 0, 0, s, camera.tx, camera.ty);
+      else g.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      layer.draw(g, world, camera, alpha, dt);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    stats.drawMs = performance.now() - t0;
+  }
+
+  return {
+    camera,
+    stats,
+    resize,
+    draw,
+    addLayer,
+    setBiome,
+    freeze(seconds: number) {
+      freezeT = Math.max(freezeT, seconds);
+    },
+    get frozen() {
+      return freezeT > 0;
+    },
+    setBank(bank: SpriteBank) {
+      sh.bank = bank;
+      sh.flips.clear();
+      sh.rots.clear();
+      projectiles.reset();
+    },
+    get pixelScale() {
+      if (!sized) resize();
+      return camera.scale;
+    },
+    shake(amount: number) {
+      camera.addShake(amount);
+    },
+    decal(x: number, y: number, kind: DecalKind, o?: DecalOpts) {
+      ground.decal(x, y, kind, o);
+    },
+    flash(color: Color, strength: number, seconds = 0.18) {
+      if (flashes.length >= 6) flashes.shift();
+      flashes.push({ color, strength, t: 0, life: Math.max(0.03, seconds) });
+    },
+    lightPulse(x: number, y: number, radius: number, color: Color, strength: number, seconds = 0.25) {
+      light.pulse(x, y, radius, color, strength, seconds);
+    },
+    destroy() {
+      layers.length = 0;
+      ground.dispose();
+      sh.flips.clear();
+      clearScaleCaches();
+      grain = null;
+      dawnEdge = null;
+    },
+  };
+}

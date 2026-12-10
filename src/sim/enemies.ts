@@ -1,0 +1,1042 @@
+/**
+ * 닭: 생성, 걸음새, 무리 속 거리 두기, 공격 상태 기계(전조 → 실행 → 굳음 → 재사용), 울음, 닿는 피해.
+ * 판단과 이동은 방장에서만 돈다. 닿는 피해는 어느 기기에서든 "이 기기의 밤손님"에 대해 돈다.
+ */
+import { TAU } from '@/core/math';
+import type { Anim } from '@/render/look';
+import { P } from '@/render/palette';
+import { Enemies } from './registry';
+import { DT } from './types';
+import type { AttackSpec, EnemyDef, MoveSpec, SpawnOpts, StatusApply } from './types';
+import { SB_FREEZE, SB_STUN, ST_CROW, ST_EXEC, ST_MOVE, ST_RECOVER, ST_WINDUP } from './internal';
+import type { SimEnemy } from './internal';
+import { clampToArena, pushOutOfProps } from './arena';
+import { applyStatus, hurtPlayer, killEnemy, SRC_ENV, strikePlayers, tickStatuses, vanishEnemy } from './damage';
+import { applyAffix, joinFlock } from './flocks';
+import { Affixes } from './registry';
+import { patternTime, startPattern } from './patterns';
+import { hitProp } from './projectiles';
+import { createEnemyZone } from './zones';
+import { updateBoss } from './boss';
+import { directorOnCrow } from './director';
+import type { World } from './world';
+
+export const MIN_WINDUP = 0.35;
+const KDECAY = Math.exp(-8 * DT);
+const IDECAY = Math.exp(-5 * DT);
+const SEP_SPEED = 120;
+const HOP_TIME = 0.26;
+const TAUNT_RANGE = 260;
+const TOUCH_LOCKOUT = 0.5;
+const DEFAULT_SPAWN_T = 0.6;
+const CROW_BUFF_TIME = 4;
+const DAWN_SWEEP_TIME = 0.5;
+const COS60 = 0.5;
+const SIN60 = 0.8660254;
+
+export function setAnim(e: SimEnemy, anim: Anim): void {
+  if (e.anim !== anim) {
+    e.anim = anim;
+    e.animT = 0;
+  }
+}
+
+/** 닭 객체를 만들어 월드에 넣는다. 배율·무리·수식어는 부르는 쪽이 정한다 */
+export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: number, spawnT: number, elite: boolean): SimEnemy {
+  const attacks = def.attacks !== undefined && def.attacks.length > 0 ? def.attacks : null;
+  const cds: number[] = [];
+  if (attacks !== null) for (const a of attacks) cds.push(a.warmup ?? w.rng.range(0.8, 2.4));
+  const e: SimEnemy = {
+    id: w.newId(),
+    x,
+    y,
+    px: x,
+    py: y,
+    vx: 0,
+    vy: 0,
+    radius: def.radius,
+    defId: def.id,
+    def,
+    kx: 0,
+    ky: 0,
+    facing: x > 0 ? -1 : 1,
+    hp,
+    maxHp: hp,
+    anim: 'spawn',
+    animT: 0,
+    flockId: -1,
+    rank: 0,
+    leader: false,
+    promotions: 0,
+    affixes: [],
+    elite,
+    boss: null,
+    statuses: {},
+    targetId: -1,
+    spawnT,
+    crow: 0,
+    flashT: 0,
+    scale: 1,
+    flying: def.flying === true,
+    dead: false,
+    auth: w.isHost,
+    data: {},
+    mass: def.mass ?? 1,
+    baseSpeed: def.speed * w.speedMul,
+    dmgMul: 1,
+    wantX: 0,
+    wantY: 0,
+    ix: 0,
+    iy: 0,
+    attacks,
+    cds,
+    state: ST_MOVE,
+    stateT: 0,
+    atk: 0,
+    atkAngle: 0,
+    atkX: 0,
+    atkY: 0,
+    atkHit: 0,
+    fromX: x,
+    fromY: y,
+    script: null,
+    scriptWait: 0,
+    teleZone: null,
+    touchCd: 0,
+    afflicted: 0,
+    burnAcc: 0,
+    poisonAcc: 0,
+    chillImmune: 0,
+    buffT: 0,
+    buffMul: 1,
+    phase: w.rng.next() * TAU,
+    moveT: 0,
+    moveA: 0,
+    moveS: 0,
+    avoidT: 0,
+    avoidDir: 1,
+    sepX: 0,
+    sepY: 0,
+    crowing: false,
+    crowRate: 0,
+    crowRadius: 0,
+    crowDamage: 0,
+    crowBuff: 0,
+    crier: false,
+    fleeT: 0,
+    affixDefs: [],
+    bossRun: null,
+    lastHitSlot: -1,
+    flock: null,
+    emitting: 0,
+    summonerId: -1,
+    hasAim: false,
+    aimX: 0,
+    aimY: 0,
+    taunt: null,
+    airborne: false,
+    bumped: false,
+  };
+  w.enemies.push(e);
+  w.enemyById.set(e.id, e);
+  w.liveEnemies++;
+  return e;
+}
+
+/**
+ * 닭 한 마리를 내보낸다 (방장). 한도(maxEnemies)를 넘으면 null.
+ * 체력에는 길목 배율이, 속도에는 속도 배율이 곱해진다.
+ */
+export function spawnEnemy(w: World, defId: string, x: number, y: number, opts?: SpawnOpts): SimEnemy | null {
+  if (!w.isHost || w.liveEnemies >= w.maxEnemies) return null;
+  const def = Enemies.get(defId);
+  const hp = def.hp * w.hpMul * (opts?.hpMul ?? 1);
+  const e = makeEnemy(w, def, x, y, hp, opts?.spawnT ?? DEFAULT_SPAWN_T, opts?.elite ?? def.tier === 'elite');
+  if (!e.flying) pushOutOfProps(w, e, e.radius);
+  clampToArena(w.arena, e, e.radius);
+  e.px = e.x;
+  e.py = e.y;
+  if (opts?.flockId !== undefined) {
+    const f = w.flocks.find((q) => q.id === opts.flockId);
+    if (f) joinFlock(f, e);
+  }
+  if (opts?.affixes) {
+    for (const id of opts.affixes) {
+      const a = Affixes.find(id);
+      if (a) applyAffix(w, e, a);
+    }
+  }
+  w.emitShared('spawnPoof', e.x, e.y, undefined, def.look.size / 30, undefined, e.id);
+  if (def.onSpawn !== undefined) def.onSpawn(e, w.ectx);
+  announceSpawn(w, e);
+  return e;
+}
+
+export function announceSpawn(w: World, e: SimEnemy): void {
+  if (!w.outbox.enabled) return;
+  w.outbox.enemySpawns.push({
+    id: e.id,
+    defId: e.defId,
+    boss: e.boss !== null,
+    x: e.x,
+    y: e.y,
+    maxHp: e.maxHp,
+    flockId: e.flockId,
+    rank: e.rank,
+    leader: e.leader,
+    elite: e.elite,
+    affixes: e.affixes.slice(),
+    scale: e.scale,
+    spawnT: e.spawnT,
+  });
+}
+
+/**
+ * 닭의 근접 판정. 피해에 길목 위협 배율과 수식어 배율을 곱해 이 기기의 밤손님을 때리고,
+ * 함께하기라면 다른 기기도 같은 판정을 하도록 알린다. 맞은 슬롯 비트를 돌려준다.
+ */
+export function strike(
+  w: World,
+  e: SimEnemy | null,
+  x: number,
+  y: number,
+  r: number,
+  damage: number,
+  status: readonly StatusApply[] | null,
+  skip = 0,
+  announce = true,
+): number {
+  const dmg = damage * w.threat * (e !== null ? e.dmgMul : 1);
+  const id = e !== null ? e.id : -1;
+  const defId = e !== null ? e.defId : null;
+  if (announce && w.outbox.enabled) {
+    w.outbox.strikes.push({
+      x,
+      y,
+      r,
+      damage: dmg,
+      status: status ? status.map((s) => ({ id: s.id, power: s.power, duration: s.duration, stacks: s.stacks ?? 0 })) : null,
+      attackerId: id,
+      attacker: defId,
+    });
+  }
+  return strikePlayers(w, x, y, r, dmg, status, id, defId, skip);
+}
+
+// ── 표적 ────────────────────────────────────────────────────────────────────
+
+function acquire(w: World, e: SimEnemy): void {
+  let best = -1;
+  let bd = Infinity;
+  const ps = w.players;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (!p.alive || p.downed) continue;
+    const d = (p.x - e.x) * (p.x - e.x) + (p.y - e.y) * (p.y - e.y);
+    if (d < bd) {
+      bd = d;
+      best = p.slot;
+    }
+  }
+  e.targetId = best;
+  e.taunt = null;
+  const taunts = w.taunts;
+  if (taunts.length > 0) {
+    let td = TAUNT_RANGE * TAUNT_RANGE;
+    for (let i = 0; i < taunts.length; i++) {
+      const a = taunts[i];
+      if (a.dead) continue;
+      const d = (a.x - e.x) * (a.x - e.x) + (a.y - e.y) * (a.y - e.y);
+      if (d < td) {
+        td = d;
+        e.taunt = a;
+      }
+    }
+  }
+}
+
+function refreshAim(w: World, e: SimEnemy): void {
+  const t = e.taunt;
+  if (t !== null) {
+    if (!t.dead) {
+      e.aimX = t.x;
+      e.aimY = t.y;
+      e.hasAim = true;
+      return;
+    }
+    e.taunt = null;
+  }
+  const p = e.targetId >= 0 ? w.bySlot[e.targetId] : null;
+  if (p && p.alive && !p.downed) {
+    e.aimX = p.x;
+    e.aimY = p.y;
+    e.hasAim = true;
+  } else {
+    e.hasAim = false;
+    e.targetId = -1;
+  }
+}
+
+// ── 걸음새 ──────────────────────────────────────────────────────────────────
+
+function wander(w: World, e: SimEnemy, sp: number): void {
+  e.moveT -= DT;
+  if (e.moveT <= 0) {
+    e.moveA = w.rng.angle();
+    e.moveT = w.rng.range(0.9, 2.2);
+  }
+  e.wantX = Math.cos(e.moveA) * sp;
+  e.wantY = Math.sin(e.moveA) * sp;
+}
+
+/** 걸음새 기본형대로 이번 틱의 이동 의도를 정한다 (닭·우두머리 공용) */
+export function presetMove(w: World, e: SimEnemy, m: MoveSpec, mul: number): void {
+  const sp = w.speedOf(e) * mul;
+  if (m.kind === 'static') return;
+  if (!e.hasAim || m.kind === 'wander') {
+    wander(w, e, sp * 0.5);
+    return;
+  }
+  const dx = e.aimX - e.x;
+  const dy = e.aimY - e.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d;
+  const uy = dy / d;
+  switch (m.kind) {
+    case 'chase':
+      if (d > 6) {
+        e.wantX = ux * sp;
+        e.wantY = uy * sp;
+      }
+      break;
+    case 'swarm': {
+      const j = (m.jitter ?? 0.6) * Math.sin(w.time * 3.1 + e.phase);
+      const vx = ux - uy * j;
+      const vy = uy + ux * j;
+      const l = Math.hypot(vx, vy) || 1;
+      e.wantX = (vx / l) * sp;
+      e.wantY = (vy / l) * sp;
+      break;
+    }
+    case 'keepRange':
+      if (d < m.min) {
+        e.wantX = -ux * sp;
+        e.wantY = -uy * sp;
+      } else if (d > m.max) {
+        e.wantX = ux * sp;
+        e.wantY = uy * sp;
+      } else if (m.strafe === true) {
+        const dir = e.phase > Math.PI ? 1 : -1;
+        e.wantX = -uy * dir * sp * 0.7;
+        e.wantY = ux * dir * sp * 0.7;
+      }
+      break;
+    case 'orbit': {
+      const err = (d - m.radius) / 80;
+      const k = err > 1 ? 1 : err < -1 ? -1 : err;
+      const dir = e.phase > Math.PI ? 1 : -1;
+      const t = 1 - Math.abs(k) * 0.6;
+      const vx = -uy * dir * t + ux * k;
+      const vy = ux * dir * t + uy * k;
+      const l = Math.hypot(vx, vy) || 1;
+      e.wantX = (vx / l) * sp;
+      e.wantY = (vy / l) * sp;
+      break;
+    }
+    case 'hop':
+      if (e.moveS > 0) {
+        e.moveS -= DT;
+        const hs = (m.dist / HOP_TIME) * (sp / (e.baseSpeed || 1));
+        e.wantX = Math.cos(e.moveA) * hs;
+        e.wantY = Math.sin(e.moveA) * hs;
+      } else {
+        e.moveT -= DT;
+        if (e.moveT <= 0) {
+          e.moveA = Math.atan2(dy, dx) + w.rng.range(-0.25, 0.25);
+          e.moveS = HOP_TIME;
+          e.moveT = m.interval * w.rng.range(0.85, 1.15);
+        }
+      }
+      break;
+    case 'zigzag': {
+      const side = Math.sin(((w.time + e.phase) / m.period) * TAU) >= 0 ? 1 : -1;
+      const lat = m.width / (m.period * 0.5);
+      const vx = ux * sp - uy * side * lat;
+      const vy = uy * sp + ux * side * lat;
+      const l = Math.hypot(vx, vy) || 1;
+      e.wantX = (vx / l) * sp;
+      e.wantY = (vy / l) * sp;
+      break;
+    }
+    case 'flee':
+      e.wantX = -ux * sp;
+      e.wantY = -uy * sp;
+      break;
+    case 'ambush':
+      if (e.moveS === 0) {
+        if (d < m.wake) e.moveS = 1;
+      } else if (d > 6) {
+        e.wantX = ux * sp * 1.25;
+        e.wantY = uy * sp * 1.25;
+      }
+      break;
+  }
+}
+
+// ── 공격 ────────────────────────────────────────────────────────────────────
+
+function summoned(w: World, e: SimEnemy): number {
+  let n = 0;
+  const arr = w.enemies;
+  for (let i = 0; i < arr.length; i++) if (!arr[i].dead && arr[i].summonerId === e.id) n++;
+  return n;
+}
+
+function fits(w: World, e: SimEnemy, a: AttackSpec, d: number): boolean {
+  const r = a.range;
+  if (r !== undefined && (d < r[0] || d > r[1])) return false;
+  switch (a.kind) {
+    case 'charge':
+      return r !== undefined || (d > 70 && d <= a.dist * 0.9);
+    case 'leap':
+      return r !== undefined || (d > 80 && d <= (a.maxDist ?? 320));
+    case 'slam':
+      return r !== undefined || d <= a.radius * 0.8;
+    case 'burst':
+      return r !== undefined || d <= a.radius * 0.7;
+    case 'shoot':
+      return r !== undefined || d <= 640;
+    case 'summon':
+      return summoned(w, e) + a.count <= (a.max ?? 8);
+    case 'lay':
+      return summoned(w, e) < (a.max ?? 4);
+    default:
+      return true;
+  }
+}
+
+function chooseAttack(w: World, e: SimEnemy): void {
+  if (!e.hasAim) return;
+  const attacks = e.attacks!;
+  const cds = e.cds;
+  const d = Math.hypot(e.aimX - e.x, e.aimY - e.y);
+  let total = 0;
+  for (let k = 0; k < attacks.length; k++) {
+    if (cds[k] > 0) continue;
+    if (fits(w, e, attacks[k], d)) total += attacks[k].weight ?? 1;
+  }
+  if (total <= 0) return;
+  let r = w.rng.next() * total;
+  for (let k = 0; k < attacks.length; k++) {
+    if (cds[k] > 0) continue;
+    const a = attacks[k];
+    if (!fits(w, e, a, d)) continue;
+    r -= a.weight ?? 1;
+    if (r < 0) {
+      startWindup(w, e, k);
+      return;
+    }
+  }
+}
+
+function telegraph(w: World, e: SimEnemy, a: AttackSpec, windup: number): void {
+  switch (a.kind) {
+    case 'charge':
+      e.teleZone = createEnemyZone(
+        w,
+        e,
+        {
+          x: e.x,
+          y: e.y,
+          angle: e.atkAngle,
+          shape: { kind: 'line', len: a.dist, width: e.radius * 2 + 6 },
+          visual: 'telegraph',
+          delay: windup,
+          duration: 0,
+          damage: 0,
+        },
+        true,
+      );
+      break;
+    case 'leap': {
+      const max = a.maxDist ?? 320;
+      let dx = e.aimX - e.x;
+      let dy = e.aimY - e.y;
+      const d = Math.hypot(dx, dy);
+      if (d > max) {
+        dx = (dx / d) * max;
+        dy = (dy / d) * max;
+      }
+      e.atkX = e.x + dx;
+      e.atkY = e.y + dy;
+      const hw = w.arena.w / 2 - e.radius;
+      const hh = w.arena.h / 2 - e.radius;
+      e.atkX = e.atkX < -hw ? -hw : e.atkX > hw ? hw : e.atkX;
+      e.atkY = e.atkY < -hh ? -hh : e.atkY > hh ? hh : e.atkY;
+      e.teleZone = createEnemyZone(
+        w,
+        null,
+        { x: e.atkX, y: e.atkY, shape: { kind: 'circle', r: a.radius }, visual: 'telegraph', delay: windup + a.airtime, duration: 0, damage: 0 },
+        true,
+      );
+      break;
+    }
+    case 'slam':
+      e.teleZone = createEnemyZone(
+        w,
+        e,
+        { x: e.x, y: e.y, shape: { kind: 'circle', r: a.radius }, visual: 'telegraph', delay: windup, duration: 0, damage: 0, follow: true },
+        true,
+      );
+      break;
+    case 'burst':
+      e.teleZone = createEnemyZone(
+        w,
+        e,
+        { x: e.x, y: e.y, shape: { kind: 'circle', r: a.radius }, visual: 'telegraph', delay: windup + a.fuse, duration: 0, damage: 0, follow: true },
+        true,
+      );
+      break;
+    default:
+      break;
+  }
+}
+
+function startWindup(w: World, e: SimEnemy, k: number): void {
+  const a = e.attacks![k];
+  const windup = Math.max(MIN_WINDUP, a.windup);
+  e.atk = k;
+  e.state = ST_WINDUP;
+  e.stateT = windup;
+  e.atkHit = 0;
+  e.atkAngle = Math.atan2(e.aimY - e.y, e.aimX - e.x);
+  e.atkX = e.aimX;
+  e.atkY = e.aimY;
+  e.facing = e.aimX >= e.x ? 1 : -1;
+  setAnim(e, 'windup');
+  telegraph(w, e, a, windup);
+}
+
+function finishAttack(e: SimEnemy): void {
+  const a = e.attacks !== null ? e.attacks[e.atk] : undefined;
+  if (a !== undefined) {
+    e.cds[e.atk] = a.cooldown;
+    e.stateT = a.recover ?? 0.3;
+  } else {
+    e.stateT = 0.3;
+  }
+  e.state = ST_RECOVER;
+  e.script = null;
+  e.airborne = false;
+  e.teleZone = null;
+  setAnim(e, 'idle');
+}
+
+/** 울음을 모으기 시작한다: 머리 위 게이지(e.crow)와 바닥의 자라는 고리 */
+export function beginCrow(w: World, e: SimEnemy, charge: number, radius: number, damage: number, buff: number): void {
+  e.crowing = true;
+  e.crow = 0.001;
+  e.crowRate = w.mods.crowSpeed / Math.max(0.2, charge);
+  e.crowRadius = radius;
+  e.crowDamage = damage;
+  e.crowBuff = buff;
+  setAnim(e, 'crow');
+  w.emitShared('crowCharge', e.x, e.y, undefined, radius, undefined, e.id);
+  e.teleZone = createEnemyZone(
+    w,
+    e,
+    { x: e.x, y: e.y, shape: { kind: 'ring', r: 10, width: 10 }, visual: 'telegraph', delay: charge, duration: 0, damage: 0, follow: true },
+    true,
+  );
+}
+
+/** 울음 게이지를 한 틱 올린다. 다 찼으면 true */
+export function chargeCrow(e: SimEnemy): boolean {
+  e.crow += e.crowRate * DT;
+  const z = e.teleZone;
+  if (z !== null) {
+    // 고리는 게이지만큼 자라고, 전조의 "차오름"도 게이지를 따른다
+    if (z.shape.kind === 'ring') z.shape.r = 10 + (e.crowRadius - 10) * Math.min(1, e.crow);
+    z.age = Math.min(0.98, e.crow) * z.delay;
+  }
+  return e.crow >= 1;
+}
+
+/** 울음이 끝났거나 끊겼다 */
+export function endCrow(e: SimEnemy): void {
+  e.crowing = false;
+  e.crow = 0;
+  if (e.teleZone !== null) {
+    e.teleZone.dead = true;
+    e.teleZone = null;
+  }
+}
+
+/** 거짓 새벽: 퍼지는 고리가 훑고 간 밤손님을 태우고, 범위 안의 닭을 북돋운다 */
+export function crowRelease(w: World, e: SimEnemy): void {
+  const radius = e.crowRadius;
+  w.emitShared('crowRelease', e.x, e.y, undefined, radius, undefined, e.id);
+  const z = createEnemyZone(
+    w,
+    e,
+    {
+      x: e.x,
+      y: e.y,
+      shape: { kind: 'ring', r: 0, width: 30 },
+      visual: 'dawn',
+      color: P.dawn,
+      delay: 0,
+      duration: DAWN_SWEEP_TIME,
+      damage: e.crowDamage,
+      grow: radius / DAWN_SWEEP_TIME,
+    },
+    true,
+  );
+  z.sweep = true;
+  if (e.crowBuff > 0) {
+    const list = w.acquireList();
+    const n = w.grid.query(e.x, e.y, radius, list);
+    for (let i = 0; i < n; i++) {
+      const o = list[i];
+      if (o === e || o.bossRun !== null) continue;
+      o.buffT = CROW_BUFF_TIME;
+      o.buffMul = 1 + e.crowBuff;
+    }
+    w.releaseList();
+  }
+  endCrow(e);
+  directorOnCrow(w, e);
+}
+
+function execute(w: World, e: SimEnemy): void {
+  const a = e.attacks![e.atk];
+  e.state = ST_EXEC;
+  setAnim(e, 'attack');
+  switch (a.kind) {
+    case 'shoot':
+      startPattern(w, e, a.pattern);
+      e.stateT = patternTime(a.pattern) + 0.15;
+      break;
+    case 'charge':
+      e.stateT = a.dist / Math.max(1, a.speed);
+      w.emitShared('dust', e.x, e.y, undefined, 1, e.atkAngle);
+      break;
+    case 'leap':
+      e.fromX = e.x;
+      e.fromY = e.y;
+      e.stateT = a.airtime;
+      e.airborne = true;
+      setAnim(e, 'fly');
+      break;
+    case 'slam':
+      strike(w, e, e.x, e.y, a.radius, a.damage, a.status ?? null);
+      slamFx(w, e.x, e.y, a.radius);
+      e.stateT = 0.12;
+      break;
+    case 'summon':
+      for (let i = 0; i < a.count; i++) {
+        const ang = w.rng.angle();
+        const r = e.radius + 26 + w.rng.range(0, 30);
+        const s = spawnEnemy(w, a.enemy, e.x + Math.cos(ang) * r, e.y + Math.sin(ang) * r, e.flock !== null ? { flockId: e.flock.id } : undefined);
+        if (s !== null) s.summonerId = e.id;
+      }
+      e.stateT = 0.2;
+      break;
+    case 'crow':
+      e.state = ST_CROW;
+      beginCrow(w, e, a.charge, a.radius, a.damage, a.buff ?? 0.3);
+      break;
+    case 'lay': {
+      const s = spawnEnemy(w, a.enemy, e.x - e.facing * (e.radius + 10), e.y + 4, { spawnT: Math.max(DEFAULT_SPAWN_T, a.hatch) });
+      if (s !== null) s.summonerId = e.id;
+      e.stateT = 0.2;
+      break;
+    }
+    case 'burst':
+      e.stateT = a.fuse;
+      setAnim(e, 'windup');
+      break;
+    case 'zone': {
+      const at = a.at === 'target' ? { x: e.atkX, y: e.atkY } : { x: e.x, y: e.y };
+      createEnemyZone(w, e, { ...a.zone, x: at.x, y: at.y, angle: a.zone.angle ?? e.atkAngle });
+      e.stateT = 0.2;
+      break;
+    }
+    case 'script':
+      e.script = a.run(e, w.ectx);
+      e.scriptWait = 0;
+      e.stateT = Infinity;
+      break;
+  }
+}
+
+function slamFx(w: World, x: number, y: number, r: number): void {
+  createEnemyZone(w, null, { x, y, shape: { kind: 'circle', r }, visual: 'slam', delay: 0, duration: 0, damage: 0 }, true);
+  w.emitShared('dust', x, y, undefined, r / 40);
+  w.emitShared('shake', x, y, undefined, Math.min(0.5, r / 300));
+}
+
+/** 제너레이터 스크립트를 한 틱 돌린다. 아직 남았으면 true */
+export function stepScript(holder: { script: Generator<number, unknown, void> | null; scriptWait: number }): boolean {
+  if (holder.script === null) return false;
+  if (holder.scriptWait > 0) {
+    holder.scriptWait -= DT;
+    if (holder.scriptWait > 1e-6) return true;
+  }
+  const r = holder.script.next();
+  if (r.done === true) {
+    holder.script = null;
+    holder.scriptWait = 0;
+    return false;
+  }
+  const v = r.value as number;
+  holder.scriptWait = v > 0 ? v : 0;
+  return true;
+}
+
+function exec(w: World, e: SimEnemy): void {
+  const a = e.attacks![e.atk];
+  switch (a.kind) {
+    case 'charge': {
+      if (e.bumped) {
+        // 벽에 들이받으면 제풀에 어지럽다
+        w.emitShared('dust', e.x, e.y, undefined, 1.2);
+        finishAttack(e);
+        applyStatus(w, e, 'stun', 1, 0.6, 0, -1);
+        return;
+      }
+      e.wantX = Math.cos(e.atkAngle) * a.speed;
+      e.wantY = Math.sin(e.atkAngle) * a.speed;
+      e.atkHit |= strike(w, e, e.x, e.y, e.radius + 4, a.damage, null, e.atkHit, (w.tick & 3) === 0);
+      break;
+    }
+    case 'leap': {
+      const t = 1 - e.stateT / a.airtime;
+      const k = t < 0 ? 0 : t > 1 ? 1 : t;
+      e.x = e.fromX + (e.atkX - e.fromX) * k;
+      e.y = e.fromY + (e.atkY - e.fromY) * k;
+      if (e.stateT - DT <= 0) {
+        e.x = e.atkX;
+        e.y = e.atkY;
+        e.airborne = false;
+        strike(w, e, e.x, e.y, a.radius, a.damage, null);
+        slamFx(w, e.x, e.y, a.radius);
+      }
+      break;
+    }
+    case 'burst': {
+      if (e.hasAim) {
+        const dx = e.aimX - e.x;
+        const dy = e.aimY - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const sp = w.speedOf(e) * 0.7;
+        e.wantX = (dx / d) * sp;
+        e.wantY = (dy / d) * sp;
+      }
+      if (e.stateT - DT <= 0) {
+        strike(w, e, e.x, e.y, a.radius, a.damage, a.status ?? null);
+        w.emitShared('explode', e.x, e.y, undefined, a.radius);
+        e.teleZone = null;
+        killEnemy(w, e, -1, SRC_ENV);
+        return;
+      }
+      break;
+    }
+    case 'script':
+      if (!stepScript(e)) {
+        finishAttack(e);
+        return;
+      }
+      break;
+    default:
+      break;
+  }
+  e.stateT -= DT;
+  if (e.stateT <= 0) finishAttack(e);
+}
+
+function think(w: World, e: SimEnemy): void {
+  const phase = (w.tick + e.id) % 20;
+  if (phase === 0 || (e.targetId < 0 && phase % 5 === 0)) acquire(w, e);
+  refreshAim(w, e);
+  const cds = e.cds;
+  for (let k = 0; k < cds.length; k++) if (cds[k] > 0) cds[k] -= DT;
+  switch (e.state) {
+    case ST_MOVE: {
+      const f = e.flock;
+      if (f !== null && f.promoteT > 0 && !e.leader) {
+        // 대장을 잃은 무리는 갈 곳을 모른다
+        wander(w, e, w.speedOf(e) * 0.45);
+      } else {
+        presetMove(w, e, e.def.move, 1);
+        if (e.attacks !== null && (w.tick + e.id) % 6 === 0) chooseAttack(w, e);
+      }
+      if (e.state === ST_MOVE) setAnim(e, e.wantX !== 0 || e.wantY !== 0 ? (e.flying ? 'fly' : 'walk') : 'idle');
+      break;
+    }
+    case ST_WINDUP:
+      e.stateT -= DT;
+      if (e.stateT <= 0) execute(w, e);
+      break;
+    case ST_EXEC:
+      exec(w, e);
+      return;
+    case ST_RECOVER:
+      e.stateT -= DT;
+      if (e.stateT <= 0) e.state = ST_MOVE;
+      break;
+    case ST_CROW:
+      if (chargeCrow(e)) {
+        crowRelease(w, e);
+        finishAttack(e);
+      }
+      break;
+  }
+  if (e.hasAim) e.facing = e.aimX >= e.x ? 1 : -1;
+}
+
+// ── 이동 적분 ───────────────────────────────────────────────────────────────
+
+function separate(w: World, e: SimEnemy): void {
+  const list = w.sepScratch;
+  const n = w.grid.query(e.x, e.y, e.radius * 0.8, list);
+  let sx = 0;
+  let sy = 0;
+  let c = 0;
+  for (let k = 0; k < n && c < 6; k++) {
+    const o = list[k];
+    if (o === e || o.spawnT > 0 || o.airborne) continue;
+    let dx = e.x - o.x;
+    let dy = e.y - o.y;
+    let d2 = dx * dx + dy * dy;
+    if (d2 < 0.01) {
+      // 완전히 겹쳤으면 id 로 방향을 정한다 (결정적)
+      dx = ((e.id * 7919) % 13) - 6;
+      dy = ((e.id * 104729) % 11) - 5;
+      d2 = dx * dx + dy * dy || 1;
+    }
+    const d = Math.sqrt(d2);
+    const min = (e.radius + o.radius) * 0.9;
+    if (d >= min) continue;
+    const push = ((min - d) / min) * ((2 * o.mass) / (e.mass + o.mass));
+    sx += (dx / d) * push;
+    sy += (dy / d) * push;
+    c++;
+  }
+  e.sepX = sx * SEP_SPEED;
+  e.sepY = sy * SEP_SPEED;
+}
+
+function integrate(w: World, e: SimEnemy, held: boolean): void {
+  if (e.airborne) {
+    e.vx = (e.x - e.px) / DT;
+    e.vy = (e.y - e.py) / DT;
+    e.kx = 0;
+    e.ky = 0;
+    return;
+  }
+  let vx = e.kx + e.ix;
+  let vy = e.ky + e.iy;
+  if (!held) {
+    let wx = e.wantX;
+    let wy = e.wantY;
+    if (e.avoidT > 0) {
+      e.avoidT -= DT;
+      const s = SIN60 * e.avoidDir;
+      const rx = wx * COS60 - wy * s;
+      wy = wx * s + wy * COS60;
+      wx = rx;
+    }
+    vx += wx;
+    vy += wy;
+  }
+  if (e.bossRun === null) {
+    if (((w.tick + e.id) & 1) === 0) separate(w, e);
+    vx += e.sepX;
+    vy += e.sepY;
+  }
+  e.x += vx * DT;
+  e.y += vy * DT;
+  if (e.kx !== 0 || e.ky !== 0) {
+    e.kx *= KDECAY;
+    e.ky *= KDECAY;
+    if (e.kx * e.kx + e.ky * e.ky < 9) {
+      e.kx = 0;
+      e.ky = 0;
+    }
+  }
+  if (e.ix !== 0 || e.iy !== 0) {
+    e.ix *= IDECAY;
+    e.iy *= IDECAY;
+    if (e.ix * e.ix + e.iy * e.iy < 9) {
+      e.ix = 0;
+      e.iy = 0;
+    }
+  }
+  e.bumped = false;
+  if (!e.flying) {
+    const hit = pushOutOfProps(w, e, e.radius);
+    if (hit !== null) {
+      if (e.bossRun !== null && hit.destructible) {
+        // 우두머리는 장독쯤은 밟고 지나간다
+        hitProp(w, hit, Infinity);
+      } else {
+        e.bumped = true;
+        if (e.avoidT <= 0 && (e.wantX !== 0 || e.wantY !== 0)) {
+          const cross = e.wantX * (e.y - hit.y) - e.wantY * (e.x - hit.x);
+          e.avoidDir = cross >= 0 ? 1 : -1;
+          e.avoidT = 0.3;
+        }
+      }
+    }
+  }
+  if (clampToArena(w.arena, e, e.radius)) e.bumped = true;
+  e.vx = vx;
+  e.vy = vy;
+}
+
+function fleeStep(w: World, e: SimEnemy): void {
+  // 가장 가까운 밤손님 반대쪽으로 내뺀다
+  let ax = 0;
+  let ay = 0;
+  let bd = Infinity;
+  const ps = w.players;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    const d = (p.x - e.x) * (p.x - e.x) + (p.y - e.y) * (p.y - e.y);
+    if (d < bd) {
+      bd = d;
+      ax = p.x;
+      ay = p.y;
+    }
+  }
+  const dx = e.x - ax;
+  const dy = e.y - ay;
+  const d = Math.hypot(dx, dy) || 1;
+  const sp = Math.max(160, e.baseSpeed * 2);
+  e.wantX = (dx / d) * sp;
+  e.wantY = (dy / d) * sp;
+  e.facing = dx >= 0 ? 1 : -1;
+  setAnim(e, e.flying ? 'fly' : 'walk');
+}
+
+/** 닭 전체를 한 틱 전진 (방장) */
+export function updateEnemies(w: World): void {
+  const arr = w.enemies;
+  const n = arr.length;
+  const ectx = w.ectx;
+  for (let i = 0; i < n; i++) {
+    const e = arr[i];
+    if (e.dead) continue;
+    e.px = e.x;
+    e.py = e.y;
+    e.animT += DT;
+    if (e.flashT > 0) e.flashT -= DT;
+    if (e.touchCd > 0) e.touchCd -= DT;
+    if (e.spawnT > 0) {
+      e.spawnT -= DT;
+      if (e.spawnT <= 0) {
+        e.spawnT = 0;
+        setAnim(e, 'idle');
+      }
+      continue;
+    }
+    e.wantX = 0;
+    e.wantY = 0;
+    if (e.fleeT > 0) {
+      e.fleeT -= DT;
+      if (e.fleeT <= 0) {
+        vanishEnemy(w, e);
+        continue;
+      }
+      fleeStep(w, e);
+      integrate(w, e, false);
+      continue;
+    }
+    tickStatuses(w, e);
+    if (e.dead) continue;
+    if (e.buffT > 0) {
+      e.buffT -= DT;
+      if (e.buffT <= 0) e.buffMul = 1;
+    }
+    const held = (e.afflicted & (SB_STUN | SB_FREEZE)) !== 0 && !e.airborne;
+    if (e.bossRun !== null) {
+      updateBoss(w, e, held);
+      if (e.dead) continue;
+    } else if (held) {
+      if (e.state === ST_EXEC && e.attacks !== null && e.attacks[e.atk].kind === 'charge') finishAttack(e);
+      if (!e.crowing) setAnim(e, 'stun');
+    } else {
+      think(w, e);
+      if (e.dead) continue;
+    }
+    if (!held) {
+      const def = e.def;
+      if (def.onTick !== undefined) def.onTick(e, ectx);
+      const affixes = e.affixDefs;
+      for (let k = 0; k < affixes.length; k++) {
+        const fn = affixes[k].onTick;
+        if (fn !== undefined) fn(e, ectx);
+      }
+      if (e.dead) continue;
+    }
+    integrate(w, e, held);
+  }
+}
+
+/** 손님 기기: 복제본의 시계만 돌린다 (위치는 방장이 보내 준 값) */
+export function updateReplicaEnemies(w: World): void {
+  const arr = w.enemies;
+  for (let i = 0; i < arr.length; i++) {
+    const e = arr[i];
+    if (e.dead) continue;
+    e.animT += DT;
+    if (e.flashT > 0) e.flashT -= DT;
+    if (e.touchCd > 0) e.touchCd -= DT;
+    if (e.spawnT > 0) e.spawnT = Math.max(0, e.spawnT - DT);
+  }
+}
+
+/** 닿는 피해. 닭의 몸이 이 기기 밤손님의 피격 원과 겹치면 들어간다 (닭마다 0.5초에 한 번) */
+export function touchPlayers(w: World): void {
+  const ps = w.players;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (!p.local || !p.alive || p.downed || p.iframes > 0) continue;
+    const list = w.acquireList();
+    const n = w.grid.query(p.x, p.y, p.hurtRadius, list);
+    for (let k = 0; k < n; k++) {
+      const e = list[k];
+      if (e.spawnT > 0 || e.fleeT > 0 || e.touchCd > 0 || e.airborne) continue;
+      if ((e.afflicted & (SB_STUN | SB_FREEZE)) !== 0) continue;
+      const touch = e.def.touch;
+      if (touch <= 0) continue;
+      if (hurtPlayer(w, p, touch * w.threat * e.dmgMul, e.id, e.defId, e.x, e.y, null, false)) {
+        e.touchCd = TOUCH_LOCKOUT;
+        break;
+      }
+    }
+    w.releaseList();
+  }
+}
+
+export function sweepEnemies(w: World): void {
+  const arr = w.enemies;
+  let k = 0;
+  let targets = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const e = arr[i];
+    if (e.dead) {
+      e.flock = null;
+      e.taunt = null;
+      e.teleZone = null;
+      e.script = null;
+      continue;
+    }
+    if (e.spawnT <= 0 && e.fleeT <= 0) targets++;
+    arr[k++] = e;
+  }
+  arr.length = k;
+  w.liveEnemies = k;
+  w.targets = targets;
+}

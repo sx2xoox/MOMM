@@ -84,9 +84,11 @@ export interface SavedRun {
 }
 
 export interface DailyRecord {
-  /** 'YYYY-MM-DD' */
+  /** 'YYYY-MM-DD' (그 기기의 날짜) */
   date: string;
+  /** 그날 가장 잘한 판에서 잡은 닭의 수 */
   best: number;
+  /** 그날의 판을 끝까지 지켰는가 */
   done: boolean;
 }
 

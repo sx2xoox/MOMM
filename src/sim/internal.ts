@@ -79,6 +79,8 @@ export interface SimPlayer extends Player {
   /** 장판에서 받은 둔화 (틱마다 다시 걸린다) */
   zoneSlow: number;
   zoneSlowT: number;
+  /** 줍는 범위 (스탯에서 옮겨 둔 값) */
+  pickupR: number;
 }
 
 export interface Flock {
@@ -156,6 +158,15 @@ export interface SimEnemy extends Enemy {
   emitting: number;
   /** 소환한 닭 수 세기용: 누가 불렀나 */
   summonerId: number;
+  /** 이번 틱의 표적 지점 (밤손님, 또는 눈길을 끄는 아군) */
+  hasAim: boolean;
+  aimX: number;
+  aimY: number;
+  taunt: SimAlly | null;
+  /** 도약 중: 충돌·닿는 피해·거리 두기를 건너뛴다 */
+  airborne: boolean;
+  /** 직전 틱에 벽이나 소품에 부딪혔다 */
+  bumped: boolean;
 }
 
 export interface SimProjectile extends Projectile {
@@ -179,6 +190,8 @@ export interface SimProjectile extends Projectile {
   homeAt: number;
   /** 크기 배율이 곱해지기 전의 정의 반지름 대비 배율 */
   size: number;
+  /** 맞는 순간의 피해 처리 깃발 (damage.ts 의 F_*) */
+  flags: number;
 }
 
 export interface SimZone extends Zone {

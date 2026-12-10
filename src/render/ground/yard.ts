@@ -7,7 +7,6 @@ import {
   arenaRects,
   boundsOf,
   cutBlob,
-  fillCut,
   inkStroke,
   paintFibres,
   scatter,
@@ -343,7 +342,6 @@ export const paintYard: GroundPainter = (arena, ambient) => {
       g.restore();
       wall.paint(g, rect);
       paintFibres(g, rect, arena.seed, '#d9cfb8', '#07060a');
-      void fillCut;
     },
   };
 };

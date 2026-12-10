@@ -15,7 +15,6 @@ import {
   stampRect,
   stampWallShade,
   StampList,
-  wander,
   type G2,
   type GroundPainter,
   type StaticLight,
@@ -389,7 +388,6 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
   }
 
   stampBoundaryInk(wall, arena, ink, arena.seed, 4.5);
-  void wander;
 
   return {
     outer: '#07080d',

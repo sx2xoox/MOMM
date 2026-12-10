@@ -57,11 +57,13 @@ export class SaveStore {
   /**
    * serialize(slim) 는 지금 저장을 글로 만든다. slim 이면 이어하기 판을 뺀다(자리가 모자랄 때).
    * onForeign 은 다른 탭이 저장을 바꿨을 때 그 글과 함께 불린다.
+   * beforeFlush 는 밀린 것을 쓰기 직전에 불린다 (모아 두던 것을 저장에 마저 넣을 기회).
    */
   constructor(
     private readonly env: StoreEnv,
     private readonly serialize: (slim: boolean) => string,
     private readonly onForeign: (text: string) => void,
+    private readonly beforeFlush: () => void = () => {},
   ) {
     this.now = env.now ?? Date.now;
   }
@@ -152,6 +154,7 @@ export class SaveStore {
 
   /** 밀린 것을 지금 쓴다 */
   flush(): void {
+    this.beforeFlush();
     if (this.dirty) this.write();
   }
 

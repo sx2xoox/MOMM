@@ -2,9 +2,8 @@
  * 키 이름과 키 배정.
  * 배정은 KeyboardEvent.code('KeyW', 'Space') 또는 'Mouse0' 꼴이다(src/meta/types.ts 의 Settings.keys).
  */
-import type { GameAction, Settings } from '@/meta/types';
-
-export const ACTIONS: readonly GameAction[] = ['up', 'down', 'left', 'right', 'fire', 'dash', 'skill', 'interact', 'pause', 'detail'];
+import { GAME_ACTIONS } from '@/meta';
+import type { GameAction, Settings } from '@/meta';
 
 /** 한 동작에 걸 수 있는 키 수 */
 export const MAX_KEYS_PER_ACTION = 3;
@@ -49,8 +48,8 @@ type Keys = Settings['keys'];
  * 다른 동작의 마지막 키를 빼앗게 되면 아무것도 바꾸지 않고 null 을 돌려준다.
  */
 export function bindKey(keys: Keys, action: GameAction, code: string, replaceIndex?: number): Keys | null {
-  const next = Object.fromEntries(ACTIONS.map((a) => [a, [...(keys[a] ?? [])]])) as Keys;
-  for (const a of ACTIONS) {
+  const next = Object.fromEntries(GAME_ACTIONS.map((a) => [a, [...(keys[a] ?? [])]])) as Keys;
+  for (const a of GAME_ACTIONS) {
     if (a === action) continue;
     const i = next[a].indexOf(code);
     if (i < 0) continue;

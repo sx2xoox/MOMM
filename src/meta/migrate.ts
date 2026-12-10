@@ -40,6 +40,7 @@ export function migrate(
     } catch {
       return { ok: false, why: 'shape' };
     }
+    if (typeof data !== 'object' || data === null) return { ok: false, why: 'shape' };
     const next = versionOf(data);
     // 한 걸음은 판을 올려야 한다. 제자리면 끝나지 않는다
     if (next <= v) return { ok: false, why: 'gap' };

@@ -2,7 +2,7 @@
  * 한 판의 결과를 굴에 들인다. 여기 함수들은 넘겨받은 사본(d)만 고친다 — 저장하고 알리는 일은 index.ts 가 한다.
  */
 import type { RunMode, RunResult } from '@/sim/types';
-import { accountLevelAt } from './account';
+import { ACCOUNT_XP_MAX, accountLevelAt } from './account';
 import type { RunInfo } from './contract';
 import { DEPTH_MAX } from './defaults';
 import { freshMastery, masteryGain, masteryLevelAt } from './mastery';
@@ -13,7 +13,16 @@ import type { Counters, RunRewards, SaveData } from './types';
 const MODES: readonly RunMode[] = ['story', 'endless', 'daily', 'custom'];
 const DAILY_SEED = /^daily-(\d{4}-\d{2}-\d{2})$/;
 
-const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+/**
+ * 한 판이 줄 수 있는 것의 울타리. 평소 값은 여기 한참 못 미친다(이긴 판의 깃털이 몇백, 밤눈 경험치가 몇천).
+ * 엔진이 잘못된 값을 내도 저장이 망가지지 않게 막아 둔다.
+ */
+const RUN_FEATHERS_MAX = 1_000_000;
+const RUN_EGGS_MAX = 1_000;
+const RUN_ACCOUNT_XP_MAX = 50_000;
+
+const whole = (v: unknown, max = Infinity): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : 0;
 const two = (v: number): string => String(v).padStart(2, '0');
 
 /** 'YYYY-MM-DD', 그 기기의 날짜로 */
@@ -138,14 +147,14 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
   d.ledger = { ...ledger, play: 0 };
 
   // 깃털·황금알. 우두머리를 처음 잡으면 황금알이 하나 더 나온다
-  const feathers = whole(result.feathers);
-  const eggs = whole(result.eggs) + firstKills.length;
+  const feathers = whole(result.feathers, RUN_FEATHERS_MAX);
+  const eggs = whole(result.eggs, RUN_EGGS_MAX) + firstKills.length;
   grant(d, feathers, eggs);
 
   // 밤눈
   const levelBefore = d.account.level;
-  const accountXp = whole(result.accountXp);
-  d.account.xp += accountXp;
+  const accountXp = whole(result.accountXp, RUN_ACCOUNT_XP_MAX);
+  d.account.xp = Math.min(ACCOUNT_XP_MAX, d.account.xp + accountXp);
   d.account.level = accountLevelAt(d.account.xp);
 
   // 숙련

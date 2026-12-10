@@ -9,7 +9,13 @@ export type CanvasPaint = (g: CanvasRenderingContext2D, w: number, h: number, t:
 
 const MAX_DPR = 2;
 
-export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate = false): RefObject<HTMLCanvasElement> {
+/**
+ * @param paint   그리는 함수 (g, 폭, 높이, 흐른 시간)
+ * @param deps    바뀌면 다시 그릴 값들
+ * @param animate 보이는 동안 계속 그린다
+ * @param fps     animate 일 때 초당 그릴 횟수의 위쪽 끝(느린 연출은 낮게)
+ */
+export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate = false, fps = 60): RefObject<HTMLCanvasElement> {
   const ref = useRef<HTMLCanvasElement>(null);
   const paintRef = useRef(paint);
   paintRef.current = paint;
@@ -45,10 +51,14 @@ export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate 
       }
       draw();
     };
-    const loop = (): void => {
+    let lastDraw = 0;
+    const loop = (now: number): void => {
       raf = 0;
       if (!visible || document.hidden) return;
-      draw();
+      if (now - lastDraw >= 1000 / fps - 2) {
+        lastDraw = now;
+        draw();
+      }
       raf = requestAnimationFrame(loop);
     };
     const wake = (): void => {
@@ -76,7 +86,7 @@ export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate 
       if (raf) cancelAnimationFrame(raf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [animate, ...deps]);
+  }, [animate, fps, ...deps]);
 
   return ref;
 }

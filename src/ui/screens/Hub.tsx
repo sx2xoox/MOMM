@@ -1,0 +1,108 @@
+import { useEffect } from 'preact/hooks';
+import { screen } from '@/game/bridge';
+import { t } from '@/i18n/ko';
+import type { UiKey } from '@/i18n/ko';
+import { Achievements, Characters } from '@/sim/registry';
+import { Button, Glyph, Paper, Tabs, VTitle, tipProps } from '../components';
+import { comma } from '../logic/codex';
+import { meta } from '../meta';
+import { pushBack } from '../nav';
+import { HUB_TABS, hubTab } from '../state';
+import type { HubTab } from '../state';
+import { Lobby } from './Lobby';
+import { Codex } from './hub/Codex';
+import { Depart } from './hub/Depart';
+import { Feats } from './hub/Feats';
+import { Home } from './hub/Home';
+import { Settings } from './hub/Settings';
+
+/** 굴에 남는 것 세 가지: 밤눈, 깃털, 황금알. 장부 머리에 늘 적혀 있다. */
+function Purse() {
+  const save = meta.save.value;
+  const level = meta.accountInfo().level;
+  return (
+    <ul class="purse">
+      <li tabIndex={0} {...tipProps({ name: t('res.account'), desc: t('res.accountTip') })}>
+        <Glyph name="eye" />
+        <span class="purse__k">{t('res.account')}</span>
+        <b class="num">{level}</b>
+      </li>
+      <li tabIndex={0} {...tipProps({ name: t('res.feathers'), desc: t('res.feathersTip') })}>
+        <Glyph name="feather" />
+        <span class="purse__k">{t('res.feathers')}</span>
+        <b class="num">{comma(save.feathers)}</b>
+      </li>
+      <li tabIndex={0} {...tipProps({ name: t('res.eggs'), desc: t('res.eggsTip') })}>
+        <Glyph name="egg" />
+        <span class="purse__k">{t('res.eggs')}</span>
+        <b class="num">{comma(save.eggs)}</b>
+      </li>
+    </ul>
+  );
+}
+
+const PAGES: Record<HubTab, () => preact.JSX.Element | null> = {
+  depart: Depart,
+  home: Home,
+  codex: Codex,
+  feats: Feats,
+  settings: Settings,
+  lobby: Lobby,
+};
+
+/** 새 소식이 어느 장에 속하는가 */
+function freshTabs(fresh: readonly string[]): Set<HubTab> {
+  const out = new Set<HubTab>();
+  for (const id of fresh) {
+    if (Achievements.has(id)) out.add('feats');
+    else if (Characters.has(id)) out.add('depart');
+    else out.add('codex');
+  }
+  return out;
+}
+
+/**
+ * 굴. 옛 책의 한 장처럼: 광곽(틀) 안에 본문이 위의 굵은 줄에서 내려 걸리고,
+ * 오른쪽 판심에 제목이 세로로 서고, 책 옆으로 색인표가 삐져나온다.
+ */
+export function Hub() {
+  const tab = hubTab.value;
+  const fresh = freshTabs(meta.save.value.fresh);
+  const Page = PAGES[tab];
+
+  useEffect(
+    () =>
+      pushBack(() => {
+        screen.value = 'title';
+      }),
+    [],
+  );
+
+  const items = HUB_TABS.map((id) => ({ id, label: t(`hub.tab.${id}` as UiKey), fresh: fresh.has(id) && id !== tab }));
+
+  return (
+    <section class={`hub hub--${tab}`} data-surface="paper">
+      <div class="hub__desk">
+        <Paper class="hub__sheet" seed={3} lift={3} rough={1.8} step={44}>
+          <div class="hub__frame">
+            <header class="hub__bar">
+              <Purse />
+              <Button variant="quiet" onPress={() => (screen.value = 'title')}>
+                {t('hub.back')}
+              </Button>
+            </header>
+            <div class="hub__body">
+              <main class="hub__page" key={tab}>
+                <Page />
+              </main>
+              <aside class="hub__spine">
+                <VTitle text={t(`hub.tab.${tab}` as UiKey)} sub={t(`hub.sub.${tab}` as UiKey)} size={tab === 'lobby' ? 'md' : 'lg'} />
+              </aside>
+            </div>
+          </div>
+        </Paper>
+        <Tabs items={items} value={tab} onChange={(id) => (hubTab.value = id)} label={t('hub.name')} class="hub__tabs" />
+      </div>
+    </section>
+  );
+}

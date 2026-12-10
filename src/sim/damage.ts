@@ -733,6 +733,32 @@ export function hurtPlayer(
   return true;
 }
 
+/** 닭의 근접 판정에 맞은 이 기기의 밤손님에게 피해. 맞은 슬롯 비트를 돌려준다 */
+export function strikePlayers(
+  w: World,
+  x: number,
+  y: number,
+  r: number,
+  damage: number,
+  status: readonly StatusApply[] | null,
+  attackerId: number,
+  attackerDef: string | null,
+  skip: number,
+): number {
+  let mask = 0;
+  const ps = w.players;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (!p.local || !p.alive || p.downed) continue;
+    const bit = 1 << p.slot;
+    if ((skip & bit) !== 0) continue;
+    const rr = r + p.hurtRadius;
+    if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > rr * rr) continue;
+    if (hurtPlayer(w, p, damage, attackerId, attackerDef, x, y, status, false)) mask |= bit;
+  }
+  return mask;
+}
+
 function playerDown(w: World, p: SimPlayer): void {
   if (p.stats.get('revives') >= 1) {
     p.revivesUsed++;

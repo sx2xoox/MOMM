@@ -6,7 +6,7 @@
  *
  *  손님 → 방장: hits · eatenBullets · pickupTakes
  *  주인 → 모두(겉모습): shots · zones · fx
- *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · fx
+ *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
  */
 import type { Anim } from '@/render/look';
 import type { Element, FxEvent, KillEvent, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
@@ -129,6 +129,7 @@ export interface NetPickup {
 export type NetFlockEvent =
   | { type: 'leaderDown'; flockId: number; usurp: number; x: number; y: number }
   | { type: 'promote'; flockId: number; enemyId: number; maxHp: number; scale: number; affixes: string[] }
+  | { type: 'crowCut'; slot: number; x: number; y: number }
   | { type: 'dawn' };
 
 /** 닭 하나의 스냅숏(방장 → 손님). 보간은 net 쪽이 한다 */
@@ -164,6 +165,8 @@ export class NetOutbox {
   pickupSpawns: NetPickup[] = [];
   pickupGone: Array<{ id: number; slot: number }> = [];
   flockEvents: NetFlockEvent[] = [];
+  /** 부서진 소품 id */
+  propBreaks: number[] = [];
 
   /** 보낸 뒤 부른다 */
   clear(): void {
@@ -181,5 +184,6 @@ export class NetOutbox {
     this.pickupSpawns.length = 0;
     this.pickupGone.length = 0;
     this.flockEvents.length = 0;
+    this.propBreaks.length = 0;
   }
 }

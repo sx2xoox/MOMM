@@ -1,0 +1,259 @@
+/**
+ * 탄. 어둠 위에 그대로 찍는다(스스로 빛난다) — 어디서든 또렷해야 하니까.
+ * 그림은 각도별로 돌려 둔 것을 정수 자리에 찍고, 꼬리는 지나온 자리 몇 점으로 값싸게 그린다.
+ */
+import { TAU } from '@/core/math';
+import type { Projectile, ProjectileDef, WorldView } from '@/sim/types';
+import type { Camera } from '../camera';
+import { LAYER, type RenderLayer } from '../fx/api';
+import type { BulletShape, Color, TrailKind } from '../look';
+import { P } from '../palette';
+import type { SpriteFrame } from '../rigs/api';
+import type { Shared } from './shared';
+
+type G = CanvasRenderingContext2D;
+
+const TRAIL_POINTS = 6;
+
+interface Trail {
+  /** 지나온 자리 [x, y] × TRAIL_POINTS, 고리 버퍼 */
+  pts: Float32Array;
+  head: number;
+  n: number;
+  stamp: number;
+}
+
+/** 돌려도 달라 보이지 않는 꼴: 한 장만 쓴다 */
+const ROUND: Partial<Record<BulletShape, true>> = { orb: true, pellet: true, bead: true, ring: true, smoke: true, wisp: true };
+
+interface FrameSlot {
+  radius: number;
+  frame: SpriteFrame;
+}
+
+export interface ProjectileLayer extends RenderLayer {
+  /** 그림 창고가 바뀌었거나 싸움터가 바뀌었을 때 */
+  reset(): void;
+}
+
+export function createProjectileLayer(sh: Shared): ProjectileLayer {
+  const trails = new Map<number, Trail>();
+  const free: Trail[] = [];
+  let frames = new WeakMap<ProjectileDef, FrameSlot[]>();
+  const order: Projectile[] = [];
+
+  function frameOf(p: Projectile): SpriteFrame {
+    let slots = frames.get(p.def);
+    if (!slots) {
+      slots = [];
+      frames.set(p.def, slots);
+    }
+    for (let i = 0; i < slots.length; i++) if (slots[i]!.radius === p.radius) return slots[i]!.frame;
+    const frame = sh.bank.bullet(p.def.look, p.team, p.radius);
+    if (slots.length < 8) slots.push({ radius: p.radius, frame });
+    return frame;
+  }
+
+  function trailOf(p: Projectile, x: number, y: number): Trail {
+    let t = trails.get(p.id);
+    if (!t) {
+      t = free.pop() ?? { pts: new Float32Array(TRAIL_POINTS * 2), head: 0, n: 0, stamp: 0 };
+      t.head = 0;
+      t.n = 1;
+      t.pts[0] = x;
+      t.pts[1] = y;
+      trails.set(p.id, t);
+    } else {
+      const lx = t.pts[t.head * 2]!;
+      const ly = t.pts[t.head * 2 + 1]!;
+      const gap = Math.max(6, p.speed * 0.014);
+      const dx = x - lx;
+      const dy = y - ly;
+      if (dx * dx + dy * dy >= gap * gap) {
+        t.head = (t.head + 1) % TRAIL_POINTS;
+        t.pts[t.head * 2] = x;
+        t.pts[t.head * 2 + 1] = y;
+        if (t.n < TRAIL_POINTS) t.n++;
+      }
+    }
+    t.stamp = sh.frame;
+    return t;
+  }
+
+  // 같은 색·같은 꼴의 꼬리를 한 번에 채운다
+  let batchKey = '';
+  let batchOpen = false;
+  function batch(g: G, key: string, color: Color, alpha: number): void {
+    if (key === batchKey && batchOpen) return;
+    flush(g);
+    batchKey = key;
+    batchOpen = true;
+    g.fillStyle = color;
+    g.globalAlpha = alpha;
+    g.beginPath();
+  }
+  function flush(g: G): void {
+    if (batchOpen) g.fill();
+    batchOpen = false;
+    batchKey = '';
+  }
+
+  function drawTrail(g: G, p: Projectile, t: Trail, x: number, y: number, kind: TrailKind, color: Color): void {
+    const n = t.n;
+    if (n < 2 && kind === 'line') return;
+    const w0 = Math.max(1.6, p.radius * 0.85);
+    switch (kind) {
+      case 'line':
+      case 'frost':
+      case 'ink': {
+        // 머리가 굵고 끝이 뾰족한 혜성 꼬리. 한쪽 옆을 따라 내려갔다가 반대쪽으로 돌아온다
+        const c = kind === 'ink' ? P.black : color;
+        batch(g, kind + c, c, kind === 'ink' ? 0.6 : 0.5);
+        let px = x;
+        let py = y;
+        const ox: number[] = lineX;
+        const oy: number[] = lineY;
+        let m = 0;
+        for (let i = 0; i < n; i++) {
+          const j = (t.head - i + TRAIL_POINTS) % TRAIL_POINTS;
+          const qx = t.pts[j * 2]!;
+          const qy = t.pts[j * 2 + 1]!;
+          const dx = qx - px;
+          const dy = qy - py;
+          const len = Math.hypot(dx, dy);
+          if (len < 0.5) continue;
+          const w = (w0 * (1 - i / n)) / len;
+          ox[m] = -dy * w;
+          oy[m] = dx * w;
+          cx[m] = px;
+          cy[m] = py;
+          m++;
+          px = qx;
+          py = qy;
+        }
+        if (m === 0) return;
+        g.moveTo(cx[0]! + ox[0]!, cy[0]! + oy[0]!);
+        for (let i = 1; i < m; i++) g.lineTo(cx[i]! + ox[i]!, cy[i]! + oy[i]!);
+        g.lineTo(px, py);
+        for (let i = m - 1; i >= 0; i--) g.lineTo(cx[i]! - ox[i]!, cy[i]! - oy[i]!);
+        g.closePath();
+        break;
+      }
+      case 'dots':
+      case 'ember':
+      case 'spark': {
+        batch(g, kind + color, color, kind === 'dots' ? 0.6 : 0.8);
+        for (let i = 0; i < n; i++) {
+          const j = (t.head - i + TRAIL_POINTS) % TRAIL_POINTS;
+          const k = 1 - i / TRAIL_POINTS;
+          const s = Math.max(1, w0 * 0.62 * k);
+          let qx = t.pts[j * 2]!;
+          let qy = t.pts[j * 2 + 1]!;
+          if (kind !== 'dots') {
+            // 불티는 지나온 길에서 조금씩 흩어진다
+            const h = ((p.id * 31 + j * 17) % 13) / 13 - 0.5;
+            qx += h * 7;
+            qy += (((p.id * 7 + j * 29) % 11) / 11 - 0.5) * 7 - i * (kind === 'ember' ? 1.4 : 0);
+          }
+          g.rect(qx - s, qy - s, s * 2, s * 2);
+        }
+        break;
+      }
+      case 'smoke': {
+        batch(g, kind + color, color, 0.16);
+        for (let i = 0; i < n; i++) {
+          const j = (t.head - i + TRAIL_POINTS) % TRAIL_POINTS;
+          const r = w0 * (0.9 + i * 0.32);
+          const qx = t.pts[j * 2]!;
+          const qy = t.pts[j * 2 + 1]! - i * 0.8;
+          g.moveTo(qx + r, qy);
+          g.arc(qx, qy, r, 0, TAU);
+        }
+        break;
+      }
+      case 'none':
+        break;
+    }
+  }
+
+  const lineX: number[] = [];
+  const lineY: number[] = [];
+  const cx: number[] = [];
+  const cy: number[] = [];
+
+  function draw(g: G, world: WorldView, cam: Camera, alpha: number): void {
+    const ps = world.projectiles;
+    const v = cam.view;
+    const s = cam.scale;
+    // 밤손님의 탄 먼저, 닭의 탄을 그 위에
+    order.length = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i]!;
+      if (!p.dead && p.team === 0) order.push(p);
+    }
+    const split = order.length;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i]!;
+      if (!p.dead && p.team === 1) order.push(p);
+    }
+
+    // 꼬리 (월드 단위)
+    g.setTransform(s, 0, 0, s, cam.tx, cam.ty);
+    for (let i = 0; i < order.length; i++) {
+      const p = order[i]!;
+      const kind = p.def.look.trail;
+      if (!kind || kind === 'none') continue;
+      const x = p.px + (p.x - p.px) * alpha;
+      const y = p.py + (p.y - p.py) * alpha - p.z;
+      const t = trailOf(p, x, y);
+      if (x < v.x0 - 80 || x > v.x1 + 80 || y < v.y0 - 80 || y > v.y1 + 80) continue;
+      drawTrail(g, p, t, x, y, kind, p.def.look.color ?? (p.team === 1 ? P.persimmon : P.celadon));
+    }
+    flush(g);
+    g.globalAlpha = 1;
+
+    // 몸 (기기 픽셀, 정수 자리)
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (let i = 0; i < order.length; i++) {
+      const p = order[i]!;
+      const x = p.px + (p.x - p.px) * alpha;
+      const y = p.py + (p.y - p.py) * alpha;
+      if (x < v.x0 - 40 || x > v.x1 + 40 || y - p.z < v.y0 - 40 || y > v.y1 + 40) continue;
+      const look = p.def.look;
+      const X = cam.dx(x);
+      if (p.z > 0.5) {
+        // 던져 올린 탄: 바닥에 그림자가 남고 몸이 떠오른다
+        const shd = sh.shadows.get(Math.max(3, p.radius * s * (1 - Math.min(0.5, p.z / 260))));
+        g.globalAlpha = 0.8;
+        g.drawImage(shd, X - (shd.width >> 1), cam.dy(y) - (shd.height >> 1));
+        g.globalAlpha = 1;
+      }
+      const Y = cam.dy(y - p.z);
+      const f = frameOf(p);
+      const angle = ROUND[look.shape] && !look.spin ? 0 : p.angle + (look.spin ?? 0) * p.age;
+      const r = sh.rots.get(f, angle, s);
+      g.drawImage(r.img, X - r.half, Y - r.half);
+    }
+    void split;
+
+    // 사라진 탄의 꼬리를 거둔다
+    if (sh.frame % 30 === 0) {
+      for (const [id, t] of trails) {
+        if (t.stamp < sh.frame - 1) {
+          trails.delete(id);
+          if (free.length < 512) free.push(t);
+        }
+      }
+    }
+  }
+
+  return {
+    order: LAYER.PROJECTILES,
+    space: 'screen',
+    draw,
+    reset() {
+      trails.clear();
+      frames = new WeakMap();
+    },
+  };
+}
