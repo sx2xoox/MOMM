@@ -380,8 +380,7 @@ export class Parts {
       }
     }
     g.globalAlpha = 1;
-    // 빛나는 것: 불티와 불꽃 (더해서 그린다)
-    g.globalCompositeOperation = 'lighter';
+    // 불티: 제 빛깔 그대로 찍는다 (더해 그리면 밤하늘 위에서 하얗게 바랜다)
     for (let pass = 0; pass < 2; pass++) {
       let any = false;
       for (let i = 0; i < n; i++) {
@@ -395,15 +394,18 @@ export class Parts {
         const x = this.x[i]!;
         const y = this.y[i]!;
         g.moveTo(x, y);
-        g.lineTo(x - this.vx[i]! * 0.028, y - this.vy[i]! * 0.028);
+        g.lineTo(x - this.vx[i]! * 0.012, y - this.vy[i]! * 0.012);
       }
       if (any) {
-        g.strokeStyle = colors[pass === 0 ? C.HOT2 : C.HOT]!;
-        g.lineWidth = (pass === 0 ? 0.75 : 0.6) * this.s;
+        // 갓 튄 불티는 새벽빛, 식어 가는 불티는 감빛
+        g.strokeStyle = colors[pass === 0 ? C.FLAME2 : C.FLAME]!;
+        g.lineWidth = (pass === 0 ? 1.1 : 0.85) * this.s;
         g.lineCap = 'round';
         g.stroke();
       }
     }
+    // 불꽃의 번짐 (더해서 그린다)
+    g.globalCompositeOperation = 'lighter';
     const fire = reduce ? 0.55 : 1;
     for (let i = 0; i < n; i++) {
       if (this.kind[i] !== K.FLAME) continue;

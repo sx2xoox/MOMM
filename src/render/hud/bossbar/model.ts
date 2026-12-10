@@ -437,7 +437,10 @@ export class BarModel {
       }
       if (this.vis > this.scorch) this.scorch = this.vis;
     }
-    for (const sw of this.sweeps) if (sw.on && t - (sw.at + sw.dur) > T.WET_LIFE + 0.05) sw.on = false;
+    for (let i = 0; i < 2; i++) {
+      const sw = this.sweeps[i]!;
+      if (sw.on && t - (sw.at + sw.dur) > T.WET_LIFE + 0.05) sw.on = false;
+    }
 
     // ── 탄 자리 ──
     for (let i = 0; i < GHOSTS; i++) {
@@ -506,8 +509,9 @@ export class BarModel {
       }
     }
 
-    // ── 무적: 종이가 접힌다 (등장 연출 동안은 다들 아는 일이라 접지 않는다) ──
-    const foldWant = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 ? 1 : 0;
+    // ── 무적: 종이가 접힌다 (등장 연출 동안은 다들 아는 일이라 접지 않는다.
+    //    단계가 넘어가는 번쩍임과 덧칠이 먼저 보이고 나서 접는다) ──
+    const foldWant = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 && this.flashT < 0 && this.reinkT < 0 ? 1 : 0;
     if (foldWant > this.fold) this.fold = Math.min(1, this.fold + dt / T.FOLD_IN);
     else if (foldWant < this.fold) this.fold = Math.max(0, this.fold - dt / T.FOLD_OUT);
 

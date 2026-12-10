@@ -9,8 +9,8 @@
 /** 세로로 미는 상자들 (styles 에서 overflow: auto 인 것) */
 export const SCROLLERS = '.scroll, .hub__page, .depart__guest, .home__slip, .set__page';
 
-/** 넘친 양(px)이 이만큼은 돼야 표를 단다 — 반올림 오차로 깜박이지 않게 */
-const SLACK = 2;
+/** 넘친 양(px)이 이만큼은 돼야 표를 단다 — 테두리 몇 px 이 넘친 것에 표를 달면 거짓말이다 */
+const SLACK = 8;
 
 export type More = 'down' | 'up' | 'both' | null;
 

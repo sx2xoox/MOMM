@@ -101,6 +101,11 @@
   white-space: nowrap;
 }
 
+/* 글자 사이를 넓힌 만큼 마침표도 앞 글자 쪽으로 더 당긴다 */
+.title__tag .vdot {
+  top: -0.8em;
+}
+
 /* 고를 것들: 제목 아래에 세로로 선다. 오른쪽부터 읽는다 */
 .title__menu {
   position: absolute;
@@ -368,6 +373,9 @@
     margin: 0;
     writing-mode: horizontal-tb;
     letter-spacing: 0;
+  }
+  .hub__spine .vdot {
+    position: static;
   }
   .hub__page {
     padding: 0.9rem 0.8rem 1rem;

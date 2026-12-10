@@ -96,9 +96,9 @@ export function materialOf(skin: BossBarSkin): Material {
   const wet = inkLight ? mix(ink, paper, 0.2) : mix(ink, P.ink, 0.3);
   const wetRim = inkLight ? mix(ink, paper, 0.42) : mix(ink, P.ink, 0.5);
   const deep = inkLight ? P.white : P.ink;
-  const fibreDark = dark ? mix(paper, P.black, 0.45) : mix(paper, P.ochre, 0.38);
+  const fibreDark = dark ? mix(paper, P.black, 0.5) : mix(paper, mix(P.ochre, P.ink, 0.28), 0.5);
   const fibreLight = dark ? mix(paper, P.ash, 0.4) : mix(paper, P.paperLit, 0.75);
-  const rim = dark ? mix(paper, P.ash, 0.3) : mix(paper, P.ochre, 0.28);
+  const rim = dark ? mix(paper, P.ash, 0.34) : mix(paper, mix(P.ochre, P.ink, 0.15), 0.42);
   const back = dark ? mix(paper, P.ash, 0.12) : mix(paper, P.paperShade, 0.42);
 
   let ghost: string;
@@ -129,9 +129,9 @@ export function materialOf(skin: BossBarSkin): Material {
       p3 = mix(P.ink, P.ash, 0.35);
       break;
     case 'frost':
-      ghost = mix(P.ice, P.ash, 0.42);
+      ghost = mix(P.ice, P.ashDark, 0.34);
       ghostHi = mix(P.white, P.ice, 0.3);
-      ghostLo = mix(P.ice, P.ashDark, 0.55);
+      ghostLo = mix(P.ice, P.ashDark, 0.7);
       char = mix(P.ice, P.ash, 0.25);
       hot = mix(P.white, P.ice, 0.4);
       hot2 = P.white;
@@ -159,9 +159,9 @@ export function materialOf(skin: BossBarSkin): Material {
       hold = 0.58;
       break;
     case 'feather':
-      ghost = mix(ink, paper, 0.3);
-      ghostHi = mix(ink, P.henWhite, 0.55);
-      ghostLo = mix(ink, P.ink, 0.35);
+      ghost = mix(ink, P.ink, 0.3);
+      ghostHi = mix(ink, P.henWhite, 0.62);
+      ghostLo = mix(ink, P.ink, 0.62);
       char = mix(ink, paper, 0.12);
       hot = mix(ink, P.henWhite, 0.6);
       hot2 = P.henWhite;
@@ -216,7 +216,7 @@ export function materialOf(skin: BossBarSkin): Material {
   colors[C.ASH] = dark ? mix(paper, P.ash, 0.5) : P.ash;
   colors[C.ASH2] = P.ashDark;
   colors[C.FLAME] = P.persimmon;
-  colors[C.FLAME2] = P.dawnHot;
+  colors[C.FLAME2] = P.dawn;
 
   return {
     edge,
@@ -239,7 +239,7 @@ export function materialOf(skin: BossBarSkin): Material {
     rim,
     shadow: alpha(P.black, 0.62),
     back,
-    rule: mix(ink, paper, inkLight ? 0.55 : 0.5),
+    rule: mix(ink, paper, inkLight ? 0.5 : 0.38),
     seal: SEAL_RED,
     sealCut: P.paperLit,
     sealBroken: mix(SEAL_RED, P.ashDark, 0.55),

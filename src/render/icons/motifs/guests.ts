@@ -34,12 +34,14 @@ function whiskers(g: IconG, k: MotifKit, x: number, y: number, len: number): voi
 
 def('jokjebi', '머리띠 맨 족제비 얼굴', VS, (g, v, tint, k) => {
   const P = k.P;
-  const c = tint ?? P.paperAged;
+  // 몸 그림(src/render/rigs/creatures/jokjebi.ts)의 잿빛 푸른 털과 검은 머리띠에 맞춘다
+  const c = tint ?? k.mix(P.moon, P.indigoLit, 0.33);
+  const band = P.inkSoft;
   const head = k.blob([-17, -4, -14, -16, 0, -20, 14, -16, 17, -4, 11, 12, 0, 23, -11, 12], 0.5);
   k.put(g, [
     // 머리띠 끝이 날린다
-    k.part(k.ribbon([14, -12, 22, -16, 28, -11], 5.5, 2.8, { wobble: 0.3 }), P.indigoLit, 0),
-    k.part(k.ribbon([14, -10, 21, -6, 25, 2], 5.5, 2.6, { wobble: 0.3 }), P.indigoLit, 0),
+    k.part(k.ribbon([14, -12, 22, -16, 28, -11], 5.5, 2.8, { wobble: 0.3 }), band, 0),
+    k.part(k.ribbon([14, -10, 21, -6, 25, 2], 5.5, 2.6, { wobble: 0.3 }), band, 0),
     k.part(k.disc(-15.5, -13, 5.6, 2), c, 0),
     k.part(k.disc(15.5, -13, 5.6, 4), c, 0),
     k.part(head, c, 0),
@@ -47,7 +49,7 @@ def('jokjebi', '머리띠 맨 족제비 얼굴', VS, (g, v, tint, k) => {
   k.flat(g, k.disc(-16.2, -13.4, 2.6, 1), k.darken(c, 0.3));
   k.clipped(g, head, () => {
     k.flat(g, k.oval(0, 17, 11, 14), P.paperLit);
-    k.flat(g, k.box(0, -11.5, 46, 7, -0.04), P.indigoLit);
+    k.flat(g, k.box(0, -11.5, 46, 7, -0.04), band);
   });
   k.veil(g, head);
   k.put(g, [k.part(k.box(16, -11.5, 5.5, 8, 0.1, 2), P.jade, 0)], k.w * 0.75);

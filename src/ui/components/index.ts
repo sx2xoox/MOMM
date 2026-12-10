@@ -3,7 +3,7 @@ export { Seal } from './Seal';
 export { Button } from './Button';
 export { Tabs, TextTabs } from './Tabs';
 export type { TabItem } from './Tabs';
-export { VTitle, Upright } from './VTitle';
+export { VTitle, Upright, VLine } from './VTitle';
 export { TooltipLayer, tipProps, hideTip } from './Tooltip';
 export type { TipContent } from './Tooltip';
 export { HwatuCard } from './HwatuCard';

@@ -2,7 +2,8 @@
  * 화면 틀을 소리꾼과 입력 관리자에 잇는다.
  * 화면은 둘의 규격(타입)만 안다 — 실제 것은 문(src/main.ts)이 만들어 넘겨준다.
  *
- *  소리   화면 소리(uiSound) → audio.play('ui_*') · 설정의 소리 크기 → audio.setVolumes · 제목과 굴의 음악
+ *  소리   몸짓마다 audio.unlock()(열릴 때까지) · 화면 소리(uiSound) → audio.play('ui_*')
+ *         · 설정의 소리 크기 → audio.setVolumes · 제목과 굴의 음악
  *  입력   메뉴 신호(패드의 방향·확인·뒤로, 키보드의 WASD) → 길잡이(nav) · "더 보기"(패드 Y 등) → 풍선의 2단
  *         · 마지막으로 쓴 장치 → 풍선의 키 표시 · 제목과 굴에서는 싸움 조작을 끈다
  */
@@ -27,6 +28,21 @@ export function wireUi({ audio, input, padDetailLabel }: UiServices): () => void
   const offs: Array<() => void> = [];
 
   if (audio) {
+    // 소리는 사람이 누르거나 친 뒤에야 낼 수 있다. 브라우저마다 받아 주는 몸짓이 달라서(iOS 는 손을 뗄 때)
+    // 소리가 실제로 열릴 때까지 몸짓마다 다시 부른다
+    if (typeof window !== 'undefined') {
+      const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'] as const;
+      const unlock = (): void => {
+        audio.unlock();
+        if (audio.unlocked) stop();
+      };
+      const stop = (): void => {
+        for (const g of GESTURES) window.removeEventListener(g, unlock, true);
+      };
+      for (const g of GESTURES) window.addEventListener(g, unlock, true);
+      offs.push(stop);
+    }
+
     provideSound((name) => audio.play(UI_SOUND[name]));
     offs.push(() => provideSound(null));
 

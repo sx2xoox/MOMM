@@ -38,7 +38,8 @@ import {
 import { buildRunMods, isOpen, rollOutcomes, Run, storyDue } from '@/sim/run';
 import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
-import type { Described, IconSpec, RunConfig } from '@/sim/types';
+import type { IconSpec } from '@/render/look';
+import type { Described, RunConfig } from '@/sim/types';
 
 // 예시를 전부 등록한다 (파일을 두면 실리는 src/content 와 같은 방식)
 import.meta.glob('./_guide/**/*.ts', { eager: true });
@@ -78,9 +79,6 @@ function excerptOf(code: string, src: string): boolean {
   }
   return false;
 }
-
-const CHAR = 'guide-gosumdochi';
-const BIOME = 'guide-jangteo';
 
 /** 시험 세상: 예시 밤손님이 예시 무대에 선다 */
 function guideWorld(over: TestWorldOpts = {}): ReturnType<typeof makeTestWorld> {
@@ -131,16 +129,24 @@ describe('안내서와 예시 파일', () => {
     const icon = (id: string, i: IconSpec): void => {
       if (!icons.has(i.motif)) problems.push(`${id} icon.motif ${i.motif}`);
     };
-    for (const d of Weapons.all()) (described(d.id, d), icon(d.id, d.icon));
-    for (const d of Skills.all()) (described(d.id, d), icon(d.id, d.icon));
-    for (const d of Cards.all()) (described(d.id, d), icon(d.id, d.icon));
-    for (const d of Sets.all()) described(d.id, d);
-    for (const d of Characters.all()) (described(d.id, d.passive), described(d.id, d.active), icon(d.id, d.active.icon));
-    for (const d of Mutators.all()) described(d.id, d);
-    for (const d of MetaUpgrades.all()) (described(d.id, d), icon(d.id, d.icon));
-    for (const d of Achievements.all()) described(d.id, d);
-    for (const d of Events.all()) icon(d.id, d.icon);
-    for (const d of Enemies.all()) for (const a of d.attacks ?? []) if (a.windup < MIN_WINDUP) problems.push(`${d.id} windup`);
+    const texts: Array<[string, Described]> = [
+      ...[...Weapons.all(), ...Skills.all(), ...Cards.all(), ...Sets.all(), ...Mutators.all(), ...MetaUpgrades.all(), ...Achievements.all()].map(
+        (d): [string, Described] => [d.id, d],
+      ),
+      ...Characters.all().flatMap((d): Array<[string, Described]> => [
+        [d.id, d.passive],
+        [d.id, d.active],
+      ]),
+    ];
+    for (const [id, d] of texts) described(id, d);
+    const pictures: Array<[string, IconSpec]> = [
+      ...[...Weapons.all(), ...Skills.all(), ...Cards.all(), ...Events.all(), ...MetaUpgrades.all()].map((d): [string, IconSpec] => [d.id, d.icon]),
+      ...Characters.all().map((d): [string, IconSpec] => [d.id, d.active.icon]),
+    ];
+    for (const [id, i] of pictures) icon(id, i);
+    for (const d of Enemies.all()) {
+      for (const a of d.attacks ?? []) if (a.windup < MIN_WINDUP) problems.push(`${d.id} windup ${a.windup}`);
+    }
     expect(problems, problems.join('\n')).toEqual([]);
   });
 });

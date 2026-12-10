@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { game, screen } from '@/game/bridge';
 import { t } from '@/i18n/ko';
-import { Upright, useCanvas } from '../components';
+import { Upright, VLine, useCanvas } from '../components';
 import { meta } from '../meta';
 import { uiSound } from '../sound';
 import { openHub } from '../state';
@@ -47,7 +47,9 @@ export function Title() {
         <h1 class="title__name ink-rough" aria-label={t('title.name')}>
           <Upright text={t('title.name')} />
         </h1>
-        <p class="title__tag">{t('title.tagline')}</p>
+        <p class="title__tag">
+          <VLine text={t('title.tagline')} />
+        </p>
       </header>
 
       <nav class="title__menu" aria-label={t('title.name')} onPointerLeave={() => setHot(primary)}>

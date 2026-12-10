@@ -22,6 +22,20 @@ export function Upright({ text, class: cls }: { text: string; class?: string }) 
 }
 
 /**
+ * 세로쓰기(writing-mode) 한 줄. 끝의 마침표는 글자 칸의 오른쪽 위에 선다 —
+ * 그냥 두면 가로 글꼴의 점이 옆으로 누워 왼쪽 아래에 떨어진다. (가로로 눕는 화면에서는 CSS 가 제자리로 돌린다)
+ */
+export function VLine({ text }: { text: string }) {
+  if (!text.endsWith('.')) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, -1)}
+      <span class="vdot">.</span>
+    </>
+  );
+}
+
+/**
  * 세로로 선 큰 제목. 옛 책의 판심처럼 위아래에 어미가 물린다.
  */
 export function VTitle({ text, sub, size = 'lg', fishtail = true, level = 1, class: cls }: Props) {
@@ -33,7 +47,11 @@ export function VTitle({ text, sub, size = 'lg', fishtail = true, level = 1, cla
         <Upright text={text} />
       </H>
       {fishtail && <Fishtail class="vtitle__tail" flip />}
-      {sub && <p class="vtitle__sub">{sub}</p>}
+      {sub && (
+        <p class="vtitle__sub">
+          <VLine text={sub} />
+        </p>
+      )}
     </div>
   );
 }

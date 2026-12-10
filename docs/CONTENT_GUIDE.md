@@ -1,1 +1,1195 @@
-# tmp
+# 콘텐츠 더하기
+
+연장·재주·패·닭·우두머리를 비롯해 게임에 들어가는 것을 더하는 법. 규격은 `src/sim/types.ts` 가 정하고, 이 문서는 그 규격을 쓰는 법과 엔진이 실제로 하는 일을 적는다.
+
+이 문서의 코드는 전부 돈다. `tests/content/guide.test.ts` 가 두 가지를 본다.
+- `src/content/…` 라고 이름이 붙은 코드는 `tests/content/_guide/…` 의 예시 파일과 글자 하나까지 같다. 예시 파일은 id 앞에 `guide-` 를 붙여 시험에서만 등록한다(게임에는 없다). 이 문서에는 `guide-` 를 뗀 모습으로 싣는다.
+- 이름이 붙지 않은 코드는 그 시험 파일에서 그대로 옮긴 것이다. 예시마다 엔진 위에서 실제로 돌려 본다.
+
+예시를 고치면 이 문서도 같이 고친다. 어긋나면 시험이 어느 줄인지 알려 준다.
+
+## 1. 5분 길
+
+1. `src/content/<종류>/<id>.ts` 파일을 하나 만든다.
+2. 그 안에서 `defineXxx({ … })` 를 불러 `export default` 한다.
+3. 세 명령이 다 통과하면 끝이다.
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+목록 파일은 없다. `src/content/index.ts` 가 폴더 아래 `.ts` 를 전부 읽는다. 이름이 `_` 로 시작하는 파일(`enemies/_flock.ts` 같은 도우미)은 읽지 않으니, 쓰는 쪽에서 직접 `import` 한다. 폴더 이름은 등록과 상관없지만 아래 약속을 따른다.
+
+| 종류 | 폴더 | 부르는 것 | 이 문서 |
+|---|---|---|---|
+| 탄 | `projectiles/` (`p-이름.ts` · `eb-이름.ts`) | `defineProjectile` | 3.1 |
+| 연장 | `weapons/` | `defineWeapon` | 3.2 |
+| 재주 | `skills/` | `defineSkill` | 3.3 |
+| 패 | `cards/` | `defineCard` | 3.5 |
+| 족보 | `sets/` | `defineSet` | 3.6 |
+| 밤손님 | `characters/` | `defineCharacter` | 3.7 |
+| 아군 | `allies/` | `defineAlly` | 3.8 |
+| 닭 | `enemies/` | `defineEnemy` | 3.9 |
+| 수식어 | `affixes/` | `defineAffix` | 3.10 |
+| 우두머리 | `bosses/` | `defineBoss` | 3.11 |
+| 소품 | `props/` | `defineProp` | 3.12 |
+| 경 | `biomes/` | `defineBiome` | 3.13 |
+| 사건 | `events/` | `defineEvent` | 3.14 |
+| 이야기 · 도감 | `story/` · `lore/` | `defineStory` · `defineLore` | 3.15 |
+| 변덕 | `mutators/` | `defineMutator` | 3.16 |
+| 살림 | `upgrades/` | `defineMetaUpgrade` | 3.17 |
+| 업적 | `achievements/` | `defineAchievement` | 3.18 |
+
+지킬 것 넷.
+- `src/content` 는 `Math.random` · `Date.now` · `performance.now` 를 쓰지 않는다. 난수는 `ctx.rng`, 시간은 `ctx.time`.
+- 엔티티를 직접 고치지 않는다. `PlayerCtx` · `EnemyCtx` · `BossCtx` 의 메서드를 부른다(함께하기의 권한 처리가 거기 있다). 아군의 위치와 `data` 는 예외다.
+- 수치는 스탯 적용 전, 초경 기준의 기본값으로 적는다. 경·깊이·인원 배율은 엔진이 곱한다(4장).
+- 모듈 맨 위에서 `Weapons.get(…)` 같은 등록소 읽기를 하지 않는다. 다른 파일이 아직 등록되지 않았을 수 있다. 함수 안에서 읽는다.
+
+## 2. 검사가 보는 것
+
+`tests/content/rules.test.ts` 가 등록된 콘텐츠 전부를 훑는다. 틀린 것을 한꺼번에 모아 보여 주고, 한 줄에 하나씩 `[종류 id] 무엇이 어떻게 틀렸는가` 꼴로 적는다. 함수 안의 글과 id 는 소스 글자를 직접 읽어 `[파일:줄] …` 로 적는다.
+
+```text
+[수식어 bad] name 가 9자다 (최대 5자): "너무 긴 이름이다"
+[수식어 bad] desc: 쓰지 않는 말 "버프": "스킬 버프"
+[weapons/foo.ts:12] proj 가 가리키는 탄 "p.nope" 이(가) 없다
+```
+
+**id** 는 `/^[a-z][a-zA-Z0-9_.-]*$/` 를 따른다. 어기면 등록할 때 바로 던진다. 같은 id 를 두 번 정의하면 시험에서는 던지고, 게임에서는 뒤의 것이 앞의 것을 덮는다. 없는 id 를 `Registry.get` 하면 `[weapon] 그런 것은 없다: id` 로 던진다.
+
+**글 길이** (글자는 코드 포인트로 센다. 앞뒤 빈칸도 잡는다)
+
+| 무엇 | 최대 |
+|---|---|
+| `name` · 각성 이름 | 10자 |
+| `desc` · 단계 줄 · 각성 `desc` · `detail` 한 줄 | 34자 (`detail` 은 3줄까지) |
+| 밤손님 `epithet` · `blurb` | 14자 · 34자 2줄 |
+| 수식어 `name` | 5자 |
+| 우두머리 `title` · `intro` · `outro` | 16자 · 24자 2줄 · 34자 |
+| 경 `place` | 16자 |
+| 사건 `title` · `body` · `label` · `hint` · `after` | 16자 · 40자 3줄 · 16자 · 20자 · 40자 |
+| 이야기 `lines` · 도감 `title` · `lines` · 닭 · 우두머리의 `lore` | 40자 5줄 · 16자 · 40자 5줄 · 40자 3줄 |
+
+**쓰지 않는 말**: 버프 · 디버프 · 스택 · 쿨타임 · 쿨다운 · HP · 강력한 · 압도적 · 궁극 · 전설의 · 당신 · 놀라운 · 진정한 · 경험하세요 · 지금 바로 · 스킬 · 아이템 · 시너지 · 경험치 · 엘리트 · 뮤테이터 · 스테이지 · 크리티컬 · 포션 · 캐릭터 · 레벨 · 골드 · 코인 · 호스트 · 클라이언트 · 게임 오버. 이모지, 줄표(—), 말줄임표(… · ...)도 안 된다. 느낌표는 정의 하나에 한 번까지. 용어와 말투는 `docs/DESIGN.md` 3·4장을 따른다.
+
+**꼴**
+- 연장 · 재주: `levels` 는 2~5단계 설명 4줄. `awaken.requires` 는 있는 패. 연장은 `rate > 0` 이고, `rateAt` 이 있으면 `rateAt(1, false) === rate`. `mode: 'charge'` 면 `chargeTime`. 재주는 `cooldown > 0` 이면 `cast`, `0` 이면 `update`.
+- 패는 `mods` 나 `hooks` 가 있어야 한다. 족보의 `need.cards` 는 2장 이상, `need.count` 는 2 이상의 정수.
+- `unlock` 은 있는 업적이어야 한다(업적이 하나라도 등록된 뒤부터 본다).
+- 닭: 공격마다 `windup >= 0.35`, `range` 는 `[최소, 최대]`, 가리킨 탄·닭이 있어야 하고, `mass > 0`.
+- 우두머리: `until` 은 단계마다 줄고 [0, 1) 안, 마지막은 0. 한 단계 안의 무늬 id 는 겹치지 않는다. 어느 거리(0~1000)에 서 있어도 쓸 무늬가 하나는 있다. `rest` 는 `[최소, 최대]`, `bar.seal` 은 한 글자.
+- 경: 가리킨 소품·닭·우두머리가 있어야 하고, 첫 길목(nodes 0)에 졸개로 나올 닭이 있고, `elites` 는 tier `elite`, `bosses` 는 비지 않고, 싸움터는 600 이상, `jangdan` 은 0~4.
+- 이야기 `when` 은 `intro` · `act:N` · `dawn:N` · `win:N` · `boss:<id>` · `char:<id>`. 도감 · 업적의 조건은 `{ counter, gte > 0 }`. 변덕 `depth` 는 1~20, `whim` 은 `bounty` 가 있어야 한다. 살림은 `mods` 나 `perk`, 그리고 `cost(n) > 0`.
+- 도안(`icon.motif`)은 그려 둔 이름이어야 한다. 없는 이름은 물음표로 그려진다.
+- 소스 글자: 함수 안의 `ko:` 글, `proj:` · `enemy:` · `.spawn('…')` · `.summon('…')` · `affixes: [...]` 가 가리키는 id, 그리고 `Math.random` · `Date.now`.
+
+리그(`rig` · `held` · `overlay`)는 검사하지 않는다. 그림은 콘텐츠보다 늦게 붙어도 된다(5장).
+
+## 3. 종류별
+
+시험은 `@/sim/testkit` 으로 쓴다. 작은 싸움터를 세우고(`makeTestWorld`), 닭을 세우고(`spawnTestEnemy`, 과녁이면 `holdStill`), 틱을 돌린다(`runTicks`). 밤손님의 손잡이는 `playerCtx`, 닭 쪽은 `enemyCtx`. 연출이 몇 번 났는지는 `countFx`.
+
+```ts
+import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import type { TestWorldOpts } from '@/sim/testkit';
+```
+
+게임 콘텐츠와 함께 시험하려면 파일 맨 위에 `import '@/content'` 를 두고 `makeTestWorld()` 를 그대로 부른다(기본 밤손님 `jokjebi`, 기본 무대 `chogyeong`, 닭은 저절로 나오지 않고 소품은 걷힌다). 이 문서의 시험은 예시만 등록한 세상에서 돌아서, 예시 밤손님과 무대를 넣은 도우미를 쓴다.
+
+```ts
+/** 시험 세상: 예시 밤손님이 예시 무대에 선다 */
+function guideWorld(over: TestWorldOpts = {}): ReturnType<typeof makeTestWorld> {
+  return makeTestWorld({ charId: 'gosumdochi', ...over, spec: { biomeId: 'jangteo', ...over.spec } });
+}
+```
+
+### 3.1 탄
+
+탄은 따로 정의하고 연장·재주·닭이 id 로 가리킨다. 밤손님의 탄은 `p.<이름>`, 닭의 탄은 `eb.<이름>`.
+
+`src/content/projectiles/p-dol.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineProjectile } from '@/sim/registry';
+
+/** 돌팔매의 돌. 곧게 날아간다. 밤손님의 탄이라 찬 색이다. */
+export default defineProjectile({
+  id: 'p.dol',
+  look: { shape: 'stone', color: P.celadon, core: P.white, trail: 'line' },
+  radius: 6,
+  motion: { kind: 'linear' },
+});
+```
+
+`src/content/projectiles/p-seokjeon.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineProjectile } from '@/sim/registry';
+
+const BLAST = 56;
+
+/**
+ * 석전의 돌. 던져서 떨어진다(0.7초). 날아가는 동안은 맞지 않고, 떨어진 자리 둘레를 친다.
+ * args[0] = 기본 피해, args[1] = 범위 배율. 쏠 때의 damage 는 0 이다: 날아가며 맞히지 않으니 쓸 데가 없다.
+ */
+export default defineProjectile({
+  id: 'p.seokjeon',
+  look: { shape: 'stone', scale: 1.4, color: P.celadon, core: P.white },
+  radius: 8,
+  motion: { kind: 'lob', airtime: 0.7 },
+  onExpire(p, ctx) {
+    // hitCircle 은 area 스탯을 모른다: 반지름에 직접 곱한다
+    const r = BLAST * (p.args[1] ?? 1) * ctx.stat('area');
+    ctx.hitCircle(p.x, p.y, r, { damage: p.args[0] ?? 0, knockback: 120 });
+    ctx.fx('dust', p.x, p.y, { s: r / 40 });
+  },
+});
+```
+
+`src/content/projectiles/eb-gamssi.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineProjectile } from '@/sim/registry';
+
+/** 감씨. 휘어 날아온다. args[0] 을 주면 그 값만큼 휜다(좌우 번갈아 휘게 할 때). 닭의 탄이라 더운 색이다. */
+export default defineProjectile({
+  id: 'eb.gamssi',
+  look: { shape: 'seed', color: P.persimmon, core: P.dawn },
+  radius: 6,
+  motion: { kind: 'curve', turn: 0.9 },
+});
+```
+
+**필드**: `look`(생김새, 5장) · `radius`(맞는 반지름) · `motion`(생략하면 곧게) · `ghost`(벽·소품을 지난다) · `rehit`(같은 닭을 다시 맞히는 간격) · `update` · `onHit` · `onExpire` · `onExpireEnemy`.
+
+**놀라는 것**
+- 밤손님 탄의 `p.damage` 는 쏠 때 스탯(피해 · 기운 · 재주 위력)을 이미 곱한 값이다. `onExpire` 에서 `p.damage` 를 `ctx.hitCircle` 에 넘기면 두 번 곱해진다. 기본 피해를 `args` 에 실어 넘기거나(`p-seokjeon.ts`), `raw: true` 로 준다. `raw` 는 패의 `modifyHit` · 치명타 · 대장닭 배율 · 상태이상 위력까지 다 건너뛴다.
+- 수명 = 사거리(`range`, 기본 480) × range 스탯 ÷ 속도. `life` 를 주면 그 값 × range 스탯. 탄 크기는 × √area, 관통·튕김에는 스탯이 더해진다.
+- `lob` 은 날아가는 동안 맞지 않는다. `airtime` 이 곧 수명이고, `tx` · `ty` 에 떨어진다(없으면 사거리만큼 앞). 떨어진 판정은 `onExpire` 에서 한다.
+- `onHit` 이 `false` 를 돌려주면 관통 수를 쓰지 않는다. `rehit` 을 생략하면 한 닭을 한 번만 맞힌다. `orbit` · `boomerang` 은 생략해도 0.25초마다 다시 맞힌다.
+- `update` 와 움직임은 손님 기기의 복제본에서도 돈다. `p` 와 `world` 만 읽고, 난수는 `p.seed` 로만 만들고, 피해를 내지 않는다. `args` 는 4개까지 복제된다.
+- 닭의 탄의 `p.damage` 는 적은 값 그대로이고 위협 배율은 따로 곱해진다. `onExpireEnemy` 에서 `ctx.hurtPlayersIn(…, p.damage)` 로 그대로 넘긴다. 닭 탄의 기본 사거리는 900, `lob` 은 300.
+- `curve` 는 `args[0]` 이 있으면 그 값으로 휜다.
+
+**확인**: 탄은 쏘는 쪽의 시험으로 본다. 닭의 탄은 `enemyCtx` 로 직접 쏴 볼 수 있다.
+
+```ts
+const ectx = enemyCtx(world);
+ectx.shoot(e, { proj: 'eb.gamssi', angle: 0, speed: 200, damage: 8 });
+ectx.shoot(e, { proj: 'eb.gamssi', angle: 0, speed: 200, damage: 8, args: [-0.9] });
+runTicks(world, 30);
+const [a, b] = world.projectiles.filter((p) => p.defId === 'eb.gamssi');
+expect(a.angle).toBeGreaterThan(0.3);
+expect(b.angle).toBeLessThan(-0.3);
+```
+
+### 3.2 연장
+
+`src/content/weapons/dolpalmae.ts`
+
+```ts
+import { defineWeapon } from '@/sim/registry';
+
+/** 돌팔매. 단계가 오르면 세지고 빨라지고 두 알을 던진다. 각성하면 꿰뚫는다. */
+export default defineWeapon({
+  id: 'dolpalmae',
+  name: { ko: '돌팔매' },
+  desc: { ko: '돌을 휘둘러 던진다. 맞은 닭이 밀려난다.' },
+  detail: [{ ko: '피해 9 · 1초에 2.4발' }, { ko: '사거리 480' }],
+  element: 'phys',
+  icon: { motif: 'gonggi' },
+  held: 'dolpalmae',
+  rate: 2.4,
+  levels: [
+    { desc: { ko: '피해가 는다.' } },
+    { desc: { ko: '더 빨리 던진다.' } },
+    { desc: { ko: '돌 두 알이 나란히 나간다.' } },
+    { desc: { ko: '피해가 더 늘고 더 멀리 민다.' } },
+  ],
+  awaken: {
+    requires: 'mo',
+    name: { ko: '차돌팔매' },
+    desc: { ko: '차돌이 닭 둘을 더 꿰뚫는다.' },
+  },
+  // 1단계 값은 rate 와 같아야 한다 (고르기 화면은 rate 를 보여 준다)
+  rateAt: (level) => (level >= 3 ? 3 : 2.4),
+  fire(ctx, ev) {
+    const lv = ctx.level;
+    ctx.volley({
+      proj: 'p.dol',
+      angle: ev.angle,
+      speed: 560,
+      damage: lv >= 5 ? 14 : lv >= 2 ? 11 : 9,
+      range: 480,
+      knockback: lv >= 5 ? 160 : 110,
+      pierce: ctx.awakened ? 2 : 0,
+      count: lv >= 4 ? 2 : 1,
+      spread: 0,
+    });
+  },
+});
+```
+
+**필드**: `element` · `icon` · `held`(손에 든 그림) · `rate`(1단계의 초당 발사 수) · `mode`(`'auto'` | `'charge'`) · `chargeTime` · `levels` · `awaken` · `unlock` · `fire` · `update`(매 틱, 광선·회전 연장) · `rateAt` · `hooks` · `sound`.
+
+**놀라는 것**
+- 쿨다운은 `1 / ((rateAt?.(단계, 각성) ?? rate) × fireRate 스탯)`. `rate` 는 고르기 화면에 보이는 값이라 `rateAt(1, false)` 와 같아야 한다.
+- `ctx.level` 은 단계(1~5), `ctx.awakened` 는 각성. `ev.shot` 은 이번 길목에서 몇 번째 발인가.
+- 길목에 들어서면 첫 발까지 0.25초를 쉰다.
+- `charge`: 누르는 동안 `ctx.player.weapon.charge` 가 0→1 로 차고, 떼면 `fire` 가 불린다(0.15 아래로 떼도 0.15 로 쏜다).
+- `ctx.volley` 는 다발(multishot) 스탯을 발 수에 더한다(`fixedCount: true` 면 안 더한다). `spread: 0` 이면 나란히 나간다.
+- 연장의 `hooks` 는 내 모든 타격에 온다. 연장으로 낸 것만 보려면 `ev.source.kind === 'weapon'`.
+- 연장이 `ctx.setMods` 로 건 보정은 다른 연장으로 바꿔 들면 걷힌다.
+- 발사음은 `sound ?? id` 라는 이름의 소리다. 없으면 기본 소리(`shot`)가 난다. 소리 이름은 `/^[a-z][a-z0-9_]*$/` 라서 id 에 `.` 이나 `-` 가 있으면 `sound` 를 따로 적는다.
+
+**확인**
+
+```ts
+const { world, player } = guideWorld();
+const e = spawnTestEnemy(world, 'bangadak', 200, 0);
+holdStill(e);
+runTicks(world, 60, { fire: true, aim: 0 });
+expect(player.weapon.shots).toBeGreaterThanOrEqual(2);
+expect(e.hp).toBeLessThan(e.maxHp);
+```
+
+단계와 각성은 `upgradeWeapon(player)` · `player.weapon.awakened = true` 로 올려 본다(`@/sim`).
+
+### 3.3 재주
+
+`src/content/skills/seokjeon.ts`
+
+```ts
+import { defineSkill } from '@/sim/registry';
+
+const REACH = 420;
+
+/** 석전. 가장 가까운 닭 둘레에 돌을 던져 떨군다. 떨어질 자리를 쏠 때 정하는 재주의 기본형. */
+export default defineSkill({
+  id: 'seokjeon',
+  name: { ko: '석전' },
+  desc: { ko: '가까운 닭 둘레에 돌을 던져 떨군다.' },
+  detail: [{ ko: '돌 2알 · 한 알에 피해 14' }, { ko: '사거리 420 · 재사용 5초' }],
+  element: 'phys',
+  icon: { motif: 'biseokchigi' },
+  cooldown: 5,
+  levels: [
+    { desc: { ko: '피해가 는다.' } },
+    { desc: { ko: '돌이 3알이 된다.' } },
+    { desc: { ko: '더 넓게 친다.' } },
+    { desc: { ko: '돌이 5알이 된다.' } },
+  ],
+  cast(ctx) {
+    const t = ctx.nearestEnemy(undefined, undefined, REACH);
+    // 재사용은 cast 를 부르기 전에 이미 걸렸다. 닿을 닭이 없으면 그냥 한 번 쉰다
+    if (t === null) return;
+    const lv = ctx.level;
+    const stones = lv >= 5 ? 5 : lv >= 3 ? 3 : 2;
+    const pl = ctx.player;
+    for (let i = 0; i < stones; i++) {
+      // 첫 알은 닭 위에, 나머지는 둘레에
+      const a = ctx.rng.angle();
+      const d = i === 0 ? 0 : ctx.rng.range(30, 70);
+      const tx = t.x + Math.cos(a) * d;
+      const ty = t.y + Math.sin(a) * d;
+      ctx.shoot({
+        proj: 'p.seokjeon',
+        angle: Math.atan2(ty - pl.y, tx - pl.x),
+        speed: 0,
+        damage: 0,
+        tx,
+        ty,
+        args: [lv >= 2 ? 18 : 14, lv >= 4 ? 1.4 : 1],
+      });
+    }
+  },
+});
+```
+
+**필드**: `element` · `suit`(선택. 족보 셈에는 들지 않는다) · `icon` · `cooldown` · `levels` · `awaken` · `unlock` · `cast` · `update` · `onEnter` · `hooks`.
+
+**놀라는 것**
+- 싸움 중이고, 겨눌 닭이 있고, 목표를 아직 이루지 않았을 때만 나간다. 닭이 없으면 쿨다운이 0 에서 기다린다.
+- 재사용(`cooldown / (1 + skillHaste)`)은 `cast` 를 부르기 **전에** 걸린다. 그래서 `cast` 안의 `ctx.refund` 가 듣는다. 아무것도 못 했으면 직접 돌려준다.
+- 새로 얻은 재주는 0.8초 안에 나간다. 길목에 들어서면 칸마다 0.7초 + 0.35초씩 늦게 시작한다.
+- `cooldown: 0` 이면 `cast` 는 불리지 않고 `update` 만 매 틱 돈다(늘 켜진 재주).
+- `ctx.hitCircle` · `hitCone` · `hitLine` 은 area 스탯을 모른다. 반지름에 `ctx.stat('area')` 를 직접 곱한다. `ctx.zone` 은 엔진이 area · duration 을 곱한다(`raw: true` 면 안 곱한다).
+- 재주가 낸 피해에는 재주 위력(skillPower)이 붙는다.
+
+**확인**
+
+```ts
+const { world, player } = guideWorld();
+giveSkill(player, 'seokjeon');
+runTicks(world, 120);
+expect(world.projectiles.length).toBe(0);
+const e = spawnTestEnemy(world, 'bangadak', 250, 0);
+holdStill(e);
+let thrown = 0;
+runTicks(world, 180, {}, () => {
+  thrown = Math.max(thrown, world.projectiles.filter((p) => p.defId === 'p.seokjeon').length);
+  return e.hp < e.maxHp;
+});
+expect(thrown).toBe(2);
+expect(e.hp).toBeLessThan(e.maxHp);
+```
+
+### 3.4 훅과 손잡이
+
+패 · 족보 · 밤손님의 `passive` · 연장 · 재주는 `hooks` 로 사건에 끼어든다. 훅이 받는 `ctx`(`PlayerCtx`)는 그 출처 하나의 것이다.
+
+| 훅 | 언제 |
+|---|---|
+| `onAcquire` | 얻을 때. 패는 한 장 겹칠 때마다, 족보는 설 때, 연장은 바꿔 들 때 |
+| `onNodeEnter` · `onNodeClear` | 길목에 들어설 때(`mem` 이 비워진 뒤) · 목표를 이뤘을 때 |
+| `onTick` | 매 틱. 주기 효과는 `ctx.every` 로 |
+| `onFire` · `onHit` · `onCrit` · `onKill` · `onUsurp` · `onCrowCut` | 쐈다 · 맞혔다 · 치명타 · 쓰러뜨렸다 · 대장닭을 잡았다 · 울음을 끊었다 |
+| `onDash` · `onDashEnd` · `onHurt` · `onHeal` · `onLevelUp` · `onPickup` · `onSkill` · `onActive` | 이름 그대로 |
+| `modifyHit` · `modifyShot` · `modifyHurt` | 피해·발사·받을 피해를 들어가기 직전에 고친다 |
+
+**놀라는 것**
+- 훅은 이 기기의 밤손님에게만 돈다. 순서는 밤손님 → 연장 → 재주 → 패(얻은 순서) → 족보. `modifyLast: true` 인 패·족보는 `modify*` 를 맨 뒤에 돈다.
+- 훅 안에서 낸 피해는 `onHit` · `onCrit` 을 다시 부르지 않는다(끝없는 연쇄를 막는다). 같은 훅이 저 자신을 다시 부르지도 않는다. 겹쳐 부르기는 6겹까지.
+- `ctx.mem` 은 길목마다 비워진다. `ctx.counter(key, n)` 는 판이 끝날 때까지 남지만 이 출처만의 것이다(업적의 카운터가 아니다). `ctx.every(key, s)` 는 처음 부를 때 `false` 다.
+- `ctx.setMods(key, mods)` 는 판 끝까지 남고 저장에 실리며, 출처(패·족보·재주·연장)를 내려놓으면 걷힌다. `ctx.buff(key, mods, s)` 는 s초 동안만 들고 길목이 바뀌면 풀린다.
+- `modifyHit` 은 `raw: true` 인 타격에는 돌지 않는다. `ctx.applyStatus` 에는 돈다(피해는 0).
+- 패의 `ctx.level` 은 겹친 장수다.
+
+### 3.5 패
+
+`src/content/cards/mo.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineCard } from '@/sim/registry';
+
+const EVERY = 5;
+
+/** 모. 훅으로 타격을 고쳐 쓰고, 겹친 장수만큼 보정을 거는 패의 기본형. */
+export default defineCard({
+  id: 'mo',
+  name: { ko: '모' },
+  desc: { ko: '연장의 다섯 번째 타격마다 치명타가 난다.' },
+  detail: [{ ko: '길목마다 처음부터 센다' }, { ko: '겹칠 때마다 치명타 배율 +0.1' }],
+  suit: 'luck',
+  rank: 'tti',
+  icon: { motif: 'yut', tint: P.gardenia },
+  mods: (stacks) => [{ stat: 'critMult', add: 0.1 * stacks }],
+  hooks: {
+    modifyHit(ctx, spec) {
+      if (spec.source?.kind !== 'weapon') return;
+      // mem 은 이 패만의 기억이고 길목이 바뀌면 비워진다
+      const m = ctx.mem as { n?: number };
+      m.n = (m.n ?? 0) + 1;
+      if (m.n % EVERY === 0) spec.critAdd = (spec.critAdd ?? 0) + 1;
+    },
+  },
+});
+```
+
+**필드**: `suit`(기운) · `rank`(`pi` · `tti` · `kkut` · `gwang`) · `icon`(tint 는 기운 색, 5장) · `maxStacks`(기본 피 5 · 띠 3 · 열끗 2 · 광 1) · `mods(stacks)` · `hooks` · `modifyLast` · `unlock` · `special`(고르기에 나오지 않는다. 사건·우두머리 전용).
+
+**놀라는 것**
+- `mods` 는 겹친 장수를 받아 **그 장수의 합계**를 돌려준다. 엔진은 출처 `card:<id>` 로 덮어쓴다.
+- 패의 훅은 연장·재주·다른 패가 낸 타격에도 온다. `spec.source?.kind` 로 가른다.
+
+**확인**
+
+```ts
+const { world, player } = guideWorld();
+giveCard(player, 'mo');
+expect(player.stats.get('critMult')).toBeCloseTo(1.6);
+// 운에 맡기는 치명타를 끄고 패가 낸 것만 센다
+player.stats.setMods('test', [{ stat: 'critChance', mult: 0 }]);
+const e = spawnTestEnemy(world, 'bangadak', 100, 0, { hpMul: 100 });
+const ctx = playerCtx(player);
+for (let i = 0; i < 4; i++) ctx.hit(e, { damage: 1 });
+expect(countFx(world, 'crit')).toBe(0);
+ctx.hit(e, { damage: 1 });
+expect(countFx(world, 'crit')).toBe(1);
+```
+
+### 3.6 족보
+
+`src/content/sets/yutpan.ts`
+
+```ts
+import { defineSet } from '@/sim/registry';
+
+/** 윷판. 복 기운 패 3장이면 선다(같은 패를 겹친 것도 센다). 족보의 기본형: 조건, 보정, 훅. */
+export default defineSet({
+  id: 'yutpan',
+  name: { ko: '윷판' },
+  desc: { ko: '치명타가 날 때마다 엽전 1닢을 얻는다.' },
+  detail: [{ ko: '복 기운 패 3장' }, { ko: '치명타 확률 +5%' }],
+  need: { suit: 'luck', count: 3 },
+  mods: [{ stat: 'critChance', add: 0.05 }],
+  hooks: {
+    onCrit(ctx) {
+      ctx.addCoins(1);
+    },
+  },
+});
+```
+
+**필드**: `need`(`{ suit, count }` 또는 `{ cards: [...] }`) · `mods` · `hooks` · `modifyLast`.
+
+**놀라는 것**
+- 기운으로 세는 족보는 패의 **장수**를 센다. 같은 패를 세 장 겹쳐도 3장이다.
+- 조건이 깨지면(패를 잃으면) 족보도 걷힌다. 처음 설 때 카운터 `set:<id>` 가 1 오른다.
+
+**확인**
+
+```ts
+const { world, player, log } = guideWorld();
+for (let i = 0; i < 3; i++) giveCard(player, 'mo');
+expect(player.sets).toContain('yutpan');
+expect(log.counters['set:yutpan']).toBe(1);
+```
+
+### 3.7 밤손님
+
+`src/content/characters/gosumdochi.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineCharacter } from '@/sim/registry';
+
+const CURL_RADIUS = 110;
+
+/** 고슴도치. 느리고 회피가 한 번뿐이지만, 맞을수록 단단해진다. 방아닭 100마리를 잡으면 풀린다. */
+export default defineCharacter({
+  id: 'gosumdochi',
+  name: { ko: '고슴도치' },
+  epithet: { ko: '가시 돋친 것' },
+  blurb: [{ ko: '느리지만 웬만해서는 물러서지 않는다.' }, { ko: '맞을수록 단단해진다.' }],
+  rig: 'gosumdochi',
+  base: { maxHp: 120, moveSpeed: 175 },
+  weapon: 'dolpalmae',
+  unlock: 'ach.bangadak',
+  passive: {
+    name: { ko: '바늘방석' },
+    desc: { ko: '맞으면 잠깐 단단해진다.' },
+    detail: [{ ko: '때린 닭에게 가시 피해 4' }, { ko: '맞은 뒤 2초 동안 받는 피해 -3' }],
+    mods: [{ stat: 'thorns', add: 4 }],
+    hooks: {
+      onHurt(ctx) {
+        // 같은 key 로 다시 걸면 시간이 새로 잡힌다
+        ctx.buff('curl', [{ stat: 'armor', add: 3 }], 2);
+      },
+    },
+  },
+  active: {
+    name: { ko: '몸 말기' },
+    desc: { ko: '몸을 말아 둘레의 닭을 밀어낸다.' },
+    detail: [{ ko: '반지름 110 · 피해 10' }, { ko: '1초 동안 맞지 않는다 · 재사용 10초' }],
+    cooldown: 10,
+    icon: { motif: 'thornvine', tint: P.celadon },
+    cast(ctx) {
+      const pl = ctx.player;
+      const r = CURL_RADIUS * ctx.stat('area');
+      ctx.addIframes(1);
+      ctx.hitCircle(pl.x, pl.y, r, { damage: 10, knockback: 420 });
+      ctx.fx('ring', pl.x, pl.y, { s: r, c: P.celadon });
+    },
+  },
+  dash: { dist: 110, time: 0.2, iframes: 0.24, cooldown: 1.8, charges: 1 },
+});
+```
+
+**필드**: `epithet` · `blurb` · `rig`(몸 그림) · `base`(기본 스탯 덮어쓰기) · `weapon` · `altWeapons` · `startSkill` · `startCards` · `passive`(`Described` + `mods` · `hooks`) · `active`(고유 재주: `cooldown` · `icon` · `cast`) · `dash` · `unlock`.
+
+**놀라는 것**
+- 고유 재주는 누르고 있는 동안 재사용이 돌 때마다 다시 나간다. 재사용은 `cooldown / (1 + skillHaste)`.
+- `base` 는 `BASE_STATS`(`src/sim/types.ts`)를 덮는다. 회피 횟수 · 거리 · 무적은 `dash` 에 적고, `dashCharges` 스탯은 거기에 더해진다.
+- 밤손님은 화면에 늘 보이는 것이라 `rig` 이 없으면 바로 티가 난다(5장).
+
+**확인**
+
+```ts
+const e = spawnTestEnemy(world, 'bangadak', 60, 0);
+holdStill(e);
+runTicks(world, 1, { skill: true });
+expect(e.hp).toBeLessThan(e.maxHp);
+expect(player.iframes).toBeGreaterThan(0.9);
+expect(player.activeCd).toBeGreaterThan(9);
+```
+
+### 3.8 아군
+
+`src/content/allies/dalttokki.ts`
+
+```ts
+import { defineAlly } from '@/sim/registry';
+
+const REACH = 220;
+const SPEED = 170;
+const POUND = 0.8;
+
+/**
+ * 달토끼. 가까운 닭에게 뛰어가 절굿공이로 찧는다. 닭이 없으면 주인 곁으로 돌아온다.
+ * 재사용 시계는 ally.data 에 둔다: brain 의 ctx 는 부른 쪽의 것이라 ctx.mem · ctx.every 를 같이 부른 아군끼리 나눠 쓴다.
+ */
+export default defineAlly({
+  id: 'dalttokki',
+  name: { ko: '달토끼' },
+  rig: 'dalttokki',
+  radius: 12,
+  life: 8,
+  brain(ally, ctx) {
+    const pl = ctx.player;
+    const t = ctx.nearestEnemy(ally.x, ally.y, REACH);
+    const gx = t !== null ? t.x : pl.x;
+    const gy = t !== null ? t.y : pl.y;
+    const stop = t !== null ? t.radius + ally.radius : 40;
+    const dx = gx - ally.x;
+    const dy = gy - ally.y;
+    const d = Math.hypot(dx, dy);
+    // 위치는 직접 고친다 (아군은 주인 기기에서만 돈다)
+    if (d > stop) {
+      const step = Math.min(d - stop, SPEED * ctx.dt);
+      ally.x += (dx / d) * step;
+      ally.y += (dy / d) * step;
+    }
+    ally.data.cd = (ally.data.cd ?? 0) - ctx.dt;
+    if (t === null || d > stop + 16 || ally.data.cd > 0) return;
+    ally.data.cd = POUND;
+    ctx.hit(t, { damage: 6, element: 'moon', knockback: 60 });
+    ctx.fx('dust', t.x, t.y, { s: 0.6 });
+  },
+});
+```
+
+부르는 쪽은 재주·패·고유 재주다. `ctx.summon('dalttokki', ctx.player.x, ctx.player.y)` 처럼 부른다.
+
+**필드**: `rig` · `radius` · `life`(기본 수명, duration 스탯이 곱해진다) · `hp`(있으면 닭의 몸과 탄을 막아 주며 닳는다) · `taunt` · `tauntRange`(기본 260) · `tauntFilter` · `brain`.
+
+**놀라는 것**
+- `brain` 의 `ctx` 는 부른 쪽의 손잡이다. 피해의 출처도 부른 쪽이고, `ctx.mem` · `ctx.every` 를 같은 쪽이 부른 아군끼리 나눠 쓴다. 아군 하나의 기억은 `ally.data` 에 둔다.
+- 위치는 `ally.x` · `ally.y` 를 직접 고친다. 싸움터 밖으로 나가면 엔진이 안으로 넣는다.
+- 한 밤손님이 한 종류를 8마리까지 세운다. 넘으면 가장 오래된 것이 물러난다. 훅 안에서 부른 아군의 피해는 다른 훅을 부르지 않는다.
+
+**확인**
+
+```ts
+const ally = playerCtx(player).summon('dalttokki', 0, 0);
+expect(ally).not.toBeNull();
+runTicks(world, 120);
+expect(ally!.x).toBeGreaterThan(100);
+expect(e.hp).toBeLessThan(e.maxHp);
+```
+
+### 3.9 닭
+
+`src/content/enemies/bangadak.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineEnemy } from '@/sim/registry';
+
+/** 방아닭. 다가와 제자리에서 방아를 찧는다. 몸으로는 밀지 않는다. 전조 원이 보이면 비켜서면 된다. */
+export default defineEnemy({
+  id: 'bangadak',
+  name: { ko: '방아닭' },
+  blurb: { ko: '하루 종일 방아만 찧는다. 무엇을 찧든 상관없다.' },
+  lore: [{ ko: '방앗간에서 쫓겨난 뒤로 버릇만 남았다.' }],
+  tier: 'grunt',
+  look: {
+    body: 'hen',
+    size: 30,
+    palette: { body: P.henBrown, wing: P.henRust, mark: P.henCream },
+    comb: 'single',
+    eye: 'angry',
+    beak: 'long',
+    pattern: 'speckled',
+    gait: 0.4,
+  },
+  hp: 40,
+  speed: 66,
+  radius: 15,
+  touch: 0,
+  xp: 3,
+  move: { kind: 'chase' },
+  attacks: [{ kind: 'slam', cooldown: 2.6, warmup: 0.8, windup: 0.6, radius: 70, damage: 12, recover: 0.5 }],
+});
+```
+
+**필드**: `blurb` · `lore` · `tier`(`fodder` · `grunt` · `heavy` · `elite`) · `look` · `hp` · `speed` · `radius` · `mass` · `touch`(0 이면 몸은 무해) · `xp` · `move` · `attacks` · `flying` · `resist` · `immune` · `noLeader` · `onSpawn` · `onDeath` · `onHurt` · `onTick` · `guard`.
+
+**공격**(`attacks`): 엔진이 전조·판정·연출을 맡는다. 공통 칸은 `cooldown` · `windup` · `range` · `recover` · `weight` · `warmup`.
+
+| kind | 하는 일 | 바닥 전조 | `range` 를 안 적으면 |
+|---|---|---|---|
+| `shoot` | 탄막 무늬(`pattern`) | 없음(`windup` 몸짓만) | 640 안 |
+| `charge` | 돌진. 벽에 박히면 0.6초 기절 | 선 | 70 넘고 `dist × 0.9` 안 |
+| `leap` | 뛰어올라 내려찍기 | 떨어질 자리의 원 | 80 넘고 `maxDist`(320) 안 |
+| `slam` | 제자리 충격 | 원 | `radius × 0.8` 안 |
+| `burst` | 다가와 `fuse` 초 뒤 자폭 | 원 | `radius × 0.7` 안 |
+| `summon` · `lay` | 닭을 부른다 · 알을 낳는다 | 없음 | 언제나. 다만 부른 수 + `count` 가 `max`(8) 이하 · 낳은 수가 `max`(4) 아래 |
+| `crow` | 울음을 모은다 | 자라는 고리 | 언제나 |
+| `zone` | 장판 | 장판의 `delay`(0.45초 이상) | 언제나 |
+| `script` | 직접 쓴다 | 직접 깐다 | 언제나 |
+
+**놀라는 것**
+- 닭의 공격에는 반드시 전조가 있다. `windup` 은 0.35초보다 짧게 적어도 0.35초로 늘어나고, 그동안 `anim` 이 `'windup'` 이다. `script` 는 엔진이 전조를 깔지 않으니 `ctx.setAnim(e, 'windup')` 과 `visual: 'telegraph'` 장판을 직접 둔다.
+- 첫 공격은 `warmup` 뒤다(생략하면 0.8~2.4초 사이 아무 때). 기절·빙결은 준비 중인 공격을 끊는다.
+- `onTick` 은 닭이 공격과 걸음을 정한 뒤, 움직이기 전에 돈다. 등장 중·도망 중·기절·빙결 중에는 돌지 않는다. 닭 쪽 코드는 방장에서만 돈다(`guard` 만 손님에서도 돌아서, `e`·`by`·`world` 만 읽고 부작용이 없어야 한다).
+- 체력은 `hp × 길목의 체력 배율`, 피해(몸·공격·탄)는 × 위협 배율이다. 숫자는 초경 기준으로 적는다(4장).
+- 무리: 대장닭이 쓰러지면 졸개가 0.8초 기절하고 흩어지고, 1.6초 뒤 다음 서열이 대장이 된다(체력 ×1.5 로 채우고, 몸 ×1.12, 수식어 하나 이상). `noLeader` 인 닭은 건너뛴다. 혼자 남은 닭은 대장이 되지 않는다. 서열을 읽는 도우미는 `src/content/enemies/_flock.ts`.
+
+**확인**: 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다.
+
+```ts
+const { world, player } = guideWorld();
+player.iframes = 0;
+const e = spawnTestEnemy(world, 'bangadak', 45, 0);
+const start = runTicks(world, 300, {}, () => e.anim === 'windup');
+expect(e.anim).toBe('windup');
+const tele = world.zones.find((z) => z.team === 1 && z.visual === 'telegraph');
+expect(tele?.shape).toEqual({ kind: 'circle', r: 70 });
+expect(player.damageTaken).toBe(0);
+const wait = runTicks(world, 120, {}, () => player.damageTaken > 0);
+expect(wait).toBeGreaterThanOrEqual(Math.floor(0.6 * 60));
+expect(player.damageTaken).toBeCloseTo(12);
+```
+
+### 3.10 수식어
+
+`src/content/affixes/baebureun.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineAffix } from '@/sim/registry';
+
+/** 배부른. 질기고 크지만 굼뜨다. 넷째 길목부터 붙는다. */
+export default defineAffix({
+  id: 'baebureun',
+  name: { ko: '배부른' },
+  desc: { ko: '질기고 크지만 굼뜨다.' },
+  hpMul: 1.6,
+  speedMul: 0.8,
+  scaleMul: 1.15,
+  aura: { kind: 'glow', color: P.persimmon },
+  minDepth: 4,
+});
+```
+
+대장을 물려받은 닭과 정예에게 붙는다. 이름 앞에 붙어 "배부른 방아닭" 이 된다.
+
+**놀라는 것**
+- 등록된 수식어는 전부 후보다. `minDepth`(판 전체에서 지나온 길목 수)로만 늦춘다.
+- 붙는 차례는 `hpMul` → `speedMul` → `damageMul` → `scaleMul` → `onSpawn`. `guard` 는 닭의 것 뒤에 붙은 순서대로 돈다.
+
+**확인**
+
+```ts
+const e = spawnTestEnemy(world, 'bangadak', 300, 0, { affixes: ['baebureun'] });
+expect(e.affixes).toEqual(['baebureun']);
+expect(e.maxHp).toBeCloseTo(40 * 1.6);
+expect(e.scale).toBeCloseTo(1.15);
+```
+
+### 3.11 우두머리
+
+`src/content/bosses/kkokkodaegam.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineBoss } from '@/sim/registry';
+import type { BossCtx, Script } from '@/sim/types';
+
+/**
+ * 꼬꼬대감. 장터의 우두머리, 갓 쓴 늙은 장닭.
+ *  1단계: 감씨를 좌우로 휘게 뿌리고, 멀어지면 달려든다.
+ *  2단계(체력 절반): 방아닭을 부르고, 뛰어올라 내려찍는다.
+ * 무늬는 제너레이터다. yield 한 숫자만큼(초) 기다린다. 전조는 BossCtx 의 charge · leap 가 알아서 깐다.
+ */
+
+function* seeds(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  ctx.setAnim(b, 'windup');
+  yield 0.5;
+  for (let i = 0; i < 3; i++) {
+    // args[0] 이 휘는 세기: 부호를 바꿔 좌우 번갈아 휜다
+    ctx.pattern(b, { shape: 'aimed', proj: 'eb.gamssi', count: 5, spread: 0.9, speed: 210, damage: 8, args: [i % 2 === 0 ? 0.9 : -0.9] });
+    ctx.setAnim(b, 'attack');
+    yield 0.45;
+  }
+  yield 0.3;
+}
+
+function* rush(ctx: BossCtx): Script {
+  yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16 });
+  yield 0.6;
+}
+
+function* scold(ctx: BossCtx): Script {
+  ctx.bark({ ko: '어허, 예가 어디라고.' }, 2.5);
+  ctx.setAnim(ctx.boss, 'crow');
+  yield 0.8;
+  ctx.summonFlock([{ enemy: 'bangadak', count: 3 }]);
+  yield 0.5;
+}
+
+function* stomp(ctx: BossCtx): Script {
+  const at = ctx.pointNearTarget(0);
+  yield* ctx.leap(at.x, at.y, { airtime: 0.8, radius: 110, damage: 18 });
+  yield 0.7;
+}
+
+export default defineBoss({
+  id: 'kkokkodaegam',
+  name: { ko: '꼬꼬대감' },
+  title: { ko: '장터의 어르신' },
+  act: 2,
+  look: {
+    body: 'rooster',
+    size: 120,
+    palette: { body: P.henWhite, wing: P.henGrey, tail: P.henBlack, comb: P.comb },
+    comb: 'droop',
+    wattle: true,
+    tail: 'long',
+    eye: 'sleepy',
+    beak: 'hook',
+    extras: [{ kind: 'gat', color: P.henBlack }],
+    gait: 0.3,
+  },
+  hp: 2200,
+  speed: 70,
+  radius: 42,
+  touch: 12,
+  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '令', edge: 'ink' },
+  phases: [
+    {
+      until: 0.5,
+      patterns: [
+        { id: 'seeds', weight: 3, run: seeds },
+        { id: 'rush', weight: 2, cooldown: 4, range: [200, 900], run: rush },
+      ],
+      rest: [1, 1.6],
+      move: { kind: 'keepRange', min: 200, max: 340, strafe: true },
+    },
+    {
+      until: 0,
+      enter: scold,
+      patterns: [
+        { id: 'seeds', weight: 2, run: seeds },
+        { id: 'stomp', weight: 2, cooldown: 5, run: stomp },
+      ],
+      rest: [0.8, 1.3],
+      move: { kind: 'chase' },
+      speedMul: 1.1,
+    },
+  ],
+  intro: [{ ko: '장터 끝에 갓 쓴 장닭이 앉아 있다.' }, { ko: '자리를 내줄 생각이 없다.' }],
+  outro: { ko: '갓이 바닥에 굴렀다.' },
+  blurb: { ko: '장터에서 자릿세를 받던 늙은 장닭이다.' },
+  lore: [{ ko: '자릿세는 낟알로 받았다. 셈은 늘 틀렸다.' }],
+  theme: 1,
+});
+```
+
+**필드**: `title` · `act`(0 이면 숨은 우두머리) · `look` · `overlay` · `hp` · `speed` · `radius` · `touch` · `bar`(체력 띠: 종이 · 먹 · 도장 한 글자 · 가장자리) · `phases` · `intro` · `outro` · `blurb` · `lore` · `resist` · `death` · `unlock` · `theme`(음악 변주 0~3).
+
+**단계**: `until`(이 체력 비율 아래로 가면 다음 단계) · `enter`(들어설 때 한 번) · `patterns` · `rest`(무늬 사이 쉬는 시간) · `move` · `speedMul`. **무늬**: `id` · `weight` · `cooldown` · `range` · `run`.
+
+**놀라는 것**
+- 등장 2.2초 동안은 맞지 않는다. 첫 단계에 `enter` 가 있으면 그것도 맞지 않는 채로 돈다. 기절은 0.35초로 줄고, 밀려나지 않는다. 기절·빙결이 무늬를 끊지도 않는다.
+- 한 방에 단계를 건너뛰지 못한다. 체력은 다음 경계(`until × 최대 체력`)에서 멈추고, 다음 틱에 단계가 바뀐다. 바뀔 때 돌던 무늬·울음·그 우두머리의 장판이 다 걷히고 `bossPhase` 연출이 난다. 그 뒤 `enter` 가 맞지 않는 채로 돌거나, 없으면 1초 멈춘다.
+- 무늬는 재사용 · 거리 · 가중치로 고르고, 바로 앞의 무늬는 되도록 다시 고르지 않는다.
+- 무늬는 제너레이터다. `yield 초` 로 기다리고, `yield* ctx.charge(…)` · `ctx.leap` · `ctx.crow` · `ctx.patternAndWait` · `ctx.moveTo` 로 끝날 때까지 기다린다. `charge` 는 선 전조(0.35초 이상), `leap` 은 떨어질 자리 원(공중 0.45초 이상)을 알아서 깐다. `crow` 는 모으는 동안 최대 체력의 5%(`cut`)를 맞으면 끊기고, 끊기면 1.4초 비틀거린다.
+- `enter` 와 무늬는 끝나야 한다. 끝나지 않는 `enter` 는 우두머리를 영영 맞지 않게 둔다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다.
+- 어느 경에 나오는지는 경의 `bosses` 가 정한다. `act` 는 그 목록이 빌 때 쓰인다.
+
+**확인**
+
+```ts
+const { world, player } = guideWorld({ idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'kkokkodaegam' } });
+player.iframes = 1e9;
+const boss = world.getEnemy(world.combat.bossId)!;
+expect(boss.defId).toBe('kkokkodaegam');
+runTicks(world, 600, {}, () => !boss.boss!.invuln);
+// 한 방에 단계를 건너뛰지 못한다: 경계(50%)에서 멈춘다
+playerCtx(player).hit(boss, { damage: 1e7, raw: true });
+expect(boss.hp).toBeCloseTo(boss.maxHp * 0.5);
+runTicks(world, 1);
+expect(boss.boss!.phase).toBe(1);
+expect(countFx(world, 'bossPhase')).toBe(1);
+runTicks(world, 120);
+expect(world.enemies.filter((x) => x.defId === 'bangadak').length).toBe(3);
+```
+
+### 3.12 소품
+
+`src/content/props/jangjakdeomi.ts`
+
+```ts
+import { defineProp } from '@/sim/registry';
+
+/** 장작더미. 길과 탄을 막는다. 부수면 엽전이나 홍시가 나오기도 한다. */
+export default defineProp({
+  id: 'jangjakdeomi',
+  name: { ko: '장작더미' },
+  rig: 'jangjakdeomi',
+  rect: { w: 56, h: 30 },
+  solid: true,
+  hp: 24,
+  drop: [
+    { kind: 'coin', chance: 0.4, value: 2 },
+    { kind: 'heal', chance: 0.08 },
+  ],
+});
+```
+
+**필드**: `rig` · `r`(원) 또는 `rect`(사각) · `solid`(길과 탄을 막는다) · `hp`(있으면 부서진다) · `drop`(부서질 때 굴리는 것).
+
+**놀라는 것**: 소품은 밤손님의 탄에만 부서진다(`ctx.hitCircle` 같은 범위 피해는 소품을 치지 않는다). 닭의 탄은 막기만 한다. `density` 는 백만 px² 당 개수다. 우두머리 싸움에서는 40%만 놓인다. 밤손님이 서는 자리 둘레 280, 우두머리 싸움이면 우두머리 자리 둘레 300 은 비워 둔다.
+
+### 3.13 경
+
+`src/content/biomes/jangteo.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineBiome } from '@/sim/registry';
+
+/**
+ * 장터. 파장한 장마당. 이경에 하나 더 둔 무대다: 같은 경의 무대가 여럿이면 판마다 하나를 고른다.
+ * props 의 density 는 싸움터 넓이 백만 제곱 단위당 개수다. elites 가 비면 이 경에는 사냥 길목이 없다.
+ */
+export default defineBiome({
+  id: 'jangteo',
+  act: 2,
+  name: { ko: '장터' },
+  place: { ko: '파장한 장마당' },
+  ground: 'alley',
+  ambient: { night: P.night, fog: P.indigo, light: P.dawn },
+  props: [{ prop: 'jangjakdeomi', density: 3 }],
+  spawns: [{ enemy: 'bangadak', cost: 3, weight: 1 }],
+  elites: [],
+  bosses: ['kkokkodaegam'],
+  arena: { w: [1400, 1700], h: [1000, 1200] },
+  jangdan: 1,
+});
+```
+
+**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4).
+
+**놀라는 것**
+- 판은 그 경에 맞는 무대 가운데 하나를 고른다. 맞는 것이 없으면 가장 가까운 경의 무대를 쓴다.
+- 무리 하나는 예산(4장)을 `cost` 로 나눠 짠다: 대장 하나(`role: 'minion'` 이 아니고 `noLeader` 가 아닌 것) + 졸개. `nodes` 는 그 경 안의 몇 번째 길목부터 몇 번째까지.
+- `elites` 가 비면 그 경에는 사냥 길목이 없다.
+
+**확인**
+
+```ts
+const { world } = guideWorld({ props: true });
+expect(world.arena.biomeId).toBe('jangteo');
+expect(world.arena.ground).toBe('alley');
+expect(world.props.length).toBeGreaterThan(0);
+expect(world.props.every((p) => p.defId === 'jangjakdeomi' && p.hp === 24)).toBe(true);
+```
+
+무리를 짜 보려면 `composeFlock(world, 12)`(`@/sim/director`).
+
+### 3.14 사건
+
+`src/content/events/doltap.ts`
+
+```ts
+import { defineEvent } from '@/sim/registry';
+
+/** 돌탑. 값을 치르는 말, 운에 맡기는 말, 그냥 가는 말. 사건의 기본형. */
+export default defineEvent({
+  id: 'doltap',
+  title: { ko: '길가의 돌탑' },
+  body: [{ ko: '누가 쌓았는지 모를 돌탑이 서 있다.' }, { ko: '돌을 하나 얹고 빌면 들어준다고들 한다.' }],
+  icon: { motif: 'mountain' },
+  acts: [1, 2],
+  choices: [
+    {
+      label: { ko: '엽전을 얹고 빈다' },
+      hint: { ko: '반쯤은 들어준다' },
+      cost: 10,
+      outcome: [{ type: 'chance', p: 0.5, win: [{ type: 'card', suit: 'luck' }], lose: [{ type: 'heal', pct: 0.1 }] }],
+      after: { ko: '돌탑이 조금 높아졌다.' },
+    },
+    {
+      label: { ko: '돌을 하나 빼 간다' },
+      hint: { ko: '체력을 조금 잃는다' },
+      outcome: [
+        { type: 'coins', add: 15 },
+        { type: 'hurt', pct: 0.1 },
+      ],
+      after: { ko: '돌탑이 기우뚱했다.' },
+    },
+    { label: { ko: '그냥 지나간다' }, outcome: [] },
+  ],
+});
+```
+
+**결과**(`outcome`): `heal` · `hurt`(체력 비율) · `maxHp` · `coins` · `card`(`rank` · `suit` · `id`) · `loseCard` · `skillUp` · `weaponUp` · `mods`(판 끝까지, `note` 가 화면에 남는다) · `feathers` · `lore` · `fight`(`elite`) · `chance`(`p` 로 `win` 또는 `lose`).
+
+**놀라는 것**
+- 한 판에 같은 사건은 한 번만 나온다. `acts` 로 경을 고르고 `weight` 로 자주 나오게 한다. 꺼낼 사건이 떨어지면 그 길목은 보따리가 된다.
+- `cost` 는 고르면 빠진다. 엽전이 모자라면 고를 수 없다. `hurt` 로는 쓰러지지 않는다.
+- `feathers` · `lore` · `fight` 는 무리 전체에 한 번, 나머지는 이 기기의 밤손님마다 든다. `lore` 는 카운터 `lore:<id>` 를 올린다.
+
+**확인**: 판을 만들고 첫 길목을 사건으로 바꿔 끼운다.
+
+```ts
+const run = Run.create(config, { seenStory: () => true });
+expect(run.phase).toBe('map');
+```
+
+```ts
+// 시험: 첫 길목을 사건으로 바꿔 끼운다 (등록된 사건이 돌탑 하나라 돌탑이 나온다)
+const node = run.choices()[0];
+node.kind = 'event';
+run.pickNode(node.id);
+const offer = run.offer;
+expect(offer?.kind === 'event' && offer.eventId).toBe('doltap');
+const p = run.world.players[0];
+p.hp = p.maxHp;
+// 엽전이 10닢 없으면 첫 말은 고를 수 없다
+expect(run.eventChoose(0)).toBe(false);
+expect(run.eventChoose(1)).toBe(true);
+expect(p.coins).toBe(15);
+expect(p.hp).toBe(p.maxHp - 12);
+```
+
+### 3.15 이야기와 도감
+
+`src/content/story/st-jangteo.ts`
+
+```ts
+import { defineStory } from '@/sim/registry';
+
+/** 이경에 처음 들어설 때. 이야기꾼의 목소리로, 줄마다 40자 안, 다섯 줄까지. */
+export default defineStory({
+  id: 'st.jangteo',
+  when: 'act:2',
+  lines: [{ ko: '장이 파한 마당에 닭 발자국만 어지럽다.' }, { ko: '좌판 밑에서 누가 낮게 헛기침을 했다.' }],
+});
+```
+
+`src/content/lore/lo-bangadak.ts`
+
+```ts
+import { defineLore } from '@/sim/registry';
+
+/** 방아닭을 30마리 잡으면 도감에 열린다. 'kill:<닭 id>' 는 판 진행 층이 적는 카운터다. */
+export default defineLore({
+  id: 'lo.bangadak',
+  title: { ko: '방앗간 소문' },
+  lines: [{ ko: '방앗간 주인은 닭을 믿고 마실을 다녔다.' }, { ko: '돌아와 보니 쌀은 다 찧어져 있었다.' }, { ko: '쌀만 찧은 것은 아니었다.' }],
+  when: { counter: 'kill:bangadak', gte: 30 },
+});
+```
+
+**놀라는 것**
+- `intro` · `act:N` · `boss:<id>` · `char:<id>` 토막은 판이 스스로 찾아 띄운다. `dawn:N` · `win:N` 은 판이 끝난 뒤 굴의 통계를 아는 게임 층이 `storyDue` 로 찾는다. 같은 때의 토막이 여럿이면 아직 안 본 첫 것이 나온다.
+- 도감 조각은 카운터가 차면 굴에서 열린다(`settle`, `src/meta/progress.ts`). 사건의 `lore` 결과로 열려면 조건을 `{ counter: 'lore:<id>', gte: 1 }` 로 둔다.
+
+**확인**
+
+```ts
+expect(storyDue('act:2', () => false)).toBe('st.jangteo');
+```
+
+```ts
+const d = freshSave(0);
+d.counters['kill:bangadak'] = 30;
+expect(settle(d, 1).lore).toEqual(['lo.bangadak']);
+```
+
+### 3.16 변덕
+
+`src/content/mutators/baegopeun.ts`
+
+```ts
+import { defineMutator } from '@/sim/registry';
+
+/** 배고픈 밤. 켜면 닭이 빨라지고 깃털을 더 받는다. 변덕(whim)의 기본형. */
+export default defineMutator({
+  id: 'baegopeun',
+  kind: 'whim',
+  name: { ko: '배고픈 밤' },
+  desc: { ko: '닭이 빨라진다. 깃털을 더 받는다.' },
+  detail: [{ ko: '닭의 걸음 +15%' }, { ko: '깃털 +15%' }],
+  bounty: 0.15,
+  apply(mods) {
+    mods.enemySpeed *= 1.15;
+  },
+});
+```
+
+`kind: 'depth'` 는 깊이 `depth` 이상에서 저절로 켜지고(낮은 깊이부터 차례로 쌓인다), `kind: 'whim'` 은 고른 것만 켜진다. `apply` 는 `RunMods` 를 고친다.
+
+**놀라는 것**
+- 엔진이 직접 읽는 것: `enemyDamage` · `enemySpeed` · `crowSpeed` · `xp` · `coins` · `healing` · `extraAffixes` · `eliteChance` · `playerMods`. 판 진행 층이 배율에 넣는 것: `enemyHp` · `bossHp` · `spawnRate`.
+- `flags` 는 판 진행 층이 아는 이름만 듣는다: `fewerChoices` · `noRestHeal` · `costlyShop` · `extraHunt`(`RUN_FLAGS`, `src/sim/run/run.ts`). 다른 이름은 아무도 읽지 않는다.
+- `bounty` 는 켠 변덕끼리 더해져 깃털 배율에 붙는다. 불리하면 +, 유리하면 −.
+
+**확인**
+
+```ts
+const { mods, bounty } = buildRunMods(0, ['baegopeun']);
+expect(mods.enemySpeed).toBeCloseTo(1.15);
+expect(bounty).toBeCloseTo(0.15);
+```
+
+### 3.17 살림
+
+`src/content/upgrades/jangdokdae.ts`
+
+```ts
+import { defineMetaUpgrade } from '@/sim/registry';
+
+/** 장독대. 단계마다 최대 체력이 는다. 살림의 기본형: 값, 단계, 보정. */
+export default defineMetaUpgrade({
+  id: 'jangdokdae',
+  name: { ko: '장독대' },
+  desc: { ko: '어느 밤손님으로 나가도 체력이 는다.' },
+  detail: [{ ko: '단계마다 최대 체력 +5' }, { ko: '값: 깃털 20 · 40 · 60' }],
+  icon: { motif: 'moonjar' },
+  maxRank: 3,
+  cost: (rank) => 20 + 20 * rank,
+  currency: 'feathers',
+  mods: (rank) => [{ stat: 'maxHp', add: 5 * rank }],
+  at: [0, 4],
+});
+```
+
+**필드**: `maxRank` · `cost(rank)`(rank 0 부터, **다음 단계**의 값) · `currency`(`feathers` | `eggs`) · `mods(rank)`(지금 단계의 **합계**) · `perk` · `requires` · `at`(강화판의 열 · 행).
+
+**놀라는 것**: `perk` 는 판 진행 층이 아는 이름만 듣는다: `extraChoice` · `startCard` · `startCoins` · `shopDiscount` · `restBoost`(`PERKS`). 2단계부터는 `startCard:2` 처럼 단계가 붙어 넘어간다.
+
+**확인**
+
+```ts
+expect(upgradeMods({ 'jangdokdae': 2 })).toEqual([{ stat: 'maxHp', add: 10 }]);
+```
+
+### 3.18 업적
+
+`src/content/achievements/ach-bangadak.ts`
+
+```ts
+import { defineAchievement } from '@/sim/registry';
+
+/** 방아닭 100마리. unlock 으로 이 업적을 가리킨 콘텐츠(고슴도치)가 함께 풀린다. */
+export default defineAchievement({
+  id: 'ach.bangadak',
+  name: { ko: '방앗간 주인' },
+  desc: { ko: '방아닭을 100마리 잡는다.' },
+  goal: { counter: 'kill:bangadak', gte: 100 },
+  reward: { feathers: 30 },
+});
+```
+
+**필드**: `goal`(`{ counter, gte }`) · `reward`(`feathers` · `eggs`) · `hidden`.
+
+업적은 `unlock` 으로 그 업적을 가리킨 밤손님 · 연장 · 재주 · 패 · 우두머리를 함께 푼다(6장).
+
+**확인**
+
+```ts
+d.counters['kill:bangadak'] = 100;
+const gains = settle(d, 2);
+expect(gains.achievements).toEqual(['ach.bangadak']);
+expect(gains.unlocks).toEqual(['gosumdochi']);
+expect(gains.feathers).toBe(30);
+expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
+```
+
+## 4. 수가 자라는 법
+
+콘텐츠에는 초경, 혼자, 깊이 0 기준의 수를 적는다. 엔진이 길목마다 곱한다.
+
+| 경 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| 닭 · 우두머리 체력 | ×1 | ×1.7 | ×2.7 | ×4.2 | ×6.4 |
+| 닭의 피해(위협) | ×1 | ×1.22 | ×1.44 | ×1.66 | ×1.88 |
+| 닭의 걸음 | ×1 | ×1.02 | ×1.04 | ×1.06 | ×1.08 |
+| 무리 예산(길목 0) | 10 | 19 | 28 | 37 | 46 |
+
+- 닭 체력에는 길목마다 × (1 + 0.05 × 길목 번호), 무리 예산에는 + 3 × 길목 번호가 더 붙는다.
+- 함께하기: 한 명 늘 때마다 닭 체력 +55%, 우두머리 체력 +70%, 무리 예산 +40%.
+- 끝없는 밤: 오경 뒤로 경마다 체력 ×1.5, 피해 +0.25.
+- 깊이·변덕은 `RunMods`(3.16)로 그 위에 곱한다.
+- 콘텐츠가 고정 피해를 닭 체력에 맞춰 키워야 하면 `ctx.hpMul`(지금 길목의 체력 배율)을 읽는다.
+
+**기준값** (초경)
+
+| 무엇 | 값 |
+|---|---|
+| 밤손님 | 체력 100 · 걸음 190 · 치명타 5% × 1.5 · 줍는 범위 70 |
+| 연장 | 1단계에 혼자 있는 닭에게 1초 20~30. 5단계는 그 2.2배 안팎 |
+| fodder · grunt · heavy · elite | 체력 8–16 · 24–45 · 60–120 · 380–560 / 낟알 1 · 3 · 7 · 40 / 예산 `cost` 1 · 3 · 6–8 · (정예는 사냥 길목에 따로 나온다) |
+| 우두머리 | 체력 2400–4600 (예시 꼬꼬대감은 2200) |
+| 닭 몸집(`look.size`) | 병아리 14–18 · 암탉 26–32 · 장닭 34–42 · 정예 48–64 · 우두머리 110–220 |
+
+더 자세한 표는 `docs/plan/` 의 설계서(`arsenal.md` · `skills.md` · `cards.md` · `enemies.md` · `bosses.md`)에 있다.
+
+## 5. 그림과 소리 붙이기
+
+콘텐츠는 그림을 이름으로만 가리킨다. 이름에 맞는 그림이 없어도 게임은 돌아간다.
+
+| 무엇 | 필드 | 그리는 곳 | 이름이 없으면 |
+|---|---|---|---|
+| 닭 · 우두머리 몸 | `look: ChickenLook` | 부품을 조립해 그린다(`src/render/look.ts` 의 몸 · 볏 · 꼬리 · 눈 · 부리 · 무늬 · 장신구 · 기운) | 그림 파일이 따로 없다 |
+| 밤손님 몸 | `CharacterDef.rig` | `src/render/rigs/creatures/<rig>.ts` | 두건 쓴 그림자로 그리고, 개발 서버 콘솔에 `[render] creature 리그가 없다: <rig>` 를 한 번 |
+| 손에 든 연장 | `WeaponDef.held` | `src/render/rigs/weapons/<held>.ts` | 대신 그림 + `[render] held 리그가 없다` |
+| 소품 | `PropDef.rig` | `src/render/rigs/props/<rig>.ts` | 대신 그림 + `[render] prop 리그가 없다` |
+| 아군 | `AllyDef.rig` | `src/render/rigs/allies/<rig>.ts` | 대신 그림 + `[render] ally 리그가 없다` |
+| 우두머리 덧그림 | `BossDef.overlay` | `src/render/rigs/bosses/<overlay>.ts` | 덧그림 없이 `look` 만(알리지 않는다) |
+| 탄 | `ProjectileDef.look: BulletLook` | 모양(`shape`) · 색 · 심 · 꼬리(`trail`) · 빛 · 돌기 | 그림 파일이 따로 없다 |
+| 장판 | `ZoneSpec.visual` | `telegraph`(순수 전조) · `fire` · `frost` · `poison` · `shock` · `shadow` · `moon` · `wind` · `ink` · `dawn` · `slam` · `beam` · `heal` · `web` | 타입이 막는다 |
+| 연출 | `ctx.fx(kind, x, y, opts)` | 기본 목록은 `CORE_FX`(`src/sim/types.ts`). 새 연출은 `src/render/fx/<파일>.ts` 에서 `defineFx` | 대신 그림 + `[fx] 등록되지 않은 연출 '<kind>'` |
+| 도안 | `icon: { motif, variant, tint }` | `src/render/icons/motifs/` 의 `defineMotif`. 이름 목록은 `docs/plan/motifs.md` | 물음표로 그리고, 검사가 실패한다 |
+| 바닥 | `BiomeDef.ground` | `src/render/ground/` 의 `yard` · `alley` · `hatchery` · `grove` · `sunroot` | `yard` 로 그린다(알리지 않는다) |
+| 발사음 | `WeaponDef.sound ?? id` | `src/audio/sounds/<파일>.ts` 의 `defineSound` | 기본 소리 `shot` |
+| 그 밖의 소리 | `ctx.fx('sfx', x, y, { str: 이름 })` | 같은 곳 | 소리 없이 지나간다 |
+
+- 리그 파일은 그 폴더에 두면 파일 이름으로 실린다. `export default` 하거나 `export const rig`.
+- 색은 `src/render/palette.ts` 의 `P` 에서 고른다. 더운 색(주홍 · 감 · 새벽)은 닭의 것, 찬 색(청자 · 옥 · 도깨비불 · 얼음)은 밤손님의 것, 치자색은 주울 것. 밤손님의 탄은 찬 색, 닭의 탄은 더운 색만 쓴다.
+- 패 · 재주 도안의 `tint` 는 기운 색(`SUIT_COLOR`): 불 `P.wisp` · 서리 `P.ice` · 벼락 `P.violet` · 독 `P.venom` · 그림자 `P.shade` · 달 `P.moon` · 바람 `P.jade` · 복 `P.gardenia`.
+- 바닥마다 어울리는 `ambient` 는 `GROUND_AMBIENT`(`src/render/ground/index.ts`)에 있다.
+
+## 6. 해금 · 카운터 · 특전 · 깃발
+
+**해금**: `unlock: '<업적 id>'` 를 단 밤손님 · 연장 · 재주 · 패 · 우두머리는 그 업적을 이루기 전까지 고르기와 판에 나오지 않는다(`isOpen`, `src/sim/run/offers.ts`). 다른 종류는 잠글 수 없다. 업적을 이루면 굴의 `settle` 이 그 업적을 가리킨 것을 전부 푼다.
+
+**카운터**: 업적 · 도감의 조건은 굴의 통계 카운터다. 이름이 `max:` 로 시작하면 가장 큰 값만 남고, 나머지는 판마다 더해진다. 한 번도 적힌 적 없는 `max:` 카운터는 조건을 채우지 못한다.
+
+| 적는 곳 | 이름 |
+|---|---|
+| 엔진(`src/sim`) | `usurps` · `max:usurpChain` · `crowCuts` · `revives` · `set:<족보 id>` |
+| 판 진행 층(`src/sim/run/run.ts`) | `coins` · `cards` · `chests` · `events` · `awakens` · `bossKills` · `eliteKills` · `boss:<id>` · `kill:<닭 id>` · `lore:<id>` · `max:level` · `max:act` · `max:endless` · `max:cardsHeld` · `max:noHitBoss` |
+| 굴(`src/meta`) | `runs` · `kills` · `wins` · `dawns` · `char:<id>` · `win:<밤손님 id>` · `weapon:<연장 id>`(그 연장으로 이긴 판) · `max:depthWon` · `daily` · `playSeconds` · `earned:feathers` · `earned:eggs` · `max:account` · `max:mastery` · `max:mastery:<id>` · `max:upgrades` · `max:seen` |
+
+콘텐츠의 `ctx.counter` 는 이 통계가 아니다(3.4). 콘텐츠가 통계 카운터를 올리는 길은 없다.
+
+**특전**(`MetaUpgradeDef.perk`)과 **깃발**(`RunMods.flags`)은 판 진행 층이 아는 이름만 듣는다. 목록은 `PERKS` · `RUN_FLAGS`(`src/sim/run/run.ts`). 새 이름이 필요하면 그 파일에 읽는 코드를 함께 더한다.
+
+## 7. 보내기 전에
+
+- [ ] 파일 하나에 `defineXxx` 하나, `export default`. 목록 파일은 건드리지 않았다.
+- [ ] id 는 영문 소문자로 시작하고, 가리킨 id(탄 · 닭 · 패 · 업적 · 소품 · 우두머리)가 다 있다.
+- [ ] 화면 글은 `{ ko: '…' }`, 길이 제한 안, 쓰지 않는 말 · 이모지 · 줄표 · 말줄임표 없음. `desc` 는 하는 일만, 수치는 `detail` 에.
+- [ ] `detail` 의 수와 코드의 수가 같다. 수는 스탯 적용 전, 초경 기준.
+- [ ] 닭의 공격마다 전조가 있다(`windup >= 0.35`, `script` 는 직접 깐 전조).
+- [ ] 범위 피해의 반지름에 `ctx.stat('area')` 를 곱했다. `p.damage` 를 두 번 곱하지 않았다.
+- [ ] `Math.random` · `Date.now` 대신 `ctx.rng` · `ctx.time`. 탄의 `update` 는 `p.seed` 만.
+- [ ] 엔티티를 직접 고치지 않고 `ctx` 의 메서드를 불렀다.
+- [ ] 색은 `P` 에서, 더운 색은 닭 · 찬 색은 밤손님 · 치자색은 주울 것.
+- [ ] 도안 이름이 `docs/plan/motifs.md` 에 있다. 리그 · 소리 · 연출 이름이 없으면 그 사실을 알려 두었다.
+- [ ] `testkit` 으로 한 번 돌려 보았다(쏜다 · 맞는다 · 전조가 먼저 · 단계가 바뀐다).
+- [ ] `npm run typecheck` · `npm test` · `npm run build` 가 통과한다.
