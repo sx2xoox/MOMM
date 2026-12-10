@@ -192,6 +192,8 @@ export interface SimProjectile extends Projectile {
   size: number;
   /** 맞는 순간의 피해 처리 깃발 (damage.ts 의 F_*) */
   flags: number;
+  /** 닭의 탄: damage(기본값)에 곱할 배율 = 길목 위협 × 쏜 닭의 수식어. 밤손님의 탄은 1 */
+  scale: number;
 }
 
 export interface SimZone extends Zone {

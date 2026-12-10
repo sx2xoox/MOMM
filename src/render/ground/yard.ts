@@ -26,25 +26,25 @@ export const paintYard: GroundPainter = (arena, ambient) => {
   const hw = arena.w / 2;
   const hh = arena.h / 2;
 
-  // 밤의 흙: 보랏빛 도는 잿빛 갈색. 분위기 색에 조금 물든다
-  const earth = mix('#3d3741', ambient.fog, 0.1);
-  const earthDark = mix('#302b37', ambient.night, 0.18);
-  const earthLit = mix('#4a434b', ambient.fog, 0.12);
-  const pit = mix('#26222c', ambient.night, 0.25);
-  const straw = '#77694c';
-  const strawLit = '#8f7f5c';
-  const ink = '#141017';
-  const outside = mix('#201d27', ambient.night, 0.3);
-  const outsideLit = mix('#2a2631', ambient.night, 0.2);
-  const wood = ['#5e4d40', '#54463c', '#695645'];
-  const woodShade = '#382e2b';
+  // 빛 아래에서의 색으로 적는다(밤의 어둠은 빛판이 곱한다). 다진 흙: 잿빛 도는 갈색
+  const earth = mix('#8b7d70', ambient.fog, 0.06);
+  const earthDark = mix(earth, '#5d5048', 0.24);
+  const earthLit = mix(earth, '#c2b29a', 0.26);
+  const pit = '#5d5048';
+  const straw = '#b5a47c';
+  const strawLit = '#cdbb8e';
+  const ink = '#19130f';
+  const outside = '#4c4641';
+  const outsideLit = '#59524b';
+  const wood = ['#8a6c52', '#7c614b', '#987859'];
+  const woodShade = '#4b3a31';
 
   const floor = new StampList();
   const wall = new StampList();
 
   // ── 바닥 ──
   stampRect(floor, inner, earth);
-  stampPatches(floor, rng, inner, 230, 0.75, 70, 170, earthDark);
+  stampPatches(floor, rng, inner, 400, 0.6, 130, 260, earthDark);
   // 밟아 다져진 길: 밝은 띠가 마당을 가로지른다
   const paths = 2 + rng.int(0, 1);
   for (let i = 0; i < paths; i++) {
@@ -61,8 +61,8 @@ export const paintYard: GroundPainter = (arena, ambient) => {
       stampBlob(floor, cutBlob(rng, x, y, rng.range(70, 110), rng.range(38, 58), 0.3), earthLit);
     }
   }
-  stampPatches(floor, rng, inner, 150, 0.4, 22, 54, pit, 0.8);
-  stampPatches(floor, rng, inner, 190, 0.35, 16, 40, earthLit, 0.75);
+  stampPatches(floor, rng, inner, 250, 0.3, 14, 34, pit, 0.55);
+  stampPatches(floor, rng, inner, 280, 0.3, 18, 44, earthLit, 0.7);
 
   // 자갈과 낟알 껍질: 작은 점
   scatter(rng, inner, 54, 0.55, (x, y) => {
@@ -88,19 +88,48 @@ export const paintYard: GroundPainter = (arena, ambient) => {
     const lines: number[][] = [];
     for (let i = 0; i < n; i++) {
       const aa = a + rng.range(-0.5, 0.5);
-      const len = rng.range(10, 26);
-      const ox = x + rng.range(-16, 16);
-      const oy = y + rng.range(-10, 10);
+      const len = rng.range(13, 32);
+      const ox = x + rng.range(-18, 18);
+      const oy = y + rng.range(-11, 11);
       lines.push([ox, oy, ox + Math.cos(aa) * len, oy + Math.sin(aa) * len * 0.8, rng.chance(0.35) ? 1 : 0]);
     }
-    floor.at(x, y, 46, (g) => {
+    floor.at(x, y, 54, (g) => {
       for (const l of lines) {
         // 먹판이 살짝 어긋나 찍혔다
-        inkStroke(g, [l[0]! + 0.8, l[1]! + 1, l[2]! + 0.8, l[3]! + 1], 2.2, ink, 0.6);
-        inkStroke(g, [l[0]!, l[1]!, l[2]!, l[3]!], 1.9, l[4] ? strawLit : straw, 0.6);
+        inkStroke(g, [l[0]! + 0.9, l[1]! + 1.1, l[2]! + 0.9, l[3]! + 1.1], 3.2, ink, 0.6);
+        inkStroke(g, [l[0]!, l[1]!, l[2]!, l[3]!], 2.6, l[4] ? strawLit : straw, 0.6);
       }
     });
   });
+
+  // 수레 자국: 나란한 두 줄이 마당을 비스듬히 지난다
+  {
+    const ruts = 1 + rng.int(0, 1);
+    for (let i = 0; i < ruts; i++) {
+      const fromLeft = rng.chance(0.5);
+      const line = wander(
+        rng,
+        fromLeft ? -hw - 40 : hw + 40,
+        rng.range(-hh * 0.7, hh * 0.7),
+        (fromLeft ? 0 : Math.PI) + rng.range(-0.35, 0.35),
+        64,
+        Math.ceil(arena.w / 56),
+        0.1,
+      );
+      for (const off of [-13, 13]) {
+        // 타일마다 걸치는 것만 그리도록 토막 내어 둔다
+        for (let k = 0; k + 3 < line.length; k += 8) {
+          const seg = line.slice(k, k + 10).map((v, j) => (j % 2 ? v + off : v));
+          const lit = seg.map((v, j) => (j % 2 ? v - 2.6 : v));
+          const b = boundsOf(seg, 7);
+          floor.add(b.x0, b.y0, b.x1, b.y1, (g) => {
+            inkStroke(g, seg, 4.6, earthDark, 0);
+            inkStroke(g, lit, 1.4, earthLit, 0);
+          });
+        }
+      }
+    }
+  }
 
   // 닭 발자국: 세 갈래 자국이 줄지어 간다
   scatter(rng, inner, 330, 0.7, (x, y) => {
@@ -129,7 +158,7 @@ export const paintYard: GroundPainter = (arena, ambient) => {
     });
   });
 
-  stampWallShade(floor, arena, '#0c0a10', arena.seed);
+  stampWallShade(floor, arena, '#0e0b12', arena.seed);
 
   // ── 바깥 ──
   stampRect(wall, { x0: outer.x0, y0: outer.y0, x1: outer.x1, y1: inner.y0 }, outside);
@@ -152,8 +181,8 @@ export const paintYard: GroundPainter = (arena, ambient) => {
       const cx = x + w / 2;
       const base = -hh - 58;
       const h = rng.range(64, 92);
-      const roof = '#2f2a33';
-      const roofLit = '#463e44';
+      const roof = '#534a5a';
+      const roofLit = '#7d6f7a';
       wall.add(cx - w / 2 - 6, base - h - 6, cx + w / 2 + 6, base + 4, (g) => {
         g.fillStyle = roof;
         g.beginPath();
@@ -211,7 +240,7 @@ export const paintYard: GroundPainter = (arena, ambient) => {
 
   // 위쪽: 울타리 앞면이 보인다
   {
-    stampRect(wall, { x0: -hw - 14, y0: -hh - 30, x1: hw + 14, y1: -hh }, '#16131b');
+    stampRect(wall, { x0: -hw - 14, y0: -hh - 30, x1: hw + 14, y1: -hh }, '#1e1a25');
     const sticks: number[][] = [];
     for (let x = -hw - 12; x < hw + 12; ) {
       const w = rng.range(5.5, 8.5);
@@ -245,7 +274,7 @@ export const paintYard: GroundPainter = (arena, ambient) => {
       posts.push([y, rng.range(6, 8.5), rng.range(26, 36), rng.range(-1.5, 1.5), rng.int(0, 2)]);
       y += rng.range(13, 19);
     }
-    stampRect(wall, { x0: Math.min(x - 6, x + 6), y0: -hh - 20, x1: Math.max(x - 6, x + 6), y1: hh + 16 }, '#16131b');
+    stampRect(wall, { x0: Math.min(x - 6, x + 6), y0: -hh - 20, x1: Math.max(x - 6, x + 6), y1: hh + 16 }, '#1e1a25');
     const CH = 300;
     for (let y0 = -hh - 40; y0 < hh + 40; y0 += CH) {
       const part = posts.filter((p) => p[0]! >= y0 && p[0]! < y0 + CH);
@@ -263,7 +292,7 @@ export const paintYard: GroundPainter = (arena, ambient) => {
       sticks.push([x + w / 2, w, rng.range(26, 36), rng.range(-1.8, 1.8), rng.int(0, 2)]);
       x += w + rng.range(1.5, 4.5);
     }
-    stampRect(wall, { x0: -hw - 14, y0: hh, x1: hw + 14, y1: hh + 30 }, '#16131b');
+    stampRect(wall, { x0: -hw - 14, y0: hh, x1: hw + 14, y1: hh + 30 }, '#1e1a25');
     const CH = 320;
     for (let x0 = -hw - 20; x0 < hw + 20; x0 += CH) {
       const part = sticks.filter((s) => s[0]! >= x0 && s[0]! < x0 + CH);
@@ -285,15 +314,15 @@ export const paintYard: GroundPainter = (arena, ambient) => {
     if (rng.chance(0.5)) {
       const r = rng.range(15, 23);
       wall.at(x, y, r * 2.2, (g) => {
-        g.fillStyle = '#17141b';
+        g.fillStyle = '#1f1b25';
         g.beginPath();
         g.ellipse(x, y - r * 0.9, r, r * 1.15, 0, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = '#39313a';
+        g.fillStyle = '#685969';
         g.beginPath();
         g.ellipse(x - 1.5, y - r * 0.95, r * 0.86, r * 1.02, 0, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = '#17141b';
+        g.fillStyle = '#1f1b25';
         g.beginPath();
         g.ellipse(x, y - r * 1.95, r * 0.62, r * 0.2, 0, 0, Math.PI * 2);
         g.fill();
@@ -301,21 +330,21 @@ export const paintYard: GroundPainter = (arena, ambient) => {
     } else {
       const w = rng.range(34, 50);
       wall.at(x, y, w * 1.6, (g) => {
-        g.fillStyle = '#17141b';
+        g.fillStyle = '#1f1b25';
         g.beginPath();
         g.moveTo(x - w / 2 - 2, y + 2);
         g.quadraticCurveTo(x - w * 0.3, y - w * 1.25, x, y - w * 1.3);
         g.quadraticCurveTo(x + w * 0.3, y - w * 1.25, x + w / 2 + 2, y + 2);
         g.closePath();
         g.fill();
-        g.fillStyle = '#4a4238';
+        g.fillStyle = '#837563';
         g.beginPath();
         g.moveTo(x - w / 2, y);
         g.quadraticCurveTo(x - w * 0.3, y - w * 1.15, x, y - w * 1.22);
         g.quadraticCurveTo(x + w * 0.3, y - w * 1.15, x + w / 2, y);
         g.closePath();
         g.fill();
-        g.strokeStyle = '#2b2623';
+        g.strokeStyle = '#49403b';
         g.lineWidth = 1.4;
         g.beginPath();
         for (let k = -2; k <= 2; k++) {
@@ -341,7 +370,7 @@ export const paintYard: GroundPainter = (arena, ambient) => {
       floor.paint(g, rect);
       g.restore();
       wall.paint(g, rect);
-      paintFibres(g, rect, arena.seed, '#d9cfb8', '#07060a');
+      paintFibres(g, rect, arena.seed, '#ece1c8', '#08070b');
     },
   };
 };

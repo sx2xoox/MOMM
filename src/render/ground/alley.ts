@@ -26,19 +26,20 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
   const hw = arena.w / 2;
   const hh = arena.h / 2;
 
-  const gap = mix('#191d2a', ambient.night, 0.25);
+  // 빛 아래에서의 색으로 적는다(밤의 어둠은 빛판이 곱한다). 돌바닥: 푸른 기 도는 잿빛
+  const gap = '#2c3040';
   const stones = [
-    mix('#343c50', ambient.fog, 0.08),
-    mix('#2d3548', ambient.fog, 0.06),
-    mix('#3c455b', ambient.fog, 0.1),
-    mix('#3b3a48', ambient.fog, 0.06),
+    mix('#787a82', ambient.fog, 0.05),
+    mix('#6d6f79', ambient.fog, 0.05),
+    mix('#84868c', ambient.fog, 0.05),
+    mix('#817a76', ambient.fog, 0.05),
   ];
-  const stoneLit = mix('#4a546c', ambient.fog, 0.12);
-  const ink = '#0d0f17';
-  const oil = '#10131c';
-  const sheen = '#55648a';
-  const outside = mix('#12151f', ambient.night, 0.3);
-  const lanternWarm = '#f0a860';
+  const stoneLit = '#9a9ca2';
+  const ink = '#10131c';
+  const oil = '#1b1e2a';
+  const sheen = '#8d9cc4';
+  const outside = '#1e2230';
+  const lanternWarm = '#f8ad63';
 
   const floor = new StampList();
   const wall = new StampList();
@@ -151,9 +152,9 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
       const ex = x + Math.cos(a) * len;
       const ey = y + Math.sin(a) * len * 0.8;
       inkStroke(g, [x + 0.8, y + 1, ex + 0.8, ey + 1], 3, ink, 0.2);
-      inkStroke(g, [x, y, ex, ey], bone ? 2.2 : 1.3, bone ? '#7d7868' : '#6a5a48', 0.2);
+      inkStroke(g, [x, y, ex, ey], bone ? 2.2 : 1.3, bone ? '#b8b19a' : '#a78e71', 0.2);
       if (bone) {
-        g.fillStyle = '#7d7868';
+        g.fillStyle = '#b8b19a';
         for (const [bx, by] of [
           [x, y],
           [ex, ey],
@@ -167,7 +168,7 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
     });
   });
 
-  stampWallShade(floor, arena, '#05070d', arena.seed);
+  stampWallShade(floor, arena, '#06080f', arena.seed);
 
   // ── 바깥 ──
   stampRect(wall, { x0: outer.x0, y0: outer.y0, x1: outer.x1, y1: inner.y0 }, outside);
@@ -176,10 +177,10 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
   stampRect(wall, { x0: inner.x1, y0: inner.y0, x1: outer.x1, y1: inner.y1 }, outside);
 
   const awnings = [
-    ['#6b3832', '#948a73'],
-    ['#2f446c', '#948a73'],
-    ['#6b3832', '#3a3040'],
-    ['#4f4a3c', '#948a73'],
+    ['#a8584e', '#b3a78c'],
+    ['#496aa9', '#b3a78c'],
+    ['#a8584e', '#6a5774'],
+    ['#8b8269', '#b3a78c'],
   ] as const;
 
   const lantern = (g: G2, x: number, y: number, s: number): void => {
@@ -197,14 +198,14 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
     g.beginPath();
     g.ellipse(x, y, s * 0.92, s * 1.2, 0, 0, TAU);
     g.fill();
-    g.fillStyle = '#c9783e';
+    g.fillStyle = '#e48846';
     g.beginPath();
     g.ellipse(x + s * 0.3, y + s * 0.1, s * 0.55, s * 1.05, 0, -1.2, 1.5);
     g.fill();
     g.fillStyle = ink;
     g.fillRect(x - s * 0.5, y - s * 1.35, s, s * 0.3);
     g.fillRect(x - s * 0.5, y + s * 1.08, s, s * 0.3);
-    g.strokeStyle = '#8a5a34';
+    g.strokeStyle = '#c27f49';
     g.lineWidth = 0.9;
     g.beginPath();
     g.moveTo(x - s * 0.85, y - s * 0.35);
@@ -216,7 +217,7 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
 
   // 위쪽: 포장마차 앞면
   {
-    stampRect(wall, { x0: -hw - 20, y0: -hh - 100, x1: hw + 20, y1: -hh }, '#0b0c13');
+    stampRect(wall, { x0: -hw - 20, y0: -hh - 100, x1: hw + 20, y1: -hh }, '#0d0e16');
     for (let x = -hw - 10; x < hw + 10; ) {
       const w = rng.range(150, 212);
       const x0 = x;
@@ -228,28 +229,28 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
       const lampLeft = rng.chance(0.5);
       const lx = lampLeft ? x0 + 12 : x1 - 12;
       const ly = -hh - 34;
-      lights.push({ x: lx, y: ly + 16, r: 150, color: '#ffb469', strength: 0.5, flicker: 0.22 });
+      lights.push({ x: lx, y: ly + 22, r: 190, color: '#ff9c4c', strength: 0.82, flicker: 0.2 });
       wall.add(x0 - 12, -hh - 100, x1 + 12, -hh + 4, (g) => {
         const top = -hh - 92;
         const eave = -hh - 52;
         // 안쪽 어둠
-        g.fillStyle = '#0f0e16';
+        g.fillStyle = '#12111b';
         g.fillRect(x0 + 4, eave, x1 - x0 - 8, 30);
         // 걸어 둔 통닭들
         for (let i = 0; i < hung.length; i += 3) {
           const hx = hung[i]!;
           const hy = eave + 9 + hung[i + 1]!;
-          g.strokeStyle = '#2a2320';
+          g.strokeStyle = '#463b36';
           g.lineWidth = 1;
           g.beginPath();
           g.moveTo(hx, eave);
           g.lineTo(hx, hy - 5);
           g.stroke();
-          g.fillStyle = hung[i + 2]! < 0.5 ? '#6f5632' : '#5d3329';
+          g.fillStyle = hung[i + 2]! < 0.5 ? '#ac854d' : '#995444';
           g.beginPath();
           g.ellipse(hx, hy, 5.6, 7.4, 0, 0, TAU);
           g.fill();
-          g.fillStyle = '#17130f';
+          g.fillStyle = '#1c1813';
           g.beginPath();
           g.ellipse(hx + 2, hy + 1.2, 2.6, 5.6, 0, -1.3, 1.6);
           g.fill();
@@ -257,11 +258,11 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
         // 매대
         g.fillStyle = ink;
         g.fillRect(x0 + 1, -hh - 25, x1 - x0 - 2, 25);
-        g.fillStyle = '#3b3032';
+        g.fillStyle = '#6c585b';
         g.fillRect(x0 + 3, -hh - 23, x1 - x0 - 6, 21);
-        g.fillStyle = '#5a4842';
+        g.fillStyle = '#96786e';
         g.fillRect(x0 + 3, -hh - 23, x1 - x0 - 6, 3.4);
-        g.fillStyle = '#2a2227';
+        g.fillStyle = '#463941';
         for (let px = x0 + 26; px < x1 - 10; px += 30) g.fillRect(px, -hh - 19, 1.6, 17);
         // 차양: 사다리꼴 줄무늬
         g.save();
@@ -308,13 +309,13 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
   // 옆: 판자 담. 군데군데 방(榜)이 붙어 있고 등롱이 걸린다
   for (const sx of [-1, 1]) {
     const x = sx * (hw + 9);
-    stampRect(wall, { x0: x - 9, y0: -hh - 20, x1: x + 9, y1: hh + 30 }, '#0b0c13');
+    stampRect(wall, { x0: x - 9, y0: -hh - 20, x1: x + 9, y1: hh + 30 }, '#0d0e16');
     const planks: number[][] = [];
     for (let y = -hh + 8; y < hh + 26; ) {
       planks.push([y, rng.range(11, 14), rng.range(34, 44), rng.int(0, 2), rng.next()]);
       y += rng.range(15, 20);
     }
-    const tones = ['#39333b', '#322d36', '#423a40'];
+    const tones = ['#685d6c', '#5a5161', '#776974'];
     const CH = 300;
     for (let y0 = -hh - 60; y0 < hh + 60; y0 += CH) {
       const part = planks.filter((p) => p[0]! >= y0 && p[0]! < y0 + CH);
@@ -327,13 +328,13 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
           g.fillRect(x - w / 2 - 1.2, py - h - 1.2, w + 2.4, h + 2.4);
           g.fillStyle = tones[p[3]!]!;
           g.fillRect(x - w / 2, py - h, w, h);
-          g.fillStyle = '#231f28';
+          g.fillStyle = '#3a3342';
           g.fillRect(x + w * 0.15, py - h, w * 0.35, h);
           if (p[4]! > 0.86) {
             // 붙여 둔 종이
-            g.fillStyle = '#857c68';
+            g.fillStyle = '#beb295';
             g.fillRect(x - w / 2 + 1.5, py - h + 6, w - 3, 13);
-            g.fillStyle = '#4a2a25';
+            g.fillStyle = '#834a42';
             g.fillRect(x - w / 2 + 3, py - h + 8, 2, 8);
           }
         }
@@ -342,7 +343,7 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
     for (let y = -hh + rng.range(120, 220); y < hh - 60; y += rng.range(260, 380)) {
       const ly = y;
       const lx = x - sx * 15;
-      lights.push({ x: lx, y: ly + 10, r: 130, color: '#ffb469', strength: 0.42, flicker: 0.22 });
+      lights.push({ x: lx, y: ly + 10, r: 160, color: '#ff9c4c', strength: 0.7, flicker: 0.2 });
       wall.at(lx, ly - 10, 40, (g) => {
         g.strokeStyle = ink;
         g.lineWidth = 2.2;
@@ -357,7 +358,7 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
 
   // 아래쪽: 가까운 포장마차의 지붕만 보인다
   {
-    stampRect(wall, { x0: -hw - 20, y0: hh, x1: hw + 20, y1: hh + 60 }, '#0b0c13');
+    stampRect(wall, { x0: -hw - 20, y0: hh, x1: hw + 20, y1: hh + 60 }, '#0d0e16');
     for (let x = -hw - 10; x < hw + 10; ) {
       const w = rng.range(150, 230);
       const x0 = x;
@@ -375,9 +376,9 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
         g.fillStyle = ink;
         g.fill();
         g.clip();
-        g.fillStyle = mix(tone[1], '#0b0c13', 0.35);
+        g.fillStyle = mix(tone[1], '#0d0e16', 0.35);
         g.fillRect(x0 - 6, hh + 5, x1 - x0 + 12, 56);
-        g.fillStyle = mix(tone[0], '#0b0c13', 0.35);
+        g.fillStyle = mix(tone[0], '#0d0e16', 0.35);
         for (let sx = x0 - 6; sx < x1 + 6; sx += stripe * 2) g.fillRect(sx, hh + 5, stripe, 56);
         g.fillStyle = 'rgba(240,235,220,0.16)';
         g.fillRect(x0 - 6, hh + 5, x1 - x0 + 12, 3);
@@ -390,7 +391,7 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
   stampBoundaryInk(wall, arena, ink, arena.seed, 4.5);
 
   return {
-    outer: '#07080d',
+    outer: '#08090f',
     lights,
     mist: 0.1,
     paint(g, rect) {
@@ -401,7 +402,7 @@ export const paintAlley: GroundPainter = (arena, ambient) => {
       floor.paint(g, rect);
       g.restore();
       wall.paint(g, rect);
-      paintFibres(g, rect, arena.seed, '#d5dcec', '#04050a');
+      paintFibres(g, rect, arena.seed, '#dee5f6', '#04060b');
     },
   };
 };

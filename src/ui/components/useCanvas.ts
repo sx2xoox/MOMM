@@ -15,7 +15,7 @@ const MAX_DPR = 2;
  * @param animate 보이는 동안 계속 그린다
  * @param fps     animate 일 때 초당 그릴 횟수의 위쪽 끝(느린 연출은 낮게)
  */
-export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate = false, fps = 60): RefObject<HTMLCanvasElement> {
+export function useCanvas(paint: CanvasPaint, deps: readonly unknown[], animate = false, fps = 60): RefObject<HTMLCanvasElement | null> {
   const ref = useRef<HTMLCanvasElement>(null);
   const paintRef = useRef(paint);
   paintRef.current = paint;

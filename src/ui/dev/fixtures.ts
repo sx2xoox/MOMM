@@ -164,7 +164,7 @@ const WHIMS: Array<[string, string, string, number]> = [
 const DEPTHS = ['닭이 조금 더 버틴다.', '대장닭이 더 자주 나온다.', '울음이 빨라진다.', '홍시가 덜 떨어진다.', '우두머리가 더 버틴다.'];
 
 /** 목록을 n 개로 맞춘다. 모자라면 번호를 붙여 불리고, 남으면 자른다. */
-function fit<T extends unknown[]>(list: T[], n: number, rename: (row: T, i: number) => T): T[] {
+function fit<T extends unknown[] | []>(list: T[], n: number, rename: (row: T, i: number) => NoInfer<T>): T[] {
   if (n <= 0) return list;
   if (n <= list.length) return list.slice(0, n);
   const out = [...list];

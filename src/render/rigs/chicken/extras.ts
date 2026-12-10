@@ -181,8 +181,10 @@ const gat: Painter = (rc, e, a, layer, s) => {
   const lit = rc.tone(kit.mix(e.color ?? '#231f1e', P.ash, 0.38));
   const edge = edgeFor(rc, fill);
   const R = h.r;
+  // 갓은 머리보다 훨씬 넓다
+  const k = s * 1.3;
   const [bx, by] = headPt(h, 0.04, -0.82);
-  const brim = kit.ellipse(bx, by, 1.85 * R * s, 0.34 * R * s, h.rot);
+  const brim = kit.ellipse(bx, by, 2.05 * R * k, 0.3 * R * k, h.rot);
   // 끈과 구슬: 턱 밑으로
   const [c1x, c1y] = headPt(h, 0.5, -0.7);
   const [c2x, c2y] = headPt(h, 0.42, 1.0);
@@ -195,11 +197,11 @@ const gat: Painter = (rc, e, a, layer, s) => {
     g.fill();
   }
   // 대우(모자집): 위가 조금 좁은 통
-  const crown = headPts(h, [-0.6 * s, -0.84, -0.5 * s, -0.84 - 1.0 * s, 0, -0.9 - 1.06 * s, 0.56 * s, -0.84 - 1.0 * s, 0.68 * s, -0.84, 0.04, -0.72]);
+  const crown = headPts(h, [-0.62 * k, -0.8, -0.5 * k, -0.84 - 1.05 * k, 0.04, -0.84 - 1.1 * k, 0.56 * k, -0.84 - 1.05 * k, 0.7 * k, -0.8, 0.04, -0.7]);
   kit.group(g, [{ path: brim, fill }], w * 0.8, edge);
   // 양태(챙)는 성글게 짠 말총: 가는 빗금으로 비쳐 보이게
-  kit.hatch(g, brim, [bx - 1.9 * R * s, by - 0.4 * R * s, bx + 1.9 * R * s, by + 0.4 * R * s], { color: lit, gap: 0.1 * R, width: 0.03 * R, angle: h.rot + 1.2, seed: rc.seed + 131 });
-  kit.group(g, [{ path: kit.blob(crown, 0.28), fill, shade: lit, shadeDx: R * 0.16, shadeDy: R * 0.04 }], w * 0.8, edge);
+  kit.hatch(g, brim, [bx - 2.1 * R * k, by - 0.4 * R * k, bx + 2.1 * R * k, by + 0.4 * R * k], { color: lit, gap: 0.1 * R, width: 0.03 * R, angle: h.rot + 1.2, seed: rc.seed + 131 });
+  kit.group(g, [{ path: kit.blob(crown, 0.12), fill, shade: lit, shadeDx: R * 0.16, shadeDy: R * 0.04 }], w * 0.8, edge);
 };
 
 const satgat: Painter = (rc, e, a, layer, s) => {
@@ -421,8 +423,8 @@ const talisman: Painter = (rc, e, a, layer, s) => {
   const red = rc.tone(P.cinnabar);
   // 이마에 붙어 얼굴 앞으로 늘어진 종이. 아래 끝이 팔랑거린다
   const flutter = Math.sin(p.t * 7) * 0.1 * (p.walk >= 0 ? 1 : 0.35) - p.headX * 2;
-  const wd = 0.3 * s;
-  const len = 2.05 * s;
+  const wd = 0.42 * s;
+  const len = 2.5 * s;
   const x0 = 0.6;
   const y0 = -0.98;
   const strip = headPts(h, [x0 - wd, y0, x0 + wd, y0 - 0.04, x0 + wd + flutter * 0.5, y0 + len * 0.5, x0 + wd + flutter, y0 + len, x0 - wd + flutter, y0 + len + 0.05, x0 - wd + flutter * 0.5, y0 + len * 0.5]);
@@ -433,15 +435,15 @@ const talisman: Painter = (rc, e, a, layer, s) => {
     const mid = (u: number): [number, number] => headPt(h, x0 + flutter * u * u, y0 + len * u);
     const [ax, ay] = mid(0.1);
     const [bx, by] = mid(0.62);
-    kit.stroke(g, [ax, ay, bx, by], w * 1.3, w * 0.8, { color: red, smooth: false, seed: rc.seed + 200 });
+    kit.stroke(g, [ax, ay, bx, by], w * 0.75, w * 0.5, { color: red, smooth: false, seed: rc.seed + 200 });
     for (let i = 0; i < 3; i++) {
       const [mx, my] = mid(0.18 + i * 0.15);
       const half = wd * h.r * (0.78 - i * 0.14);
-      kit.stroke(g, [mx - half, my - 0.01, mx + half, my + 0.012], w * 1.1, w * 0.6, { color: red, smooth: false, seed: rc.seed + 201 + i });
+      kit.stroke(g, [mx - half, my - 0.01, mx + half, my + 0.012], w * 0.7, w * 0.45, { color: red, smooth: false, seed: rc.seed + 201 + i });
     }
     const [sx, sy] = mid(0.8);
     g.strokeStyle = red;
-    g.lineWidth = w * 0.9;
+    g.lineWidth = w * 0.55;
     g.beginPath();
     g.arc(sx, sy, wd * h.r * 0.5, 0.4, 5.2);
     g.stroke();
@@ -661,31 +663,32 @@ const crownGold: Painter = (rc, e, a, layer, s) => {
   const edge = rc.tone(P.ink);
   const parts: Part[] = [];
   // 세움 장식 셋: 가지가 양쪽으로 난 出 자 꼴
+  const k = s * 1.3;
   const post = (x: number, tall: number, far: boolean): void => {
-    const y0 = -0.68;
-    const wd = 0.11;
-    const pts = [x - wd, y0, x - wd, y0 - tall * 0.3, x - 0.42 * s, y0 - tall * 0.38, x - 0.42 * s, y0 - tall * 0.58, x - wd, y0 - tall * 0.52, x - wd, y0 - tall * 0.72, x - 0.34 * s, y0 - tall * 0.8, x - 0.3 * s, y0 - tall, x, y0 - tall * 0.9, x + 0.3 * s, y0 - tall, x + 0.34 * s, y0 - tall * 0.8, x + wd, y0 - tall * 0.72, x + wd, y0 - tall * 0.52, x + 0.42 * s, y0 - tall * 0.58, x + 0.42 * s, y0 - tall * 0.38, x + wd, y0 - tall * 0.3, x + wd, y0];
+    const y0 = -0.8;
+    const wd = 0.13;
+    const pts = [x - wd, y0, x - wd, y0 - tall * 0.3, x - 0.42 * k, y0 - tall * 0.38, x - 0.42 * k, y0 - tall * 0.58, x - wd, y0 - tall * 0.52, x - wd, y0 - tall * 0.72, x - 0.34 * k, y0 - tall * 0.8, x - 0.3 * k, y0 - tall, x, y0 - tall * 0.9, x + 0.3 * k, y0 - tall, x + 0.34 * k, y0 - tall * 0.8, x + wd, y0 - tall * 0.72, x + wd, y0 - tall * 0.52, x + 0.42 * k, y0 - tall * 0.58, x + 0.42 * k, y0 - tall * 0.38, x + wd, y0 - tall * 0.3, x + wd, y0];
     parts.push({ path: kit.poly(headPts(h, pts)), fill: far ? goldDark : gold });
   };
-  post(-0.52, 1.25 * s, true);
-  post(0.56, 1.3 * s, true);
-  post(0.02, 1.62 * s, false);
+  post(-0.56, 1.3 * k, true);
+  post(0.6, 1.36 * k, true);
+  post(0.02, 1.7 * k, false);
   // 테
-  const band = headPts(h, [-1.06, -0.52, -0.5, -0.92, 0.3, -0.98, 1.0, -0.56, 1.04, -0.26, 0.3, -0.62, -0.5, -0.56, -1.06, -0.22]);
-  parts.push({ path: kit.blob(band, 0.4), fill: gold, shade: goldDark, shadeDx: 0, shadeDy: -h.r * 0.14 });
+  const band = headPts(h, [-0.98, -0.62, -0.5, -1.0, 0.3, -1.06, 0.9, -0.7, 0.96, -0.46, 0.3, -0.78, -0.5, -0.72, -1.0, -0.36]);
+  parts.push({ path: kit.blob(band, 0.4), fill: gold, shade: goldDark, shadeDx: 0, shadeDy: -h.r * 0.12 });
   kit.group(g, parts, w * 0.9, edge);
   // 붉은 구슬 셋과 달랑거리는 드리개
   g.fillStyle = gem;
-  for (const [lx, ly] of [[-0.42, -0.62], [0.2, -0.76], [0.78, -0.56]] as const) {
+  for (const [lx, ly] of [[-0.42, -0.76], [0.2, -0.9], [0.72, -0.72]] as const) {
     const [px, py] = headPt(h, lx, ly);
     g.beginPath();
     g.arc(px, py, 0.09 * h.r, 0, TAU);
     g.fill();
   }
   const swing = Math.sin(p.t * 5) * 0.12 * (p.walk >= 0 ? 1 : 0.3) - p.headX * 1.5;
-  for (const lx of [-0.92, 0.94]) {
-    const [tx, ty] = headPt(h, lx, -0.3);
-    const [bx, by] = headPt(h, lx + swing, 0.34);
+  for (const lx of [-0.94, 0.9]) {
+    const [tx, ty] = headPt(h, lx, -0.46);
+    const [bx, by] = headPt(h, lx + swing, 0.2);
     kit.stroke(g, [tx, ty, bx, by], w * 0.7, w * 0.6, { color: edge, smooth: false });
     kit.group(g, [{ path: kit.circle(bx, by, 0.13 * h.r), fill: gold }], w * 0.7, edge);
   }
@@ -706,9 +709,11 @@ const blindfold: Painter = (rc, e, a, layer, s) => {
   }
   kit.group(g, parts, w * 0.9, edge);
   // 눈을 덮는 띠
-  const half = 0.27 * s;
-  const band = headPts(h, [-1.04, -0.14 - half, -0.3, -0.24 - half, 0.5, -0.22 - half, 1.02, -0.1 - half * 0.8, 1.04, -0.1 + half * 0.8, 0.5, -0.2 + half, -0.3, -0.2 + half, -1.04, -0.1 + half]);
-  kit.group(g, [{ path: kit.blob(band, 0.4), fill, shade: dark, shadeDx: 0, shadeDy: -h.r * 0.14 }, { path: kit.circle(kx, ky, 0.19 * h.r), fill }], w * 0.9, edge);
+  const half = 0.24 * s;
+  const band = headPts(h, [-0.99, -0.14 - half, -0.3, -0.25 - half, 0.5, -0.24 - half, 0.96, -0.12 - half * 0.7, 0.99, -0.1 + half * 0.7, 0.5, -0.2 + half, -0.3, -0.2 + half, -0.99, -0.1 + half]);
+  // 밝은 머리 위에서는 먹선이 띠를 또렷하게 한다
+  const bandEdge = rc.col.dark ? edge : rc.col.outline;
+  kit.group(g, [{ path: kit.blob(band, 0.4), fill, shade: dark, shadeDx: 0, shadeDy: -h.r * 0.14 }, { path: kit.circle(kx, ky, 0.19 * h.r), fill }], w * 0.9, bandEdge);
 };
 
 const mask: Painter = (rc, e, a, layer, s) => {

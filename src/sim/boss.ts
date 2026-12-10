@@ -1,6 +1,6 @@
 /**
  * 우두머리: 등장 → 단계(체력 경계) → 무늬 고르기 → 쓰러지는 연출.
- * 무늬와 단계 진입 연출은 제너레이터 스크립트(Script)이고, BossCtxImpl 이 그 손잡이다.
+ * 무늬와 단계 진입 연출은 제너레이터 스크립트(Script)이고, 그 손잡이는 ctx.ts 의 BossCtxImpl 이다.
  *
  *  - 등장(introT)과 단계 진입(enter) 동안은 무적이다.
  *  - 한 방에 단계를 건너뛰지 못한다(피해가 경계에서 멈춘다).
@@ -9,21 +9,17 @@
 import { P } from '@/render/palette';
 import { Bosses } from './registry';
 import { DT } from './types';
-import type { Arena, BossCtx, BossDef, EnemyDef, LText, PatternSpec, Script, SourceRef } from './types';
+import type { BossDef, EnemyDef, Script, SourceRef } from './types';
 import type { SimEnemy } from './internal';
-import { EnemyCtxImpl } from './ctx';
+import { BossCtxImpl } from './ctx';
 import { killEnemy, SRC_ENV } from './damage';
-import { beginCrow, chargeCrow, crowRelease, endCrow, makeEnemy, presetMove, setAnim, stepScript, strike, announceSpawn } from './enemies';
-import { cancelPatterns, startPattern } from './patterns';
+import { endCrow, makeEnemy, presetMove, setAnim, stepScript, announceSpawn } from './enemies';
+import { cancelPatterns } from './patterns';
 import { clearEnemyShots } from './projectiles';
-import { clearEnemyZones, createEnemyZone, MIN_ENEMY_ZONE_DELAY } from './zones';
-import { spawnFlock } from './director';
+import { clearEnemyZones } from './zones';
 import type { World } from './world';
 
 const INTRO_TIME = 2.2;
-const DEFAULT_CUT = 0.05;
-const DEFAULT_CROW_RADIUS = 520;
-const CUT_STAGGER = 1.4;
 
 const M_INTRO = 0;
 const M_ENTER = 1;
@@ -338,194 +334,4 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
     run.script = pause(1.5);
   }
   run.scriptWait = 0;
-}
-
-export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
-  readonly boss: SimEnemy;
-
-  constructor(world: World, boss: SimEnemy) {
-    super(world);
-    this.boss = boss;
-  }
-
-  get phase(): number {
-    return this.boss.boss!.phase;
-  }
-
-  get hpRatio(): number {
-    return this.boss.maxHp > 0 ? this.boss.hp / this.boss.maxHp : 0;
-  }
-
-  get arena(): Arena {
-    return this.world.arena;
-  }
-
-  *moveTo(x: number, y: number, speedMul = 1, maxTime = 4): Script {
-    const e = this.boss;
-    let t = 0;
-    while (t < maxTime) {
-      const d = Math.hypot(x - e.x, y - e.y);
-      if (d < 10) break;
-      this.moveToward(e, x, y, speedMul);
-      // 다 왔으면 지나치지 않게 줄인다
-      const sp = Math.hypot(e.wantX, e.wantY);
-      if (sp * DT > d && sp > 0) {
-        e.wantX *= d / (sp * DT);
-        e.wantY *= d / (sp * DT);
-      }
-      setAnim(e, 'walk');
-      e.facing = x >= e.x ? 1 : -1;
-      t += DT;
-      yield 0;
-    }
-    setAnim(e, 'idle');
-  }
-
-  *charge(angle: number, opts: { windup: number; speed: number; dist: number; damage: number; width?: number }): Script {
-    const e = this.boss;
-    const w = this.world;
-    const windup = Math.max(0.35, opts.windup);
-    const width = opts.width ?? e.radius * 2;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    e.facing = dx >= 0 ? 1 : -1;
-    setAnim(e, 'windup');
-    createEnemyZone(
-      w,
-      e,
-      { x: e.x, y: e.y, angle, shape: { kind: 'line', len: opts.dist, width }, visual: 'telegraph', delay: windup, duration: 0, damage: 0 },
-      true,
-    );
-    yield windup;
-    setAnim(e, 'attack');
-    w.emitShared('dust', e.x, e.y, undefined, 2, angle);
-    let left = opts.dist;
-    let hit = 0;
-    let first = true;
-    while (left > 0) {
-      if (!first && e.bumped) break;
-      first = false;
-      e.wantX = dx * opts.speed;
-      e.wantY = dy * opts.speed;
-      left -= opts.speed * DT;
-      hit |= strike(w, e, e.x, e.y, width / 2 + 4, opts.damage, null, hit, (w.tick & 3) === 0);
-      yield 0;
-    }
-    w.emitShared('dust', e.x, e.y, undefined, 2);
-    if (e.bumped) w.emitShared('shake', e.x, e.y, undefined, 0.4);
-    setAnim(e, 'idle');
-  }
-
-  *leap(x: number, y: number, opts: { airtime: number; radius: number; damage: number }): Script {
-    const e = this.boss;
-    const w = this.world;
-    const airtime = Math.max(MIN_ENEMY_ZONE_DELAY, opts.airtime);
-    const hw = w.arena.w / 2 - e.radius;
-    const hh = w.arena.h / 2 - e.radius;
-    const tx = x < -hw ? -hw : x > hw ? hw : x;
-    const ty = y < -hh ? -hh : y > hh ? hh : y;
-    createEnemyZone(w, null, { x: tx, y: ty, shape: { kind: 'circle', r: opts.radius }, visual: 'telegraph', delay: airtime, duration: 0, damage: 0 }, true);
-    const fx = e.x;
-    const fy = e.y;
-    e.airborne = true;
-    e.facing = tx >= e.x ? 1 : -1;
-    setAnim(e, 'fly');
-    let t = 0;
-    while (t < airtime) {
-      t += DT;
-      const k = t >= airtime ? 1 : t / airtime;
-      e.x = fx + (tx - fx) * k;
-      e.y = fy + (ty - fy) * k;
-      yield 0;
-    }
-    e.airborne = false;
-    strike(w, e, tx, ty, opts.radius, opts.damage, null);
-    createEnemyZone(w, null, { x: tx, y: ty, shape: { kind: 'circle', r: opts.radius }, visual: 'slam', delay: 0, duration: 0, damage: 0 }, true);
-    w.emitShared('dust', tx, ty, undefined, opts.radius / 40);
-    w.emitShared('shake', tx, ty, undefined, 0.6);
-    setAnim(e, 'idle');
-  }
-
-  /**
-   * 울음. cut 은 "모으는 동안 이만큼 맞으면 끊긴다"를 최대 체력 대비 비율로 적는다(기본 0.05).
-   * 끊기면 우두머리가 한동안 비틀거린다 — 가장 큰 틈이다.
-   */
-  *crow(opts: { charge: number; damage: number; radius?: number; cut?: number }): Generator<number, boolean, void> {
-    const e = this.boss;
-    const w = this.world;
-    const run = e.bossRun!;
-    const cut = (opts.cut ?? DEFAULT_CUT) * e.maxHp;
-    run.crowDamage = 0;
-    beginCrow(w, e, opts.charge, opts.radius ?? DEFAULT_CROW_RADIUS, opts.damage, 0.3);
-    for (;;) {
-      if (run.crowDamage >= cut) {
-        endCrow(e);
-        w.combat.dawn = 0;
-        w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
-        w.hooks.counter('crowCuts', 1);
-        w.reportCrowCut(run.lastSlot, e.x, e.y);
-        setAnim(e, 'stun');
-        yield CUT_STAGGER;
-        setAnim(e, 'idle');
-        return false;
-      }
-      const full = chargeCrow(e);
-      w.combat.dawn = Math.min(1, e.crow);
-      if (full) break;
-      yield 0;
-    }
-    crowRelease(w, e);
-    w.combat.dawn = 0;
-    w.emitShared('flash', e.x, e.y, undefined, 0.6, undefined, undefined, P.dawn);
-    setAnim(e, 'attack');
-    yield 0.7;
-    setAnim(e, 'idle');
-    return true;
-  }
-
-  *patternAndWait(spec: PatternSpec): Script {
-    const run = startPattern(this.world, this.boss, spec);
-    setAnim(this.boss, 'attack');
-    while (run.live) yield 0;
-  }
-
-  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): void {
-    const e = this.boss;
-    const at = around ?? { x: e.x, y: e.y, r: e.radius + 120 };
-    const a = this.world.rng.angle();
-    const d = around ? this.world.rng.range(0, at.r) : at.r;
-    spawnFlock(this.world, members, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, false);
-  }
-
-  bark(text: LText, seconds = 2.6): void {
-    const b = this.boss.boss!;
-    b.bark = text;
-    b.barkT = seconds;
-  }
-
-  setInvuln(on: boolean): void {
-    this.boss.boss!.invuln = on;
-  }
-
-  randomPoint(margin = 140): { x: number; y: number } {
-    const a = this.world.arena;
-    const rng = this.world.rng;
-    const hw = Math.max(10, a.w / 2 - margin);
-    const hh = Math.max(10, a.h / 2 - margin);
-    return { x: rng.range(-hw, hw), y: rng.range(-hh, hh) };
-  }
-
-  /** 표적에서 dist 만큼 떨어진 지점. 우두머리가 있는 쪽으로 치우쳐 고른다 */
-  pointNearTarget(dist: number): { x: number; y: number } {
-    const e = this.boss;
-    const a = this.world.arena;
-    const tx = e.hasAim ? e.aimX : 0;
-    const ty = e.hasAim ? e.aimY : 0;
-    const ang = Math.atan2(e.y - ty, e.x - tx) + this.world.rng.range(-0.9, 0.9);
-    const hw = a.w / 2 - e.radius - 10;
-    const hh = a.h / 2 - e.radius - 10;
-    const x = tx + Math.cos(ang) * dist;
-    const y = ty + Math.sin(ang) * dist;
-    return { x: x < -hw ? -hw : x > hw ? hw : x, y: y < -hh ? -hh : y > hh ? hh : y };
-  }
 }

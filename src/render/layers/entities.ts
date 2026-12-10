@@ -139,12 +139,22 @@ export function createEntityLayers(sh: Shared): EntityLayers {
 
   /** 밤손님 발밑의 옥색 고리: 무리 속에서 내 자리를 바로 찾게 한다 */
   function drawFootRing(g: G, p: Player, X: number, Y: number, s: number): void {
-    const r = (p.radius + 6) * s;
-    g.lineWidth = Math.max(1.5, (p.local ? 2.2 : 1.5) * s);
-    g.strokeStyle = p.downed ? P.ash : p.local ? P.jade : P.celadon;
-    g.globalAlpha = p.local ? 0.9 : 0.6;
+    const r = (p.radius + (p.local ? 8 : 6)) * s;
     g.beginPath();
     g.ellipse(X, Y, r, r * 0.42, 0, 0, TAU);
+    if (p.local && !p.downed) {
+      // 내 자리: 옥빛이 고인 바닥에 굵은 고리
+      g.fillStyle = P.jade;
+      g.globalAlpha = 0.2;
+      g.fill();
+      g.strokeStyle = P.black;
+      g.globalAlpha = 0.55;
+      g.lineWidth = Math.max(3, 4.6 * s);
+      g.stroke();
+    }
+    g.lineWidth = Math.max(1.5, (p.local ? 2.6 : 1.6) * s);
+    g.strokeStyle = p.downed ? P.ash : p.local ? P.jade : P.celadon;
+    g.globalAlpha = p.local ? 1 : 0.65;
     g.stroke();
     if (p.shield > 0) {
       g.strokeStyle = P.ice;

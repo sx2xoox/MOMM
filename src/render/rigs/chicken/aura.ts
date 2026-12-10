@@ -6,7 +6,7 @@ import type { AuraKind, ChickenLook } from '../../look';
 import { P } from '../../palette';
 import { kit } from '../kit';
 import type { Part } from '../kit';
-import type { Anchors, Rc } from './rc';
+import type { Rc } from './rc';
 import { TAU } from './rc';
 
 /** 기운 이름 전부(갤러리·검사용) */
@@ -152,10 +152,14 @@ export function auraBack(rc: Rc): void {
     }
 
     case 'spark': {
-      g.fillStyle = kit.alpha(color, 0.1);
-      g.beginPath();
-      g.ellipse(c.x, c.y, c.rx * 1.2, c.ry * 1.14, 0, 0, TAU);
-      g.fill();
+      // 번쩍일 때만 몸 뒤가 밝아진다
+      const tick = Math.floor(t / 0.08);
+      if (kit.hash2(tick, rc.seed + 3) > 0.6) {
+        g.fillStyle = kit.alpha(color, 0.16);
+        g.beginPath();
+        g.ellipse(c.x, c.y, c.rx * 1.2, c.ry * 1.14, 0, 0, TAU);
+        g.fill();
+      }
       return;
     }
 
@@ -177,17 +181,21 @@ export function auraBack(rc: Rc): void {
       // 거짓 새벽: 몸 뒤에서 도는 햇살
       const rays = 12;
       const spin = t * 0.5;
-      g.fillStyle = kit.alpha(color, 0.2);
+      // 해무리: 옅은 원반에 또렷한 테 하나
+      g.fillStyle = kit.alpha(color, 0.13);
       g.beginPath();
       g.ellipse(c.x, c.y, c.rx * 1.1, c.ry * 1.06, 0, 0, TAU);
       g.fill();
-      g.fillStyle = kit.alpha(color, 0.5);
+      g.strokeStyle = kit.alpha(color, 0.75);
+      g.lineWidth = w * 0.9;
+      g.stroke();
+      g.fillStyle = kit.alpha(color, 0.8);
       for (let i = 0; i < rays; i++) {
         const ang = (i / rays) * TAU + spin;
         const long = i % 2 === 0;
-        const r0 = Math.max(c.rx, c.ry) * 0.9;
-        const r1 = Math.max(c.rx, c.ry) * (long ? 1.62 : 1.3) * (1 + 0.05 * Math.sin(t * 6 + i));
-        const half = long ? 0.1 : 0.075;
+        const r0 = Math.max(c.rx, c.ry) * 1.2;
+        const r1 = Math.max(c.rx, c.ry) * (long ? 1.8 : 1.45) * (1 + 0.05 * Math.sin(t * 6 + i));
+        const half = long ? 0.075 : 0.055;
         g.beginPath();
         g.moveTo(c.x + Math.cos(ang - half) * r0, c.y + Math.sin(ang - half) * r0);
         g.lineTo(c.x + Math.cos(ang) * r1, c.y + Math.sin(ang) * r1);
@@ -200,14 +208,13 @@ export function auraBack(rc: Rc): void {
   }
 }
 
-export function auraFront(rc: Rc, a: Anchors): void {
+export function auraFront(rc: Rc): void {
   const aura = rc.look.aura;
   if (!aura) return;
   const { g, pose: p, w } = rc;
   const c = coreOf(rc.look);
   const color = aura.color;
   const t = p.t;
-  void a;
 
   switch (aura.kind) {
     case 'flame': {
@@ -265,9 +272,9 @@ export function auraFront(rc: Rc, a: Anchors): void {
       // 몸을 타고 튀는 벼락 조각. 0.08초마다 자리를 바꾼다
       const tick = Math.floor(t / 0.08);
       const hot = kit.mix(color, P.white, 0.7);
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const sd = rc.seed + tick * 7 + i * 131;
-        if (kit.hash2(sd, 1) < 0.25) continue;
+        if (kit.hash2(sd, 1) < 0.3) continue;
         const ang = kit.hash2(sd, 2) * TAU;
         let x = c.x + Math.cos(ang) * c.rx * 0.95;
         let y = c.y + Math.sin(ang) * c.ry * 0.9;
@@ -275,13 +282,13 @@ export function auraFront(rc: Rc, a: Anchors): void {
         const bolt: number[] = [x, y];
         for (let k = 0; k < 4; k++) {
           const turn = (k % 2 ? 1 : -1) * (0.7 + kit.hash2(sd, 4 + k) * 0.6);
-          const step = 0.07 + 0.06 * kit.hash2(sd, 9 + k);
+          const step = 0.1 + 0.09 * kit.hash2(sd, 9 + k);
           x += Math.cos(dir + turn) * step;
           y += Math.sin(dir + turn) * step;
           bolt.push(x, y);
         }
-        kit.stroke(g, bolt, 0.045, 0.012, { color, smooth: false, seed: sd, wobble: 0.1 });
-        kit.stroke(g, bolt, 0.018, 0.005, { color: hot, smooth: false, seed: sd, wobble: 0.1 });
+        kit.stroke(g, bolt, 0.06, 0.016, { color, smooth: false, seed: sd, wobble: 0.1 });
+        kit.stroke(g, bolt, 0.024, 0.006, { color: hot, smooth: false, seed: sd, wobble: 0.1 });
       }
       return;
     }

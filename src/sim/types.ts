@@ -1031,7 +1031,10 @@ export interface ProjectileDef {
   onHit?(p: Projectile, target: Enemy, ctx: PlayerCtx): void | false;
   /** 주인 기기에서만. 수명 끝·벽·관통 소진으로 사라질 때 (밤손님의 탄) */
   onExpire?(p: Projectile, ctx: PlayerCtx): void;
-  /** 방장에서만. 닭의 탄이 사라질 때 (쪼개지는 탄, 떨어져 터지는 알) */
+  /**
+   * 방장에서만. 닭의 탄이 사라질 때 (쪼개지는 탄, 떨어져 터지는 알).
+   * 닭의 탄의 p.damage 는 쏜 쪽이 적은 기본 피해다(배율 전) — ctx.hurtPlayersIn / ctx.shoot 에 그대로 넘긴다.
+   */
   onExpireEnemy?(p: Projectile, ctx: EnemyCtx): void;
 }
 
@@ -1577,7 +1580,9 @@ export type NodeKind = 'fight' | 'hunt' | 'event' | 'shop' | 'rest' | 'chest' | 
 
 /**
  * 싸움 한 번의 주문서. 판 진행 층이 만들어 World.beginCombat 에 넘긴다.
- * 배율은 깊이·경·인원수를 이미 곱한 값이다 — 엔진은 그대로 쓴다.
+ * hpMul·damageMul·speedMul·budget 은 깊이·경·인원수를 이미 곱한 값이다 — 엔진은 그대로 쓴다.
+ * mods 가운데 enemyDamage · enemySpeed · crowSpeed · xp · coins · healing · extraAffixes · eliteChance · playerMods 는
+ * 엔진이 직접 읽어 곱한다(위 배율에 미리 곱해 넣지 않는다). enemyHp · bossHp · spawnRate 는 판 진행 층이 hpMul·budget 에 넣는다.
  */
 export interface CombatSpec {
   seed: number;

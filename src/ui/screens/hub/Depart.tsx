@@ -6,14 +6,14 @@ import type { UiKey } from '@/i18n/ko';
 import { ALT_WEAPON_EVERY, DEPTH_MAX } from '@/meta';
 import { ELEMENT_COLOR } from '@/render/palette';
 import { Achievements, Characters, Mutators, Weapons } from '@/sim/registry';
-import type { CharacterDef, RunMode } from '@/sim/types';
-import { Button, Fishtail, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
+import type { CharacterDef } from '@/sim/types';
+import { Button, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
 import type { TipContent } from '../../components';
 import { extrasOpen, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '../../logic/depart';
 import { meta } from '../../meta';
 import { departMode } from '../../state';
 
-const MODES: readonly RunMode[] = ['story', 'endless', 'daily'];
+const MODES = ['story', 'endless', 'daily'] as const;
 
 const lines = (d?: ReadonlyArray<{ ko: string; en?: string }>): string[] => (d ?? []).map((l) => tx(l));
 
@@ -50,7 +50,7 @@ export function Depart() {
   const weapon = tools.find((c) => c.id === weaponId)?.def;
 
   const extras = extrasOpen(save.counters);
-  const mode: RunMode = extras ? departMode.value : 'story';
+  const mode = extras ? departMode.value : 'story';
   const deepest = meta.maxDepth();
   const depth = extras ? Math.min(Math.max(0, save.last.depth), deepest) : 0;
   const whimDefs = Mutators.all().filter((m) => m.kind === 'whim');
@@ -177,7 +177,6 @@ export function Depart() {
               const locked = !extras && m !== 'story';
               return (
                 <span key={m} class={`depart__mode ${mode === m ? 'is-on' : ''}`}>
-                  <Fishtail class="depart__modemark" />
                   <Button
                     active={mode === m}
                     disabled={locked}

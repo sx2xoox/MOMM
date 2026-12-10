@@ -27,25 +27,26 @@ export const paintHatchery: GroundPainter = (arena, ambient) => {
   const hw = arena.w / 2;
   const hh = arena.h / 2;
 
-  const rock = mix('#2c3539', ambient.fog, 0.08);
-  const rockDark = mix('#212a2e', ambient.night, 0.2);
-  const rockLit = mix('#3a4548', ambient.fog, 0.12);
-  const pit = mix('#151b1f', ambient.night, 0.25);
-  const ink = '#0a0e11';
-  const shell = '#b9b29c';
-  const shellShade = '#8d8876';
-  const straw = '#6a5f47';
-  const outside = '#0d1215';
-  const wallRock = ['#2a3236', '#333d40', '#232b2f'];
+  // 빛 아래에서의 색으로 적는다(밤의 어둠은 빛판이 곱한다). 굴 바닥: 청록 기 도는 잿빛
+  const rock = mix('#637477', ambient.fog, 0.06);
+  const rockDark = mix(rock, '#2b383c', 0.22);
+  const rockLit = mix(rock, '#a9bdb9', 0.24);
+  const pit = '#2b383c';
+  const ink = '#0b1014';
+  const shell = '#dcd4ba';
+  const shellShade = '#c4bea4';
+  const straw = '#a79570';
+  const outside = '#101619';
+  const wallRock = ['#4b5a61', '#5d6f74', '#3d4a51'];
 
   const floor = new StampList();
   const wall = new StampList();
 
   // ── 바닥 ──
   stampRect(floor, inner, rock);
-  stampPatches(floor, rng, inner, 240, 0.8, 80, 190, rockDark);
-  stampPatches(floor, rng, inner, 210, 0.5, 40, 100, rockLit, 0.8);
-  stampPatches(floor, rng, inner, 170, 0.4, 14, 34, pit, 0.85);
+  stampPatches(floor, rng, inner, 400, 0.6, 130, 250, rockDark);
+  stampPatches(floor, rng, inner, 320, 0.4, 50, 110, rockLit, 0.7);
+  stampPatches(floor, rng, inner, 240, 0.35, 12, 30, pit, 0.6);
 
   // 석회 물결: 같은 중심을 도는 고르지 않은 고리 몇 겹
   scatter(rng, inner, 380, 0.7, (x, y) => {
@@ -182,13 +183,13 @@ export const paintHatchery: GroundPainter = (arena, ambient) => {
         const dx = Math.cos(ta) * len;
         const dy = Math.sin(ta) * len * 0.62;
         inkStroke(g, [px - dx / 2 + 0.7, py - dy / 2 + 0.9, px + dx / 2 + 0.7, py + dy / 2 + 0.9], 2.4, ink, 0.5);
-        inkStroke(g, [px - dx / 2, py - dy / 2, px + dx / 2, py + dy / 2], 1.8, i % 4 === 0 ? '#857858' : straw, 0.5);
+        inkStroke(g, [px - dx / 2, py - dy / 2, px + dx / 2, py + dy / 2], 1.8, i % 4 === 0 ? '#beac7e' : straw, 0.5);
       }
       for (let i = 0; i < eggs; i++) halfShell(g, x + (i - 0.5) * rx * 0.5, y - 1 + i * 3, rx * 0.22, r.range(-0.6, 0.6));
     });
   });
 
-  stampWallShade(floor, arena, '#030607', arena.seed);
+  stampWallShade(floor, arena, '#030708', arena.seed);
 
   // ── 바깥: 굴 벽 ──
   stampRect(wall, { x0: outer.x0, y0: outer.y0, x1: outer.x1, y1: inner.y0 }, outside);
@@ -249,11 +250,11 @@ export const paintHatchery: GroundPainter = (arena, ambient) => {
         g.beginPath();
         g.ellipse(x, y, 8.6, 10.8, rot, 0, TAU);
         g.fill();
-        g.fillStyle = (row + i) % 3 === 0 ? '#a49e8c' : '#918b7b';
+        g.fillStyle = (row + i) % 3 === 0 ? '#d1c9b2' : '#c7bfa9';
         g.beginPath();
         g.ellipse(x, y, 7.2, 9.4, rot, 0, TAU);
         g.fill();
-        g.fillStyle = '#6d695e';
+        g.fillStyle = '#aaa492';
         g.beginPath();
         g.ellipse(x + 2.2, y + 1.6, 4.4, 7.6, rot, -1.2, 1.7);
         g.fill();
@@ -308,14 +309,14 @@ export const paintHatchery: GroundPainter = (arena, ambient) => {
         g.lineTo(sx + w / 2 + 1.6, -hh + 1);
         g.closePath();
         g.fill();
-        g.fillStyle = '#3a4447';
+        g.fillStyle = '#68797f';
         g.beginPath();
         g.moveTo(sx - w / 2, -hh);
         g.lineTo(sx + lean, -hh - h);
         g.lineTo(sx + w / 2, -hh);
         g.closePath();
         g.fill();
-        g.fillStyle = '#1f272a';
+        g.fillStyle = '#344146';
         g.beginPath();
         g.moveTo(sx + w * 0.08, -hh);
         g.lineTo(sx + lean, -hh - h);
@@ -378,7 +379,7 @@ export const paintHatchery: GroundPainter = (arena, ambient) => {
   stampBoundaryInk(wall, arena, ink, arena.seed, 4.5);
 
   return {
-    outer: '#06090b',
+    outer: '#070a0c',
     lights: [],
     mist: 0.25,
     paint(g, rect) {
@@ -389,7 +390,7 @@ export const paintHatchery: GroundPainter = (arena, ambient) => {
       floor.paint(g, rect);
       g.restore();
       wall.paint(g, rect);
-      paintFibres(g, rect, arena.seed, '#cfe0dc', '#020405');
+      paintFibres(g, rect, arena.seed, '#def0ec', '#020406');
     },
   };
 };

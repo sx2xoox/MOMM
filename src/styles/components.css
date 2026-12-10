@@ -1,3 +1,20 @@
+/* ── 작은 표식 (맨 앞에 둔다: 아래 부품들이 크기를 덮어쓴다) ─────────────────── */
+
+.glyph {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.14em;
+}
+.fishtail {
+  display: block;
+}
+.blot {
+  display: block;
+  height: auto;
+}
+
 /* ── 종이 ─────────────────────────────────────────────────────────────────── */
 
 .paper {
@@ -365,7 +382,10 @@ button.seal:active {
   grid-template-areas:
     'sub tail1'
     'sub text'
-    'sub tail2';
+    'sub tail2'
+    'sub .';
+  /* 옆줄이 제목보다 길어도 어미는 제목에 붙어 있다 */
+  grid-template-rows: auto auto auto 1fr;
   justify-items: center;
   align-content: start;
   column-gap: 0.7rem;
@@ -1063,9 +1083,10 @@ button.seal:active {
 }
 .dialog__actions {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  margin-top: 1.4rem;
+  margin-top: 1.2rem;
+  padding-right: 0.4rem;
 }
 @keyframes fade-in {
   from {
@@ -1181,23 +1202,6 @@ button.seal:active {
   from {
     transform: var(--from);
   }
-}
-
-/* ── 작은 표식 ────────────────────────────────────────────────────────────── */
-
-.glyph {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  flex: none;
-  vertical-align: -0.14em;
-}
-.fishtail {
-  display: block;
-}
-.blot {
-  display: block;
-  height: auto;
 }
 
 /* 좁은 화면: 색인표가 아래로 내려와 눕는다 */

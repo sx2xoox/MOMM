@@ -115,8 +115,6 @@ function shapeOf(shape: BulletShape, seed: number): Shape {
       const p = new Path2D();
       p.arc(0, 0, 1, 0, TAU);
       p.rect(-0.36, -0.36, 0.72, 0.72);
-      const c = new Path2D();
-      c.arc(0, 0, 0.72, 3.4, 5.4);
       return { body: p, rule: 'evenodd', coreLine: { pts: arcPts(0, 0, 0.72, 3.5, 5.3), width: 0.16, smooth: true } };
     }
 

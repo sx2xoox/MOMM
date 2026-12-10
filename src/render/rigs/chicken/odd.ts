@@ -92,10 +92,13 @@ function drawEgg(rc: Rc, extras: ExtraPainter): Anchors {
 
 // ── 통닭 ──────────────────────────────────────────────────────────
 const ROAST_SPEC: BirdSpec = {
-  leg: 0.27, hipX: -0.03, cx: -0.05, cy: -0.54, rx: 0.37, ry: 0.3, tilt: 0.34, chest: 1.0, rump: 0.75,
-  headR: 0.085, hx: 0.2, hy: -0.9, neck: 1.2, wingLen: 0.3, wingWid: 0.12, combScale: 0.8, tailScale: 0.7, tailAng: -2.2,
+  leg: 0.3, hipX: -0.04, cx: -0.05, cy: -0.59, rx: 0.35, ry: 0.3, tilt: 0.5, chest: 1.0, rump: 0.6,
+  headR: 0.085, hx: 0.15, hy: -0.93, neck: 1.25, wingLen: 0.3, wingWid: 0.12, combScale: 0.8, tailScale: 0.7, tailAng: -2.2,
   legThick: 0.04, toe: 0.08, stride: 0.1, lift: 0.05, thigh: 1, hackle: false,
 };
+
+/** 접은 날개 살점: 어깨(0,0)에서 뾰족한 끝(1,0)으로 */
+const ROAST_WING = [-0.12, 0.0, 0.1, -0.42, 0.52, -0.5, 0.86, -0.2, 1.08, 0.16, 0.7, 0.3, 0.34, 0.46, 0.04, 0.34];
 
 function drawRoast(rc: Rc, extras: ExtraPainter): Anchors {
   const { g, col, w, pose: p } = rc;
@@ -103,21 +106,21 @@ function drawRoast(rc: Rc, extras: ExtraPainter): Anchors {
   const bone = rc.tone(P.bone);
   const head = f.head;
 
-  // 닭다리: 굵은 살에서 가는 뼈로. 무릎이 거의 굽지 않아 장대처럼 걷는다
-  const lsp: LegSpec = { ...f.legSpec, l1: 0.19, l2: 0.125, stride: 0.1, lift: 0.045 };
-  const near = solveLeg(rc, lsp, 0, f.hipX + 0.05, f.hipY - 0.02);
-  const far = solveLeg(rc, lsp, 1, f.hipX - 0.06, f.hipY - 0.025);
+  // 닭다리: 굵은 살 끝에 뼈가 길게 나와 있고, 그 뼈끝으로 걷는다. 무릎이 거의 굽지 않아 장대걸음이 된다
+  const lsp: LegSpec = { ...f.legSpec, l1: 0.15, l2: 0.17, stride: 0.1, lift: 0.045 };
+  const near = solveLeg(rc, lsp, 0, f.hipX + 0.06, f.hipY - 0.01);
+  const far = solveLeg(rc, lsp, 1, f.hipX - 0.07, f.hipY - 0.015);
   const drum = (lp: LegPose, isFar: boolean): void => {
-    // 뼈와 끝의 두 마디
+    const fill = isFar ? rc.tone(kit.darken(P.bone, 0.25)) : bone;
     const parts: Part[] = [
-      { path: kit.limb(lp.ankleX, lp.ankleY, 0.024, lp.footX, lp.footY - 0.03, 0.022), fill: bone },
-      { path: kit.circle(lp.footX - 0.024, lp.footY - 0.026, 0.03), fill: bone },
-      { path: kit.circle(lp.footX + 0.026, lp.footY - 0.024, 0.03), fill: bone },
+      { path: kit.limb(lp.ankleX, lp.ankleY, 0.03, lp.footX, lp.footY - 0.04, 0.028), fill },
+      { path: kit.circle(lp.footX - 0.03, lp.footY - 0.034, 0.038), fill },
+      { path: kit.circle(lp.footX + 0.032, lp.footY - 0.03, 0.036), fill },
     ];
     kit.group(g, parts, w, col.outline);
     kit.group(
       g,
-      [{ path: kit.limb(lp.hipX, lp.hipY, 0.115, lerp(lp.ankleX, lp.footX, 0.15), lerp(lp.ankleY, lp.footY, 0.15), 0.036), fill: isFar ? col.shade : col.body, shade: isFar ? undefined : col.shade, shadeDx: 0.03, shadeDy: -0.03 }],
+      [{ path: kit.limb(lp.hipX, lp.hipY, 0.12, lerp(lp.ankleX, lp.footX, 0.12), lerp(lp.ankleY, lp.footY, 0.12), 0.04), fill: isFar ? col.shade : col.body, shade: isFar ? undefined : col.shade, shadeDx: 0.03, shadeDy: -0.03 }],
       w,
       col.outline,
     );
@@ -158,25 +161,11 @@ function drawRoast(rc: Rc, extras: ExtraPainter): Anchors {
   extras('body', a);
   drum(near, false);
 
-  // 뽑힌 날개: 접힌 팔꿈치
+  // 깃 뽑힌 날개: 옆구리에 접어 붙인 살점 하나. 펼 깃이 없으니 통째로 들썩인다
   const raise = p.wing;
-  const wa = f.wing.ang + (raise >= 0 ? raise * 1.5 : raise * 0.6);
-  const sx = f.wing.x + 0.04;
-  const sy = f.wing.y + 0.01;
-  const ex = sx + Math.cos(wa) * 0.25;
-  const ey = sy + Math.sin(wa) * 0.25;
-  const fa = wa - 2.1 + raise * 1.2;
-  const tx = ex + Math.cos(fa) * 0.19;
-  const ty = ey + Math.sin(fa) * 0.19;
-  kit.group(
-    g,
-    [
-      { path: kit.limb(ex, ey, 0.05, tx, ty, 0.026), fill: col.wing },
-      { path: kit.limb(sx, sy, 0.075, ex, ey, 0.05), fill: col.wing, shade: col.wingShade, shadeDx: 0.02, shadeDy: -0.03 },
-    ],
-    w,
-    col.outline,
-  );
+  const wa = f.wing.ang + 0.2 + (raise >= 0 ? raise * 1.5 : raise * 0.6);
+  const flap = kit.blob(kit.place(ROAST_WING, f.wing.x + 0.12, f.wing.y + 0.02, wa, 0.25, -0.15), 0.5);
+  kit.group(g, [{ path: flap, fill: col.wing, shade: col.wingShade, shadeDx: 0.02, shadeDy: -0.03 }], w * 0.85, col.outline);
 
   steam(rc, head.x + Math.cos(na) * 0.06, head.y + Math.sin(na) * 0.06, 0.35 + p.cry * 0.9 + p.alert * 0.4);
   combBack(rc, a.head, 1);
@@ -348,8 +337,8 @@ function drawBone(rc: Rc, extras: ExtraPainter): Anchors {
 
 // ── 넋 ────────────────────────────────────────────────────────────
 const GHOST_SPEC: BirdSpec = {
-  leg: 0.24, hipX: 0, cx: -0.04, cy: -0.56, rx: 0.33, ry: 0.25, tilt: 0.32, chest: 0.4, rump: 0,
-  headR: 0.14, hx: 0.24, hy: -0.86, neck: 1.05, wingLen: 0.32, wingWid: 0.15, combScale: 0.9, tailScale: 0.8, tailAng: -2.3,
+  leg: 0.24, hipX: 0, cx: -0.03, cy: -0.6, rx: 0.27, ry: 0.21, tilt: 0.66, chest: 0.4, rump: 0,
+  headR: 0.132, hx: 0.2, hy: -0.868, neck: 1.05, wingLen: 0.32, wingWid: 0.15, combScale: 0.95, tailScale: 0.8, tailAng: -2.3,
   legThick: 0.04, toe: 0.1, stride: 0.1, lift: 0.05, thigh: 0, hackle: false,
 };
 
@@ -366,26 +355,27 @@ function drawGhost(rc: Rc, extras: ExtraPainter): Anchors {
   p.pitch = saved.pitch;
   const head = f.head;
 
-  // 몸 아랫도리는 연기 꼬리로 풀린다. 뒤로 끌리며 물결친다
+  // 몸 아랫도리는 연기로 풀려 내린다. 땅에 닿기 전에 뒤로 말리며 끊긴다
   const hull = f.hull.slice(0, 2 * 5); // 목덜미 → 등(146°)
-  const root = f.ell(196, 0.72);
+  const root = f.ell(196, 0.55);
   const n = 5;
   const upper: number[] = [];
   const lower: number[] = [];
   const speed = 4 + drift * 3;
+  const fall = -0.09 - root[1] + hover * 0.6;
   let tipX = 0;
   let tipY = 0;
   for (let k = 1; k <= n; k++) {
     const u = k / n;
-    const wave = Math.sin(u * 4.4 - p.t * speed) * 0.05 * u;
-    const px = root[0] - (0.16 + 0.22 * drift + 0.5 * u) * u * 1.05;
-    const py = root[1] + 0.3 * u ** 0.8 + wave - p.tail * 0.2 * u;
-    const half = 0.17 * (1 - u) ** 0.85 + 0.008;
-    upper.push(px - 0.02 * u, py - half);
-    // 아래 가장자리는 끝에서 몸 쪽으로 되돌아오는 순서로 쌓는다
-    lower.unshift(px + 0.06 * (1 - u), py + half);
-    tipX = px - 0.05;
-    tipY = py + 0.01;
+    const wave = Math.sin(u * 4.4 - p.t * speed) * 0.04 * u;
+    const px = root[0] - (0.03 + 0.2 * u + 0.16 * drift * u) * u + wave - p.tail * 0.12 * u;
+    const py = root[1] + fall * u ** 0.8;
+    const half = 0.2 * (1 - u) ** 0.9 + 0.007;
+    // 뒤 가장자리는 내려가며, 앞 가장자리는 끝에서 몸 쪽으로 되돌아오며 쌓는다
+    upper.push(px - half, py - 0.02 * (1 - u));
+    lower.unshift(px + half * 1.05, py + 0.03 * (1 - u));
+    tipX = px - 0.035;
+    tipY = py + 0.04;
   }
   const belly = f.ell(300, 0.96);
   const breast = f.ell(338);
@@ -410,8 +400,8 @@ function drawGhost(rc: Rc, extras: ExtraPainter): Anchors {
   // 떨어져 나간 연기 방울
   for (let i = 0; i < 3; i++) {
     const cyc = (p.t * 0.9 + i * 0.37) % 1;
-    const px = tipX - 0.06 - cyc * 0.22 - i * 0.02;
-    const py = tipY + 0.02 - cyc * 0.05 + Math.sin(p.t * 5 + i * 2) * 0.02;
+    const px = tipX - 0.05 - cyc * 0.16 - i * 0.02;
+    const py = tipY + 0.015 - cyc * 0.07 + Math.sin(p.t * 5 + i * 2) * 0.015;
     const rad = 0.034 * (1 - cyc) + 0.006;
     kit.group(g, [{ path: kit.circle(px, py, rad), fill: col.shade }], w * 0.7, col.outline);
   }
@@ -422,7 +412,7 @@ function drawGhost(rc: Rc, extras: ExtraPainter): Anchors {
   g.fillStyle = col.body;
   g.fill(body);
   kit.shade(g, body, col.shade, 0.05, -0.07);
-  const box: Box = [f.cx - 0.9, f.cy - 0.45, f.cx + 0.45, f.cy + 0.5];
+  const box: Box = [f.cx - 0.6, f.cy - 0.45, f.cx + 0.45, f.cy + 0.62];
   paintPattern(rc, body, box, -f.tilt, 'body');
   g.fillStyle = col.body;
   g.fill(hp);
@@ -463,7 +453,7 @@ function drawFeet(rc: Rc, extras: ExtraPainter): Anchors {
   const { g, col, w, pose: p } = rc;
   const bone = rc.tone(P.bone);
   const claw = rc.tone(kit.darken(rc.look.palette.leg ?? rc.look.palette.body, 0.62));
-  const len = 0.76;
+  const len = 0.78;
   const stride = 0.17;
 
   interface Foot {
@@ -475,7 +465,7 @@ function drawFeet(rc: Rc, extras: ExtraPainter): Anchors {
     tap: number;
   }
   const solve = (which: 0 | 1): Foot => {
-    const base = which === 0 ? 0.12 : -0.14;
+    const base = which === 0 ? 0.15 : -0.17;
     let hx = base + p.splay * (which === 0 ? 0.08 : -0.08);
     let hy = 0;
     let air = 0;
@@ -508,7 +498,8 @@ function drawFeet(rc: Rc, extras: ExtraPainter): Anchors {
     hy -= tiptoe * 0.4;
     if (p.tuck > 0) air = Math.max(air, p.tuck);
     // 정강이 끝: 발이 앞에 있으면 뒤로, 뒤에 있으면 앞으로 기운다
-    const lean = (base * 0.4 - hx) * 0.55 + p.pitch * 0.25 + (which === 0 ? -p.alert * 0.1 : p.alert * 0.03) + p.rot * (which === 0 ? 0.6 : -0.6);
+    // 두 정강이는 위에서 모인다: 보이지 않는 엉덩이에 달린 한 쌍으로 읽힌다
+    const lean = (which === 0 ? -0.1 : 0.1) + (base * 0.4 - hx) * 0.45 + p.pitch * 0.25 + (which === 0 ? -p.alert * 0.1 : p.alert * 0.03) + p.rot * (which === 0 ? 0.6 : -0.6);
     const drop = p.crouch * 0.05 * (which === 1 ? 1 : 0.3);
     return { hx, hy, tx: hx + lean, ty: hy - len + drop + p.bodyY - tiptoe, air, tap };
   };
@@ -520,27 +511,27 @@ function drawFeet(rc: Rc, extras: ExtraPainter): Anchors {
     const curl = ft.air * 0.8 - p.alert * (isFar ? 0 : 0.5) - ft.tap * 0.5;
     const spread = 1 + p.alert * (isFar ? 0 : 0.35) + p.cry * 0.3;
     const toes: [number, number][] = [
-      [-0.5 * spread + curl, 0.2],
-      [0.02 + curl, 0.27],
-      [0.52 * spread + curl, 0.19],
-      [Math.PI - 0.25 - curl * 0.5, 0.11],
+      [-0.52 * spread + curl, 0.29],
+      [0.02 + curl, 0.37],
+      [0.55 * spread + curl, 0.27],
+      [Math.PI - 0.25 - curl * 0.5, 0.17],
     ];
     const parts: Part[] = [];
     const claws: Part[] = [];
     for (const [ta, tl] of toes) {
       const ex = ft.hx + Math.cos(ta) * tl;
-      const ey = ft.hy + Math.sin(ta) * tl * 0.8 - ft.tap * 0.05 * (ta < 1 ? 1 : 0);
-      parts.push({ path: kit.limb(ft.hx, ft.hy - 0.01, 0.052, ex, ey, 0.026), fill });
+      const ey = ft.hy + Math.sin(ta) * tl * 0.62 - ft.tap * 0.07 * (ta < 1 ? 1 : 0);
+      parts.push({ path: kit.limb(ft.hx, ft.hy - 0.01, 0.05, ex, ey, 0.027), fill });
       // 발톱
-      const cx2 = ex + Math.cos(ta + 0.25) * 0.065;
-      const cy2 = ey + Math.sin(ta + 0.25) * 0.05;
-      const nx = -Math.sin(ta) * 0.022;
-      const ny = Math.cos(ta) * 0.022;
+      const cx2 = ex + Math.cos(ta + 0.3) * 0.09;
+      const cy2 = ey + Math.sin(ta + 0.3) * 0.07;
+      const nx = -Math.sin(ta) * 0.024;
+      const ny = Math.cos(ta) * 0.024;
       claws.push({ path: kit.poly([ex - nx, ey - ny, cx2, cy2, ex + nx, ey + ny]), fill: claw });
     }
     kit.group(g, claws, w * 0.8, col.outline);
     // 정강이: 위가 가늘고 발 쪽이 굵다. 발바닥 둥근 살
-    const shank = kit.limb(ft.tx, ft.ty, 0.058, ft.hx, ft.hy - 0.035, 0.078);
+    const shank = kit.limb(ft.tx, ft.ty, 0.05, ft.hx, ft.hy - 0.03, 0.07);
     parts.push({ path: shank, fill, shade: isFar ? undefined : col.shade, shadeDx: 0.035, shadeDy: -0.01 });
     kit.group(g, parts, w, col.outline);
     // 비늘: 정강이를 가로지르는 짧은 금
@@ -555,7 +546,7 @@ function drawFeet(rc: Rc, extras: ExtraPainter): Anchors {
       }
     });
     // 잘린 끝: 뼈가 보인다
-    const cut = kit.ellipse(ft.tx, ft.ty, 0.062, 0.036, ang - Math.PI / 2);
+    const cut = kit.ellipse(ft.tx, ft.ty, 0.054, 0.032, ang - Math.PI / 2);
     kit.group(g, [{ path: cut, fill: bone }], w * 0.85, col.outline);
     g.fillStyle = col.mouth;
     g.fill(kit.ellipse(ft.tx, ft.ty, 0.026, 0.014, ang - Math.PI / 2));

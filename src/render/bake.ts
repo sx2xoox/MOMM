@@ -66,7 +66,6 @@ function context(c: AnyCanvas, readback = false): G {
 interface Baked extends SpriteFrame {
   bytes: number;
   used: number;
-  slot: string;
 }
 
 interface LiveSlot extends SpriteFrame {
@@ -192,7 +191,7 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
     if (!box) {
       // 빈 장(완전히 묻힌 순간 등): 1픽셀짜리 투명 그림
       const img = lift(scratch!, 0, 0, 1, 1);
-      return { img, w: 1 / ratio, h: 1 / ratio, ax: 0, ay: 0, bytes: 4, used, slot: '' };
+      return { img, w: 1 / ratio, h: 1 / ratio, ax: 0, ay: 0, bytes: 4, used };
     }
     const [x0, y0, x1, y1] = box;
     const cw = x1 - x0 + 1;
@@ -205,7 +204,6 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
       ay: (oy - y0) / ratio,
       bytes: cw * ch * 4,
       used,
-      slot: '',
     };
   }
 

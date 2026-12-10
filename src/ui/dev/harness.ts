@@ -2,114 +2,117 @@
  * 개발용 길잡이. 개발 서버에서만 불린다(빌드에는 들어가지 않는다).
  * 주소로 화면을 곧장 연다 — 화면을 찍어 보고 고칠 때 쓴다.
  *
- *  ?fixtures[=n]     견본 콘텐츠를 등록한다 (dev/fixtures.ts)
- *  ?save=veteran     오래 논 저장으로 시작한다
- *  ?screen=title|hub ?tab=depart|home|codex|feats|settings|lobby  ?sub=guests|tools|…
+ *  ?fixtures[=n]     견본 콘텐츠를 등록한다 (dev/fixtures.ts). n 을 주면 갈래마다 n 개로 맞춘다
+ *  ?save=veteran     오래 논 저장으로 시작한다 · ?save=fresh 빈 저장 · ?save=volatile 저장소가 막힌 곳
+ *  ?screen=title|hub ?tab=depart|home|codex|feats|settings|lobby  ?sub=<도감·설정의 갈래>
  *  ?pick=<id>        도감에서 고를 것
  *  ?run=1            이어하기가 보이도록 저장된 판을 하나 둔다
+ *
+ * ?fixtures 나 ?save 가 있으면 굴은 기억 속 선반에만 쓴다(dev/sandbox.ts) — 진짜 저장은 건드리지 않는다.
  */
 import { screen } from '@/game/bridge';
 import type { Screen } from '@/game/bridge';
-import { Bosses, Cards, Characters, Enemies, MetaUpgrades, Sets, Skills, Weapons } from '@/sim/registry';
-import type { RunResult } from '@/sim/types';
+import { accountXpAt, freshSave, masteryXpAt } from '@/meta';
+import type { SaveData } from '@/meta';
+import { Bosses, Cards, Characters, Enemies, MetaUpgrades, Mutators, Sets, Skills, Stories, Weapons } from '@/sim/registry';
+import { fallbackIcons, icons, provideIcons } from '../icons';
 import { meta } from '../meta';
-import { codexPick, codexTab, hubTab } from '../state';
-import type { CodexTab, HubTab } from '../state';
+import { CODEX_TABS, codexPick, codexTab, hubTab, settingsGroup } from '../state';
+import type { CodexTab, HubTab, SettingsGroup } from '../state';
+import { shelve } from './sandbox';
 
 const q = (): URLSearchParams => new URLSearchParams(location.search);
 
-function seedVeteran(): void {
+/** 예순 판쯤 논 저장. 지금 등록된 콘텐츠를 보고 만든다 */
+function veteranSave(): SaveData {
+  const s = freshSave(Date.now());
   const chars = Characters.all();
-  const counters: Record<string, number> = {
-    runs: 64,
-    wins: 9,
-    dawns: 55,
-    kills: 18422,
-    usurps: 311,
-    crowCuts: 140,
-    bossKills: 37,
-    'max:depthWon': 3,
-    'max:act': 5,
-  };
+  const first = chars[0]?.id ?? '';
+
+  s.account = { xp: accountXpAt(23) + 420, level: 23 };
+  s.feathers = 1720;
+  s.eggs = 5;
+
+  const c = s.counters;
+  Object.assign(c, { runs: 64, wins: 9, dawns: 55, kills: 18422, usurps: 311, crowCuts: 140, bossKills: 37, 'max:depthWon': 3, 'max:act': 5 });
   Enemies.all().forEach((e, i) => {
-    if (i % 7 !== 6) counters[`kill:${e.id}`] = Math.round(4000 / (i + 1));
+    if (i % 7 !== 6) c[`kill:${e.id}`] = Math.round(4000 / (i + 1));
   });
   Bosses.all().forEach((b, i) => {
-    if (b.act !== 0 && i % 5 !== 4) counters[`boss:${b.id}`] = Math.max(1, 12 - i * 2);
+    if (b.act !== 0 && i % 5 !== 4) c[`boss:${b.id}`] = Math.max(1, 12 - i * 2);
   });
-  chars.slice(0, 5).forEach((c, i) => {
-    counters[`char:${c.id}`] = 20 - i * 3;
-    counters[`win:${c.id}`] = Math.max(0, 4 - i);
+  chars.slice(0, 5).forEach((ch, i) => {
+    c[`char:${ch.id}`] = 20 - i * 3;
+    c[`win:${ch.id}`] = Math.max(0, 4 - i);
+    const level = Math.max(1, 7 - i * 2);
+    s.mastery[ch.id] = { xp: masteryXpAt(level) + 30, level, runs: 20 - i * 3, wins: Math.max(0, 4 - i), bestDepth: 2 - i };
   });
   Weapons.all().slice(0, 6).forEach((w, i) => {
-    counters[`weapon:${w.id}`] = 3 - (i % 3);
+    c[`weapon:${w.id}`] = 3 - (i % 3);
   });
-  Sets.all().slice(0, 4).forEach((s, i) => {
-    counters[`set:${s.id}`] = 9 - i * 2;
+  Sets.all().slice(0, 4).forEach((set, i) => {
+    c[`set:${set.id}`] = 9 - i * 2;
   });
 
-  const result = (charId: string, won: boolean, extra: Partial<RunResult>): RunResult => ({
-    won,
-    act: won ? 5 : 3,
-    depth: 0,
-    time: 1500,
-    kills: 300,
-    bossKills: [],
-    killedBy: null,
-    level: 20,
-    feathers: 0,
-    eggs: 0,
-    accountXp: 0,
-    counters: {},
-    build: { charId, weapon: { defId: '', level: 1, awakened: false, cd: 0, charge: 0, shots: 0 }, skills: [], cards: [], sets: [] },
-    ...extra,
-  });
-  const first = chars[0]?.id ?? 'jokjebi';
-  meta.applyRunResult(result(first, true, { feathers: 1720, eggs: 5, accountXp: 46000, counters }));
-  // 숙련이 보이도록 같은 밤손님으로 몇 판 더
-  for (let i = 0; i < 9; i++) meta.applyRunResult(result(first, i % 3 === 0, {}));
-  for (const c of chars.slice(1, 4)) meta.applyRunResult(result(c.id, false, {}));
-
-  const seen: string[] = [];
-  const mark = (ids: string[], skipEvery: number): void => {
+  const see = (ids: string[], skipEvery: number): void => {
     ids.forEach((id, i) => {
-      if (i % skipEvery !== skipEvery - 1) seen.push(id);
+      if (i % skipEvery !== skipEvery - 1) s.codex.seen[id] = true;
     });
   };
-  mark(Weapons.ids(), 5);
-  mark(Skills.ids(), 4);
-  mark(Cards.ids(), 4);
-  mark(Sets.ids(), 3);
-  mark(Enemies.ids(), 7);
-  mark(Bosses.ids(), 5);
-  mark(Characters.ids(), 99);
-  meta.markSeen(seen);
+  see(Weapons.ids(), 5);
+  see(Skills.ids(), 4);
+  see(Cards.ids(), 4);
+  see(Sets.ids(), 3);
+  see(Enemies.ids(), 7);
+  see(Bosses.ids(), 5);
+  Stories.all().forEach((st, i) => {
+    if (i % 3 !== 2) s.story[st.id] = true;
+  });
 
-  // 살림 몇 가지를 들여 둔다
-  const buy = ['m.hp', 'm.hp', 'm.hp', 'm.dmg', 'm.dmg', 'm.speed', 'm.regen', 'm.regen', 'm.regen', 'm.reroll'];
-  for (const id of buy) if (MetaUpgrades.has(id)) meta.buyUpgrade(id);
+  MetaUpgrades.all().forEach((u, i) => {
+    if (u.requires || i % 3 === 2) return;
+    s.upgrades[u.id] = Math.max(1, u.maxRank - (i % 4));
+  });
+
+  const whims = Mutators.all().filter((m) => m.kind === 'whim');
+  s.last = { charId: first, weaponId: null, depth: 2, whims: whims.slice(0, 2).map((w) => w.id) };
+  return s;
 }
 
-/** 콘텐츠를 읽은 뒤, 화면을 띄우기 전에 */
+/** 콘텐츠를 읽은 뒤, 굴을 불러오기 전에 */
 export async function devBefore(): Promise<void> {
   const p = q();
   if (p.has('fixtures')) {
     const { registerFixtures } = await import('./fixtures');
     registerFixtures(Number(p.get('fixtures')) || 0);
+    // 견본 콘텐츠의 도안 이름은 아직 없는 것이 많다. 없는 것은 붓 동그라미로 그린다
+    const real = icons.value;
+    provideIcons({
+      motifs: () => real.motifs(),
+      has: (motif) => real.has(motif),
+      draw: (g, spec, cx, cy, size) => (real.has(spec.motif) ? real : fallbackIcons).draw(g, spec, cx, cy, size),
+    });
   }
-  if (p.get('save') === 'veteran') seedVeteran();
-  if (p.has('run')) meta.saveRun({ v: 1, config: {}, state: {}, savedAt: 1 });
+  if (p.get('save') === 'veteran') shelve(veteranSave());
 }
 
-/** 제목 화면으로 넘어간 뒤 */
+/** 굴을 불러오고 제목 화면으로 넘어간 뒤 */
 export function devAfter(): void {
   const p = q();
+  if (p.get('save') === 'veteran') {
+    // 불러오면서 한꺼번에 생긴 새 소식은 둘만 남긴다(보통은 한 판에 한둘이다)
+    for (const id of meta.save.value.fresh.slice(2)) meta.clearFresh(id);
+  }
+  if (p.has('run')) meta.saveRun({ v: 1, config: {}, state: {}, savedAt: 1 });
   const s = p.get('screen');
   if (s) screen.value = s as Screen;
   const tab = p.get('tab');
   if (tab) hubTab.value = tab as HubTab;
   const sub = p.get('sub');
-  if (sub) codexTab.value = sub as CodexTab;
+  if (sub) {
+    if ((CODEX_TABS as readonly string[]).includes(sub)) codexTab.value = sub as CodexTab;
+    else settingsGroup.value = sub as SettingsGroup;
+  }
   const pick = p.get('pick');
   if (pick) codexPick.value = pick;
 }

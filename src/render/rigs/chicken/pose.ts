@@ -159,6 +159,8 @@ export interface Pose {
   cry: number;
   /** 등장 방식 진행도: 떨어지는 중이면 1 → 0 */
   drop: number;
+  /** 목깃 세우기 0..1. 싸우려는 닭은 목깃을 편다 */
+  ruff: number;
 }
 
 export function restPose(anim: Anim, t: number): Pose {
@@ -193,6 +195,7 @@ export function restPose(anim: Anim, t: number): Pose {
     alert: 0,
     cry: 0,
     drop: 0,
+    ruff: 0,
   };
 }
 
@@ -250,23 +253,26 @@ export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: num
     }
 
     case 'windup': {
+      // 덤비기 전의 닭: 가슴을 낮추고 꽁지를 치켜들고, 목깃을 펴고 머리를 뒤로 당긴다
       const k = outBack(t / 0.09);
       const hold = t > 0.06 ? 1 : 0;
       const tremble = hold * Math.sign(Math.sin(((t - 0.06) / 0.16) * TAU) || 1);
-      p.crouch = 0.9 * k;
-      p.bodyX = -0.075 * k;
-      p.pitch = -0.1 * k;
-      p.sy = 1 - 0.1 * k;
-      p.sx = 1 + 0.09 * k;
-      p.headX = -0.17 * k;
-      p.headY = 0.075 * k;
-      p.headRot = 0.18 * k;
-      p.comb = 1 + 0.6 * k;
-      p.tail = 0.6 * k;
-      p.wing = 0.24 * k;
+      p.crouch = 0.85 * k;
+      p.bodyX = -0.07 * k;
+      p.pitch = 0.3 * k;
+      p.sy = 1 - 0.07 * k;
+      p.sx = 1 + 0.07 * k;
+      p.headX = -0.2 * k;
+      p.headY = 0.02 * k;
+      p.headRot = 0.12 * k;
+      p.comb = 1 + 0.7 * k;
+      p.tail = 0.5 * k;
+      p.wing = 0.27 * k;
+      p.splay = 0.5 * k;
+      p.ruff = clamp01(k);
       p.eye = 'narrow';
       p.alert = clamp01(k);
-      p.shake = 0.012 * tremble;
+      p.shake = 0.014 * tremble;
       p.wattle = 1 + 0.15 * k;
       break;
     }
@@ -309,6 +315,7 @@ export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: num
       p.comb = 1 + (0.3 + 0.25 * c) * k;
       p.tail = 0.38 * k;
       p.wing = (0.1 + 0.12 * c) * k;
+      p.ruff = 0.55 * c * k;
       p.eye = c > 0.75 ? 'wide' : 'open';
       // 온몸이 떤다. 0.07초마다 한 번씩 자리가 바뀐다
       const q = Math.floor(t / 0.07) % 4;
@@ -410,7 +417,7 @@ export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: num
       const dig = smooth(t / 0.34);
       const under = t > 0.3 ? 1 : 0;
       const wig = under * Math.sin(((t - 0.3) / 0.44) * TAU);
-      p.sink = 0.9 * dig;
+      p.sink = 0.78 * dig;
       p.pitch = 0.32 * dig * (1 - dig) * 4 * 0.5;
       p.dirt = under ? 0.25 + 0.15 * wig : 1;
       p.shake = under ? 0.012 * wig : 0.014 * Math.sin(t * 80);

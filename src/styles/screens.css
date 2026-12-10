@@ -1,0 +1,374 @@
+/*
+ * 화면의 틀: 준비 화면, 제목, 굴의 한 장(광곽·판심·색인표).
+ * 굴의 각 장(출발·살림·도감…)은 pages.css 에 있다.
+ */
+
+.app,
+.app__screens {
+  position: absolute;
+  inset: 0;
+}
+
+/* ── 준비 화면 ────────────────────────────────────────────────────────────── */
+
+/* 글꼴이 아직 없다. 글 대신 붓이 한 줄을 긋는다 */
+.boot {
+  position: absolute;
+  inset: 0;
+}
+.boot__line {
+  position: absolute;
+  left: 11%;
+  top: 63%;
+  width: min(15rem, 42vw);
+  height: 0.4rem;
+  background: var(--c-paper);
+  clip-path: polygon(0 40%, 3% 0, 88% 16%, 100% 52%, 94% 86%, 2% 100%);
+  transform-origin: left center;
+  animation: boot-draw 1.5s var(--e-brush) infinite;
+}
+@keyframes boot-draw {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  62% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* ── 제목 ─────────────────────────────────────────────────────────────────── */
+
+.title {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--c-paper);
+}
+.title__scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.title__grain {
+  position: absolute;
+  inset: 0;
+  background-image: var(--tex-night);
+  opacity: 0.55;
+  pointer-events: none;
+}
+/* 판화의 테: 가는 줄 하나가 화면 안쪽을 두른다 */
+.title__frame {
+  position: absolute;
+  inset: 1.1rem;
+  border: var(--ln-hair) solid var(--u-night-faint);
+  pointer-events: none;
+}
+
+.title__head {
+  position: absolute;
+  top: 9.5%;
+  right: 8.5%;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 1.1rem;
+}
+.title__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 9.5rem;
+  line-height: 1;
+  color: var(--c-paper-lit);
+}
+.title__name .upright > span {
+  line-height: 1.02;
+}
+.title__tag {
+  margin-top: 1.1rem;
+  writing-mode: vertical-rl;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  letter-spacing: 0.3em;
+  color: var(--u-night-muted);
+  white-space: nowrap;
+}
+
+/* 고를 것들: 제목 아래에 세로로 선다. 오른쪽부터 읽는다 */
+.title__menu {
+  position: absolute;
+  right: calc(8.5% + 0.9rem);
+  top: 60.5%;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+.title__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 2.9rem;
+  padding: 0.3rem 0.4rem 0.9rem;
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: var(--u-night-muted);
+  transition:
+    color var(--t-base),
+    transform var(--t-base) var(--e-out);
+}
+.title__item .upright > span {
+  line-height: 1.22;
+}
+.title__item.is-hot {
+  color: var(--c-paper-lit);
+  transform: translateY(-0.35rem);
+}
+/* 고른 자리에 찍히는 인장. 이 화면에서 붉은 것은 이것 하나다(해는 아직 뜨지 않았다) */
+.title__mark {
+  width: 1.05rem;
+  height: 1.05rem;
+  background-color: var(--u-seal);
+  -webkit-mask-image: var(--tex-seal);
+  mask-image: var(--tex-seal);
+  clip-path: polygon(4% 8%, 52% 0, 97% 5%, 100% 55%, 94% 97%, 45% 100%, 3% 94%, 0 46%);
+  transform: scale(0) rotate(-14deg);
+  transition: transform var(--t-base) var(--e-stamp);
+}
+.title__item.is-hot .title__mark {
+  transform: scale(1) rotate(-4deg);
+}
+
+/* ── 굴 ───────────────────────────────────────────────────────────────────── */
+
+.hub {
+  position: absolute;
+  inset: 0;
+}
+.hub__desk {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tab-w);
+  padding: var(--sheet-gap);
+  padding-right: calc(var(--sheet-gap) - 0.35rem);
+}
+.hub__sheet {
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.hub__tabs {
+  align-self: start;
+  margin-top: 3.2rem;
+}
+.hub__tabs .tabs__tab {
+  z-index: 0;
+}
+.hub__tabs .tabs__tab.is-on {
+  z-index: 2;
+}
+
+/* 광곽: 굵은 줄과 가는 줄이 나란히 두른다(사주쌍변) */
+.hub__frame {
+  position: absolute;
+  inset: 0.8rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0.34rem;
+  border: var(--ln-bold) solid var(--c-ink);
+}
+.hub__frame::before {
+  content: '';
+  position: absolute;
+  inset: 0.2rem;
+  border: var(--ln-hair) solid var(--c-ink);
+  pointer-events: none;
+}
+
+/* 장부 머리: 굴에 남는 것 셋. 본문은 이 아래 줄에서 내려 걸린다 */
+.hub__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 2.6rem;
+  padding: 0 1.5rem 0 1.6rem;
+  border-bottom: var(--ln) solid var(--c-ink);
+}
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 1.9rem;
+}
+.purse li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  line-height: 1.2;
+}
+.purse .glyph {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.purse__k {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.purse b {
+  font-weight: 600;
+  font-size: var(--fs-body);
+}
+
+.hub__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--col-title);
+  min-height: 0;
+}
+.hub__page {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.35rem 1.6rem 1.25rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--u-text-muted) transparent;
+  animation: page-in var(--t-slow) var(--e-out);
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateX(-0.5rem);
+  }
+}
+/* 판심: 제목이 세로로 서는 좁은 칸. 가는 줄 둘로 본문과 나뉜다 */
+.hub__spine {
+  display: flex;
+  justify-content: center;
+  padding-top: 1.5rem;
+  border-left: var(--ln-hair) solid var(--c-ink);
+  box-shadow: inset 0.22rem 0 0 var(--c-paper), inset calc(0.22rem + var(--ln-hair)) 0 0 var(--c-ink);
+  overflow: hidden;
+}
+.hub__spine .vtitle {
+  column-gap: 0.45rem;
+}
+.hub__spine .vtitle__sub {
+  margin-top: 3rem;
+  font-size: var(--fs-label);
+}
+
+/* 빈 장에 적는 한 줄 */
+.page-empty {
+  max-width: 30rem;
+  padding-top: 0.5rem;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-read);
+  color: var(--u-text-muted);
+}
+
+/* 함께하기: 아직은 두 줄뿐이다 */
+.lobby {
+  max-width: 30rem;
+  padding-top: 0.5rem;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-read);
+}
+.lobby p + p {
+  color: var(--u-text-muted);
+}
+
+/* ── 좁은 화면(세로로 든 전화기) ──────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .title__head {
+    top: 7%;
+    right: 9%;
+    gap: 0.7rem;
+  }
+  .title__name {
+    font-size: 6.5rem;
+  }
+  .title__menu {
+    top: auto;
+    right: auto;
+    left: 9%;
+    bottom: 9%;
+    flex-direction: row;
+  }
+  .title__frame {
+    inset: 0.6rem;
+  }
+
+  .hub__desk {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: 0.5rem 0.5rem 0.3rem;
+  }
+  .hub__tabs {
+    margin-top: 0;
+    align-self: auto;
+    padding: 0 0.5rem;
+  }
+  .hub__frame {
+    inset: 0.45rem;
+    padding: 0.28rem;
+  }
+  .hub__bar {
+    padding: 0 0.7rem;
+    gap: 0.6rem;
+  }
+  .purse {
+    gap: 0.9rem;
+  }
+  .purse__k {
+    display: none;
+  }
+  /* 판심은 장 머리로 올라와 눕는다 */
+  .hub__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .hub__spine {
+    order: -1;
+    justify-content: flex-start;
+    padding: 0.55rem 0.8rem 0.5rem;
+    border-left: 0;
+    border-bottom: var(--ln-hair) solid var(--c-ink);
+    box-shadow: none;
+  }
+  .hub__spine .vtitle {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  .hub__spine .vtitle__tail {
+    display: none;
+  }
+  .hub__spine .vtitle__text {
+    font-size: 1.6rem;
+  }
+  .hub__spine .upright {
+    flex-direction: row;
+  }
+  .hub__spine .vtitle__sub {
+    margin: 0;
+    writing-mode: horizontal-tb;
+    letter-spacing: 0;
+  }
+  .hub__page {
+    padding: 0.9rem 0.8rem 1rem;
+  }
+}

@@ -211,10 +211,19 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         if (z.dead) continue;
         const gl = zoneGlow(z);
         if (!gl || !cam.sees(z.x, z.y, zoneReach(z.shape))) continue;
-        light.shape(gl.warm ? WARM_LIGHT : COOL_LIGHT, gl.strength, z.shape.kind === 'ring', (lg) => {
+        const ring = z.shape.kind === 'ring';
+        if (gl.whole > 0) {
+          light.shape(WARM_LIGHT, gl.whole, ring, (lg) => {
+            lg.translate(z.x, z.y);
+            if (z.angle !== 0) lg.rotate(z.angle);
+            traceZone(lg, z.shape);
+          });
+        }
+        const fillK = gl.fill;
+        light.shape(gl.warm ? WARM_LIGHT : COOL_LIGHT, gl.strength, ring, (lg) => {
           lg.translate(z.x, z.y);
           if (z.angle !== 0) lg.rotate(z.angle);
-          traceZone(lg, z.shape, gl.fill);
+          traceZone(lg, z.shape, fillK);
         });
       }
 
@@ -224,7 +233,9 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         const it = items[i]!;
         if (it.kind === Kind.Player) {
           const p = it.ref as WorldView['players'][number];
-          light.point(it.x, it.y, LIGHT_PLAYER, sh.ambient.light, p.downed ? 0.45 : 1);
+          // 내 빛이 가장 넓고 밝다: 빛 웅덩이의 한가운데가 곧 내 자리다
+          if (p.local) light.point(it.x, it.y, LIGHT_PLAYER, sh.ambient.light, p.downed ? 0.5 : 1);
+          else light.point(it.x, it.y, LIGHT_PLAYER * 0.72, sh.ambient.light, p.downed ? 0.35 : 0.8);
         } else if (it.kind === Kind.Enemy) {
           const e = it.ref as WorldView['enemies'][number];
           if (e.crow > 0.02) light.point(it.x, it.y, 60 + e.crow * 80, P.dawn, 0.25 + e.crow * 0.6);

@@ -69,7 +69,7 @@ export function drawChicken(g: G, look: ChickenLook, pose: ChickenPose): void {
   const extras = (layer: ExtraLayer, a: Anchors): void => paintExtras(rc, layer, a);
   const anchors = isBird(r.body) ? drawBird(rc, extras) : drawOdd(rc, extras);
   if (p.alert > 0.05) alertMarks(rc, anchors);
-  auraFront(rc, anchors);
+  auraFront(rc);
   g.restore();
 
   if (p.dirt > 0.01 && spawnStyle(r.body) !== 'fade') dirt(rc, p.dirt, groundWidth(look));
@@ -81,7 +81,9 @@ function alertMarks(rc: Rc, a: Anchors): void {
   const { g, pose } = rc;
   const k = clamp01(pose.alert);
   const cx = a.top.x + 0.02;
-  const cy = a.top.y - 0.16 - 0.1 * k;
+  // 선 볏 위로 올린다
+  const crest = rc.r.comb === 'none' ? 0 : a.head.r * 0.75 * pose.comb;
+  const cy = a.top.y - 0.14 - 0.08 * k - crest;
   const pop = 0.75 + 0.25 * Math.sign(Math.sin(pose.t * 39 + 0.5) || 1);
   const color = rc.tone(P.dawn);
   const rim = rc.tone(P.cinnabar);

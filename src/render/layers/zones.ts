@@ -21,7 +21,7 @@ const HOSTILE: Record<ZoneVisual, Tone> = {
   telegraph: { a: P.vermilion, b: P.persimmon },
   fire: { a: P.persimmon, b: P.dawn },
   frost: { a: '#f4b98a', b: P.dawnHot },
-  poison: { a: '#c9822e', b: P.dawn },
+  poison: { a: '#dc9a2c', b: P.dawnHot },
   shock: { a: P.dawn, b: P.dawnHot },
   shadow: { a: P.cinnabar, b: P.vermilion },
   moon: { a: P.dawn, b: P.dawnHot },
@@ -93,17 +93,40 @@ const tone = (z: Zone): Tone => {
   return z.color ? { a: z.color, b: t.b } : t;
 };
 
-/** 장판이 내는 빛. 전조는 차오르는 만큼 밝아진다 */
-export function zoneGlow(z: Zone): { strength: number; fill: number; warm: boolean } | null {
+export interface ZoneGlow {
+  /** 차오른 면의 빛 세기 */
+  strength: number;
+  /** 차오른 정도 0..1 (traceZone 의 k) */
+  fill: number;
+  /** 꼴 전체에 까는 빛 (전조의 테두리가 어둠에 묻히지 않게). 0 이면 없음 */
+  whole: number;
+  warm: boolean;
+}
+
+const glowOut: ZoneGlow = { strength: 0, fill: 1, whole: 0, warm: true };
+
+/**
+ * 장판이 내는 빛. 닭의 장판은 어둠 속에서도 제 색으로 보여야 하므로 언제나 얼마쯤은 빛난다.
+ * 돌려주는 객체는 재사용한다(다음 호출 전에 다 쓸 것).
+ */
+export function zoneGlow(z: Zone): ZoneGlow | null {
   const hostile = z.team === 1;
+  const out = glowOut;
+  out.warm = hostile;
   if (z.age < z.delay) {
     if (!hostile) return null;
     const p = clamp01(z.age / Math.max(0.001, z.delay));
-    return { strength: 0.22 + 0.3 * p, fill: p, warm: true };
+    out.whole = 0.2;
+    out.strength = 0.16 + 0.3 * p;
+    out.fill = p;
+    return out;
   }
   const k = GLOW[z.visual] ?? 0;
-  if (k <= 0) return null;
-  return { strength: (hostile ? 0.62 : 0.3) * k * lifeFade(z), fill: 1, warm: hostile };
+  out.whole = 0;
+  out.fill = 1;
+  if (hostile) out.strength = Math.max(0.34, 0.7 * k) * lifeFade(z);
+  else out.strength = 0.3 * k * lifeFade(z);
+  return out.strength > 0.01 ? out : null;
 }
 
 /** 사라지기 직전에 옅어진다 */
@@ -610,7 +633,7 @@ function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
   g.beginPath();
   const holes = traceEdge(g, shape, kind, z.id, t, amp);
   g.fillStyle = tn.a;
-  g.globalAlpha = (dark ? (hostile ? 0.5 : 0.62) : hostile ? 0.28 : 0.13) * k;
+  g.globalAlpha = (dark ? (hostile ? 0.56 : 0.62) : hostile ? 0.4 : 0.13) * k;
   fill(g, holes);
 
   const clip = NEEDS_CLIP[z.visual] === true && !(shape.kind === 'circle' && (z.visual === 'wind' || z.visual === 'moon'));
@@ -636,8 +659,8 @@ function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
     g.lineWidth = 4.2;
     g.stroke();
     g.globalAlpha = 0.95 * k;
-    g.strokeStyle = tn.a;
-    g.lineWidth = 2.2;
+    g.strokeStyle = dark ? tn.b : tn.a;
+    g.lineWidth = 2.6;
     g.stroke();
   } else {
     g.globalAlpha = 0.6 * k;

@@ -783,19 +783,22 @@ function playerDown(w: World, p: SimPlayer): void {
   w.hooks.playerDowned(p.slot);
 }
 
+const shoveStatus: NetStatus[] = [{ id: 'stun', power: 1, duration: 0, stacks: 0 }];
+
 /** 둘레의 닭을 밀어내고 잠깐 기절시킨다 (되살아날 때) */
 export function shove(w: World, p: SimPlayer, radius: number, force: number, stun: number): void {
   const list = w.acquireList();
   const n = w.grid.query(p.x, p.y, radius, list);
+  const one = shoveStatus[0];
+  one.duration = stun;
   for (let i = 0; i < n; i++) {
     const e = list[i];
     if (e.spawnT > 0) continue;
-    w.statusScratch[0] = { id: 'stun', power: 1, duration: stun, stacks: 0 };
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
     if (w.isHost) {
-      damageEnemy(w, e, 0, p.slot, SRC_ENV, 'phys', false, (dx / d) * force, (dy / d) * force, w.statusScratch, 1, false);
+      damageEnemy(w, e, 0, p.slot, SRC_ENV, 'phys', false, (dx / d) * force, (dy / d) * force, shoveStatus, 1, false);
     } else if (w.outbox.enabled) {
       w.outbox.hits.push({
         enemyId: e.id,

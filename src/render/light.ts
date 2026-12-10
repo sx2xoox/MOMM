@@ -17,7 +17,9 @@ import { makeCanvas } from './layers/util';
 import type { Color } from './look';
 import { mix, P } from './palette';
 
-const NIGHT_STRENGTH = 0.64;
+/** 어둠의 밝기(가장 밝은 채널)와, 밤 색의 빛깔을 얼마나 따르는가 */
+const NIGHT_LEVEL = 0.56;
+const NIGHT_HUE = 0.58;
 const PULSE_MAX = 48;
 
 interface Pulse {
@@ -35,6 +37,17 @@ function rgb(c: Color): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/**
+ * 빛이 없는 곳에 곱해지는 색. 밤 색(ambient.night)에서 빛깔만 빌리고 세기는 고정한다 —
+ * 경마다 밤 색을 얼마나 어둡게 적었든 어둠의 깊이는 같고(밝기 약 40%), 물드는 빛깔만 달라진다.
+ */
+export function darknessOf(night: Color): Color {
+  const [r, g, b] = rgb(night);
+  const m = Math.max(r, g, b, 1);
+  const ch = (v: number): number => Math.round(255 * NIGHT_LEVEL * (1 - NIGHT_HUE + (NIGHT_HUE * v) / m));
+  return `#${((1 << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b)).toString(16).slice(1)}`;
+}
+
 export class LightBuffer {
   readonly canvas: HTMLCanvasElement = makeCanvas(4, 4);
   private g: CanvasRenderingContext2D = this.canvas.getContext('2d', { alpha: false })!;
@@ -47,7 +60,8 @@ export class LightBuffer {
   private mistColor = '';
   private pulses: Pulse[] = [];
   private night: Color = '#101a3a';
-  private base: Color = '#70768a';
+  private dark: Color = darknessOf('#101a3a');
+  private base: Color = this.dark;
   /** 빛판 픽셀 / 월드 단위, 이동량 */
   private s = 1;
   private tx = 0;
@@ -68,6 +82,7 @@ export class LightBuffer {
   setAmbient(ambient: Ambient): void {
     if (ambient.night === this.night) return;
     this.night = ambient.night;
+    this.dark = darknessOf(ambient.night);
   }
 
   /** 프레임의 시작: 어둠을 깐다. dawn = 싸움터의 거짓 새벽 0..1 */
@@ -77,7 +92,7 @@ export class LightBuffer {
     this.tx = cam.tx * this.k;
     this.ty = cam.ty * this.k;
     this.count = 0;
-    let base = mix('#ffffff', this.night, NIGHT_STRENGTH);
+    let base = this.dark;
     // 거짓 새벽이 차오르면 어둠 자체가 누렇게 걷힌다
     if (dawn > 0.01) base = mix(base, '#fff0c2', clamp01(dawn) * 0.82);
     this.base = base;

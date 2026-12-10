@@ -1,0 +1,831 @@
+/**
+ * 싸움 한 판의 세계. 틱(1/60초)마다 step() 한 번.
+ *
+ *  판 진행 층이 쓰는 것: addPlayer · beginCombat · step · paused · levelUp · dropPickup · hooks
+ *  렌더러가 읽는 것: WorldView (players, enemies, projectiles, zones, pickups, allies, props, combat, fx)
+ *  함께하기(net)가 쓰는 것: outbox 와 아래쪽 "다른 기기에서 온 일" 메서드들
+ *
+ * 권한: isHost 인 기기만 닭·줍는 것·목표를 굴린다. 손님 기기는 제 밤손님과 제 탄만 굴리고 나머지는 받아 적는다.
+ */
+import { Rng } from '@/core/rng';
+import type { InputFrame } from '@/input/types';
+import { Bosses, Enemies, Affixes } from './registry';
+import { DT } from './types';
+import type {
+  Arena,
+  CombatSpec,
+  CombatState,
+  Enemy,
+  FxEvent,
+  HitEvent,
+  HitSpec,
+  KillEvent,
+  PickupKind,
+  Player,
+  RunMods,
+  Team,
+  VolleySpec,
+  WorldView,
+} from './types';
+import type { Color } from '@/render/look';
+import { SB_CHILL, SB_SLOW } from './internal';
+import type { Flock, SimAlly, SimEnemy, SimPickup, SimPlayer, SimProjectile, SimProp, SimZone } from './internal';
+import { NetOutbox } from './net';
+import type {
+  NetEnemyDeath,
+  NetEnemySpawn,
+  NetEnemyState,
+  NetFlockEvent,
+  NetHit,
+  NetPickup,
+  NetPlayerState,
+  NetShot,
+  NetStatus,
+  NetStrike,
+  NetZone,
+} from './net';
+import { EnemyGrid } from './grid';
+import { blockedAt, buildArena, playerStart, PropGrid } from './arena';
+import { EnemyCtxImpl } from './ctx';
+import { dispatch, enterNode } from './build';
+import { damageEnemy, drainKills, notifyKill, strikePlayers } from './damage';
+import type { PendingKill } from './damage';
+import { makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
+import { updateFlocks } from './flocks';
+import { updatePatterns } from './patterns';
+import type { PatternRun } from './patterns';
+import { hitProp, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
+import { Projectiles } from './registry';
+import { createReplicaZone, sweepZones, updateZones } from './zones';
+import { creditPickup, spawnPickup, sweepPickups, updatePickups } from './pickups';
+import { sweepAllies, updateAllies } from './allies';
+import { createPlayer, resetForCombat, updatePlayers } from './players';
+import type { PlayerInit } from './players';
+import { beginDirector, dawnBreaks, updateDirector } from './director';
+import type { DirectorState } from './director';
+import { baseRunMods } from './mods';
+
+/** 판 진행 층이 듣는 곳 */
+export interface WorldHooks {
+  /** 팀이 낟알을 얻었다 (주운 밤손님의 xpGain 이 이미 곱해져 있다) */
+  xp(amount: number): void;
+  /** 엽전이 들어오거나 나갔다. player.coins 에는 이미 반영되어 있다 — 알림일 뿐이다 */
+  coins(slot: number, amount: number): void;
+  /** 밤손님이 닭을 잡았다 */
+  kill(ev: KillEvent, slot: number): void;
+  /** 통계 카운터. 이름이 'max:' 로 시작하면 "지금까지의 최댓값"으로 다룬다 */
+  counter(key: string, n: number): void;
+  /** 길목 목표를 이루고 정리까지 끝났다 */
+  cleared(): void;
+  playerDowned(slot: number): void;
+  /** 모두 쓰러졌다. killedBy = 마지막으로 때린 닭(또는 우두머리)의 정의 id */
+  wiped(killedBy: string | null): void;
+  /** 보따리·황금알·깃털을 주웠다 */
+  pickup(slot: number, kind: PickupKind, value: number): void;
+}
+
+const NO_HOOKS: WorldHooks = {
+  xp() {},
+  coins() {},
+  kill() {},
+  counter() {},
+  cleared() {},
+  playerDowned() {},
+  wiped() {},
+  pickup() {},
+};
+
+/** 연출이 소비되지 않고 쌓일 때(머리 없는 실행)의 안전 한도 */
+const FX_CAP = 4096;
+const FIRST_ID = 16;
+
+export class World implements WorldView {
+  readonly seed: number;
+  readonly isHost: boolean;
+  time = 0;
+  tick = 0;
+  /** true 인 동안 step() 은 아무것도 하지 않는다 (단계 올림 고르기 등) */
+  paused = false;
+  /** 엔진이 직접 띄우는 짧은 글의 말 */
+  lang: 'ko' | 'en' = 'ko';
+
+  readonly arena: Arena = { biomeId: '', w: 1600, h: 1100, seed: 0, ground: '' };
+  readonly players: SimPlayer[] = [];
+  readonly bySlot: Array<SimPlayer | undefined> = [];
+  readonly enemies: SimEnemy[] = [];
+  readonly enemyById = new Map<number, SimEnemy>();
+  readonly projectiles: SimProjectile[] = [];
+  readonly projPool: SimProjectile[] = [];
+  readonly zones: SimZone[] = [];
+  readonly pickups: SimPickup[] = [];
+  readonly pickupPool: SimPickup[] = [];
+  readonly allies: SimAlly[] = [];
+  /** 체력이 있어 탄을 막아 주는 아군 / 닭의 눈길을 끄는 아군 */
+  readonly blockers: SimAlly[] = [];
+  readonly taunts: SimAlly[] = [];
+  readonly props: SimProp[] = [];
+  readonly propGrid = new PropGrid();
+  readonly combat: CombatState = {
+    objective: 'purge',
+    progress: 0,
+    count: 0,
+    goal: 0,
+    time: 0,
+    cleared: false,
+    dawn: 0,
+    bossId: -1,
+    flocks: 0,
+  };
+  readonly fx: FxEvent[] = [];
+  readonly hooks: WorldHooks;
+  readonly outbox = new NetOutbox();
+  readonly grid = new EnemyGrid();
+  readonly ectx: EnemyCtxImpl;
+
+  /** 방장의 난수 (닭·떨어뜨리기·연출가). 싸움마다 주문서의 씨앗으로 다시 심는다 */
+  rng: Rng;
+  mods: RunMods = baseRunMods();
+  spec: CombatSpec | null = null;
+  director: DirectorState | null = null;
+  /** 닭이 주는 피해 배율 = spec.damageMul × mods.enemyDamage */
+  threat = 1;
+  hpMul = 1;
+  /** 닭의 걸음 배율 = spec.speedMul × mods.enemySpeed */
+  speedMul = 1;
+  /** 거짓 새벽에 닭이 내달리는 배율 */
+  rushMul = 1;
+  act = 1;
+  depth = 0;
+  inCombat = false;
+
+  /** 한도. 넘으면 닭은 더 나오지 않고, 탄은 가장 오래된 닭의 탄부터 사라진다 */
+  maxEnemies = 420;
+  maxProjectiles = 1600;
+  liveEnemies = 0;
+  liveProjectiles = 0;
+  /** 겨눌 수 있는 닭의 수 (등장 중·달아나는 중 제외). 재주가 나갈지 정한다 */
+  targets = 0;
+  xpAlive = 0;
+  /** 부서지는 소품이 남아 있는 수 */
+  breakables = 0;
+  flocks: Flock[] = [];
+  nextFlockId = 1;
+  patterns: PatternRun[] = [];
+
+  // 재사용 버퍼 (할당 없이 돌기 위한 것들)
+  hookDepth = 0;
+  hitDepth = 0;
+  readonly hitSpecs: HitSpec[] = [];
+  readonly hitEvents: HitEvent[] = [];
+  readonly statusScratch: NetStatus[] = [];
+  readonly arcScratch: SimEnemy[] = [];
+  readonly projScratch: SimEnemy[] = [];
+  readonly sepScratch: SimEnemy[] = [];
+  readonly killQueue: PendingKill[] = [];
+  drainingKills = false;
+
+  private nextId = FIRST_ID;
+  private readonly lists: SimEnemy[][] = [];
+  private listDepth = 0;
+  private readonly shots: VolleySpec[] = [];
+  private shotDepth = 0;
+  private wipedSent = false;
+
+  constructor(opts: { seed: number; isHost: boolean; hooks?: Partial<WorldHooks> }) {
+    this.seed = opts.seed >>> 0;
+    this.isHost = opts.isHost;
+    this.hooks = { ...NO_HOOKS, ...opts.hooks };
+    this.rng = new Rng(this.seed);
+    this.ectx = new EnemyCtxImpl(this);
+  }
+
+  // ── 판 진행 층이 부르는 것 ────────────────────────────────────────────────
+
+  /** 밤손님을 더한다. 구성(연장·재주·패)은 싸움이 바뀌어도 그대로 남는다 */
+  addPlayer(init: PlayerInit): Player {
+    if (this.bySlot[init.slot]) throw new Error(`[world] 자리 ${init.slot} 에는 이미 밤손님이 있다`);
+    const p = createPlayer(this, init);
+    this.players.push(p);
+    this.players.sort((a, b) => a.slot - b.slot);
+    this.bySlot[init.slot] = p;
+    return p;
+  }
+
+  removePlayer(slot: number): void {
+    const i = this.players.findIndex((p) => p.slot === slot);
+    if (i < 0) return;
+    this.players.splice(i, 1);
+    this.bySlot[slot] = undefined;
+  }
+
+  /**
+   * 싸움을 시작한다: 싸움터와 소품을 짓고, 지난 싸움의 닭·탄·장판·줍는 것을 치우고, 밤손님을 세운다.
+   * 같은 주문서와 같은 구성이면 같은 싸움이 나온다(시간·번호·난수를 여기서 다시 센다).
+   */
+  beginCombat(spec: CombatSpec): void {
+    this.spec = spec;
+    this.mods = spec.mods;
+    this.threat = spec.damageMul * spec.mods.enemyDamage;
+    this.hpMul = spec.hpMul;
+    this.speedMul = spec.speedMul * spec.mods.enemySpeed;
+    this.rushMul = 1;
+    this.act = spec.act;
+    this.depth = spec.depth ?? (spec.act - 1) * 8 + spec.nodeIndex;
+    this.time = 0;
+    this.tick = 0;
+    this.paused = false;
+    this.wipedSent = false;
+    this.clearEntities();
+    this.rng = new Rng(spec.seed >>> 0);
+    this.nextId = FIRST_ID;
+    buildArena(this, spec, this.rng.fork('arena'));
+    this.grid.resize(this.arena.w, this.arena.h);
+    this.grid.rebuild(this.enemies);
+    let breakables = 0;
+    for (const p of this.props) if (p.destructible) breakables++;
+    this.breakables = breakables;
+    if (!this.isHost) {
+      // 손님이 만드는 번호(제 탄·장판)가 방장이 매긴 번호와 겹치지 않게 멀리 띄운다
+      const lp = this.players.find((p) => p.local);
+      this.nextId = 1_000_000 * (1 + (lp ? lp.slot : 0));
+    }
+    this.inCombat = true;
+    const n = this.players.length;
+    for (let i = 0; i < n; i++) {
+      const p = this.players[i];
+      p.stats.setMods('run', spec.mods.playerMods);
+      const at = playerStart(this.arena, spec.kind, i, n);
+      resetForCombat(this, p, at.x, at.y, spec.seed >>> 0);
+    }
+    beginDirector(this, spec);
+    for (const p of this.players) if (p.local) enterNode(this, p);
+  }
+
+  /** 싸움터를 비운다 (판이 끝났거나 싸움 밖으로 나갈 때) */
+  endCombat(): void {
+    this.inCombat = false;
+    this.clearEntities();
+    if (this.director !== null) this.director.done = true;
+  }
+
+  /**
+   * 한 틱(DT) 전진. inputs 의 번호는 자리(slot)이고, 이 기기가 움직이지 않는 자리는 null.
+   */
+  step(inputs: ReadonlyArray<InputFrame | null | undefined>): void {
+    if (this.paused) return;
+    this.tick++;
+    this.time = this.tick * DT;
+    const host = this.isHost;
+    this.grid.rebuild(this.enemies);
+    updatePlayers(this, inputs);
+    updateAllies(this);
+    if (host) {
+      updateEnemies(this);
+      updatePatterns(this);
+      // 닭이 움직였으니 탄·장판 판정 전에 다시 채운다
+      this.grid.rebuild(this.enemies);
+    } else {
+      updateReplicaEnemies(this);
+    }
+    updateProjectiles(this);
+    updateZones(this);
+    touchPlayers(this);
+    updatePickups(this);
+    if (host) {
+      this.combat.flocks = updateFlocks(this);
+      updateDirector(this);
+    }
+    drainKills(this);
+    sweepEnemies(this);
+    sweepProjectiles(this);
+    sweepZones(this);
+    sweepPickups(this);
+    sweepAllies(this);
+    const props = this.props;
+    for (let i = 0; i < props.length; i++) {
+      const p = props[i];
+      if (p.shake > 0) p.shake = p.shake > 0.1 ? p.shake * 0.82 : 0;
+    }
+    this.checkWipe();
+  }
+
+  /** 팀의 단계가 올랐다. 이 기기의 밤손님에게 onLevelUp 훅이 돈다 */
+  levelUp(level: number): void {
+    for (const p of this.players) {
+      p.level = level;
+      if (!p.local) continue;
+      this.emit('levelUp', p.x, p.y, level, undefined, undefined, p.slot);
+      dispatch(this, p, 'onLevelUp');
+    }
+  }
+
+  /** 줍는 것을 하나 떨어뜨린다 (방장). 사건·보상이 싸움터에 물건을 놓을 때 */
+  dropPickup(kind: PickupKind, x: number, y: number, value = 1): void {
+    if (this.isHost) spawnPickup(this, kind, x, y, value);
+  }
+
+  // ── WorldView ─────────────────────────────────────────────────────────────
+
+  localPlayer(): Player {
+    const ps = this.players;
+    for (let i = 0; i < ps.length; i++) if (ps[i].local) return ps[i];
+    if (ps.length === 0) throw new Error('[world] 밤손님이 아직 없다');
+    return ps[0];
+  }
+
+  getEnemy(id: number): Enemy | null {
+    return this.enemyById.get(id) ?? null;
+  }
+
+  getPlayer(slot: number): Player | null {
+    return this.bySlot[slot] ?? null;
+  }
+
+  /** 원 안의, 겨눌 수 있는 닭 (등장 중·달아나는 중 제외). out 을 주면 비우고 다시 쓴다 */
+  enemiesInCircle(x: number, y: number, r: number, out: Enemy[] = []): Enemy[] {
+    const list = out as SimEnemy[];
+    const n = this.grid.query(x, y, r, list);
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const e = list[i];
+      if (e.spawnT > 0 || e.fleeT > 0) continue;
+      list[k++] = e;
+    }
+    list.length = k;
+    return list;
+  }
+
+  /** 가장 가까운, 겨눌 수 있는 닭. 거리는 중심끼리 잰다 */
+  nearestEnemy(x: number, y: number, maxDist = Infinity, filter?: (e: Enemy) => boolean): Enemy | null {
+    let best: SimEnemy | null = null;
+    let bd = maxDist === Infinity ? Infinity : maxDist * maxDist;
+    if (maxDist <= 360) {
+      const list = this.acquireList();
+      const n = this.grid.query(x, y, maxDist, list);
+      for (let i = 0; i < n; i++) {
+        const e = list[i];
+        if (e.spawnT > 0 || e.fleeT > 0) continue;
+        const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
+        if (d < bd && (filter === undefined || filter(e))) {
+          bd = d;
+          best = e;
+        }
+      }
+      this.releaseList();
+      return best;
+    }
+    const arr = this.enemies;
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+      const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
+      if (d < bd && (filter === undefined || filter(e))) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  blocked(x: number, y: number, r: number): boolean {
+    return blockedAt(this, x, y, r);
+  }
+
+  // ── 엔진 안에서 쓰는 것 ───────────────────────────────────────────────────
+
+  newId(): number {
+    return this.nextId++;
+  }
+
+  /** 연출 하나를 쌓는다 (이 기기에서만 보인다) */
+  emit(kind: string, x: number, y: number, n?: number, s?: number, a?: number, id?: number, c?: Color, str?: string): FxEvent {
+    const fx = this.fx;
+    if (fx.length >= FX_CAP) fx.splice(0, FX_CAP >> 1);
+    const ev: FxEvent = { kind, x, y, a, s, n, c, str, id };
+    fx.push(ev);
+    return ev;
+  }
+
+  /** 연출 하나를 쌓고, 함께하기라면 다른 기기에도 보낸다 (방장이 일으킨 일) */
+  emitShared(kind: string, x: number, y: number, n?: number, s?: number, a?: number, id?: number, c?: Color, str?: string): void {
+    const ev = this.emit(kind, x, y, n, s, a, id, c, str);
+    if (this.outbox.enabled) this.outbox.fx.push(ev);
+  }
+
+  /** 닭 목록용 임시 배열을 빌린다. 쓰고 나면 반드시 releaseList (겹쳐 빌릴 수 있다) */
+  acquireList(): SimEnemy[] {
+    let l = this.lists[this.listDepth];
+    if (l === undefined) l = this.lists[this.listDepth] = [];
+    this.listDepth++;
+    return l;
+  }
+
+  releaseList(): void {
+    this.listDepth--;
+  }
+
+  /** 발사 주문서용 임시 객체를 빌린다 (훅 안에서 또 쏠 수 있어 겹쳐 쌓는다) */
+  pushShot(): VolleySpec {
+    let s = this.shots[this.shotDepth];
+    if (s === undefined) s = this.shots[this.shotDepth] = { proj: '', angle: 0, speed: 0, damage: 0 };
+    this.shotDepth++;
+    return s;
+  }
+
+  popShot(): void {
+    this.shotDepth--;
+  }
+
+  /** 닭이 노리는 밤손님. 없으면 가장 가까운 산 밤손님 */
+  targetOf(e: SimEnemy): SimPlayer | null {
+    const t = e.targetId >= 0 ? this.bySlot[e.targetId] : undefined;
+    if (t && t.alive && !t.downed) return t;
+    let best: SimPlayer | null = null;
+    let bd = Infinity;
+    const ps = this.players;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (!p.alive || p.downed) continue;
+      const d = (p.x - e.x) * (p.x - e.x) + (p.y - e.y) * (p.y - e.y);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** 닭의 지금 걸음 속도: 기본 × 울음 북돋움 × 둔화·서리 × 거짓 새벽 */
+  speedOf(e: SimEnemy): number {
+    let m = e.buffMul * this.rushMul;
+    const bits = e.afflicted;
+    if ((bits & (SB_SLOW | SB_CHILL)) !== 0) {
+      if ((bits & SB_SLOW) !== 0) m *= 1 - e.statuses.slow!.power;
+      if ((bits & SB_CHILL) !== 0) m *= 1 - 0.5 * Math.min(1, e.statuses.chill!.power);
+    }
+    return e.baseSpeed * m;
+  }
+
+  /** 닭을 잡지 않고 울음만 끊었다 (우두머리). 끊은 밤손님의 onCrowCut 훅이 돈다 */
+  reportCrowCut(slot: number, x: number, y: number): void {
+    const p = slot >= 0 ? this.bySlot[slot] : undefined;
+    if (p && p.local) dispatch(this, p, 'onCrowCut', x, y);
+    if (this.outbox.enabled) this.outbox.flockEvents.push({ type: 'crowCut', slot, x, y });
+  }
+
+  private clearEntities(): void {
+    for (const e of this.enemies) e.dead = true;
+    sweepEnemies(this);
+    this.enemyById.clear();
+    for (const p of this.projectiles) p.dead = true;
+    sweepProjectiles(this);
+    this.liveProjectiles = 0;
+    this.zones.length = 0;
+    for (const p of this.pickups) p.dead = true;
+    sweepPickups(this);
+    this.xpAlive = 0;
+    this.allies.length = 0;
+    this.blockers.length = 0;
+    this.taunts.length = 0;
+    this.flocks.length = 0;
+    this.nextFlockId = 1;
+    this.patterns.length = 0;
+    this.killQueue.length = 0;
+    this.drainingKills = false;
+    this.hookDepth = 0;
+    this.hitDepth = 0;
+    this.listDepth = 0;
+    this.shotDepth = 0;
+    this.liveEnemies = 0;
+    this.targets = 0;
+    this.director = null;
+    this.combat.bossId = -1;
+    this.combat.dawn = 0;
+  }
+
+  private checkWipe(): void {
+    if (this.wipedSent || !this.inCombat) return;
+    const ps = this.players;
+    if (ps.length === 0) return;
+    for (let i = 0; i < ps.length; i++) if (ps[i].alive && !ps[i].downed) return;
+    this.wipedSent = true;
+    let killedBy: string | null = null;
+    for (const p of ps) {
+      p.alive = false;
+      if (p.lastAttacker !== null && (p.local || killedBy === null)) killedBy = p.lastAttacker;
+    }
+    if (this.director !== null) this.director.done = true;
+    this.inCombat = false;
+    this.hooks.wiped(killedBy);
+  }
+
+  // ── 다른 기기에서 온 일 (net 이 부른다) ───────────────────────────────────
+
+  /** [방장] 손님이 판정한 타격을 마저 처리한다: 저항 → 적용 → 상태이상 → 넉백 → 쓰러짐. 처치는 그 자리의 몫 */
+  applyRemoteHits(hits: readonly NetHit[]): void {
+    if (!this.isHost) return;
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      const e = this.enemyById.get(h.enemyId);
+      if (e === undefined) {
+        // 닭이 아니면 부서지는 소품일 수 있다
+        const prop = this.props.find((p) => p.id === h.enemyId);
+        if (prop) hitProp(this, prop, h.damage);
+        continue;
+      }
+      const x = e.x;
+      const y = e.y;
+      const st = h.statuses;
+      const got = damageEnemy(this, e, h.damage, h.slot, h.source, h.element, h.crit, h.kx, h.ky, st, st !== null ? st.length : 0, true);
+      if (got > 0) this.emit(h.crit ? 'crit' : 'hit', x, y, got, 0.6, Math.atan2(h.ky, h.kx), e.id);
+    }
+    drainKills(this);
+  }
+
+  /** 다른 기기의 밤손님이 맞아서 사라진 닭의 탄을 치운다 */
+  applyEatenBullets(ids: readonly number[]): void {
+    if (ids.length === 0) return;
+    const arr = this.projectiles;
+    for (let i = 0; i < arr.length; i++) {
+      const p = arr[i];
+      if (!p.dead && p.team === 1 && ids.indexOf(p.id) >= 0) {
+        p.dead = true;
+        this.liveProjectiles--;
+      }
+    }
+  }
+
+  /** [방장] 손님이 주운 것을 장부에 올린다. 이미 누가 주웠으면 무시한다 */
+  applyPickupTakes(slot: number, ids: readonly number[]): void {
+    if (!this.isHost || ids.length === 0) return;
+    const pl = this.bySlot[slot];
+    const xpGain = pl ? pl.stats.get('xpGain') : 1;
+    const coinGain = pl ? pl.stats.get('coinGain') : 1;
+    const arr = this.pickups;
+    for (let i = 0; i < arr.length; i++) {
+      const pk = arr[i];
+      if (pk.dead || ids.indexOf(pk.id) < 0) continue;
+      pk.dead = true;
+      if (pk.kind === 'xp') this.xpAlive--;
+      creditPickup(this, slot, pk.kind, pk.value, xpGain, coinGain);
+      if (this.outbox.enabled) this.outbox.pickupGone.push({ id: pk.id, slot });
+    }
+  }
+
+  /** [손님] 방장이 내보낸 닭의 복제본을 세운다. 판단과 이동은 하지 않는다 — 위치는 applyEnemyState 로 온다 */
+  spawnReplicaEnemy(n: NetEnemySpawn): Enemy | null {
+    if (this.enemyById.has(n.id)) return this.enemyById.get(n.id)!;
+    let e: SimEnemy;
+    if (n.boss) {
+      const b = Bosses.find(n.defId);
+      if (b === undefined) return null;
+      e = makeEnemy(
+        this,
+        {
+          id: b.id,
+          name: b.name,
+          blurb: b.blurb,
+          tier: 'elite',
+          look: b.look,
+          hp: b.hp,
+          speed: b.speed,
+          radius: b.radius,
+          mass: 1e6,
+          touch: b.touch,
+          xp: 0,
+          move: { kind: 'chase' },
+          noLeader: true,
+        },
+        n.x,
+        n.y,
+        n.maxHp,
+        n.spawnT,
+        false,
+      );
+      e.boss = {
+        defId: b.id,
+        phase: 0,
+        phaseT: 0,
+        invuln: false,
+        bark: null,
+        barkT: 0,
+        introT: 0,
+        thresholds: b.phases.slice(0, -1).map((p) => p.until),
+      };
+      this.combat.bossId = n.id;
+    } else {
+      const def = Enemies.find(n.defId);
+      if (def === undefined) return null;
+      e = makeEnemy(this, def, n.x, n.y, n.maxHp, n.spawnT, n.elite);
+    }
+    this.enemyById.delete(e.id);
+    e.id = n.id;
+    this.enemyById.set(e.id, e);
+    e.auth = false;
+    e.flockId = n.flockId;
+    e.rank = n.rank;
+    e.leader = n.leader;
+    e.scale = n.scale;
+    e.radius = e.def.radius * n.scale;
+    for (const id of n.affixes) {
+      const a = Affixes.find(id);
+      if (a) {
+        e.affixes.push(id);
+        e.affixDefs.push(a);
+      }
+    }
+    return e;
+  }
+
+  /** [손님] 닭 하나의 스냅숏을 받아 적는다 (보간은 net 쪽 몫) */
+  applyEnemyState(s: NetEnemyState): void {
+    const e = this.enemyById.get(s.id);
+    if (e === undefined) return;
+    e.px = e.x;
+    e.py = e.y;
+    e.x = s.x;
+    e.y = s.y;
+    e.hp = s.hp;
+    if (e.anim !== s.anim) {
+      e.anim = s.anim;
+      e.animT = 0;
+    }
+    e.facing = s.facing;
+    e.crow = s.crow;
+    e.crowing = s.crow > 0;
+    e.afflicted = s.afflicted;
+  }
+
+  /** [손님] 닭이 쓰러졌거나 사라졌다. 이 기기의 밤손님이 잡았다면 onKill 훅이 돈다 */
+  removeEnemyById(id: number, death?: NetEnemyDeath): void {
+    const e = this.enemyById.get(id);
+    if (e !== undefined) {
+      e.dead = true;
+      e.hp = 0;
+      this.enemyById.delete(id);
+    }
+    if (death && death.kill !== null && death.slot >= 0) {
+      const p = this.bySlot[death.slot];
+      if (p && p.local) notifyKill(this, p, death.kill, death.crowCut);
+    }
+  }
+
+  /**
+   * 다른 기기가 쏜 탄의 복제본. 밤손님의 탄(team 0)은 겉모습뿐이고,
+   * 닭의 탄(team 1)은 이 기기의 밤손님과의 충돌을 본다.
+   */
+  spawnRemoteProjectile(n: NetShot, team: Team): void {
+    const def = Projectiles.find(n.proj);
+    if (def === undefined) return;
+    const p = spawnProjectile(this, def, team, n.ownerId, false, n.x, n.y, n.angle, n.speed, n.life, n.damage, n.element);
+    p.id = n.id;
+    p.size = n.size;
+    p.radius = def.radius * n.size;
+    p.pierce = n.pierce;
+    p.bounce = n.bounce;
+    p.seed = n.seed;
+    p.tx = n.tx;
+    p.ty = n.ty;
+    p.status = n.status;
+    for (let i = 0; i < n.args.length && i < 4; i++) p.args.push(n.args[i]);
+  }
+
+  /** 다른 기기가 깐 장판의 복제본. 닭의 장판이면 이 기기의 밤손님을 때린다 */
+  spawnRemoteZone(n: NetZone): void {
+    createReplicaZone(this, n);
+  }
+
+  /** [손님] 방장이 떨어뜨린 것 */
+  spawnReplicaPickup(n: NetPickup): void {
+    const p = spawnPickup(this, n.kind, n.x, n.y, n.value, 0);
+    p.id = n.id;
+  }
+
+  /** [손님] 누가 주워 간 것을 치운다. 이 기기의 밤손님이 주운 것이면 이미 치워져 있다 */
+  removePickupById(id: number): void {
+    const arr = this.pickups;
+    for (let i = 0; i < arr.length; i++) {
+      const p = arr[i];
+      if (p.id === id && !p.dead) {
+        p.dead = true;
+        if (p.kind === 'xp') this.xpAlive--;
+        return;
+      }
+    }
+  }
+
+  /** [손님] 무리에 일어난 일: 승계, 끊긴 울음, 거짓 새벽 */
+  applyFlockEvent(ev: NetFlockEvent): void {
+    switch (ev.type) {
+      case 'leaderDown':
+        break;
+      case 'promote': {
+        const e = this.enemyById.get(ev.enemyId);
+        if (e === undefined) break;
+        e.leader = true;
+        e.promotions++;
+        e.maxHp = ev.maxHp;
+        e.hp = ev.maxHp;
+        e.scale = ev.scale;
+        e.radius = e.def.radius * ev.scale;
+        e.affixes.length = 0;
+        e.affixDefs.length = 0;
+        for (const id of ev.affixes) {
+          const a = Affixes.find(id);
+          if (a) {
+            e.affixes.push(id);
+            e.affixDefs.push(a);
+          }
+        }
+        break;
+      }
+      case 'crowCut': {
+        const p = ev.slot >= 0 ? this.bySlot[ev.slot] : undefined;
+        if (p && p.local) dispatch(this, p, 'onCrowCut', ev.x, ev.y);
+        break;
+      }
+      case 'dawn':
+        dawnBreaks(this);
+        break;
+    }
+  }
+
+  /** [손님] 닭의 근접 판정(돌진·내려찍기·자폭)을 이 기기의 밤손님에게 적용한다 */
+  applyEnemyStrikes(strikes: readonly NetStrike[]): void {
+    for (let i = 0; i < strikes.length; i++) {
+      const s = strikes[i];
+      strikePlayers(this, s.x, s.y, s.r, s.damage, s.status, s.attackerId, s.attacker, 0);
+    }
+  }
+
+  /** [손님] 방장에서 부서진 소품 */
+  breakPropById(id: number): void {
+    for (const p of this.props) {
+      if (p.id === id && !p.dead) {
+        p.dead = true;
+        p.hp = 0;
+        if (p.destructible) this.breakables--;
+        return;
+      }
+    }
+  }
+
+  /** 남의 밤손님의 상태를 받아 적는다 */
+  applyPlayerState(s: NetPlayerState): void {
+    const p = this.bySlot[s.slot];
+    if (!p || p.local) return;
+    p.px = p.x;
+    p.py = p.y;
+    p.x = s.x;
+    p.y = s.y;
+    p.vx = s.vx;
+    p.vy = s.vy;
+    p.aim = s.aim;
+    p.facing = Math.cos(s.aim) >= 0 ? 1 : -1;
+    p.hp = s.hp;
+    p.maxHp = s.maxHp;
+    p.shield = s.shield;
+    p.alive = s.alive;
+    p.downed = s.downed;
+    p.revive = s.revive;
+    p.dashT = s.dashT;
+    p.iframes = s.iframes;
+    p.moveAmt = Math.min(1, Math.hypot(s.vx, s.vy) / 190);
+  }
+
+  /** 이 기기 밤손님의 상태를 보낼 꼴로 뜬다 */
+  snapshotPlayer(slot: number): NetPlayerState | null {
+    const p = this.bySlot[slot];
+    if (!p) return null;
+    return {
+      slot,
+      x: p.x,
+      y: p.y,
+      vx: p.vx,
+      vy: p.vy,
+      aim: p.aim,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      shield: p.shield,
+      alive: p.alive,
+      downed: p.downed,
+      revive: p.revive,
+      dashT: p.dashT,
+      iframes: p.iframes,
+    };
+  }
+
+  /** [손님] 방장의 목표 진행 상황을 받아 적는다 */
+  applyCombatState(c: Readonly<CombatState>): void {
+    const mine = this.combat;
+    mine.objective = c.objective;
+    mine.progress = c.progress;
+    mine.count = c.count;
+    mine.goal = c.goal;
+    mine.time = c.time;
+    mine.cleared = c.cleared;
+    mine.dawn = c.dawn;
+    mine.bossId = c.bossId;
+    mine.flocks = c.flocks;
+  }
+}

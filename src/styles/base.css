@@ -114,7 +114,7 @@ canvas {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--u-text-faint) transparent;
+  scrollbar-color: var(--u-text-muted) transparent;
 }
 .scroll::-webkit-scrollbar {
   width: 0.5rem;

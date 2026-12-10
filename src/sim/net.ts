@@ -145,6 +145,24 @@ export interface NetEnemyState {
   afflicted: number;
 }
 
+/** 밤손님 하나의 스냅숏(주인 기기 → 모두) */
+export interface NetPlayerState {
+  slot: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  aim: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  alive: boolean;
+  downed: boolean;
+  revive: number;
+  dashT: number;
+  iframes: number;
+}
+
 export class NetOutbox {
   /** 솔로에서는 꺼 둔다. 켜면 아래 배열들이 차기 시작한다 */
   enabled = false;

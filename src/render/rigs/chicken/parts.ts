@@ -234,14 +234,15 @@ export function eye(rc: Rc, h: HeadGeo, at: readonly [number, number] = EYE, mir
   if (style === 'none') return;
   const state: EyeState = pose.eye;
   const [ex, ey] = at;
-  const big = rc.look.size >= 44;
   // 어두운 머리 위의 검은 선은 보이지 않는다
   const line = col.dark ? col.outline : rc.tone(P.ink);
   const pupil = col.dark && kit.lum(col.eye) < 0.05 ? rc.tone(P.ink) : col.eye;
   const [cx, cy] = headPt(h, ex, ey);
   const R = h.r;
 
-  const white = (rx: number, ry: number, ring = 0.07): void => {
+  // 눈테: 작게 그려도 사라지지 않게 먹선 굵기를 따라간다
+  const rim = Math.max(0.075, (rc.w * 0.55) / R);
+  const white = (rx: number, ry: number, ring = rim): void => {
     g.fillStyle = line;
     g.beginPath();
     g.ellipse(cx, cy, (rx + ring) * R, (ry + ring) * R, h.rot, 0, TAU);
@@ -287,14 +288,10 @@ export function eye(rc: Rc, h: HeadGeo, at: readonly [number, number] = EYE, mir
 
   switch (style) {
     case 'dot': {
-      if (col.dark || narrow || state === 'wide') {
-        white(0.3 * wide, 0.3 * wide);
-        dot(0.06, 0.02, 0.15, rc.tone(P.ink));
-      } else {
-        dot(0, 0, 0.21, pupil);
-        if (big) dot(0.07, -0.08, 0.06, col.eyeWhite);
-      }
-      if (narrow) lid(-0.3, 0.02);
+      // 닭의 눈: 둥근 흰자 한가운데 작은 눈동자. 어디를 보는지 알 수 없다
+      white(0.31 * wide, 0.31 * wide);
+      dot(0, 0, narrow ? 0.14 : 0.12, pupil);
+      if (narrow) lid(-0.34, -0.02);
       break;
     }
     case 'angry': {
@@ -308,7 +305,7 @@ export function eye(rc: Rc, h: HeadGeo, at: readonly [number, number] = EYE, mir
       const step = Math.floor(pose.t * 7) + (mirror ? 5 : 0);
       const jx = (kit.hash2(step, rc.seed) - 0.5) * 0.3;
       const jy = (kit.hash2(step, rc.seed + 9) - 0.5) * 0.3;
-      white(0.46 * wide, 0.46 * wide, 0.08);
+      white(0.46 * wide, 0.46 * wide);
       g.strokeStyle = col.comb;
       g.lineWidth = 0.05 * R;
       g.beginPath();
@@ -413,16 +410,17 @@ export function tail(rc: Rc, x: number, y: number, ang: number, s: number, style
       return;
     }
     case 'sickle': {
-      // 낫처럼 휘어 넘어가는 긴 깃 셋 + 밑동의 짧은 깃
+      // 낫처럼 휘어 넘어가는 긴 깃 넷 + 밑동을 덮는 짧은 깃 둘
       const parts: Part[] = [];
-      for (let i = 2; i >= 0; i--) {
-        const line = arcLine(x, y, a + 0.42 - i * 0.34, -(1.7 + i * 0.42), 0.7 * s * (1 - 0.13 * i));
+      for (let i = 3; i >= 0; i--) {
+        const line = arcLine(x, y, a + 0.5 - i * 0.3, -(1.45 + i * 0.4), 0.78 * s * (1 - 0.12 * i));
         parts.push({
-          path: kit.ribbon(line, 0.12 * s, 0.03 * s, { profile: 'swell', seed: rc.seed + i * 7, wobble: 0.2 }),
-          fill: i === 1 ? col.tailShade : col.tail,
+          path: kit.ribbon(line, 0.15 * s, 0.05 * s, { profile: 'swell', seed: rc.seed + i * 7, wobble: 0.14 }),
+          fill: i % 2 ? col.tailShade : col.tail,
         });
       }
-      parts.push({ path: kit.feather(x, y, 0.2 * s, 0.1 * s, a - 0.55, 0.2), fill: col.tailShade });
+      parts.push({ path: kit.feather(x, y, 0.24 * s, 0.12 * s, a - 0.75, 0.2), fill: col.tailShade });
+      parts.push({ path: kit.feather(x, y, 0.2 * s, 0.11 * s, a - 1.15, 0.2), fill: col.tail });
       kit.group(g, parts, w, col.outline);
       return;
     }
@@ -596,38 +594,45 @@ export function solveLeg(rc: Rc, spec: LegSpec, which: 0 | 1, hx: number, hy: nu
 export function leg(rc: Rc, spec: LegSpec, lp: LegPose, far: boolean, thighFill?: string): void {
   const { g, col, w } = rc;
   const color = far ? col.legFar : col.leg;
-  const path = new Path2D();
-  path.moveTo(lp.hipX, lp.hipY);
-  path.lineTo(lp.ankleX, lp.ankleY);
-  path.lineTo(lp.footX, lp.footY);
-  // 발가락: 앞으로 셋, 뒤로 하나. 발이 뜨면 아래로 처진다
+  const shank = new Path2D();
+  shank.moveTo(lp.hipX, lp.hipY);
+  shank.lineTo(lp.ankleX, lp.ankleY);
+  shank.lineTo(lp.footX, lp.footY);
+  // 발가락: 앞으로 셋, 뒤로 하나. 끝이 뾰족하다. 발이 뜨면 아래로 처진다
   const droop = lp.air * 0.75;
-  const toes: [number, number][] = [
-    [-0.42 + droop, 0.78],
-    [0.05 + droop, 1],
-    [0.5 + droop, 0.74],
-    [Math.PI - 0.3 - droop * 0.4, 0.46],
+  const spread: [number, number][] = [
+    [-0.42 + droop, 0.82],
+    [0.05 + droop, 1.12],
+    [0.5 + droop, 0.8],
+    [Math.PI - 0.3 - droop * 0.4, 0.5],
   ];
-  for (const [a, k] of toes) {
-    path.moveTo(lp.footX, lp.footY);
-    path.lineTo(lp.footX + Math.cos(a) * spec.toe * k, lp.footY + Math.sin(a) * spec.toe * k);
+  const toes: Path2D[] = [];
+  for (const [a, k] of spread) {
+    const len = spec.toe * k;
+    toes.push(kit.limb(lp.footX, lp.footY, spec.thick * 0.5, lp.footX + Math.cos(a) * len, lp.footY + Math.sin(a) * len, spec.thick * 0.17));
   }
   g.save();
   g.lineJoin = 'round';
   g.lineCap = 'round';
+  // 먹을 먼저 한꺼번에 깔아야 발목에 금이 생기지 않는다
   g.strokeStyle = col.outline;
   g.lineWidth = spec.thick + w * 1.5;
-  g.stroke(path);
+  g.stroke(shank);
+  g.lineWidth = w * 1.5;
+  for (const toe of toes) g.stroke(toe);
+  g.fillStyle = color;
+  for (const toe of toes) g.fill(toe);
   g.strokeStyle = color;
   g.lineWidth = spec.thick;
-  g.stroke(path);
+  g.stroke(shank);
   g.restore();
   if (spec.thigh > 0 && thighFill) {
-    // 허벅지: 엉덩이에서 발목으로 가늘어지는 살
-    const r0 = (0.055 + 0.05 * spec.thigh) * (spec.l1 / 0.16);
-    const kx = lerp(lp.hipX, lp.ankleX, 0.82);
-    const ky = lerp(lp.hipY, lp.ankleY, 0.82);
-    kit.group(g, [{ path: kit.limb(lp.hipX, lp.hipY, r0, kx, ky, spec.thick * 0.7), fill: thighFill }], w, col.outline);
+    // 허벅지: 몸에 묻힌 엉덩이에서 발목으로 가늘어지는 살
+    const r0 = (0.055 + 0.045 * spec.thigh) * Math.sqrt(spec.l1 / 0.16);
+    const kx = lerp(lp.hipX, lp.ankleX, 0.86);
+    const ky = lerp(lp.hipY, lp.ankleY, 0.86);
+    const path = kit.limb(lp.hipX, lp.hipY - r0 * 0.45, r0, kx, ky, spec.thick * 0.62);
+    kit.group(g, [{ path, fill: thighFill, shade: far ? undefined : col.shade, shadeDx: 0.022, shadeDy: -0.03 }], w, col.outline);
   }
 }
 

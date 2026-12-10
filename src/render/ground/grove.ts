@@ -28,35 +28,36 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
   const hw = arena.w / 2;
   const hh = arena.h / 2;
 
-  const soil = mix('#2c3843', ambient.fog, 0.08);
-  const soilDark = mix('#222d37', ambient.night, 0.2);
-  const moss = mix('#2e4241', ambient.fog, 0.06);
-  const mist = mix('#4a5a68', ambient.fog, 0.3);
-  const pit = mix('#17202a', ambient.night, 0.25);
-  const ink = '#0a0e14';
-  const root = '#19212b';
-  const rootRim = '#48566a';
-  const birch = '#cfcec4';
-  const birchShade = '#9b9d9b';
-  const birchFar = '#56626f';
-  const feather = '#dcdad0';
-  const outside = '#131a23';
+  // 빛 아래에서의 색으로 적는다(밤의 어둠은 빛판이 곱한다). 숲 바닥: 푸른 잿빛 흙과 이끼
+  const soil = mix('#66788a', ambient.fog, 0.06);
+  const soilDark = mix(soil, '#2c3c4c', 0.22);
+  const moss = '#5f8279';
+  const mist = mix('#8399ab', ambient.fog, 0.3);
+  const pit = '#2c3c4c';
+  const ink = '#0c1118';
+  const root = '#2a3849';
+  const rootRim = '#7187a7';
+  const birch = '#e7e6db';
+  const birchShade = '#cbcdcb';
+  const birchFar = '#8598ac';
+  const feather = '#eeece1';
+  const outside = '#1e2937';
 
   const floor = new StampList();
   const wall = new StampList();
 
   // ── 바닥 ──
   stampRect(floor, inner, soil);
-  stampPatches(floor, rng, inner, 240, 0.8, 80, 190, soilDark);
-  stampPatches(floor, rng, inner, 260, 0.6, 60, 150, moss, 0.9);
-  stampPatches(floor, rng, inner, 170, 0.35, 14, 36, pit, 0.8);
+  stampPatches(floor, rng, inner, 400, 0.6, 130, 250, soilDark);
+  stampPatches(floor, rng, inner, 300, 0.55, 60, 150, moss, 0.8);
+  stampPatches(floor, rng, inner, 240, 0.35, 12, 30, pit, 0.6);
 
   // 낙엽: 작은 세모 점들
   scatter(rng, inner, 64, 0.5, (x, y) => {
     const n = 1 + rng.int(0, 2);
     const leaves: number[] = [];
     for (let i = 0; i < n; i++) leaves.push(x + rng.range(-12, 12), y + rng.range(-9, 9), rng.angle(), rng.range(2.4, 4.4));
-    const c = rng.chance(0.55) ? pit : '#3c4a55';
+    const c = rng.chance(0.55) ? pit : '#667e91';
     floor.at(x, y, 18, (g) => {
       g.fillStyle = c;
       g.beginPath();
@@ -136,7 +137,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
     g.quadraticCurveTo(-s * 0.1, -s * 0.62, s, 0);
     g.quadraticCurveTo(-s * 0.05, s * 0.5, -s, 0);
     g.fill();
-    g.strokeStyle = '#7f858a';
+    g.strokeStyle = '#b3bbc2';
     g.lineWidth = 0.8;
     g.beginPath();
     g.moveTo(-s * 1.25, 0);
@@ -150,7 +151,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
     floor.at(x, y, 12, (g) => drawFeather(g, x, y, a, s));
   });
 
-  stampWallShade(floor, arena, '#05080d', arena.seed);
+  stampWallShade(floor, arena, '#06090f', arena.seed);
 
   // ── 바깥: 숲 ──
   stampRect(wall, { x0: outer.x0, y0: outer.y0, x1: outer.x1, y1: inner.y0 }, outside);
@@ -162,7 +163,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
   const trunk = (g: G2, r: Rng, x: number, base: number, w: number, h: number, far: boolean): void => {
     const lean = r.range(-0.035, 0.035) * h;
     const body = far ? birchFar : birch;
-    const shade = far ? '#3f4a57' : birchShade;
+    const shade = far ? '#6b7d93' : birchShade;
     g.fillStyle = ink;
     g.beginPath();
     g.moveTo(x - w * 0.66 - 1.6, base + 1.5);
@@ -189,7 +190,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
     g.closePath();
     g.fill();
     // 껍질의 검은 눈과 가로 금
-    g.fillStyle = far ? '#27313c' : ink;
+    g.fillStyle = far ? '#475a6e' : ink;
     for (let y = base - r.range(8, 22); y > base - h + 6; y -= r.range(12, 34)) {
       const t = (base - y) / h;
       const cx = x + lean * t;
@@ -230,7 +231,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
         }
         // 안개 띠
         g.globalAlpha = 0.5;
-        g.fillStyle = '#34414e';
+        g.fillStyle = '#5b7289';
         g.fillRect(xa - 1, -hh - 96, CH + 2, 34);
         g.globalAlpha = 1;
         for (let x = xa + r.range(6, 40); x < xa + CH; x += r.range(48, 104)) {
@@ -292,11 +293,11 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
           g.beginPath();
           g.ellipse(cx, by - h, w / 2 + 1.6, 6.6, 0, 0, Math.PI * 2);
           g.fill();
-          g.fillStyle = '#aeb0a9';
+          g.fillStyle = '#d5d7cf';
           g.beginPath();
           g.ellipse(cx, by - h, w / 2, 5, 0, 0, Math.PI * 2);
           g.fill();
-          g.strokeStyle = '#7b7f7c';
+          g.strokeStyle = '#b4bab6';
           g.lineWidth = 0.9;
           g.beginPath();
           g.ellipse(cx, by - h, w * 0.28, 2.6, 0, 0, Math.PI * 2);
@@ -313,7 +314,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
               g,
               [cx, by, cx + Math.cos(a) * len * 0.6, by + Math.sin(a) * len * 0.7, cx + Math.cos(a + i * 0.12) * len, by + Math.sin(a + i * 0.12) * len * 0.8],
               4.2,
-              i % 2 ? '#2f4640' : '#263a37',
+              i % 2 ? '#547d73' : '#456964',
               0.8,
             );
           }
@@ -326,7 +327,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
   stampBoundaryInk(wall, arena, ink, arena.seed, 4);
 
   return {
-    outer: '#0a0f15',
+    outer: '#0c1219',
     lights: [],
     mist: 0.9,
     paint(g, rect) {
@@ -337,7 +338,7 @@ export const paintGrove: GroundPainter = (arena, ambient) => {
       floor.paint(g, rect);
       g.restore();
       wall.paint(g, rect);
-      paintFibres(g, rect, arena.seed, '#dfe7f2', '#04060a');
+      paintFibres(g, rect, arena.seed, '#e5edf9', '#04070b');
     },
   };
 };

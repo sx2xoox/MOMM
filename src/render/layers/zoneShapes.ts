@@ -3,7 +3,7 @@
  *
  * 자리 약속 (원점 = zone.x, zone.y / +x = zone.angle 방향):
  *  circle 원점 중심, 반지름 r
- *  ring   원점 중심, 띠의 가운데가 r, 띠 너비 width (안쪽 r − width/2, 바깥 r + width/2)
+ *  ring   원점 중심, r 이 바깥 반지름, 띠는 안쪽으로 width (안쪽 r − width) — src/sim/zones.ts 의 판정과 같다
  *  rect   원점 중심, 각도 방향으로 w, 그 수직으로 h
  *  cone   원점이 꼭짓점, 각도 방향으로 반지름 r, 전체 벌어짐 arc
  *  line   원점에서 각도 방향으로 len 만큼, 너비 width (가운데 정렬)
@@ -28,9 +28,11 @@ export function traceZone(g: PathG, shape: ZoneShape, k = 1): void {
       g.arc(0, 0, Math.max(0.01, shape.r * k), 0, TAU);
       break;
     case 'ring': {
+      // 띠의 가운데에서 양쪽으로 차오른다
+      const mid = shape.r - shape.width / 2;
       const half = (shape.width / 2) * k;
-      const ro = shape.r + half;
-      const ri = Math.max(0, shape.r - half);
+      const ro = Math.max(0.01, mid + half);
+      const ri = Math.max(0, mid - half);
       g.moveTo(ro, 0);
       g.arc(0, 0, ro, 0, TAU);
       if (ri > 0.01) {
@@ -61,7 +63,7 @@ export function zoneReach(shape: ZoneShape): number {
     case 'circle':
       return shape.r;
     case 'ring':
-      return shape.r + shape.width / 2;
+      return shape.r;
     case 'rect':
       return Math.hypot(shape.w, shape.h) / 2;
     case 'cone':
@@ -85,7 +87,7 @@ export function zoneContains(shape: ZoneShape, lx: number, ly: number): boolean 
       return lx * lx + ly * ly <= shape.r * shape.r;
     case 'ring': {
       const d = Math.hypot(lx, ly);
-      return Math.abs(d - shape.r) <= shape.width / 2;
+      return d <= shape.r && d >= shape.r - shape.width;
     }
     case 'rect':
       return Math.abs(lx) <= shape.w / 2 && Math.abs(ly) <= shape.h / 2;
@@ -130,8 +132,8 @@ export function zoneOutline(shape: ZoneShape, step: number, out: number[]): numb
       circle(shape.r, 1);
       break;
     case 'ring':
-      circle(shape.r + shape.width / 2, 1);
-      if (shape.r - shape.width / 2 > 1) circle(shape.r - shape.width / 2, -1);
+      circle(shape.r, 1);
+      if (shape.r - shape.width > 1) circle(shape.r - shape.width, -1);
       break;
     case 'rect': {
       const hw = shape.w / 2;

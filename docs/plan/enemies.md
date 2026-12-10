@@ -29,23 +29,41 @@
   `none`(계속 없다) · `crowned`(새 대장이 섰다). 무리가 없는 닭(`flockId < 0`)은 늘 `led` 로 친다(따로 적지 않은 한).
 - `sinceLost(e, ctx)` — 대장을 잃은 뒤 흐른 시간. 잃은 적이 없으면 Infinity.
 - `flockmates(e, world, r)` — 같은 무리의 살아 있는 다른 닭 가운데 r 안에 있는 것.
-- `free(e)` — 지금 걸음을 덮어써도 되는가: `e.anim` 이 `walk` 나 `idle` 이고, 기절·빙결이 아니고, `spawnT ≤ 0`.
+- `free(e)` — 지금 걸음을 덮어써도 되는가: `e.anim` 이 `walk` 나 `idle` 이다. `e.flying` 인 닭은 `fly` 와 `burrow` 도 친다
+  (엔진은 날짐승이 움직이면 `fly` 로 두고, 땅닭은 그것을 `burrow` 로 바꿔 둔다). 전조·공격·울음 중에는 거짓이다.
+  기절·빙결·등장 중에는 onTick 자체가 불리지 않으므로 따로 볼 것이 없다.
+- 때맞춤: onTick 은 기절한 닭에게는 불리지 않는다. 그래서 `lost` 는 대장이 쓰러진 틱이 아니라 **기절 0.8초가 풀리는 틱**에
+  나온다(기절 면역인 통닭만 0.2초 안에 안다). 이 문서의 "잃은 뒤 N초"는 전부 `lost` 를 본 때부터 센다.
 
-엔진이 주는 것(다시 만들지 않는다): 대장이 쓰러지면 무리 전체 기절 0.8초 + 밖으로 튕김, 1.6초 뒤 살아 있는 다음 서열
-(무리에 들어온 순서)이 물려받아 체력 ×1.5 · 크기 ×1.12 · 수식어 하나.
+엔진이 주는 것(다시 만들지 않는다. `src/sim/flocks.ts`, `enemies.ts` 에서 확인했다):
+- 대장이 쓰러지면 무리 전체 기절 0.8초 + 밖으로 튕김. 그 뒤 새 대장이 설 때까지(쓰러진 지 1.6초) 졸개는 걸음새 대신
+  느리게 헤매고(속도 ×0.45) **공격을 고르지 않는다**. onTick 의 `moveToward / moveAway` 는 이 헤맴도 덮어쓴다.
+- 1.6초 뒤 살아 있는 다음 서열이 물려받는다: 체력 ×1.5 · 크기 ×1.12 · 수식어 하나. 서열은 무리에 들어온 순서이고,
+  감독은 대장 → 첫째 졸개 종류 전부 → 둘째 졸개 종류 전부 순으로 넣는다. `noLeader` 인 닭은 건너뛴다.
+  남은 닭이 하나뿐이면 물려받지 않는다.
+- 무리 하나는 대장 하나에 졸개 한두 종류다(남은 예산이 8 이상일 때 두 종류). 부름(`summon`)으로 나온 닭은 부른 닭의
+  무리에 들고, 낳기(`lay`)로 나온 닭은 무리가 없다.
 
 ### 이 문서가 엔진에 기대는 가정
 
-1. `def.onTick` 은 걸음새(move) 프리셋 뒤에 불린다. 그래서 onTick 안의 `moveToward / moveAway / stop` 이
-   그 틱의 의도를 덮어쓴다. 덮어쓰기는 `free(e)` 일 때만 한다.
+1. `def.onTick` 은 걸음새(move)·공격 판단 뒤, 자리 옮기기 앞에 불린다(확인함). 그래서 onTick 안의
+   `moveToward / moveAway / stop` 이 그 틱의 의도를 덮어쓴다. 덮어쓰기는 `free(e)` 일 때만 한다.
+   다른 닭에게 건 `moveToward` 는 먹지 않는다(그 닭의 차례에 지워진다). 다른 닭을 움직이려면 `impulse` 를 쓴다.
+   `impulse(속력 v)` 는 초당 e⁻⁵ 로 줄어 모두 v / 5 만큼 간다(360 을 보내려면 1800).
 2. **되돌려 받기**: `onHurt` 에서 `ctx.heal(e, damage × k)` 로 받는 피해를 (1 − k)배로 줄인 셈 친다.
    반드시 `e.hp > 0` 일 때만 한다. 남은 체력보다 큰 한 방은 그대로 쓰러뜨린다(안 그러면 끝내 죽지 않는다).
+   `onHurt` 가 받는 damage 는 남은 체력에서 잘린 값이고, 쓰러졌는지는 훅이 다 돈 뒤에 본다(확인함).
 3. 닭이 스스로 쓰러지는 길은 `burst` 공격뿐이다.
 4. `follow: true` 인 닭의 장판은 주인이 쓰러지면 같이 사라진다. 그렇지 않은 장판은 남는다.
 5. 장판 모양: `line` 은 (x, y)에서 angle 쪽으로 len 만큼 뻗는다. `rect` 는 (x, y)가 중심, w 가 angle 방향.
    `cone` 은 (x, y)가 꼭짓점, arc 가 전체 벌어짐.
 6. 던지는 탄(lob)을 표적 자리에 떨구려면 `ctx.shoot` 에 `tx, ty` 를 준다. PatternSpec 으로 쏘면 `range` 거리만큼 간다.
 7. 수식어의 `onSpawn` 은 수식어가 붙는 순간(등장 때든 승계 때든) 불린다.
+8. 스크립트 공격 안에서 제 몸을 움직일 때는 `yield 0` 으로 틱마다 돌며 `moveToward(e, 먼 점, 배율)` 을 부른다
+   (배율 = 바라는 속력 ÷ `def.speed`). 같은 틱에 `hurtPlayersIn(e, e.x, e.y, e.radius + 4, 피해)` 를 부르면 몸통 박치기가 된다.
+9. 울음(`crow`) 공격에는 전부 `range [0, 620]` 을 준다. 화면 밖에서 울기 시작하지 않게 하려는 것이다
+   (아래 닭마다 다시 적지 않았다).
+10. 등장 중(`spawnT > 0`)인 닭은 맞지 않고 움직이지 않는다. 낳은 알의 부화 시간이 곧 이 등장 시간이다.
 
 ## 1. 한눈에
 
@@ -143,9 +161,9 @@
 - 수치: hp 9 · speed 104 · radius 8 · mass 0.4 · touch 6 · xp 1 · cost 1
 - move: swarm (jitter 0.6)
 - attacks: 없음
-- 서열 — 겁쟁이: `flockWatch` 가 `lost` 를 내면, 기절이 풀린 뒤부터 잃은 지 3.0초가 될 때까지 표적에게서 달아난다
-  (`moveAway`, 속도 ×1.3). 시작할 때 `fx feathers`(n 2). 3초가 지나면 새 대장이 있든 없든 다시 몰려든다
-  (끝까지 달아나게 두면 섬멸이 술래잡기가 된다). 무리 없이 불려 나온 병아리는 달아나지 않는다.
+- 서열 — 겁쟁이: `flockWatch` 가 `lost` 를 내면(기절이 풀리는 틱이다) 그때부터 2.2초 동안 표적에게서 달아난다
+  (`moveAway`, 속도 ×1.3). 시작할 때 `fx feathers`(n 2). 대장이 쓰러진 때부터 치면 3초다. 그 뒤에는 새 대장이
+  있든 없든 다시 몰려든다(끝까지 달아나게 두면 섬멸이 술래잡기가 된다). 무리 없이 나온 병아리는 달아나지 않는다.
 - 그 밖: noLeader · resist 없음 · flying 아님
 
 ### 2. 암탉 `amtak`
@@ -204,7 +222,7 @@
 - move: chase
 - attacks: **꼬꼬댁** — summon · enemy byeongari · count 3 · max 9 · cooldown 7 · warmup 2 · windup 0.8 · recover 0.5.
   부른 병아리는 씨암탉의 무리에 든다.
-- 서열: 표에서 대장으로만 나온다. 씨암탉이 쓰러지면 병아리가 한꺼번에 흩어진다 — 큰 것을 먼저 잡을 값이 여기서 나온다.
+- 서열: 표에서 대장으로만 나온다. 씨암탉이 쓰러지면 병아리가 한꺼번에 흩어진다. 큰 것을 먼저 잡을 값이 여기서 나온다.
 
 ### 7. 싸움닭 `ssaumdak`
 - 이름: 「싸움닭」
@@ -217,7 +235,8 @@
 - attacks: **날아차기** — leap · cooldown 3.6 · range [120, 300] · windup 0.5 · airtime 0.55 · radius 56 · damage 12 · maxDist 280 · recover 0.5.
 - 서열 — 원수 갚기: `flockWatch` 가 `lost` 를 내면 기절 0.8초를 다른 닭처럼 받는다(이 굳는 시간이 전조다).
   풀리는 순간 `fx ring`(c vermilion, s 40) + `fx feathers`(n 3), 그 뒤 6초 동안 `free(e)` 일 때마다
-  `moveToward(표적, 1.7)` 로 달린다(86 → 146). 그동안 0.35초마다 발밑에 `fx ember`. 날아차기는 평소대로 섞여 나온다.
+  `moveToward(표적, 1.7)` 로 달린다(86 → 146). 그동안 0.35초마다 발밑에 `fx ember`. 날아차기는 새 대장이 선 뒤부터
+  (풀리고 0.8초 뒤) 평소대로 섞여 나온다.
   6초가 지나면 가라앉는다. 무리에 싸움닭이 둘 이상이면 대장을 잡는 일이 쉬는 틈이 아니게 된다.
 
 ### 8. 토종닭 `tojongdak`
@@ -270,8 +289,9 @@
 - look: body head · size 22 · palette body henWhite · comb single · wattle · eye crazed · beak hook · gait 0.5
 - 수치: hp 24 · speed 88 · radius 11 · mass 0.6 · touch 8 · xp 3 · cost 3
 - move: orbit (radius 240)
-- attacks: **침** — shoot · cooldown 2.6 · warmup 1 · range [120, 400] · windup 0.45 · recover 0.25 ·
-  pattern aimed · proj eb.ink · count 1 · speed 250 · damage 7 · status 둔화(power 0.3, 1.5초).
+- attacks: **침** — shoot · cooldown 2.8 · warmup 1 · range [120, 400] · windup 0.45 · recover 0.25 ·
+  pattern random · proj eb.ink · count 3 · spread 0.5 · speed 240 · damage 7 · status 둔화(power 0.3, 1.5초).
+  겨눈 쪽 둘레로 세 방울이 제멋대로 튄다. 알바의 꼬치와 달리 똑바로 오지 않는다. 맞으면 발이 느려져 통닭에게 따라잡힌다.
 - 서열: 표에서 주로 대장으로 나온다(통닭·닭발 무리의 머리). 체력이 낮아 금방 떨어지는데, 떨어뜨리는 순간 통닭이 날뛴다.
 - 그 밖: flying
 
@@ -375,7 +395,7 @@
 ### 19. 후계란 `hugyeran`
 - 이름: 「후계란」
 - blurb: 「대장이 쓰러지면 깨어난다. 먼저 깨 두면 좋다.」
-- lore: 「무리마다 하나씩 품어 둔다. 다음 대장감이다.」 / 「대장감이라는 말은 알이 가장 먼저 듣는다.」
+- lore: 「무리가 품고 다니는 알이다. 다음 대장감이다.」 / 「대장감이라는 말은 알이 가장 먼저 듣는다.」
 - tier grunt · 역할 돌진
 - look: body egg · size 34 · palette body henCream, mark henBrown · comb none · tail none · eye closed · beak none · pattern speckled · extras crownGold(ochre, 0.3) · gait 0.2
 - 수치: hp 45 · speed 120 · radius 16 · mass 2 · touch 0 · xp 3 · cost 4 (숨은 위험 값으로 1 더)
@@ -384,14 +404,19 @@
   - **잠든 알**(0): 움직이지도 치지도 않는다. 피해는 그대로 받는다. 작은 관이 얹혀 있어 무엇인지 알아볼 수 있다.
   - **깨어남**: `flockWatch` 가 `lost` 를 내거나 `e.leader` 가 참이 되면 시작. 1.0초 동안 `setAnim spawn`,
     `fx shell` 과 `fx ring`(c dawn, s 50), 끝나면 `ctx.heal(e, e.maxHp)` 로 가득 채우고 `awake = 1`.
-  - **깬 알**(1): `free(e)` 일 때 `moveToward(표적, 0.5)` 로 굴러 다가간다(60). 아래 구르기를 쓴다.
-- attacks: **구르기** — script · cooldown 2.4 · range [0, 520] · windup 0.55 · recover 0.5.
-  run: 잠든 알이면 바로 끝낸다. 깬 알이면 ① a = `ctx.aim(e)` 를 잡고 전조 선(line · len 420 · width 36 · visual telegraph ·
-  delay 0.45 · duration 0 · 피해 0)을 깐다 ② 0.45초 기다린다 ③ `ctx.impulse` 로 a 방향으로 약 400 을 0.55초에 구른다
-  (속도는 엔진의 감쇠에 맞춰 잡는다). 구르는 동안 매 틱 `hurtPlayersIn(e, e.x, e.y, 20, 13)`. ④ 끝.
-- 서열: 물려받을 닭이다. 엔진의 승계는 무리에 들어온 순서를 따르므로, 후계란이 대장 바로 다음에 들어오면 관까지 쓴다
-  (체력 ×1.5 · 수식어 하나). 순서가 밀려도 깨어나는 것은 같다. 판단은 하나다 — 대장을 잡기 전에 이 알부터 깰 것인가.
-- 그 밖: 잠든 채로 깨지면 아무 일도 없다(`fx shell`).
+  - **깬 알**(1): `free(e)` 일 때 `moveToward(표적, 0.5)` + `setAnim walk` 로 굴러 다가간다(60). 아래 굴러 박기를 쓴다.
+- attacks: **굴러 박기** — script · cooldown 2.4 · range [0, 480] · windup 0.55 · recover 0.5.
+  run: 잠든 알이면 바로 끝낸다. 잠든 동안에는 onTick 이 `e.anim` 을 `idle` 로 붙들어 둔다(공격 판단이 헛돌아도
+  겉으로는 가만히 있다). 깬 알이면
+  ① a = `ctx.aim(e)` 를 굳히고 전조 선(line · len 420 · width 36 · visual telegraph · delay 0.45 · duration 0 · 피해 0)을 깐다
+  ② 0.45초 기다린다 ③ 0.56초 동안 틱마다 `moveToward(e, a 방향 먼 점, 6)`(속력 720, 모두 약 400) +
+  `hurtPlayersIn(e, e.x, e.y, 20, 13)`. 소품에 부딪히면 거기서 멈춘다 ④ 끝.
+  전조는 windup 0.55 + 선 0.45 = 1.0초다. 방향은 선을 깔 때 굳는다.
+- 서열: 물려받을 닭이다. 승계는 무리에 들어온 순서를 따르므로, 후계란이 첫째 졸개 종류로 뽑힌 무리에서는 관까지 쓴다
+  (체력 ×1.5 · 수식어 하나). 순서가 밀려도 깨어나는 것은 같다. 무리 하나에 알이 둘셋 든 때도 있다(전부 깨어난다).
+  판단은 하나다. 대장을 잡기 전에 이 알부터 깰 것인가.
+- 그 밖: 잠든 채로 깨지면 아무 일도 없다(`fx shell`). 깨어나는 1.0초는 새 대장이 서기 전(공격을 고르지 않는 때)과 겹친다.
+  무리 없이 나온 후계란은 처음부터 깨어 있다.
 
 ### 20. 반숙 `bansuk`
 - 이름: 「반숙」
@@ -401,11 +426,11 @@
 - look: body egg · size 40 · palette body henWhite · comb single · tail none · eye sleepy · beak short · pattern solid · extras crack(0.7) · gait 0.1
 - 수치: hp 80 · speed 30 · radius 18 · mass 3 · touch 8 · xp 7 · cost 6
 - move: chase (속도 30 — 기어 오는 포대)
-- 껍데기 (`e.data.open`): 닫혀 있을 때(0) `onHurt` 에서 되돌려 받기 k = 0.75. 맞을 때 `fx shell`(0.3초에 한 번까지).
-  `e.anim` 이 `windup` 이 되는 틱에 `open = 1`(머리가 나온다 — 이것이 전조이자 틈).
+- 껍데기: 열림 = `e.anim` 이 `windup` 이나 `attack` 인 동안(머리가 나온다. 이것이 전조이자 틈이다). 그 밖에는 닫힘.
+  닫혀 있을 때 `onHurt` 에서 되돌려 받기 k = 0.75. 맞을 때 `fx shell`(0.3초에 한 번까지, `e.data.fxT`).
 - attacks: **내밀고 쏘기** — script · cooldown 4.4 · warmup 2 · range [0, 480] · windup 0.6.
-  run: ① `open = 1` ② pattern ring · proj eb.shard · count 10 · speed 170 · damage 8 · repeat 2 · interval 0.5 · rotate 0.314
-  (두 번째 고리는 첫 고리의 틈으로 간다) ③ 0.5초 뒤 두 번째 고리가 나가고, 거기서 1.0초 더 머리를 내놓고 있는다 ④ `open = 0`.
+  run: ① pattern ring · proj eb.shard · count 10 · speed 170 · damage 8 · repeat 2 · interval 0.5 · rotate 0.314
+  (두 번째 고리는 첫 고리의 틈으로 간다) ② 0.5초 뒤 두 번째 고리가 나가고, 거기서 1.0초 더 머리를 내놓고 있는다(`yield 1.5`) ③ 끝.
   틈은 한 번에 windup 0.6 + 0.5 + 1.0 = 2.1초. 6.5초마다 한 번 온다.
 - 그 밖: noLeader
 
@@ -447,9 +472,10 @@
 - tier grunt · 역할 매복
 - look: body hen · size 28 · palette body henBrown, mark inkSoft · comb droop · tail stub · eye crazed · beak long · pattern patchy · gait 0.6
 - 수치: hp 32 · speed 124 · radius 13 · mass 1 · touch 8 · xp 3 · cost 3
-- move: chase. onTick 에서 `e.anim` 이 `walk` 면 `setAnim burrow` 로 바꿔 둔다(흙 두둑만 움직인다).
+- move: chase. onTick 에서 `e.anim` 이 `fly` 면(flying 이라 엔진이 걷는 동안 `fly` 로 둔다) `setAnim burrow` 로 바꿔 둔다.
+  흙 두둑만 움직인다.
 - attacks: **솟기** — slam · cooldown 4 · range [0, 70] · windup 0.6 · radius 64 · damage 13 · recover 1.6.
-  windup 동안 발밑에 반지름 64 의 원이 뜬다. 솟은 뒤 1.6초는 땅 위에 서서 숨을 고른다 — 잡을 틈이다.
+  windup 동안 발밑에 반지름 64 의 원이 뜬다. 솟은 뒤 1.6초는 땅 위에 서서 숨을 고른다. 잡을 틈이다.
 - 그 밖: flying 으로 둔다(땅 밑으로 지나간다는 뜻으로, 소품을 돌아가지 않게 하려는 것이다). 두둑일 때도 피해는 그대로 받는다.
 
 ### 24. 알지기 `aljigi`
@@ -461,7 +487,9 @@
 - 수치: hp 100 · speed 40 · radius 21 · mass 2.8 · touch 10 · xp 7 · cost 7
 - move: keepRange (min 260, max 420)
 - attacks: **낳기** — lay · enemy naldalgyal · hatch 2.4 · max 8 · cooldown 3.6 · warmup 1.5 · windup 0.5 · recover 0.4.
-  낳은 알은 2.4초 뒤 날달걀이 되어 알지기의 무리에 든다. 깨기 전의 알은 맞으면 부서진다(체력은 날달걀과 같게).
+  알은 알지기 등 뒤에 놓이고 2.4초 뒤 날달걀이 된다. 엔진에서 알은 등장 중인 날달걀이라 깨기 전에는 맞지 않는다.
+  낳은 날달걀은 무리가 없다(대장을 잃어도 굳지 않는다). 한 번에 하나씩, 여덟까지. 줄이려면 알지기를 잡는 수밖에 없다.
+  날달걀이 깨진 자리마다 미끄러운 노른자가 남으므로, 오래 둘수록 알지기 둘레가 발 디딜 곳 없는 바닥이 된다.
 - 서열: 표에서 대장으로만 나온다. 뼈닭 무리의 대장이 알지기면, 멀찍이 물러나 알을 낳는 대장을 쫓아가 잡아야 뼈가 눕는다.
 
 ## 6. 사경 — 계림
@@ -493,12 +521,14 @@
 - 수치: hp 70 · speed 46 · radius 16 · mass 1.8 · touch 8 · xp 7 · cost 6
 - move: keepRange (min 320, max 460)
 - attacks: **헛기침** — script · cooldown 6.5 · warmup 2.5 · range [0, 640] · windup 0.9.
-  run: ① `flockmates(e, world, 520)` 가운데 기절·빙결·전조 중이 아닌 닭을 표적에 가까운 순으로 10마리까지 고른다.
-  없으면 끝낸다. ② 고른 닭마다 그 닭에서 표적이 지금 선 자리 쪽으로 전조 선을 깐다(line · len 380 · width 26 ·
-  visual telegraph · delay 0.7 · duration 0 · 피해 0). `fx ring`(양반닭 자리, c dawn, s 60). ③ 0.7초 기다린다.
-  ④ 고른 닭마다 `ctx.impulse` 로 선 방향으로 약 360 을 0.45초에 날린다. 그 0.45초 동안 매 틱, 날아가는 닭마다
-  `hurtPlayersIn(m, m.x, m.y, m.radius + 6, 10)`. ⑤ 끝. 날아간 닭은 그 자리에서 제 걸음새로 돌아간다.
-  선은 전부 한 점(표적이 서 있던 자리)으로 모인다. 옆으로 60만 비켜도 다 빗나간다.
+  run: ① `flockmates(e, world, 520)` 가운데 `free(m)` 인 닭을 표적에 가까운 순으로 10마리까지 고른다.
+  없으면 끝낸다. ② 고른 닭마다 그 닭에서 표적이 지금 선 자리 쪽으로 선 장판을 깐다(주인은 양반닭. line · len 380 ·
+  width 26 · visual slam · delay 0.7 · duration 0 · damage 10). `fx ring`(양반닭 자리, c dawn, s 60). ③ 0.7초 기다린다.
+  ④ 선이 터지는 틱에, 아직 살아 있고 기절하지 않은 닭마다 `ctx.impulse(m, 선 방향, 1800)` — 선을 따라 360 을 날아간다
+  (0.2초에 230). 맞는 판정은 선 장판이 하고, 날아가는 닭은 그 그림이다. `fx dust` 를 닭마다. ⑤ 끝.
+  날아간 닭은 그 자리에서 제 걸음새로 돌아간다. 선은 전부 한 점(표적이 서 있던 자리)으로 모인다. 옆으로 60만 비켜도
+  다 빗나간다. 밤손님은 한 번 맞으면 0.6초 동안 다시 맞지 않으므로 열 줄이 겹쳐도 피해는 한 번이다.
+  양반닭이 그 0.7초 사이에 쓰러지면 깔아 둔 선은 그대로 터지고 닭은 날아가지 않는다(드문 일이라 그대로 둔다).
 - 서열: 표에서 대장으로만 나온다. 무리 뒤에 서 있고, 앞에는 호위가 막아선다. 사경의 싸움은 양반닭까지 가는 길이다.
 
 ### 27. 서자 `seoja`
@@ -514,7 +544,7 @@
   대장이면 — pattern aimed · proj eb.feather · count 5 · spread 0.7 · speed 320 · damage 9 · repeat 3 · interval 0.28 · rotate 0.12.
   부채 셋이 조금씩 돌며 훑는다. 다 쏠 때까지 0.56초 서 있는다.
 - 서열: 물려받는 순간 엔진이 체력 ×1.5 와 수식어를 주고, 서자는 걸음과 탄막을 바꾼다. 뒤에 서 있는 약한 닭이라
-  대장보다 먼저 잡기 쉽다 — 잡아 두느냐 마느냐가 판단이다.
+  대장보다 먼저 잡기 쉽다. 잡아 두느냐 마느냐가 판단이다.
 
 ### 28. 호위 `howi`
 - 이름: 「호위」
@@ -549,10 +579,12 @@
 - tier grunt · 역할 매복
 - look: body rooster · size 32 · palette body henBlack, shade black, comb cinnabar, eye vermilion · comb rose · wattle · tail sickle · eye glow · beak hook · pattern solid · extras wingBlade(ash) · aura shadow(inkSoft) · gait 0.8
 - 수치: hp 30 · speed 96 · radius 13 · mass 0.9 · touch 8 · xp 3 · cost 3
-- move: ambush (wake 210). 깨는 조건 셋 — 밤손님이 210 안에 들어온다 · 맞는다(엔진) · 등장한 지 10초가 지난다(onTick 에서 센다).
-  깬 뒤에는(`e.data.awake = 1`) `free(e)` 일 때 `moveToward(표적, 1)` 로 끝까지 쫓는다. 숨은 닭을 찾아다니게 두지 않는다.
-- attacks: **베기** — charge · cooldown 2.8 · range [90, 260] · windup 0.4 · speed 640 · dist 250 · damage 14 · recover 0.5.
-  깨기 전에는 쓰지 않는다(range 밖이다). 전조가 0.4초로 이 문서에서 가장 짧다. 대신 선이 뜨고, 볏과 눈이 붉다.
+- move: ambush (wake 220). 엔진이 깨우는 때 — 밤손님이 220 안에 들어온다 · 맞는다. 깬 뒤에는 엔진이 속도 ×1.25(120)로
+  끝까지 쫓게 한다. 여기에 onTick 이 둘을 더한다: 등장한 지 10초가 지났거나 `flockWatch` 가 `lost` 를 냈으면
+  `e.data.awake = 1` 로 적고, 그 뒤 `free(e)` 일 때 `moveToward(표적, 1.25)`. 숨은 닭을 찾아다니게 두지 않는다.
+- attacks: **베기** — charge · cooldown 2.8 · range [90, 220] · windup 0.4 · speed 640 · dist 250 · damage 14 · recover 0.5.
+  220 안에 들어서는 순간 깨면서 곧바로 벤다(가만히 선 채로 전조에 들어간다). 전조가 0.4초로 이 문서에서 가장 짧다.
+  대신 선이 뜨고, 볏과 눈이 붉다.
 - 그 밖: resist shadow 0.5 · moon 1.3
 
 ### 31. 백봉 `baekbong`
@@ -638,9 +670,9 @@
 - look: body serpent · size 48 · palette body henRust, mark henBlack · comb spike · wattle · tail long · eye angry · beak hook · pattern barred · extras horn(0.5) · gait 0.5
 - 수치: hp 115 · speed 58 · radius 20 · mass 2.8 · touch 12 · xp 7 · cost 8
 - move: zigzag (period 1.6, width 70)
-- attacks: **불 뿜기** — script · cooldown 5 · warmup 2 · range [0, 320] · windup 0.5 · recover 0.5.
-  run: ① a = `ctx.aim(e)` 로 방향을 굳힌다 ② 제자리에 부채꼴 장판 — cone r 300 · arc 0.9 · angle a · visual fire ·
-  delay 0.8 · duration 1.4 · tick 0.35 · damage 6 · status 화상(초당 3, 3초) · follow ③ 2.2초 동안 `ctx.stop` 으로 서 있는다.
+- attacks: **불 뿜기** — zone · at self · cooldown 5 · warmup 2 · range [0, 320] · windup 0.5 · recover 2.2 ·
+  zone: cone r 300 · arc 0.9 · visual fire · delay 0.8 · duration 1.4 · tick 0.35 · damage 6 · status 화상(초당 3, 3초) · follow.
+  각도는 엔진이 전조를 시작할 때 겨눈 쪽으로 굳힌다. recover 2.2초 동안 덜된용은 서서 뿜는다(장판의 전조 0.8 + 불 1.4).
   방향은 처음 잡은 대로다. 옆이나 뒤로 돌아가면 2초 넘게 등을 내준다.
 - 그 밖: resist fire 0.4 · frost 1.3
 
@@ -696,10 +728,544 @@
 - move: orbit (radius 320) — 평소에는 멀찍이 둘러선다. 닿아도 다치지 않는다(touch 0).
 - attacks: **터지기** — burst · range [0, 64] · windup 0.35 · fuse 0.6 · radius 92 · damage 20 · status 화상(초당 4, 3초) · cooldown 1.
   평소에는 밤손님이 제 발로 64 안에 들어갈 때만 터진다.
-- 서열 — 따라가기: `flockWatch` 가 `lost` 를 내면 기절 0.8초를 받고(굳는 시간이 전조), 풀리는 순간 `fx ring`(c vermilion, s 30),
-  그 뒤 5초 동안 `free(e)` 일 때 `moveToward(표적, 2.0)` 로 달려든다(176). 달리는 동안 0.2초마다 `fx ember`.
-  64 안에 들면 터지기가 나간다. 5초 안에 닿지 못하면 다시 둘러선다. 새 대장이 서도 달리던 닭은 멈추지 않는다.
-  무리 없이 나온 순장닭은 처음부터 달려든다.
-- 읽는 법: 순장닭이 둘러선 무리의 대장을 잡으면 사방에서 터지러 온다. 먼저 솎아 내거나, 멀리서 대장을 잡고 빠져나갈 길을 봐 둔다.
-  반대로, 굳어 있는 0.8초 사이에 한데 모인 순장닭을 지나가면 저희끼리 헛터진다.
+- 서열 — 따라가기: 대장이 쓰러지면 기절 0.8초를 받고(굳는 시간이 전조), 풀리는 틱에 `flockWatch` 가 `lost` 를 낸다.
+  그때 `fx ring`(c vermilion, s 30), 그 뒤 5초 동안 `free(e)` 일 때 `moveToward(표적, 2.0)` 로 달려든다(176).
+  달리는 동안 0.2초마다 `fx ember`. 새 대장이 서기 전 0.8초는 공격을 고르지 못하므로, 터지기는 대장이 쓰러진 지
+  1.6초 뒤부터 나간다(거기에 windup 0.35 + fuse 0.6). 5초 안에 닿지 못하면 다시 둘러선다. 새 대장이 서도 달리던 닭은
+  멈추지 않는다. 무리 없이 나온 순장닭은 처음부터 달려든다.
+- 읽는 법: 순장닭이 둘러선 무리의 대장을 잡으면 사방에서 터지러 온다. 먼저 솎아 내거나, 멀리서 대장을 잡고 빠져나갈 길을
+  봐 둔다. 대장을 잡고 2.5초쯤은 아무것도 터지지 않으니, 그 사이에 굳은 순장닭을 쏘는 것도 수다.
 - 그 밖: noLeader · resist fire 0.6
+
+## 8. 정예 (사냥 길목의 표적)
+
+경마다 둘. 전부 tier elite · 낟알 40. 감독이 무리의 대장으로 세우고 수식어 둘을 붙이며, 졸개 무리를 딸려 보낸다.
+정예는 저마다 "글로 읽는 공격"을 하나씩 가진다. 바닥에 그려지는 꼴을 읽으면 피할 자리가 정해지는 공격이다.
+정예의 울음은 체력이 커서 쏘아 끊기 어렵다(게이지는 피해 ÷ 최대 체력 × 1.5 만큼 깎인다). 고리 밖으로 나가는 것이 기본이고,
+세게 몰아쳐 끊는 것은 잘 풀린 밤의 몫이다.
+
+### 정1. 이장 `ijang` — 초경
+- 이름: 「이장」
+- blurb: 「마을 일은 전부 이 닭을 거친다. 새벽도 그렇다.」
+- lore: 「아침마다 방송을 한다. 듣는 쪽 사정은 묻지 않는다.」 / 「방송이 끝나면 날이 밝아 있다.」
+- 한 생각: 병아리를 모으고, 떠들고, 운다. 초경에서 배운 것을 한 닭에게서 다 본다.
+- look: body rooster · size 56 · palette body henRust, tail henBlack, mark henBlack · comb crown · wattle · tail sickle · eye angry · beak long · pattern laced · extras sack(0.7), scarf(paperAged) · aura dawn(dawn) · gait 0.4
+- 수치: hp 420 · speed 64 · radius 24 · mass 4 · touch 12 · xp 40
+- move: keepRange (min 220, max 360, strafe)
+- attacks:
+  1. **아침 방송** — crow · cooldown 14 · warmup 6 · range [0, 620] · windup 0.7 · charge 5.0 · radius 380 · damage 20 · buff 0.4.
+  2. **소집** — summon · enemy byeongari · count 5 · max 10 · cooldown 10 · warmup 2 · windup 0.6 · recover 0.4.
+  3. **확성**(글로 읽는 공격) — script · cooldown 6.5 · warmup 1 · range [0, 560] · windup 0.6 · weight 2.
+     ① pattern aimed · eb.pellet · count 7 · spread 0.9 · speed 190 · damage 7 → `yield 0.55`
+     ② pattern aimed · eb.pellet · count 9 · spread 1.15 · speed 210 · damage 7 → `yield 0.55`
+        (①의 탄 사이로 ②의 탄이 간다. 첫 부채의 틈에 서 있으면 둘째 부채에 맞는다)
+     ③ pattern fan · eb.seed · count 5 · spread 1.3 · speed 200 · damage 7 · angle = `ctx.aim(e)` · args [0.9]
+        같은 틱에 pattern fan · eb.seed · count 5 · spread 1.3 · speed 200 · damage 7 · angle = aim + 0.13 · args [−0.9]
+        (두 부채가 서로 반대로 휘어 가위처럼 엇갈린다. 곧게 오는 탄이 하나도 없으니 탄을 보고 걷는다)
+     ④ `yield 0.7`. 모두 2.4초. 소리가 세 번 커진다고 읽으면 된다 — 좁게, 넓게, 엇갈려서.
+- 그 밖: 병아리는 이장의 무리에 든다. 이장이 쓰러지면 한꺼번에 흩어진다.
+
+### 정2. 외발이 `oebari` — 초경
+- 이름: 「외발이」
+- blurb: 「다리 하나를 싸움판에 두고 왔다. 하나로 충분하다.」
+- lore: 「판돈을 가장 많이 벌어 준 닭이다.」 / 「주인은 다리 값도 쳐 주지 않았다.」
+- 한 생각: 쉬지 않고 뛴다. 내려앉는 자리만 보면 된다.
+- look: body tall · size 58 · palette body henBlack, wing henRust, mark henRust · comb spike · tail sickle · eye angry · beak hook · pattern patchy · extras spurs(1.0), bandana(vermilion) · gait 1.0
+- 수치: hp 400 · speed 90 · radius 22 · mass 3 · touch 13 · xp 40
+- move: hop (interval 0.7, dist 120)
+- attacks:
+  1. **날아차기** — leap · cooldown 3.4 · range [140, 380] · windup 0.5 · airtime 0.6 · radius 70 · damage 14 · maxDist 360 · recover 0.35.
+  2. **깃 날리기** — shoot · cooldown 4 · range [180, 520] · windup 0.5 · recover 0.3 ·
+     pattern aimed · eb.feather · count 5 · spread 0.8 · speed 300 · damage 8.
+  3. **삼단뛰기**(글로 읽는 공격) — script · cooldown 10 · warmup 5 · range [0, 560] · windup 0.7 · recover 1.0.
+     k = 0, 1, 2 에 대해 차례로:
+     ① T = 표적이 지금 선 자리(외발이에게서 340 넘으면 340 에서 자른다)
+     ② T 에 장판 — circle r [64, 76, 112] · visual slam · delay [0.55, 0.5, 0.8] · duration 0 · damage [12, 12, 18]
+     ③ `setAnim fly`, 그 delay 동안 틱마다 `moveToward(e, T, 거리 ÷ delay ÷ def.speed)` 로 T 까지 간다(`yield 0`).
+        T 에서 8 안에 들면 `ctx.stop`(수식어로 빨라진 외발이는 조금 일찍 닿아 기다린다)
+     ④ 내려앉는 틱에 `fx dust`(s 1.2) + `fx shake`(s 0.3). 장판이 같은 틱에 터진다
+     ⑤ k = 2 면 pattern ring · eb.feather · count 12 · speed 220 · damage 8
+     ⑥ `yield` [0.15, 0.15, 0] 뒤 다음 뛰기.
+     둘은 작고 빠르고, 셋째는 크고 늦다. 셋째 원이 뜨면 0.8초 안에 112 밖으로 나가야 하고, 나간 뒤 깃 고리 틈에 선다.
+     셋째 뒤 recover 1.0초가 가장 긴 틈이다.
+- 그 밖: flying(한 발로 소품을 뛰어넘는다. 스크립트의 뛰기가 소품에 걸리지 않게 하려는 것이기도 하다).
+
+### 정3. 주방장 `jubangjang` — 이경
+- 이름: 「주방장」
+- blurb: 「칼질이 빠르다. 도마가 누구인지는 곧 안다.」
+- lore: 「골목의 솥은 전부 이 닭이 불을 넣었다.」 / 「동족을 튀긴다는 말에는 대꾸하지 않는다.」
+- 한 생각: 바닥을 도마 삼아 썬다. 칼금 사이에 서면 산다.
+- look: body fat · size 60 · palette body henWhite · comb droop · wattle · tail stub · eye angry · beak hook · pattern solid · extras bandana(paperLit), wingBlade(ash, 0.9), scarf(paperAged) · gait 0.2
+- 수치: hp 520 · speed 56 · radius 26 · mass 5 · touch 13 · xp 40
+- move: chase
+- attacks:
+  1. **꼬치 꿰기** — shoot · cooldown 3.6 · range [200, 520] · windup 0.5 · recover 0.3 ·
+     pattern aimed · eb.skewer · count 3 · spread 0.24 · speed 400 · damage 9 · repeat 2 · interval 0.35.
+  2. **기름 끼얹기** — script · cooldown 6 · warmup 2 · range [120, 480] · windup 0.6 · recover 0.4.
+     떨어질 자리 셋: A = 표적이 선 자리 · B = A + 표적 속도 × 0.6초(A 에서 140 넘지 않게) · C = A 에서 110 떨어진 아무 쪽(`ctx.rng`).
+     자리마다 전조 원(circle 56 · visual telegraph · delay 0.85 · duration 0 · 피해 0)을 깔고 `ctx.shoot` 으로 eb.oil 을
+     하나씩 던진다(tx, ty = 그 자리 · damage 8). 0.2초 간격으로 A, B, C. 불 장판 셋이 3.5초 남는다.
+  3. **도마질**(글로 읽는 공격) — script · cooldown 8 · warmup 3 · range [0, 520] · windup 0.8 · recover 0.9.
+     a = `ctx.aim(e)`, u = (cos a, sin a), n = (−sin a, cos a), C = 표적이 선 자리. 전부 이때 굳힌다.
+     ① 칼금 다섯(i = 0..4): 선 장판 — 시작점 C + u × (−168 + 84 i) − n × 180 · angle a + π/2 · len 360 · width 30 ·
+        visual slam · delay 0.6 + 0.16 i · duration 0 · damage 12. 다섯 줄을 한꺼번에 깔고, 터지는 것은 주방장 쪽부터 차례로다.
+     ② 다섯째가 터지는 틱(1.24초)에 칼금 넷(j = 0..3)을 깐다: 시작점 C + u × (−126 + 84 j) − n × 180 · 그 밖은 같다 ·
+        delay 0.5 + 0.16 j. 첫 다섯 줄의 사이사이를 썬다. `yield` 는 1.24 → 0.98, 모두 2.2초.
+     칼금 사이 빈 띠는 너비 54 다. 첫 판에서 띠에 서 있었다면 둘째 판에서는 그 자리가 칼금이다. 반 칸(42) 옮기면 된다.
+     주방장은 도마질 동안 서 있는다.
+
+### 정4. 전기구이 `jeongigui` — 이경
+- 이름: 「전기구이」
+- blurb: 「돈다. 다 익어도 돈다.」
+- lore: 「골목 어귀 트럭에서 내려온 뒤로 멈춘 적이 없다.」 / 「기름이 떨어지는 쪽이 앞이다.」
+- 한 생각: 돌면서 불씨를 뿌린다. 도는 쪽으로 같이 돌면 된다.
+- look: body roast · size 56 · palette body batter, mark glaze · comb none · tail none · eye none · beak none · pattern glaze · extras skewer(1.0) · aura flame(persimmon) · gait 0.5
+- 수치: hp 460 · speed 70 · radius 24 · mass 4 · touch 13 · xp 40
+- move: orbit (radius 240)
+- attacks:
+  1. **돌려 굽기**(글로 읽는 공격) — script · cooldown 7.5 · warmup 2 · range [0, 520] · windup 0.7 · recover 0.8.
+     ① `e.data.dir` 를 뒤집는다(처음은 +1) ② pattern spiral · eb.ember · count 3 · repeat 18 · interval 0.14 ·
+     rotate 0.24 × dir · speed 165 · damage 7 · range 460 ③ `yield 2.6`, 그동안 틱마다 `ctx.stop`.
+     팔 셋(120° 간격)이 2.4초 동안 4.1 rad 를 돈다. 팔은 밤손님보다 빨리 돌아서 따라잡힌다. 도는 쪽으로 같이 걸으면
+     팔을 한 번만 넘으면 되고, 거슬러 가면 세 번 넘어야 한다. 팔 안의 탄 사이는 240 거리에서 50쯤 벌어져 있다(멀수록 넓다).
+     쓸 때마다 도는 쪽이 바뀐다. windup 동안 꼬치가 도는 쪽으로 먼저 돈다(`e.facing` 을 dir 로 맞춘다).
+  2. **굴러 박기** — charge · cooldown 5 · range [160, 460] · windup 0.6 · speed 560 · dist 420 · damage 15 · recover 0.7.
+  3. **기름 흘리기** — zone · at target · cooldown 6 · warmup 3 · range [0, 480] · windup 0.5 · recover 0.3 ·
+     zone: circle 90 · visual fire · delay 0.8 · duration 5 · tick 0.5 · damage 4 · status 화상(초당 3, 3초).
+- 그 밖: immune stun(머리가 없다) · resist fire 0.5
+
+### 정5. 감별사 `gambyeolsa` — 삼경
+- 이름: 「감별사」
+- blurb: 「병아리를 좌우로 가른다. 기준은 말해 주지 않는다.」
+- lore: 「하루에 만 마리를 가렸다고 한다.」 / 「밤손님도 가른다. 왼쪽 아니면 오른쪽이다.」
+- 한 생각: 싸움터를 반으로 가른다. 먼저 치는 쪽을 읽고 건너간다.
+- look: body tall · size 58 · palette body henWhite · comb single · tail stub · eye hollow · beak short · pattern solid · extras mask(paperLit), scarf(white) · gait 0.5
+- 수치: hp 440 · speed 60 · radius 22 · mass 4 · touch 12 · xp 40
+- move: keepRange (min 260, max 400)
+- attacks:
+  1. **감별**(글로 읽는 공격) — script · cooldown 8 · warmup 3 · range [0, 600] · windup 0.8 · recover 0.8.
+     a = `ctx.aim(e)`, u = (cos a, sin a), n = (−sin a, cos a), s = +1 이나 −1(`ctx.rng`). E = 감별사 자리.
+     같은 틱에 장판 둘을 깐다.
+     - 먼저 치는 반쪽: rect w 640 × h 300 · angle a · 중심 E + u × 200 + n × s × 150 · visual slam · delay 0.9 · duration 0 · damage 16
+     - 나중 치는 반쪽: 같은 꼴 · 중심 E + u × 200 − n × s × 150 · delay 1.6
+     `yield 1.6`. 감별사에서 표적 쪽으로 뻗은 금 하나를 사이에 두고 양쪽 반이 0.7초 차이로 터진다. 전조가 차오르는 빠르기가
+     달라서 어느 쪽이 먼저인지 보인다. 늦는 쪽에 섰다가 먼저 쪽이 터지면 금을 넘는다. 금에서 130 안에 있으면 걸어서 넘는다.
+     금에서 옆으로 300 넘게 벗어나 있거나 감별사 등 뒤(120 너머)에 있으면 어느 쪽에도 들지 않는다.
+  2. **소집** — summon · enemy byeongari · count 6 · max 12 · cooldown 11 · warmup 1.5 · windup 0.6 · recover 0.4.
+  3. **껍데기 벽** — shoot · cooldown 4.5 · range [160, 520] · windup 0.55 · recover 0.3 ·
+     pattern wall · eb.shard · count 11 · gap 3 · speed 170 · damage 8 · repeat 3 · interval 0.7.
+     벽 셋이 차례로 온다. 틈 자리는 벽마다 다르다.
+
+### 정6. 쌍란 `ssangnan` — 삼경
+- 이름: 「쌍란」
+- blurb: 「노른자가 둘이다. 생각도 둘이라 손발이 안 맞는다.」
+- lore: 「한 껍데기에서 둘이 깨려다 말았다.」 / 「금이 가면 덜 깬 것들이 따로 굴러 나온다.」
+- 한 생각: 머리 둘이 박자를 달리해 쏜다. 반쯤 잡으면 갈라진다.
+- look: body egg · size 60 · palette body henCream, mark henBrown · comb twin · tail none · eye crazed · beak short · pattern speckled · extras secondHead(0.8), crack(0.5) · gait 0.3
+- 수치: hp 500 · speed 54 · radius 26 · mass 5 · touch 12 · xp 40
+- move: chase
+- attacks:
+  1. **엇박**(글로 읽는 공격) — script · cooldown 6 · warmup 1.5 · range [0, 560] · windup 0.6 · recover 0.6.
+     머리 하나: pattern aimed · eb.pellet · count 3 · spread 0.3 · speed 230 · damage 7 · repeat 5 · interval 0.4
+     (0, 0.4, 0.8, 1.2, 1.6초에 세 발씩. 겨눔은 쏠 때마다 다시 잡는다).
+     머리 둘: 0.2, 1.0, 1.8초에 `ctx.shoot` 으로 eb.wisp 한 알 — angle = aim + [+1.2, −1.2, +1.2] · speed 120 · damage 8 · life 4.5.
+     `yield` 로 시간을 맞춘다(0.2 → 0.8 → 0.8 → 0.2). 빠른 세 발은 옆으로 걸으면 빗나가고, 느린 혼불은 옆에서 돌아 들어온다.
+     혼불은 4.5초 뒤 꺼지고 소품에 막힌다. 석순을 사이에 두면 된다.
+  2. **굴러 박기** — charge · cooldown 6 · range [160, 440] · windup 0.65 · speed 500 · dist 380 · damage 14 · recover 0.6.
+- onHurt — 갈라짐(한 번, `e.data.split`): `e.hp > 0` 이고 `e.hp ≤ maxHp × 0.5` 가 처음 되는 때, 진행 방향에 수직으로 ±60 자리에
+  `ctx.spawn('bansuk', …, { flockId: e.flockId, hpMul: 0.6 })` 둘. `fx shell`(n 10) + `fx ring`(c dawn, s 80).
+  반숙은 등장 0.6초 뒤부터 움직인다. 쌍란은 그대로 싸운다(look 은 바꾸지 못한다. crack 이 처음부터 그려져 있다).
+- 그 밖: 반숙은 쌍란의 무리에 든다(대장이 될 수 없는 닭이라 쌍란이 쓰러져도 물려받지 않는다).
+
+### 정7. 훈장 `hunjang` — 사경
+- 이름: 「훈장」
+- blurb: 「글을 가르친다. 매로 가르친다.」
+- lore: 「하늘 천, 따 지까지는 말로 한다.」 / 「그다음부터는 바닥에 쓴다. 비켜서 읽어야 한다.」
+- 한 생각: 바닥에 一 二 三 을 쓴다. 획 사이에 서면 산다.
+- look: body rooster · size 56 · palette body henWhite, tail henGrey · comb single · wattle · tail long · eye angry · beak long · pattern solid · extras gat(henBlack, 0.9), scarf(paperAged) · gait 0.2
+- 수치: hp 430 · speed 58 · radius 22 · mass 4 · touch 12 · xp 40
+- move: keepRange (min 240, max 380)
+- attacks:
+  1. **받아쓰기**(글로 읽는 공격) — script · cooldown 9 · warmup 3 · range [0, 560] · windup 0.8 · recover 0.6.
+     획 하나 = 가로 선 장판: line · angle 0 · width 46 · visual ink · color cinnabar · duration 0 · damage 14.
+     길이 L, 세로 어긋남 dy 인 획은 시작점 (Px − L / 2, Py + dy) 에 깐다. P = 그 글자를 쓰는 틱에 표적이 선 자리.
+     ① 一: 획 (L 520, dy 0) · delay 0.75 → `yield 1.2`
+     ② 二: 획 (L 380, dy −70), (L 520, dy +70) · delay 0.7 → `yield 1.15`
+     ③ 三: 획 (L 440, dy −110), (L 360, dy 0), (L 520, dy +110) · delay 0.65 → `yield 0.65`
+     글자마다 P 를 다시 잡는다. 一 은 밤손님을 지나가니 위아래로 35 넘게 비킨다. 二 는 밤손님을 사이에 두니 **가만히 서 있으면
+     산다**(빈 띠 94). 三 은 가운데 획이 밤손님을 지나가니 55쯤 비켜 획 사이(빈 띠 64)에 선다. 움직이고, 멈추고, 조금 움직인다.
+     훈장은 쓰는 동안 서 있는다.
+  2. **소집** — summon · enemy hakdong · count 6 · max 12 · cooldown 10 · warmup 2 · windup 0.6 · recover 0.4.
+     학동은 훈장 둘레에 줄을 선다(학동의 서열 규칙).
+  3. **회초리** — zone · at self · cooldown 3.5 · range [0, 150] · windup 0.45 · recover 0.5 ·
+     zone: cone r 150 · arc 1.6 · visual slam · delay 0.55 · duration 0 · damage 14(각도는 엔진이 겨눈 쪽으로 잡는다).
+
+### 정8. 금궤지기 `geumgwejigi` — 사경
+- 이름: 「금궤지기」
+- blurb: 「금궤를 지킨다. 열어 본 적은 없다.」
+- lore: 「나뭇가지에 걸린 궤 밑에서 평생을 섰다.」 / 「안에 든 것이 알인지 아이인지는 듣지 못했다.」
+- 한 생각: 궤를 열면 빛살이 부채처럼 훑는다. 훑는 쪽을 거슬러 넘는다.
+- look: body tall · size 62 · palette body white, tail white · comb spike · wattle · tail long · eye angry · beak hook · pattern solid · extras armor(ash), helmet(ash), lidShield(ochre, 0.8), drum(ochre, 0.7) · gait 0.3
+  (drum 을 금궤로 그린다. 색 ochre)
+- 수치: hp 560 · speed 52 · radius 26 · mass 6 · touch 14 · xp 40
+- move: chase
+- attacks:
+  1. **내려찍기** — slam · cooldown 4.5 · range [0, 110] · windup 0.65 · radius 100 · damage 15 · recover 0.6.
+  2. **살깃** — shoot · cooldown 5 · range [200, 520] · windup 0.6 · recover 0.4 ·
+     pattern aimed · eb.quill · count 5 · spread 0.9 · speed 240 · damage 9 · life 2.4.
+  3. **궤 열기**(글로 읽는 공격) — script · cooldown 11 · warmup 5 · range [0, 600] · windup 1.0 · recover 0.8.
+     dir = +1 이나 −1(`ctx.rng`), a0 = `ctx.aim(e)` − dir × 1.17. E = 금궤지기 자리. 같은 틱에 빛살 여덟(k = 0..7)을 깐다:
+     line · 시작점 E · angle a0 + dir × 0.39 k · len 560 · width 40 · visual beam · color dawn · delay 0.8 + 0.22 k ·
+     duration 0 · damage 16. `yield 2.4`, 그동안 틱마다 `ctx.stop`.
+     빛살이 0.22초 간격으로 한쪽에서 반대쪽으로 2.7 rad 를 훑는다. 넷째 빛살(1.46초)이 처음 겨눈 자리를 지난다.
+     빛살 사이 틈은 300 거리에서 너비 77 이다. 훑어 오는 빛살이 터진 바로 뒤에 그 자리로 넘어 들어가면 된다(줄넘기다).
+     가까울수록 틈이 좁고, 멀수록 넓다. 등 뒤 3.5 rad 는 처음부터 비어 있다.
+- 그 밖: resist phys 0.8
+
+### 정9. 파루 `paru` — 오경
+- 이름: 「파루」
+- blurb: 「서른세 번 치면 밤이 끝난다. 세고 있다.」
+- lore: 「오경 삼점에 치는 북이다. 통금이 풀린다.」 / 「밤손님에게는 문이 닫히는 소리다.」
+- 한 생각: 북을 서른세 번 치기 전에 잡는다.
+- look: body fat · size 60 · palette body henBrown, mark henRust · comb rose · wattle · tail fan · eye closed · beak short · pattern barred · extras drum(cinnabar, 1.0), bandana(white) · aura dawn(dawn) · gait 0.2
+- 수치: hp 540 · speed 46 · radius 26 · mass 5 · touch 12 · xp 40
+- move: keepRange (min 280, max 420)
+- attacks:
+  1. **북**(글로 읽는 공격) — script · cooldown 2.6 · warmup 1.5 · range [0, 620] · windup 0.5 · recover 0.3 · weight 3.
+     세 번 친다(0.45초 간격). 칠 때마다 `e.data.n += 1`, pattern ring · eb.kernel · count 12 · speed 170 · damage 7 · range 560
+     (짝수 번째는 angle 을 π/12 돌린다), `fx ring`(c dawn, s 40). 세 번을 다 치면 `fx text`(str = n 의 숫자, c dawn).
+     n 이 27 을 넘으면 글자를 크게(s 1.6) 띄운다.
+     n 이 33 이 되는 틱(열한 번째 북)에는 고리 대신 **파루**: 제자리 장판 circle 440 · visual dawn · color dawn · delay 2.2 ·
+     duration 0 · damage 22, `fx flash`(c dawn, s 0.3), 그리고 `n = 0`. `yield 2.2` 동안 서 있는다.
+     북 한 번에 1.4초, 재사용 2.6초라 서른세 번까지 45초쯤 걸린다. 그 안에 잡으면 파루는 없다. 못 잡으면 2.2초 안에
+     440 밖으로 나간다(파루가 제 거리를 지키므로 보통 140쯤 걸으면 된다). 이 장판은 `dawnHot` 이 아니라서 둘레의 뒷소리가 받아 운다.
+  2. **소리꾼 부르기** — summon · enemy dwitsori · count 3 · max 6 · cooldown 12 · warmup 4 · windup 0.6 · recover 0.4.
+  3. **북채** — shoot · cooldown 4 · range [220, 520] · windup 0.5 · recover 0.3 ·
+     pattern aimed · eb.bone · count 2 · spread 0.2 · speed 260 · damage 9.
+- 그 밖: 수를 세는 것이 화면에 보여야 한다. `fx text` 만으로 모자라면 머리표 숫자를 바란다(13장 14번).
+
+### 정10. 삼족계 `samjokgye` — 오경
+- 이름: 「삼족계」
+- blurb: 「다리가 셋이다. 까마귀는 아니다.」
+- lore: 「해 속에 산다는 세 발 까마귀를 흉내 낸다.」 / 「셋째 다리가 어디서 났는지는 말하지 않는다.」
+- 한 생각: 발자국 셋을 찍는다. 셋 사이 한가운데는 비어 있다.
+- look: body rooster · size 60 · palette body henBlack, tail persimmon, mark inkSoft, eye dawn · comb flame · wattle · tail flame · eye glow · beak hook · pattern charred · extras spurs(0.8), halo(dawn, 1.0) · aura dawn(dawn) · gait 0.7
+- 수치: hp 480 · speed 78 · radius 24 · mass 4 · touch 13 · xp 40
+- move: orbit (radius 260)
+- attacks:
+  1. **세 발**(글로 읽는 공격) — script · cooldown 6.5 · warmup 2 · range [0, 560] · windup 0.6 · recover 0.5.
+     P = 표적이 선 자리, θ = 아무 각도(`ctx.rng`). 발자국 셋(k = 0, 1, 2): F_k = P + 100 × (cos(θ + 2πk/3), sin(θ + 2πk/3)).
+     같은 틱에 장판 셋을 깐다 — circle 70 · visual slam · color dawn · delay [0.6, 0.85, 1.1] · duration 0 · damage 14.
+     발자국이 터지는 틱마다 그 자리에서 `ctx.shoot` 셋(x, y = F_k · eb.ember · angle θ + 2πk/3 + [0, 2.09, 4.19] ·
+     speed 140 · damage 7 · range 380). `yield` 0.6 → 0.25 → 0.25 로 맞춘다.
+     원 셋의 중심은 P 에서 100, 반지름은 70 이라 P 둘레 반지름 30 은 어느 원에도 들지 않는다. **제자리에 서 있으면 산다.**
+     불씨 아홉은 발자국에서 퍼지되 P 에서 86 안으로는 지나가지 않는다. 다 지나간 뒤 걸어 나간다. 놀라서 뛰면 발자국을 밟는다.
+  2. **깃 날리기** — shoot · cooldown 3.2 · range [160, 520] · windup 0.45 · recover 0.3 ·
+     pattern aimed · eb.feather · count 3 · spread 0.5 · speed 320 · damage 8 · repeat 3 · interval 0.3.
+  3. **해 흉내** — crow · cooldown 16 · warmup 8 · range [0, 620] · windup 0.7 · charge 4.0 · radius 360 · damage 20 · buff 0.4.
+- 그 밖: resist fire 0.4 · flying 아님(세 발로 걷는다)
+
+## 9. 수식어 (AffixDef) 14
+
+대장을 물려받은 닭, 사냥 길목의 정예(둘), 변덕이 고른 대장에게 붙는다. 한 닭에 넷까지, 같은 것은 겹치지 않는다(엔진).
+이름은 닭 이름 앞에 붙는 관형어다: 「날쌘 싸움닭」. 수식어 하나는 "이 닭을 어떻게 달리 잡아야 하는가"를 하나만 바꾼다.
+`minDepth` 는 지나온 길목 수다((경 − 1) × 8 + 길목 번호).
+
+| id | 이름 | desc | 곱 | aura | minDepth |
+|---|---|---|---|---|---|
+| nalssaen | 「날쌘」 | 「걸음이 빠르다.」 | speed ×1.35 | — | 0 |
+| dandanhan | 「단단한」 | 「잘 쓰러지지 않는다.」 | hp ×1.7 · scale ×1.05 | — | 0 |
+| keodaran | 「커다란」 | 「몸이 크다. 치는 것도 크다.」 | scale ×1.3 · hp ×1.5 · damage ×1.3 · speed ×0.9 | — | 2 |
+| kkeunjilgin | 「끈질긴」 | 「가만두면 상처가 아문다.」 | — | glow(henCream) | 5 |
+| seongnan | 「성난」 | 「다치면 사납게 달려든다.」 | — | flame(vermilion) | 8 |
+| bulbuteun | 「불붙은」 | 「지나간 자리에 불이 남는다.」 | — | flame(persimmon) | 10 |
+| yaksakppareun | 「약삭빠른」 | 「맞으면 옆으로 뛴다.」 | — | — | 12 |
+| geoneurin | 「거느린」 | 「졸개를 불러 모은다.」 | — | glow(dawn) | 14 |
+| dogoreun | 「독오른」 | 「쓰러진 자리에 독이 퍼진다.」 | — | poison(ochre) | 16 |
+| seorikkin | 「서리 낀」 | 「가까이 가면 발이 느려진다.」 | — | frost(white) | 18 |
+| hanmaechin | 「한 맺힌」 | 「쓰러지면서 마지막으로 운다.」 | — | dawn(dawnHot) | 20 |
+| byeorakmajeun | 「벼락 맞은」 | 「밤손님 발밑에 벼락을 부른다.」 | — | spark(dawn) | 24 |
+| haepumeun | 「해 품은」 | 「곁에 있는 닭의 상처가 아문다.」 | — | dawn(dawn) | 28 |
+| kkeopjilsseun | 「껍질 쓴」 | 「한 번에 크게 다치지 않는다.」 | — | — | 32 |
+
+행동(전부 `e.data` 에 수식어 머리글자를 붙인 키를 쓴다. 닭 정의의 키와 겹치지 않게):
+
+- **날쌘** — 곱만. onTick 에서 움직이는 동안 0.25초마다 `fx dust`(s 0.5)를 남겨 눈에 띄게 한다.
+- **단단한** — 곱만.
+- **커다란** — 곱만. 반지름도 같이 커진다(엔진). 느려지는 대신 판정이 커지니 좁은 길에서 고약하다.
+- **끈질긴** — onHurt: `e.data.kj_t = ctx.time`. onTick: 마지막으로 맞은 지 2.5초가 넘고 체력이 덜 찼으면
+  `ctx.heal(e, maxHp × 0.04 × dt)`(초당 4%). 아무는 동안 0.5초마다 `fx heal`. 쉬지 않고 쏘면 없는 것과 같다.
+- **성난** — onTick: `e.hp < maxHp × 0.5` 이고 `free(e)` 이고 걸음새가 static 이 아니면 `moveToward(표적, 1.5)`.
+  걸음새를 버리고 달려든다(뒷걸음치던 닭도 온다). 절반을 처음 넘는 틱에 `fx ring`(c vermilion, s 40). 공격은 그대로다.
+- **불붙은** — onTick: 움직인 거리를 `e.data.bb_d` 에 쌓아 48 마다 그 자리에 장판 — circle 22 · visual fire · delay 0.45 ·
+  duration 1.8 · tick 0.4 · damage 3 · status 화상(초당 2, 2초). 서 있는 닭은 아무것도 남기지 않는다.
+- **약삭빠른** — onHurt: `ctx.time − e.data.ys_t ≥ 1.4` 이면 표적 방향에 수직인 쪽(좌우는 `ctx.rng`)으로 `impulse(…, 350)`
+  (70 을 뛴다), `fx feathers`(n 2), `ys_t = ctx.time`. 연사는 첫 발만 맞고 나머지가 빗나간다. 넓게 치는 연장이 답이다.
+- **거느린** — onSpawn(붙는 순간 한 번, `e.data.gn_n`): 그 경의 떼 닭 넷을 둘레 40–70 에 `ctx.spawn(…, { flockId: e.flockId })`.
+  onTick: 14초마다 둘 더(부르기 0.6초 전에 `fx ring` c dawn, s 50). 모두 열까지. 경별 떼 닭은
+  chogyeong byeongari · igyeong dakbal · samgyeong naldalgyal · sagyeong hakdong · ogyeong bulti(그 밖의 경은 byeongari).
+  물려받은 대장에게 붙으면 "새 대장이 서자마자 졸개가 다시 찬다"가 된다.
+- **독오른** — onDeath: circle 90 · visual poison · color ochre · delay 0.6 · duration 4 · tick 0.5 · damage 2 · status 중독(초당 2, 3초).
+- **서리 낀** — onSpawn: 따라다니는 장판 하나 — circle 110 · visual frost · color white · delay 0.45 · duration 9999 ·
+  damage 0 · slow 0.25 · follow. 닭이 쓰러지면 같이 사라진다. 가까이서 싸우는 밤손님만 걸린다.
+- **한 맺힌** — onDeath: circle 150 · visual dawn · color dawnHot · delay 0.7 · duration 0 · damage 12. 쓰러뜨린 자리에서
+  0.7초 안에 150 밖으로 나간다. 받아 울지 않게 색은 `dawnHot` 이다.
+- **벼락 맞은** — onTick: 4.5초마다(처음은 붙고 2초 뒤) 표적이 520 안에 있으면 표적이 선 자리에 장판 — circle 56 ·
+  visual shock · color dawn · delay 0.8 · duration 0 · damage 12. 깔 때 닭 머리 위에 `fx spark`. 서 있지만 않으면 안 맞는다.
+- **해 품은** — onTick: 0.5초마다 `enemiesInCircle(e.x, e.y, 200)` 의 다른 닭(우두머리 빼고)에게 `ctx.heal(m, m.maxHp × 0.0125)`
+  (초당 2.5%). 아문 닭에게 `fx heal`(1초에 한 번까지). 제 상처는 아물지 않는다. 이 닭부터 잡는다.
+- **껍질 쓴** — onHurt: 한도 = `maxHp × 0.12`. 받은 damage 가 한도를 넘으면 `ctx.heal(e, damage − 한도)`, `fx shell`.
+  이 되돌려 받기는 `e.hp` 가 0 이 된 틱에도 한다. 한 방이 한도만큼만 먹히게 하는 것이 뜻이고, 맞을 때마다 한도만큼은
+  꼭 깎이므로 끝내 죽지 않는 일은 없다(0장의 비례 되돌려 받기와 다르다). 큰 한 방 연장에게는 벽이고 연사 연장에게는 없는 것과 같다.
+
+## 10. 경 (BiomeDef) 5
+
+소품의 density 는 넓이 1,000,000 당 개수다(우두머리 싸움터에서는 엔진이 ×0.4). 표의 "nodes" 는 그 경 안의 길목 번호(0–6),
+"role" 이 빈 칸이면 대장으로도 졸개로도 나온다. 울음 끊기 길목의 닭은 표에서 처음 나오는 울음 가진 닭이라, 그 닭을 맨 위에 둔다.
+뒤 경의 표에는 앞 경의 닭이 조금 섞인다. 배율이 올라 있으니 같은 닭이 아니다.
+
+### 초경 `chogyeong`
+- act 1 · name 「초경」 · place 「닭장 마을」 · ground yard · jangdan 0(굿거리)
+- ambient: night `#0f1524`(night) · fog `#1d2b4a`(indigo) · light `#e9efff`(달빛)
+- arena: w [1800, 2200] · h [1200, 1400]
+- props: ultari 2.2 · jipdeomi 1.5 · jangdok 1.5 · moitong 0.6 · sure 0.4 · hwaetdae 0.6 · geuruteogi 0.5
+- 싸움터: 트인 마당이다. 소품이 적고 작아서 탄이 잘 보인다. 두 규칙을 배우는 곳이라 가릴 것을 줄였다.
+- elites: ijang, oebari · bosses: saebyeokjabi, alhalmeom
+
+| enemy | cost | weight | nodes | role |
+|---|---|---|---|---|
+| ureumdak | 3 | 2 | [1, 6] | |
+| byeongari | 1 | 10 | [0, 6] | minion |
+| amtak | 3 | 6 | [0, 6] | |
+| jangdak | 4 | 4 | [1, 6] | |
+| moijumeoni | 3 | 4 | [1, 6] | minion |
+| tojongdak | 2 | 3 | [2, 6] | minion |
+| ssaumdak | 3 | 3 | [3, 6] | minion |
+| ssiamtak | 7 | 2 | [3, 6] | leader |
+
+첫 길목(0)에는 암탉과 병아리만 나온다. 대장은 반드시 암탉이다.
+
+### 이경 `igyeong`
+- act 2 · name 「이경」 · place 「통닭 골목」 · ground alley · jangdan 1(자진모리)
+- ambient: night `#1e1824`(night 에 glaze 10%) · fog `#472d3d`(indigo 에 glaze 30%) · light `#f4dbbe`(paperLit 에 persimmon 18%)
+- arena: w [2200, 2600] · h [1200, 1350] — 옆으로 긴 골목
+- props: pojangmacha 0.9 · deungrong 1.6 · gireumtong 1.4 · hwaro 0.6 · jangdok 0.8 · sure 0.5
+- 싸움터: 포장마차가 큰 벽 노릇을 해서 길이 갈린다. 기름통은 닭 무리 한가운데서 터뜨리라고 둔 것이다.
+- elites: jubangjang, jeongigui · bosses: banban, gamasot
+
+| enemy | cost | weight | nodes | role |
+|---|---|---|---|---|
+| hogaekkun | 4 | 2 | [1, 6] | |
+| dakbal | 1 | 10 | [0, 6] | minion |
+| tongdak | 3 | 6 | [0, 6] | minion |
+| dakdaegari | 3 | 5 | [0, 6] | leader |
+| dakdaegari | 3 | 1 | [2, 6] | minion |
+| alba | 3 | 5 | [1, 6] | minion |
+| yangnyeom | 3 | 3 | [2, 6] | |
+| buldak | 2 | 3 | [2, 6] | minion |
+| huraideu | 7 | 2 | [3, 6] | |
+| jangdak | 4 | 2 | [0, 6] | leader |
+| moijumeoni | 3 | 1 | [0, 3] | minion |
+| ssaumdak | 3 | 1 | [3, 6] | minion |
+
+### 삼경 `samgyeong`
+- act 3 · name 「삼경」 · place 「알무덤」 · ground hatchery · jangdan 3(엇모리)
+- ambient: night `#080b14`(nightDeep) · fog `#25262a`(nightDeep 에 ash 22%) · light `#eeedec`(달빛과 henWhite 반반)
+- arena: w [1900, 2300] · h [1400, 1700] — 위아래로 깊은 굴
+- props: seoksun 2.4 · aldeomi 1.5 · dungji 1.2 · bawi 0.9
+- 싸움터: 가장 어둡다. 석순이 촘촘해서 혼불과 굴러오는 알을 막아 준다. 둥지는 밟고 지나갈 수 있다.
+- elites: gambyeolsa, ssangnan · bosses: dalgyalgwisin, mujeongran
+
+| enemy | cost | weight | nodes | role |
+|---|---|---|---|---|
+| mineolgul | 4 | 2 | [1, 6] | |
+| naldalgyal | 1 | 10 | [0, 6] | minion |
+| ppyeodak | 3 | 6 | [0, 6] | |
+| goreunal | 2 | 3 | [1, 6] | minion |
+| ttangdak | 3 | 3 | [1, 6] | |
+| hugyeran | 4 | 2 | [2, 6] | minion |
+| aljigi | 7 | 2 | [2, 6] | leader |
+| bansuk | 6 | 2 | [3, 6] | minion |
+| jangdak | 4 | 3 | [0, 6] | leader |
+| dakdaegari | 3 | 2 | [0, 6] | leader |
+| moijumeoni | 3 | 2 | [0, 6] | minion |
+| tongdak | 3 | 1 | [2, 6] | minion |
+
+### 사경 `sagyeong`
+- act 4 · name 「사경」 · place 「계림」 · ground grove · jangdan 4(세마치)
+- ambient: night `#18243b`(night 에 indigoLit 25%) · fog `#8e9bb1`(indigoLit 에 white 45%) · light `#fbf7ee`(white)
+- arena: w [2200, 2600] · h [1400, 1700] — 가장 넓다
+- props: jajak 3.2 · ppuri 0.9 · geuruteogi 0.8 · bawi 0.6 · jangseungdol 0.4 · sotdae 0.4
+- 싸움터: 가는 자작나무가 많다. 탄은 막히고 걸음은 덜 막힌다. 안개가 옅은 색이라 흰 닭과 흰 깃이 묻힌다 —
+  그래서 사경의 닭은 볏·눈·갓 같은 짙은 점을 하나씩 달고 있고, 전조는 다른 경과 같은 색으로 뜬다.
+- elites: hunjang, geumgwejigi · bosses: huindak, ogol
+
+| enemy | cost | weight | nodes | role |
+|---|---|---|---|---|
+| hwaechigi | 4 | 2 | [1, 6] | |
+| hakdong | 1 | 10 | [0, 6] | minion |
+| yangbandak | 6 | 5 | [0, 6] | leader |
+| ginkkori | 3 | 5 | [0, 6] | |
+| seoja | 4 | 3 | [1, 6] | minion |
+| ogolgye | 3 | 3 | [1, 6] | minion |
+| baekbong | 4 | 2 | [2, 6] | |
+| howi | 7 | 2 | [2, 6] | minion |
+| ssaumdak | 3 | 3 | [0, 6] | minion |
+| jangdak | 4 | 2 | [0, 6] | |
+| tojongdak | 2 | 2 | [0, 6] | minion |
+| ppyeodak | 3 | 1 | [3, 6] | minion |
+
+### 오경 `ogyeong`
+- act 5 · name 「오경」 · place 「부상」 · ground sunroot · jangdan 2(휘모리)
+- ambient: night `#230f15`(nightDeep 에 cinnabar 16%) · fog `#584343`(indigo 에 persimmon 28%) · light `#fff1c4`(dawnHot)
+- arena: w [2000, 2400] · h [1300, 1600]
+- props: ppuri 1.6 · hwaro 1.0 · sotdae 0.8 · jangseungdol 0.6 · bawi 0.6 · hwaetdae 0.6
+- 싸움터: 큰 뿌리가 낮은 담처럼 누워 있다. 바닥에 불이 자주 깔리므로 소품은 적게, 길은 넓게 둔다.
+- elites: paru, samjokgye · bosses: gyeryong, gajjabonghwang (cheotdak 과 eomi 는 여정 쪽에서 따로 잇는다)
+
+| enemy | cost | weight | nodes | role |
+|---|---|---|---|---|
+| seonsori | 5 | 5 | [0, 6] | leader |
+| bulti | 1 | 10 | [0, 6] | minion |
+| dwitsori | 2 | 6 | [0, 6] | minion |
+| hwaetbuldak | 4 | 4 | [0, 6] | |
+| saetbyeol | 3 | 3 | [1, 6] | minion |
+| sunjangdak | 3 | 3 | [1, 6] | minion |
+| deoldoenyong | 8 | 2 | [2, 6] | |
+| haemuri | 8 | 2 | [3, 6] | |
+| buldak | 2 | 2 | [0, 6] | minion |
+| ureumdak | 3 | 1 | [2, 6] | minion |
+| hogaekkun | 4 | 1 | [2, 6] | minion |
+| mineolgul | 4 | 1 | [2, 6] | minion |
+| hwaechigi | 4 | 1 | [2, 6] | minion |
+| seoja | 4 | 1 | [3, 6] | minion |
+| ogolgye | 3 | 1 | [3, 6] | minion |
+
+앞 경의 울음 가진 닭 넷이 졸개로 섞인다. 오경에서는 무리마다 누군가 울고 있다.
+
+## 11. 소품 (PropDef) 19
+
+`rig` 는 전부 id 와 같다. 크기는 부딪히는 크기다(그림은 더 커도 된다). 부서지는 소품의 hp 는 배율 없는 날것이다.
+drop 은 항목마다 따로 굴린다. 낟알의 value 는 낟알 몇 알어치인지다.
+
+| id | 이름 | solid | 크기 | hp | drop (kind 확률 · value) |
+|---|---|---|---|---|---|
+| jangdok | 「장독」 | 예 | r 18 | 30 | coin 0.45 · 3 / xp 0.4 · 3 / heal 0.05 |
+| jipdeomi | 「짚더미」 | 예 | r 24 | 18 | xp 0.5 · 2 / feather 0.06 · 1 |
+| ultari | 「울타리 기둥」 | 예 | r 9 | — | — |
+| moitong | 「모이통」 | 예 | rect 56 × 24 | 40 | xp 1.0 · 5 / xp 0.7 · 5 / xp 0.4 · 5 |
+| sure | 「수레」 | 예 | rect 96 × 54 | — | — |
+| bawi | 「바위」 | 예 | r 34 | — | — |
+| geuruteogi | 「그루터기」 | 예 | r 22 | — | — |
+| pojangmacha | 「포장마차」 | 예 | rect 150 × 84 | — | — |
+| deungrong | 「등롱」 | 예 | r 8 | — | — |
+| gireumtong | 「기름통」 | 예 | r 16 | 14 | — (부서지며 터진다. 아래) |
+| dungji | 「둥지」 | 아니오 | r 30 | 22 | xp 0.4 · 3 / feather 0.08 · 1 |
+| aldeomi | 「알 더미」 | 예 | r 26 | 34 | xp 0.6 · 4 / coin 0.25 · 3 / heal 0.05 |
+| seoksun | 「석순」 | 예 | r 20 | — | — |
+| jajak | 「자작나무」 | 예 | r 14 | — | — |
+| ppuri | 「큰 뿌리」 | 예 | rect 130 × 40 | — | — |
+| hwaro | 「화로」 | 예 | r 18 | — | — |
+| jangseungdol | 「돌장승」 | 예 | r 22 | — | — |
+| sotdae | 「솟대」 | 예 | r 7 | — | — |
+| hwaetdae | 「횃대」 | 예 | rect 90 × 14 | 26 | xp 0.4 · 2 / feather 0.1 · 1 |
+
+- 모이통: 낟알 묶음이 하나는 꼭 나온다. 초경에서 "부술 만한 것"을 가르치는 소품이다.
+- 둥지: 막지 않는다. 탄이 스치면 부서진다. 삼경에서 밟고 다니다 보면 저절로 낟알이 나온다.
+- 등롱·솟대·울타리 기둥: 가늘어서 걸음은 거의 막지 않고 탄만 이따금 막는다. 싸움터의 눈금 노릇을 한다.
+- 화로: 부서지지 않고 피해도 없다. 이경·오경의 빛 구실만 한다(불 장판과 헷갈리지 않게 바닥에는 아무것도 깔지 않는다).
+- **기름통**: 부서지면 터진다. 지금 PropDef 에는 부서질 때 부를 것이 없어서 엔진에 필드 하나를 바란다(13장 11번).
+  바라는 꼴: 부서진 자리 반지름 110 안의 닭에게 날것 피해 60(기운 fire, 화상 초당 4 · 3초)을 곧바로, 밤손님에게는
+  전조 0.45초짜리 원(circle 110 · damage 14)으로. 이어서 불 장판 circle 80 · 3초 · tick 0.5 · 밤손님 피해 4, 닭 피해 6.
+  옆 기름통은 이 불에 부서져 따라 터진다. 필드가 생기기 전에는 그냥 부서지는 통으로 둔다(drop 없음).
+
+## 12. 무리가 섞일 때 생기는 물음
+
+감독은 무리 하나를 대장 하나와 졸개 한두 종류로 짠다. 표의 가중치는 아래 짝이 자주 나오게 맞춘 것이다.
+같은 대장이라도 졸개에 따라 답이 뒤집힌다. 닭 마흔 종을 이렇게 나눈 까닭이 이것이다.
+
+| 경 | 무리 | 대장을 먼저 잡으면 | 그래서 |
+|---|---|---|---|
+| 초경 | 암탉·씨암탉 + 병아리 | 병아리가 흩어진다 | 대장부터 |
+| 초경 | 장닭 + 싸움닭 | 싸움닭이 6초 동안 사나워진다 | 싸움닭부터, 아니면 각오하고 |
+| 이경 | 닭대가리 + 알바 | 알바가 쉰다 | 대장부터 |
+| 이경 | 닭대가리 + 통닭 | 통닭이 5초 동안 날뛴다 | 통닭부터, 아니면 벽을 등지지 않고 |
+| 삼경 | 알지기·장닭 + 뼈닭 | 뼈닭이 다시 못 일어난다 | 대장부터 |
+| 삼경 | 아무 대장 + 후계란 | 알이 깨어나 굴러온다 | 알부터 |
+| 삼경 | 대장 + 뼈닭 + 후계란 | 뼈는 눕고 알은 깬다 | 알, 대장, 뼈 순서 |
+| 사경 | 양반닭 + 학동 | 헛기침이 그친다 | 대장부터. 그런데 호위가 막는다 |
+| 사경 | 양반닭 + 서자 | 서자가 물려받아 탄막을 편다 | 서자부터 |
+| 사경 | 아무 대장 + 오골계 | 숨어 있던 오골계가 다 깬다 | 오골계 자리를 먼저 본다 |
+| 오경 | 선소리 + 뒷소리 | 받아 울 소리가 없어진다 | 대장부터(울음도 끊긴다) |
+| 오경 | 선소리 + 순장닭 | 순장닭이 터지러 온다 | 순장닭부터, 아니면 빠질 길을 보고 |
+
+수식어가 여기에 한 겹 더 얹힌다. 물려받은 닭은 수식어를 하나 받으므로, 같은 무리를 대장 → 다음 대장 → 그다음 대장 순으로
+잡을수록 남은 닭이 사나워진다. 무리를 대장부터 차례로 잡는 것(물려받게 두는 것)과 졸개부터 쓸어 내는 것 사이의 저울질이
+길목마다 새로 생긴다.
+
+## 13. 엔진이 못 해서 에둘러 간 것, 엔진에 바라는 것
+
+에둘러 간 것(지금 API 로 된다):
+1. **닭 쪽 콘텐츠가 울음을 시작할 수 없다**(`EnemyCtx` 에 crow 가 없다). 뒷소리의 받아 울기는 제 장판으로 흉내 내고,
+   "진짜 울음"은 장판의 visual `dawn` 과 색(`dawnHot` 이 아님)으로 가려낸다. 그래서 받아 운 소리는 울음 게이지가 없고 끊을 수 없다.
+   대신 전조 0.7초와 좁은 반지름(170)을 줬다.
+2. **공격에 조건을 걸 수 없다**(대장일 때만, 깨어 있을 때만). 스크립트 공격이 조건을 보고 그냥 끝나게 했다(후계란, 알바, 서자).
+   잠든 후계란은 onTick 이 그림을 `idle` 로 붙들어 헛도는 전조를 가린다.
+3. **닭이 스스로 쓰러질 길이 `burst` 뿐이다.** 순장닭은 burst 로, 뼈닭은 쓰러지는 대신 무더기로 눕는 것으로 풀었다.
+4. **속도·피해·저항을 잠깐 바꿀 수 없다.** 빨라지는 것은 onTick 의 `moveToward(…, 배율)` 로, 덜 맞는 것은 `onHurt` 의
+   되돌려 받기로 했다. 되돌려 받기는 피해 숫자가 깎이기 전 값으로 뜨는 흠이 있다(반숙, 무더기 뼈닭, 껍질 쓴).
+5. **다른 닭을 직접 걷게 할 수 없다.** 양반닭의 헛기침은 `impulse` 로 날리고, 맞는 판정은 선 장판에 맡겼다.
+6. **스크립트에서 엔진의 도약(공중 상태)을 못 쓴다.** 외발이의 삼단뛰기는 flying + 빠른 `moveToward` + 장판으로 했다.
+   뛰는 동안에도 맞는다.
+7. **공개된 닭 상태에 "지금 공격 중인가"가 없다.** `free(e)` 는 `e.anim` 으로 어림한다.
+8. **땅닭과 외발이는 `flying: true`** 다(소품을 지나가게 하려는 것). 날짐승 판정을 따로 쓰는 재주·패가 있으면 어긋난다.
+9. **낳은 알은 무리가 없고, 깨기 전에는 맞지 않는다**(등장 시간으로 구현돼 있다). 알지기의 설계를 거기에 맞췄다.
+10. **주인이 쓰러져도 따라다니지 않는 장판은 남는다.** 정예가 글자를 쓰다 쓰러져도 이미 깐 획은 터진다. 그대로 둔다
+    (전조가 떠 있으니 속는 일은 없다).
+
+바라는 것(덧붙이기만 하면 되는 것):
+11. **PropDef 에 부서질 때 부를 것** — `onBreak?(prop, ctx: EnemyCtx)` 나 `burst?: { radius, enemyDamage, playerDamage, zone? }`.
+    기름통이 이것 하나를 기다린다. 없으면 기름통은 그냥 통이다.
+12. **SpawnEntry 에 서열 자리 귀띔** — `rank?: 'heir'` 같은 것. 지금은 졸개로 뽑힌 순서가 곧 서열이라, 후계란과 서자가
+    물려받는 자리에 설지는 운이다(둘 다 그 자리가 아니어도 제 구실은 한다).
+13. **사냥 길목의 정예 고르기** — 감독은 `spec.eliteId` 가 없으면 늘 `elites[0]` 을 쓴다. 여정 쪽에서 둘 가운데 하나를
+    골라 넣어 주어야 한다.
+14. **정예의 머리 위 숫자**(파루) — 지금은 `fx text` 로만 보인다. 작은 머리표 숫자를 그릴 길이 있으면 `e.data.n` 을 거기에 건다.
+15. **울음 끊기 길목의 닭**은 표의 첫 울음 가진 닭이다(nodes 와 상관없이). 표 순서를 바꾸면 길목의 닭이 바뀐다.
+16. **엔진의 본보기 콘텐츠와 맞추기** — 엔진 쪽 계획에 있던 본보기 id(byeongari, amtak, jangdak, ureumdak, moijumeoni,
+    nalssaen, dandanhan, chogyeong, jangdok, jipdeomi, ultari)는 이 문서의 수치로 만든다. 지금 `src/content` 에는 닭 탄 아홉만 있다.
+
+## 14. cross-references (다른 문서·파일에 기대는 것)
+
+- **roster.md**
+  - 경 id / ground: chogyeong / yard · igyeong / alley · samgyeong / hatchery · sagyeong / grove · ogyeong / sunroot
+  - 우두머리 id(경 표의 bosses): saebyeokjabi · alhalmeom · banban · gamasot · dalgyalgwisin · mujeongran · huindak · ogol ·
+    gyeryong · gajjabonghwang (cheotdak · eomi 는 여정이 잇는다. 이 문서는 만들지 않는다)
+  - 소품 id 19: jangdok · jipdeomi · ultari · moitong · sure · bawi · geuruteogi · pojangmacha · deungrong · gireumtong · dungji ·
+    aldeomi · seoksun · jajak · ppuri · hwaro · jangseungdol · sotdae · hwaetdae (소품 그림 이름도 같다)
+  - 닭 탄 9: eb.pellet · eb.egg · eb.feather · eb.seed · eb.bone · eb.ember · eb.kernel · eb.shard · eb.ink
+    (`src/content/projectiles/eb-*.ts` 에 이미 있다. eb.egg 는 우두머리 몫으로 남겼다)
+- **이 문서가 새로 내는 id**
+  - 닭 40: 1장 표 · 정예 10: ijang · oebari · jubangjang · jeongigui · gambyeolsa · ssangnan · hunjang · geumgwejigi · paru · samjokgye
+  - 닭 탄 6: eb.oil · eb.sauce · eb.skewer · eb.quill · eb.wisp · eb.halo (2장)
+  - 수식어 14: 9장 표
+  - 도우미: `src/content/enemies/_flock.ts` (leaderOf · flockWatch · sinceLost · flockmates · free)
+- **src/sim/types.ts** — EnemyDef · AttackSpec · MoveSpec · PatternSpec · EnemyShootSpec · ZoneSpec · EnemyCtx · SpawnOpts · AffixDef ·
+  BiomeDef · SpawnEntry · PropDef · PickupKind(xp · coin · heal · feather) · CORE_FX
+  - 쓰는 연출 이름: ring · feathers · ember · dust · shell · shake · flash · text · spark · heal
+  - 쓰는 상태 id: burn(화상) · poison(중독) · slow(둔화) · stun(기절, 면역 표기에만)
+  - 쓰는 기운 이름(resist): phys · fire · frost · poison · shadow · moon
+- **src/render/look.ts** — ChickenLook 의 body · comb · tail · eye · beak · pattern · extras · aura 이름 전부. 새 이름은 내지 않았다.
+  Anim 은 idle · walk · windup · attack · crow · spawn · fly · burrow 를 쓴다. BulletShape: orb · ink · needle · feather · wisp · flame.
+  ZoneVisual: telegraph · fire · frost · poison · shock · dawn · slam · beam · ink · web.
+- **src/render/palette.ts** — 쓰는 색: henWhite · henCream · henBrown · henRust · henBlack · henGrey · chick · beak · leg · bone ·
+  batter · glaze · white · black · ash · ashDark · inkSoft · paperLit · paperAged · ochre · vermilion · cinnabar · persimmon · dawn · dawnHot.
+  경의 ambient 는 night · nightDeep · indigo · indigoLit · moon 을 섞은 값이다(moon 은 달빛으로만, 닭 몸에는 쓰지 않았다).
+- **엔진 동작(확인한 파일)** — `src/sim/flocks.ts`(기절 0.8초, 승계 1.6초, 수식어 넷까지) · `enemies.ts`(onTick 순서, 공격 고르기,
+  lay / summon / burst / crow) · `director.ts`(무리 짜기, 울음 끊기 닭, 사냥 표적) · `zones.ts`(장판 모양) ·
+  `projectiles.ts`(lob · hang · homing · orbit) · `damage.ts`(onHurt 순서).
+- **여정 쪽(run)에 기대는 수** — 길목 번호 0–6 · 무리 예산 10 + 3 × 길목 + 9 × (경 − 1) · 체력 배율 [1, 1.7, 2.7, 4.2, 6.4] ·
+  피해 배율 1 + 0.22 × (경 − 1) · `spec.eliteId`.
+- **기록(meta)에 남는 수** — `kill:<닭 id>`(도감의 lore 열기), `usurps`(대장 자리를 물려받은 횟수), `crowCuts`(울음 끊기). 이 문서의 닭은 엔진이 세는 대로 둔다.
+- **우두머리 문서** — 달걀귀신(dalgyalgwisin)과 민얼굴, 흰닭(huindak)과 홰치기, 계룡(gyeryong)과 덜된용, 오골(ogol)과 오골계,
+  반반(banban)과 후라이드·양념, 알할멈(alhalmeom)과 씨암탉은 lore 가 서로를 가리킨다. 우두머리가 부르는 닭은 이 문서의 id 에서 고른다.

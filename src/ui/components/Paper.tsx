@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { AriaRole, CSSProperties, ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { deckle } from '../theme';
 
@@ -15,8 +15,8 @@ interface Props {
   rough?: number;
   /** 한 변을 나누는 토막 수. 큰 종이일수록 크게 */
   step?: number;
-  style?: JSX.CSSProperties;
-  role?: JSX.AriaRole;
+  style?: CSSProperties;
+  role?: AriaRole;
   'aria-label'?: string;
 }
 

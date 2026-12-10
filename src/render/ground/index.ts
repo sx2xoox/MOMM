@@ -42,7 +42,7 @@ export const GROUND_AMBIENT: Readonly<Record<string, Ambient>> = {
   alley: { night: '#0d1733', fog: '#58688c', light: '#f6efe2' },
   hatchery: { night: '#07202a', fog: '#4a7a80', light: '#e9f3ea' },
   grove: { night: '#12243a', fog: '#8fa3b5', light: '#eef4ff' },
-  sunroot: { night: '#2a0f18', fog: '#8a5a48', light: '#fff0dc' },
+  sunroot: { night: '#27132b', fog: '#8a5a58', light: '#fff0dc' },
 };
 
 const CHUNK = 1024;

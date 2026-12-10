@@ -70,6 +70,7 @@ function fresh(): SimProjectile {
     homeAt: 0,
     size: 1,
     flags: 0,
+    scale: 1,
   };
 }
 
@@ -129,10 +130,16 @@ export function spawnProjectile(
   p.homeAt = 0;
   p.size = 1;
   p.flags = 0;
+  p.scale = 1;
   const m = def.motion;
-  if (m !== undefined && m.kind === 'lob') {
-    p.airtime = m.airtime;
-    p.life = m.airtime;
+  if (m !== undefined) {
+    if (m.kind === 'lob') {
+      p.airtime = m.airtime;
+      p.life = m.airtime;
+    } else if (m.kind === 'boomerang' && p.life < m.out * 4) {
+      // 돌아올 시간은 준다 (주인에게 닿으면 그때 사라진다)
+      p.life = m.out * 4;
+    }
   }
   w.projectiles.push(p);
   w.liveProjectiles++;
@@ -218,12 +225,16 @@ export function spawnPlayerShot(w: World, ctx: PlayerCtxImpl, s: ShootSpec, angl
   return p;
 }
 
-/** 닭의 탄 한 발 (방장) */
+/**
+ * 닭의 탄 한 발 (방장).
+ * p.damage 에는 적은 그대로의 기본 피해가 남고, 길목 위협·수식어 배율은 p.scale 에 따로 둔다 —
+ * 그래서 onExpireEnemy 에서 ctx.hurtPlayersIn(…, p.damage) 처럼 그대로 넘겨도 배율이 두 번 곱해지지 않는다.
+ */
 export function spawnEnemyShot(w: World, e: SimEnemy | null, s: EnemyShootSpec, x: number, y: number): SimProjectile {
   const def = Projectiles.get(s.proj);
-  const dmg = s.damage * w.threat * (e !== null ? e.dmgMul : 1);
   const life = s.life ?? (s.range ?? 900) / Math.max(1, s.speed);
-  const p = spawnProjectile(w, def, 1, e !== null ? e.id : -1, true, x, y, s.angle, s.speed, life, dmg, 'phys');
+  const p = spawnProjectile(w, def, 1, e !== null ? e.id : -1, true, x, y, s.angle, s.speed, life, s.damage, 'phys');
+  p.scale = w.threat * (e !== null ? e.dmgMul : 1);
   if (s.size !== undefined) {
     p.size = s.size;
     p.radius = def.radius * s.size;
@@ -255,7 +266,7 @@ function netShot(p: SimProjectile) {
     angle: p.angle,
     speed: p.speed,
     life: p.life,
-    damage: p.team === 1 ? p.damage : 0,
+    damage: p.team === 1 ? p.damage * p.scale : 0,
     element: p.element,
     size: p.size,
     pierce: p.pierce,
@@ -426,6 +437,9 @@ function move(w: World, p: SimProjectile): void {
       p.x = ox + Math.cos(a) * r;
       p.y = oy + Math.sin(a) * r;
       p.angle = a + (m.angVel >= 0 ? Math.PI / 2 : -Math.PI / 2);
+      // 넉백은 도는 방향으로
+      p.vx = Math.cos(p.angle) * Math.abs(m.angVel) * r;
+      p.vy = Math.sin(p.angle) * Math.abs(m.angVel) * r;
       return;
     }
     case 'boomerang': {
@@ -634,7 +648,7 @@ function hitPlayers(w: World, p: SimProjectile): void {
     const rr = pl.hurtRadius + p.radius;
     if (dx * dx + dy * dy > rr * rr) continue;
     const owner = p.ownerId >= 0 ? w.enemyById.get(p.ownerId) : undefined;
-    if (hurtPlayer(w, pl, p.damage, p.ownerId, owner !== undefined ? owner.defId : null, p.x, p.y, p.status, false)) {
+    if (hurtPlayer(w, pl, p.damage * p.scale, p.ownerId, owner !== undefined ? owner.defId : null, p.x, p.y, p.status, false)) {
       if (!w.isHost && w.outbox.enabled) w.outbox.eatenBullets.push(p.id);
       expireProjectile(w, p, false);
       return;
@@ -649,7 +663,7 @@ function hitPlayers(w: World, p: SimProjectile): void {
     const dy = a.y - p.y;
     const rr = a.radius + p.radius;
     if (dx * dx + dy * dy > rr * rr) continue;
-    a.hp -= p.damage;
+    a.hp -= p.damage * p.scale;
     expireProjectile(w, p, false);
     return;
   }
@@ -666,7 +680,14 @@ export function updateProjectiles(w: World): void {
     p.age += DT;
     move(w, p);
     const def = p.def;
-    if (def.update !== undefined) def.update(p, w, DT);
+    if (def.update !== undefined) {
+      def.update(p, w, DT);
+      // update 가 방향·속도를 고쳤을 수 있다. 곧게 가는 탄은 저장해 둔 속도를 쓰므로 맞춰 준다
+      if (def.motion === undefined || def.motion.kind === 'linear') {
+        p.vx = Math.cos(p.angle) * p.speed;
+        p.vy = Math.sin(p.angle) * p.speed;
+      }
+    }
     p.life -= DT;
     if (p.life <= 0) {
       if (p.airtime > 0) {

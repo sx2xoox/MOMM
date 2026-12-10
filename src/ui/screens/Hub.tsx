@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { screen } from '@/game/bridge';
 import { t } from '@/i18n/ko';
@@ -41,7 +42,7 @@ function Purse() {
   );
 }
 
-const PAGES: Record<HubTab, () => preact.JSX.Element | null> = {
+const PAGES: Record<HubTab, () => JSX.Element | null> = {
   depart: Depart,
   home: Home,
   codex: Codex,

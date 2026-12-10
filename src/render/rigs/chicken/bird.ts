@@ -4,7 +4,7 @@
  */
 import type { ChickenBody } from '../../look';
 import { kit } from '../kit';
-import type { Box } from '../kit';
+import type { Box, Part } from '../kit';
 import { beak, combBack, combFront, eye, headPath, leg, solveLeg, tail, wattle, wingFar, wingNear } from './parts';
 import type { LegSpec, WingGeo } from './parts';
 import { paintPattern } from './patterns';
@@ -49,29 +49,29 @@ export interface BirdSpec {
 
 export const BIRD_SPECS: Record<BirdBody, BirdSpec> = {
   hen: {
-    leg: 0.23, hipX: -0.02, cx: -0.05, cy: -0.47, rx: 0.36, ry: 0.275, tilt: 0.14, chest: 0.45, rump: 0.5,
-    headR: 0.135, hx: 0.27, hy: -0.865, neck: 1, wingLen: 0.4, wingWid: 0.2, combScale: 0.9, tailScale: 1, tailAng: -2.25,
-    legThick: 0.042, toe: 0.1, stride: 0.12, lift: 0.07, thigh: 0, hackle: false,
+    leg: 0.25, hipX: -0.03, cx: -0.07, cy: -0.48, rx: 0.37, ry: 0.265, tilt: 0.2, chest: 0.65, rump: 0.55,
+    headR: 0.108, hx: 0.29, hy: -0.892, neck: 0.95, wingLen: 0.4, wingWid: 0.19, combScale: 1.5, tailScale: 1, tailAng: -2.2,
+    legThick: 0.04, toe: 0.11, stride: 0.12, lift: 0.07, thigh: 0, hackle: false,
   },
   rooster: {
-    leg: 0.29, hipX: -0.03, cx: -0.06, cy: -0.52, rx: 0.3, ry: 0.225, tilt: 0.5, chest: 0.9, rump: 0.3,
-    headR: 0.118, hx: 0.24, hy: -0.882, neck: 1.12, wingLen: 0.36, wingWid: 0.16, combScale: 1.18, tailScale: 1, tailAng: -2.0,
-    legThick: 0.042, toe: 0.11, stride: 0.14, lift: 0.085, thigh: 0.55, hackle: true,
+    leg: 0.31, hipX: -0.04, cx: -0.09, cy: -0.51, rx: 0.34, ry: 0.235, tilt: 0.45, chest: 1.0, rump: 0.3,
+    headR: 0.1, hx: 0.23, hy: -0.9, neck: 1.0, wingLen: 0.38, wingWid: 0.16, combScale: 1.75, tailScale: 1, tailAng: -2.0,
+    legThick: 0.042, toe: 0.12, stride: 0.14, lift: 0.085, thigh: 0.35, hackle: true,
   },
   chick: {
-    leg: 0.12, hipX: -0.02, cx: -0.04, cy: -0.37, rx: 0.3, ry: 0.27, tilt: 0.1, chest: 0.2, rump: 0.35,
-    headR: 0.235, hx: 0.12, hy: -0.765, neck: 1.25, wingLen: 0.24, wingWid: 0.13, combScale: 0.6, tailScale: 0.6, tailAng: -2.4,
-    legThick: 0.05, toe: 0.1, stride: 0.08, lift: 0.05, thigh: 0, hackle: false,
+    leg: 0.13, hipX: -0.02, cx: -0.05, cy: -0.37, rx: 0.31, ry: 0.26, tilt: 0.12, chest: 0.2, rump: 0.3,
+    headR: 0.18, hx: 0.15, hy: -0.82, neck: 1.15, wingLen: 0.2, wingWid: 0.11, combScale: 0.75, tailScale: 0.6, tailAng: -2.4,
+    legThick: 0.045, toe: 0.1, stride: 0.08, lift: 0.05, thigh: 0, hackle: false,
   },
   fat: {
     leg: 0.11, hipX: -0.02, cx: -0.04, cy: -0.47, rx: 0.52, ry: 0.4, tilt: 0.06, chest: 0.6, rump: 0.3,
-    headR: 0.118, hx: 0.38, hy: -0.882, neck: 1.1, wingLen: 0.5, wingWid: 0.26, combScale: 0.85, tailScale: 0.9, tailAng: -2.45,
+    headR: 0.112, hx: 0.39, hy: -0.888, neck: 1.1, wingLen: 0.5, wingWid: 0.26, combScale: 1.35, tailScale: 0.9, tailAng: -2.45,
     legThick: 0.046, toe: 0.1, stride: 0.075, lift: 0.04, thigh: 0, hackle: false,
   },
   tall: {
-    leg: 0.43, hipX: -0.03, cx: -0.07, cy: -0.6, rx: 0.225, ry: 0.148, tilt: 0.92, chest: 0.7, rump: 0.2,
-    headR: 0.092, hx: 0.15, hy: -0.908, neck: 0.9, wingLen: 0.27, wingWid: 0.11, combScale: 0.8, tailScale: 0.8, tailAng: -3.3,
-    legThick: 0.04, toe: 0.11, stride: 0.17, lift: 0.11, thigh: 0.85, hackle: false,
+    leg: 0.42, hipX: -0.05, cx: -0.1, cy: -0.56, rx: 0.2, ry: 0.135, tilt: 0.85, chest: 0.55, rump: 0.25,
+    headR: 0.085, hx: 0.13, hy: -0.915, neck: 0.8, wingLen: 0.25, wingWid: 0.1, combScale: 1.3, tailScale: 0.75, tailAng: -3.5,
+    legThick: 0.038, toe: 0.12, stride: 0.17, lift: 0.11, thigh: 0.6, hackle: false,
   },
 };
 
@@ -203,7 +203,7 @@ export function birdAnchors(f: BirdFrame, ankles: Anchors['ankles']): Anchors {
 }
 
 export function drawBird(rc: Rc, extras: ExtraPainter): Anchors {
-  const { g, col, w, pose } = rc;
+  const { g, col, w } = rc;
   const spec = BIRD_SPECS[rc.r.body as BirdBody];
   const f = solveBird(rc, spec);
   const { head } = f;
@@ -220,6 +220,7 @@ export function drawBird(rc: Rc, extras: ExtraPainter): Anchors {
   tail(rc, f.rump[0], f.rump[1], f.tailAng, spec.tailScale);
   leg(rc, f.legSpec, far, true, col.shade);
   if (spec.thigh <= 0) leg(rc, f.legSpec, near, false);
+  ruff(rc, f);
   combBack(rc, head, spec.combScale);
   beak(rc, head);
 
@@ -235,7 +236,7 @@ export function drawBird(rc: Rc, extras: ExtraPainter): Anchors {
   const box: Box = [f.cx - spec.rx * 1.25, f.cy - spec.ry * 1.6, f.cx + spec.rx * 1.25, f.cy + spec.ry * 1.25];
   paintPattern(rc, hullPath, box, -f.tilt, 'body');
 
-  if (spec.hackle) hackle(rc, f, hullPath);
+  if (spec.hackle) hackle(rc, f);
 
   g.fillStyle = col.body;
   g.fill(hp);
@@ -252,36 +253,68 @@ export function drawBird(rc: Rc, extras: ExtraPainter): Anchors {
   eye(rc, head);
   extras('head', anchors);
   extras('front', anchors);
-  void pose;
   return anchors;
 }
 
-/** 장닭의 갈기: 목을 덮고 어깨로 흘러내리는 깃. 끝이 갈라졌다 */
-function hackle(rc: Rc, f: BirdFrame, hullPath: Path2D): void {
+/** 목의 축: 밑동에서 머리로 가는 방향(d)과 등 쪽 방향(b) */
+function neckAxis(f: BirdFrame): { len: number; dx: number; dy: number; bx: number; by: number } {
+  let dx = f.head.x - f.neckBase[0];
+  let dy = f.head.y - f.neckBase[1];
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len;
+  dy /= len;
+  return { len, dx, dy, bx: dy, by: -dx };
+}
+
+/**
+ * 세운 목깃. 덤비려는 닭은 목 뒤의 깃을 우산처럼 편다 — 몸 뒤에 그려 실루엣에 가시가 돋는다.
+ * 전조가 0.2초 안에 읽히는 까닭의 절반이 이것이다.
+ */
+export function ruff(rc: Rc, f: BirdFrame): void {
+  const k = rc.pose.ruff;
+  if (k < 0.05) return;
   const { g, col, w } = rc;
-  const { head } = f;
-  const s1 = f.ell(96, 1.05);
-  const s2 = f.ell(70, 0.5);
-  const s3 = f.ell(36, 0.62);
-  const s4 = f.ell(14, 0.9);
-  const s5 = f.ell(4, 1.1);
-  const cape = [
-    head.x - head.r * 1.3, head.y - head.r * 0.2,
-    s1[0], s1[1],
-    lerp(s1[0], s2[0], 0.5) - 0.02, lerp(s1[1], s2[1], 0.5) + 0.05,
-    s2[0], s2[1],
-    lerp(s2[0], s3[0], 0.5), lerp(s2[1], s3[1], 0.5) + 0.05,
-    s3[0], s3[1],
-    lerp(s3[0], s4[0], 0.5) + 0.01, lerp(s3[1], s4[1], 0.5) + 0.05,
-    s4[0], s4[1],
-    s5[0] + 0.04, s5[1],
-    head.x + head.r * 1.3, head.y + head.r * 0.4,
+  const ax = neckAxis(f);
+  const base = Math.atan2(ax.by, ax.bx);
+  const unit = Math.min(f.head.r, 0.125);
+  const n = 6;
+  const parts: Part[] = [];
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const along = lerp(0.88, 0.2, u) * ax.len;
+    const half = lerp(f.head.r * 0.7, f.spec.ry * 0.5, u) * f.spec.neck;
+    const x = f.neckBase[0] + ax.dx * along + ax.bx * half * 0.5;
+    const y = f.neckBase[1] + ax.dy * along + ax.by * half * 0.5;
+    const len = unit * (1.7 + 1.0 * Math.sin(u * Math.PI)) * k + half * 0.5;
+    const ang = base + lerp(0.85, -0.55, u);
+    parts.push({ path: kit.feather(x, y, len, len * 0.44, ang, 0), fill: i % 2 ? col.wingShade : f.spec.hackle ? col.wing : col.shade });
+  }
+  kit.group(g, parts, w, col.outline);
+}
+
+/** 장닭의 갈기: 목에서 어깨로 흘러내리는 끝이 뾰족한 깃 두 줄. 목깃을 세우면 벌어진다 */
+function hackle(rc: Rc, f: BirdFrame): void {
+  const { g, col, w } = rc;
+  const k = rc.pose.ruff;
+  const ax = neckAxis(f);
+  const down = Math.atan2(-ax.dy, -ax.dx);
+  // [목을 따라간 자리, 등(+)·가슴(-) 쪽, 길이]. 아래 깃부터 그려 위 깃이 덮는다
+  const rows: [number, number, number][] = [
+    [0.2, 0.85, 0.25],
+    [0.24, 0.1, 0.24],
+    [0.3, -0.6, 0.2],
+    [0.42, 0.5, 0.22],
+    [0.5, -0.25, 0.2],
+    [0.62, 0.75, 0.18],
+    [0.7, 0.05, 0.17],
   ];
-  kit.clipped(g, hullPath, () => {
-    g.fillStyle = col.wing;
-    g.fill(kit.poly(cape));
-    // 깃 끝의 먹선
-    const fringe = cape.slice(2, 16);
-    kit.stroke(g, fringe, w * 1.1, w * 0.7, { color: col.outline, seed: rc.seed + 41, smooth: false, profile: 'even' });
+  const parts: Part[] = [];
+  rows.forEach(([along, side, len], i) => {
+    const half = lerp(f.spec.ry * 0.62, f.head.r * 0.8, along);
+    const x = f.neckBase[0] + ax.dx * along * ax.len + ax.bx * half * side;
+    const y = f.neckBase[1] + ax.dy * along * ax.len + ax.by * half * side;
+    const ang = down + side * (0.42 + 0.5 * k) + 0.1;
+    parts.push({ path: kit.feather(x, y, len * (1 + 0.25 * k), 0.062, ang, side * 0.3), fill: i % 2 ? col.wingShade : col.wing });
   });
+  kit.group(g, parts, w * 0.8, col.outline);
 }
