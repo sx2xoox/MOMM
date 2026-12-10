@@ -5,6 +5,14 @@ import type { ReadonlySignal } from '@preact/signals';
 import type { RunConfig, RunResult, StatMod } from '@/sim/types';
 import type { RunRewards, SaveData, SavedRun, Settings } from './types';
 
+/** 끝난 판이 어떤 판이었는지. RunConfig 가 그대로 들어맞는다 */
+export interface RunInfo {
+  mode: RunConfig['mode'];
+  /** 깊이 0..20 */
+  depth: number;
+  seed?: string;
+}
+
 export interface LevelInfo {
   level: number;
   /** 이번 단계에서 쌓인 양 / 다음 단계까지 필요한 양 */
@@ -67,8 +75,12 @@ export interface MetaApi {
     seed?: string;
     name?: string;
   }): RunConfig;
-  /** 판이 끝났을 때. 깃털·밤눈·업적·통계를 반영하고 결과 화면에 보여 줄 것을 돌려준다 */
-  applyRunResult(result: RunResult): RunRewards;
+  /**
+   * 판이 끝났을 때. 깃털·밤눈·업적·통계를 반영하고 결과 화면에 보여 줄 것을 돌려준다.
+   * config 에는 그 판의 RunConfig 를 그대로 넘기면 된다(방식·깊이·씨앗만 읽는다). 생략하면 마지막
+   * buildRunConfig / saveRun 의 것을 쓴다 — 손님으로 낀 판처럼 굴이 설정을 만든 적 없는 판은 꼭 넘길 것.
+   */
+  applyRunResult(result: RunResult, config?: RunInfo): RunRewards;
   /** 깊이 n 을 고를 수 있는가 */
   depthUnlocked(n: number): boolean;
   /** 오늘 밤의 씨앗 */

@@ -1,0 +1,185 @@
+/**
+ * 함께하기용 보낼 편지함.
+ *
+ * 월드는 매 틱 "남에게 알려야 할 일"을 여기에 쌓기만 한다. 보내고 비우는 것은 net 쪽 몫이다.
+ * 솔로에서는 enabled = false 라 아무것도 쌓이지 않는다.
+ *
+ *  손님 → 방장: hits · eatenBullets · pickupTakes
+ *  주인 → 모두(겉모습): shots · zones · fx
+ *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · fx
+ */
+import type { Anim } from '@/render/look';
+import type { Element, FxEvent, KillEvent, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
+import type { ZoneVisual } from '@/render/look';
+
+/** 확률·스탯 계산이 끝난 상태이상 */
+export interface NetStatus {
+  id: StatusId;
+  power: number;
+  duration: number;
+  stacks: number;
+}
+
+/** 손님이 판정한 타격. 방장이 저항 → 적용 → 상태이상 → 넉백 → 쓰러짐 순으로 마저 처리한다 */
+export interface NetHit {
+  enemyId: number;
+  /** 치명타·스탯까지 곱한 피해 (닭의 저항은 아직) */
+  damage: number;
+  element: Element;
+  crit: boolean;
+  /** 넉백 속도 (무게로 나누기 전) */
+  kx: number;
+  ky: number;
+  statuses: NetStatus[] | null;
+  slot: number;
+  source: SourceRef;
+}
+
+/** 투사체 생성 값 전부. 받는 쪽은 겉모습만 만든다(닭의 탄은 받는 쪽이 제 밤손님과의 충돌을 본다) */
+export interface NetShot {
+  id: number;
+  /** team 0: 슬롯 / team 1: 쏜 닭 id */
+  ownerId: number;
+  proj: string;
+  x: number;
+  y: number;
+  angle: number;
+  speed: number;
+  life: number;
+  damage: number;
+  element: Element;
+  size: number;
+  pierce: number;
+  bounce: number;
+  args: number[];
+  tx: number;
+  ty: number;
+  seed: number;
+  status: NetStatus[] | null;
+}
+
+export interface NetZone {
+  id: number;
+  team: 0 | 1;
+  ownerId: number;
+  x: number;
+  y: number;
+  angle: number;
+  shape: ZoneShape;
+  visual: ZoneVisual;
+  color: string | null;
+  delay: number;
+  duration: number;
+  tick: number;
+  /** 배율을 다 곱한 피해 (닭의 장판). 밤손님 장판은 겉모습이라 0 */
+  damage: number;
+  status: NetStatus[] | null;
+  follow: boolean;
+  grow: number;
+  slow: number;
+  sweep: boolean;
+  attacker: string | null;
+}
+
+export interface NetEnemySpawn {
+  id: number;
+  /** 닭 정의 id, 우두머리면 우두머리 정의 id */
+  defId: string;
+  boss: boolean;
+  x: number;
+  y: number;
+  maxHp: number;
+  flockId: number;
+  rank: number;
+  leader: boolean;
+  elite: boolean;
+  affixes: string[];
+  scale: number;
+  spawnT: number;
+}
+
+export interface NetEnemyDeath {
+  id: number;
+  /** 잡은 밤손님 슬롯 (-1 없음) */
+  slot: number;
+  /** 보상 없이 사라진 경우 null */
+  kill: KillEvent | null;
+  crowCut: boolean;
+}
+
+/** 닭의 근접 판정(돌진·내려찍기·자폭). 받는 쪽이 제 밤손님과 겹치는지 본다 */
+export interface NetStrike {
+  x: number;
+  y: number;
+  r: number;
+  damage: number;
+  status: NetStatus[] | null;
+  attackerId: number;
+  attacker: string | null;
+}
+
+export interface NetPickup {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  value: number;
+}
+
+export type NetFlockEvent =
+  | { type: 'leaderDown'; flockId: number; usurp: number; x: number; y: number }
+  | { type: 'promote'; flockId: number; enemyId: number; maxHp: number; scale: number; affixes: string[] }
+  | { type: 'dawn' };
+
+/** 닭 하나의 스냅숏(방장 → 손님). 보간은 net 쪽이 한다 */
+export interface NetEnemyState {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  anim: Anim;
+  facing: 1 | -1;
+  crow: number;
+  /** 걸려 있는 상태이상 비트 */
+  afflicted: number;
+}
+
+export class NetOutbox {
+  /** 솔로에서는 꺼 둔다. 켜면 아래 배열들이 차기 시작한다 */
+  enabled = false;
+
+  hits: NetHit[] = [];
+  eatenBullets: number[] = [];
+  pickupTakes: number[] = [];
+
+  shots: NetShot[] = [];
+  zones: NetZone[] = [];
+  fx: FxEvent[] = [];
+
+  enemySpawns: NetEnemySpawn[] = [];
+  enemyDeaths: NetEnemyDeath[] = [];
+  enemyShots: NetShot[] = [];
+  enemyZones: NetZone[] = [];
+  strikes: NetStrike[] = [];
+  pickupSpawns: NetPickup[] = [];
+  pickupGone: Array<{ id: number; slot: number }> = [];
+  flockEvents: NetFlockEvent[] = [];
+
+  /** 보낸 뒤 부른다 */
+  clear(): void {
+    this.hits.length = 0;
+    this.eatenBullets.length = 0;
+    this.pickupTakes.length = 0;
+    this.shots.length = 0;
+    this.zones.length = 0;
+    this.fx.length = 0;
+    this.enemySpawns.length = 0;
+    this.enemyDeaths.length = 0;
+    this.enemyShots.length = 0;
+    this.enemyZones.length = 0;
+    this.strikes.length = 0;
+    this.pickupSpawns.length = 0;
+    this.pickupGone.length = 0;
+    this.flockEvents.length = 0;
+  }
+}

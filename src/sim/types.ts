@@ -676,6 +676,8 @@ export interface ShootSpec {
   ty?: number;
   /** true 면 스탯(피해·속도·사거리·관통)을 적용하지 않는다 */
   raw?: boolean;
+  /** 엔진이 채운다: 이 발사의 출처. modifyShot 훅이 "연장으로 쏜 것만" 같은 갈래를 탈 때 읽는다 */
+  source?: SourceRef;
 }
 
 /** 한 번에 여러 발. multishot 스탯이 count 에 더해진다. */
@@ -705,6 +707,8 @@ export interface HitSpec {
   noProc?: boolean;
   /** 치명타 확률 가산 */
   critAdd?: number;
+  /** 엔진이 채운다: 이 피해의 출처. modifyHit 훅이 읽는다 */
+  source?: SourceRef;
 }
 
 export interface ZoneSpec {
@@ -1570,6 +1574,30 @@ export interface AchievementDef extends Described {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type NodeKind = 'fight' | 'hunt' | 'event' | 'shop' | 'rest' | 'chest' | 'boss';
+
+/**
+ * 싸움 한 번의 주문서. 판 진행 층이 만들어 World.beginCombat 에 넘긴다.
+ * 배율은 깊이·경·인원수를 이미 곱한 값이다 — 엔진은 그대로 쓴다.
+ */
+export interface CombatSpec {
+  seed: number;
+  biomeId: string;
+  act: number;
+  /** 이 경 안에서 몇 번째 길목인가 (0부터). SpawnEntry.nodes 판정에 쓴다 */
+  nodeIndex: number;
+  kind: 'fight' | 'hunt' | 'boss';
+  objective: ObjectiveKind;
+  bossId?: string;
+  eliteId?: string;
+  hpMul: number;
+  damageMul: number;
+  speedMul: number;
+  /** 무리 하나에 쓰는 위협 예산 (SpawnEntry.cost 단위) */
+  budget: number;
+  mods: RunMods;
+  /** 판 전체에서 지나온 길목 수. AffixDef.minDepth 판정에 쓴다. 생략 시 (act − 1) × 8 + nodeIndex */
+  depth?: number;
+}
 
 export interface MapNode {
   id: number;

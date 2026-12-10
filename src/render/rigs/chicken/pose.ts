@@ -1,0 +1,426 @@
+/**
+ * 동작 → 자세. 순수한 계산만 있다(캔버스 없음) — 굽는 쪽과 바로 그리는 쪽이 같은 자세를 쓴다.
+ *
+ * 자세의 단위: 길이는 look.size 를 1 로 본 값, 각도는 rad.
+ * 화면 좌표(y 가 아래)에서 양의 회전은 시계 방향 = 오른쪽을 보는 닭이 앞으로 숙이는 쪽이다.
+ */
+import type { Anim, ChickenBody, ChickenLook } from '../../look';
+
+const TAU = Math.PI * 2;
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const smooth = (t: number): number => {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+};
+const outCubic = (t: number): number => 1 - (1 - clamp01(t)) ** 3;
+const outBack = (t: number): number => {
+  const u = clamp01(t) - 1;
+  return 1 + 2.4 * u * u * u + 1.4 * u * u;
+};
+const frac = (v: number): number => v - Math.floor(v);
+
+/** 동작별 구운 장 수 */
+export const ANIM_FRAMES: Readonly<Record<Anim, number>> = {
+  idle: 4,
+  walk: 8,
+  windup: 3,
+  attack: 3,
+  crow: 4,
+  stun: 4,
+  hurt: 2,
+  spawn: 5,
+  fly: 4,
+  burrow: 4,
+};
+
+export const ANIMS: readonly Anim[] = ['idle', 'walk', 'windup', 'attack', 'crow', 'stun', 'hurt', 'spawn', 'fly', 'burrow'];
+
+/** 등장 연출 길이(초) */
+export const SPAWN_TIME = 0.6;
+
+/** 가만히 있을 때의 장 순서. 한 칸 0.2초. 0 숨 들이쉼 · 1 내쉼 · 2 고개 까딱 · 3 눈 깜박 */
+const IDLE_STEPS = [0, 1, 1, 0, 0, 1, 2, 2, 2, 0, 3, 0] as const;
+const IDLE_STEP = 0.2;
+const IDLE_LOOP = IDLE_STEPS.length * IDLE_STEP;
+
+/** 걷기 한 바퀴(두 걸음)에 걸리는 시간. 뒤뚱거릴수록, 클수록 느리다 */
+export function walkPeriod(look: ChickenLook): number {
+  const gait = look.gait ?? 0.5;
+  const big = Math.min(1.9, Math.max(0.78, Math.pow(look.size / 30, 0.32)));
+  return lerp(0.72, 0.36, gait) * big;
+}
+
+/** 지금 보여 줄 장 번호 */
+export function animFrame(look: ChickenLook, anim: Anim, t: number): number {
+  const s = t > 0 ? t : 0;
+  switch (anim) {
+    case 'idle':
+      return IDLE_STEPS[Math.floor(frac(s / IDLE_LOOP) * IDLE_STEPS.length) % IDLE_STEPS.length]!;
+    case 'walk':
+      return Math.floor(frac(s / walkPeriod(look)) * 8) % 8;
+    case 'windup':
+      return s < 0.06 ? 0 : 1 + (Math.floor((s - 0.06) / 0.08) % 2);
+    case 'attack':
+      return s < 0.08 ? 0 : s < 0.2 ? 1 : 2;
+    case 'crow':
+      return Math.floor(s / 0.07) % 4;
+    case 'stun':
+      return Math.floor(s / 0.2) % 4;
+    case 'hurt':
+      return s < 0.07 ? 0 : 1;
+    case 'spawn':
+      return Math.min(4, Math.floor(s / 0.12));
+    case 'fly':
+      return Math.floor(s / 0.08) % 4;
+    case 'burrow':
+      return s < 0.12 ? 0 : s < 0.3 ? 1 : 2 + (Math.floor((s - 0.3) / 0.22) % 2);
+  }
+}
+
+/** 그 장을 구울 때 쓰는 대표 시각 */
+export function frameTime(look: ChickenLook, anim: Anim, frame: number): number {
+  switch (anim) {
+    case 'idle':
+      return [0, 0.4, 1.5, 2.08][frame] ?? 0;
+    case 'walk':
+      return (frame / 8) * walkPeriod(look);
+    case 'windup':
+      return [0.03, 0.1, 0.18][frame] ?? 0.1;
+    case 'attack':
+      return [0.05, 0.13, 0.3][frame] ?? 0.3;
+    case 'crow':
+      return 0.3 + frame * 0.07;
+    case 'stun':
+      return frame * 0.2;
+    case 'hurt':
+      return [0.03, 0.13][frame] ?? 0.13;
+    case 'spawn':
+      return [0.03, 0.15, 0.27, 0.39, 0.57][frame] ?? 0.57;
+    case 'fly':
+      return frame * 0.08;
+    case 'burrow':
+      return [0.06, 0.2, 0.41, 0.63][frame] ?? 0.41;
+  }
+}
+
+export type EyeState = 'open' | 'blink' | 'cross' | 'wide' | 'narrow' | 'wince';
+
+export interface Pose {
+  anim: Anim;
+  /** 흐른 시간(초). 불꽃·넋 꼬리처럼 저절로 움직이는 것에 쓴다 */
+  t: number;
+  /** 온몸을 들어 올린다(음수 = 위) */
+  rootY: number;
+  /** 발을 축으로 온몸을 돌린다 */
+  rot: number;
+  /** 발을 축으로 온몸을 늘이고 줄인다 */
+  sx: number;
+  sy: number;
+  /** 땅에 묻힌 정도 0..1 */
+  sink: number;
+  /** 흙이 튀는 정도 0..1 */
+  dirt: number;
+  /** 좌우 떨림 */
+  shake: number;
+  bodyX: number;
+  bodyY: number;
+  /** 몸 기울기. 양수 = 앞으로 숙인다 */
+  pitch: number;
+  headX: number;
+  headY: number;
+  /** 양수 = 부리가 아래로 */
+  headRot: number;
+  /** 부리 벌림 0..1 */
+  beak: number;
+  /** 볏이 서는 정도(1 = 평소) */
+  comb: number;
+  /** 꼬리 들기(rad) */
+  tail: number;
+  /** -0.4 축 늘어짐 · 0 접음 · 1 활짝 */
+  wing: number;
+  /** 걸음 위상 0..1, 서 있으면 -1 */
+  walk: number;
+  stride: number;
+  /** 다리 벌림 */
+  splay: number;
+  /** 웅크림 0..1 */
+  crouch: number;
+  /** 다리 접어 올림 0..1 */
+  tuck: number;
+  eye: EyeState;
+  /** 멱(턱볏) 부풀기(1 = 평소) */
+  wattle: number;
+  /** 모이주머니 부풀기 0..1 */
+  puff: number;
+  /** 긴장 표시 0..1 (전조) */
+  alert: number;
+  /** 울음 세기 0..1 */
+  cry: number;
+  /** 등장 방식 진행도: 떨어지는 중이면 1 → 0 */
+  drop: number;
+}
+
+export function restPose(anim: Anim, t: number): Pose {
+  return {
+    anim,
+    t,
+    rootY: 0,
+    rot: 0,
+    sx: 1,
+    sy: 1,
+    sink: 0,
+    dirt: 0,
+    shake: 0,
+    bodyX: 0,
+    bodyY: 0,
+    pitch: 0,
+    headX: 0,
+    headY: 0,
+    headRot: 0,
+    beak: 0,
+    comb: 1,
+    tail: 0,
+    wing: 0,
+    walk: -1,
+    stride: 0,
+    splay: 0,
+    crouch: 0,
+    tuck: 0,
+    eye: 'open',
+    wattle: 1,
+    puff: 0,
+    alert: 0,
+    cry: 0,
+    drop: 0,
+  };
+}
+
+/** 등장하는 법이 몸에 따라 다르다 */
+export type SpawnStyle = 'emerge' | 'drop' | 'fade';
+export function spawnStyle(body: ChickenBody): SpawnStyle {
+  if (body === 'ghost') return 'fade';
+  if (body === 'egg' || body === 'head') return 'drop';
+  return 'emerge';
+}
+
+/** 떠 있는 몸인가(다리가 없다) */
+export const hovers = (body: ChickenBody): boolean => body === 'ghost' || body === 'head';
+
+export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: number): Pose {
+  const t = time > 0 ? time : 0;
+  const p = restPose(anim, t);
+  const gait = look.gait ?? 0.5;
+
+  switch (anim) {
+    case 'idle': {
+      const u = t % IDLE_LOOP;
+      const jerk = smooth((u - 1.2) / 0.05) * (1 - smooth((u - 1.76) / 0.05));
+      // 고개를 까딱하는 동안은 숨을 멈춘다
+      const breath = (0.5 - 0.5 * Math.cos((u / 0.8) * TAU)) * (1 - jerk);
+      p.sy = 1 - 0.022 * breath;
+      p.sx = 1 + 0.012 * breath;
+      p.headY = 0.012 * breath + 0.02 * jerk;
+      p.headX = 0.045 * jerk;
+      p.headRot = 0.26 * jerk;
+      p.tail = -0.05 * breath + 0.12 * jerk;
+      p.wattle = 1;
+      if (u >= 2.0 && u < 2.17) p.eye = 'blink';
+      break;
+    }
+
+    case 'walk': {
+      const ph = frac(t / walkPeriod(look));
+      p.walk = ph;
+      p.stride = 1;
+      const waddle = 1 - gait;
+      // 디딜 때 몸이 내려앉는다(한 바퀴에 두 번)
+      p.bodyY = (0.014 + 0.016 * waddle) * Math.cos(ph * 2 * TAU);
+      p.rot = 0.075 * waddle * Math.sin(ph * TAU);
+      p.pitch = 0.1 * gait;
+      // 닭은 머리부터 간다: 머리가 제자리에 버티다가 한 걸음마다 앞으로 튄다
+      const s = frac(ph * 2 + 0.2);
+      const amp = lerp(0.12, 0.075, gait);
+      p.headX = s < 0.72 ? amp * (0.5 - s / 0.72) : amp * (-0.5 + outCubic((s - 0.72) / 0.28));
+      p.headY = 0.012 * Math.sin(s * TAU);
+      p.headRot = 0.05 * Math.sin(s * TAU);
+      p.tail = 0.09 * Math.sin(ph * 2 * TAU + 1.2);
+      p.wing = 0.03 * waddle * Math.sin(ph * 2 * TAU);
+      break;
+    }
+
+    case 'windup': {
+      const k = outBack(t / 0.09);
+      const hold = t > 0.06 ? 1 : 0;
+      const tremble = hold * Math.sign(Math.sin(((t - 0.06) / 0.16) * TAU) || 1);
+      p.crouch = 0.9 * k;
+      p.bodyX = -0.075 * k;
+      p.pitch = -0.1 * k;
+      p.sy = 1 - 0.1 * k;
+      p.sx = 1 + 0.09 * k;
+      p.headX = -0.17 * k;
+      p.headY = 0.075 * k;
+      p.headRot = 0.18 * k;
+      p.comb = 1 + 0.6 * k;
+      p.tail = 0.6 * k;
+      p.wing = 0.24 * k;
+      p.eye = 'narrow';
+      p.alert = clamp01(k);
+      p.shake = 0.012 * tremble;
+      p.wattle = 1 + 0.15 * k;
+      break;
+    }
+
+    case 'attack': {
+      // 내지르고(0.05) → 찍고(0.13) → 돌아온다(0.36)
+      const a = smooth(t / 0.05);
+      const b = smooth((t - 0.07) / 0.06);
+      const c = smooth((t - 0.17) / 0.19);
+      const out = a * (1 - c);
+      p.walk = 0.56;
+      p.stride = 1.25 * out;
+      p.bodyX = lerp(0.21, 0.15, b) * out;
+      p.pitch = lerp(0.24, 0.3, b) * out;
+      p.sx = 1 + 0.14 * out * (1 - b * 0.5);
+      p.sy = 1 - 0.1 * out * (1 - b * 0.5);
+      p.headX = lerp(0.2, 0.25, b) * out;
+      p.headY = lerp(0.06, 0.2, b) * out;
+      p.headRot = lerp(0.3, 0.62, b) * out;
+      p.beak = 0.75 * a * (1 - b);
+      p.comb = 1 + 0.2 * out;
+      p.tail = -0.38 * out;
+      p.wing = 0.4 * out;
+      p.eye = c < 0.5 ? 'narrow' : 'open';
+      break;
+    }
+
+    case 'crow': {
+      const c = clamp01(charge ?? 0.6);
+      const k = outCubic(t / 0.2);
+      p.cry = c * k;
+      p.pitch = -(0.28 + 0.14 * c) * k;
+      p.bodyY = -0.02 * k;
+      p.headX = -0.1 * k;
+      p.headY = -(0.05 + 0.05 * c) * k;
+      p.headRot = -(0.72 + 0.4 * c) * k;
+      p.beak = (0.7 + 0.3 * c) * k;
+      p.wattle = 1 + (0.45 + 0.75 * c) * k;
+      p.puff = (0.45 + 0.55 * c) * k;
+      p.comb = 1 + (0.3 + 0.25 * c) * k;
+      p.tail = 0.38 * k;
+      p.wing = (0.1 + 0.12 * c) * k;
+      p.eye = c > 0.75 ? 'wide' : 'open';
+      // 온몸이 떤다. 0.07초마다 한 번씩 자리가 바뀐다
+      const q = Math.floor(t / 0.07) % 4;
+      const amp = (0.006 + 0.016 * c) * k;
+      p.shake = amp * [1, -0.6, 0.7, -1][q]!;
+      p.sy = 1 + amp * 1.6 * [0.6, -0.4, 1, -0.2][q]!;
+      break;
+    }
+
+    case 'stun': {
+      const w = (t / 0.8) * TAU;
+      p.rot = 0.11 * Math.sin(w);
+      p.splay = 0.6;
+      p.crouch = 0.25;
+      p.headY = 0.07;
+      p.headX = 0.035 * Math.sin(w + 1.1);
+      p.headRot = 0.34 * Math.sin(w * 2 + 0.6) + 0.15;
+      p.beak = 0.3;
+      p.wing = -0.35;
+      p.comb = 0.72;
+      p.tail = -0.3;
+      p.eye = 'cross';
+      break;
+    }
+
+    case 'hurt': {
+      const hit = 1 - smooth((t - 0.04) / 0.05);
+      const back = smooth((t - 0.05) / 0.05) * (1 - smooth((t - 0.14) / 0.14));
+      p.sx = 1 + 0.24 * hit - 0.08 * back;
+      p.sy = 1 - 0.27 * hit + 0.1 * back;
+      p.rot = -0.17 * hit - 0.05 * back;
+      p.rootY = -0.04 * back;
+      p.headX = -0.09 * hit;
+      p.headY = 0.05 * hit;
+      p.headRot = -0.25 * hit;
+      p.beak = 0.55 * hit + 0.15 * back;
+      p.comb = 1 - 0.3 * hit;
+      p.wing = 0.35 * hit + 0.15 * back;
+      p.tail = 0.3 * hit;
+      p.eye = hit > 0.5 ? 'wince' : back > 0.2 ? 'wide' : 'open';
+      break;
+    }
+
+    case 'spawn': {
+      const style = spawnStyle(look.body);
+      if (style === 'emerge') {
+        // 흙을 뚫고(0.3) → 튀어 오르고(0.15) → 내려앉는다(0.15)
+        const up = outCubic(t / 0.28);
+        const hop = t > 0.28 && t < 0.44 ? Math.sin(((t - 0.28) / 0.16) * Math.PI) : 0;
+        const land = smooth((t - 0.42) / 0.05) * (1 - smooth((t - 0.48) / 0.1));
+        p.sink = 1 - up;
+        p.dirt = Math.max(1 - smooth((t - 0.2) / 0.22), 0);
+        p.rootY = -0.15 * hop;
+        p.sy = 1 + 0.12 * hop - 0.13 * land;
+        p.sx = 1 - 0.07 * hop + 0.1 * land;
+        p.wing = 0.75 * hop + 0.2 * land;
+        p.comb = 1 + 0.25 * hop;
+        p.tail = 0.3 * hop;
+        p.shake = t < 0.28 ? 0.01 * Math.sin(t * 90) : 0;
+        p.eye = t < 0.3 ? 'wide' : 'open';
+        p.crouch = 0.5 * land;
+      } else if (style === 'drop') {
+        // 위에서 떨어져(0.3) → 납작해졌다가(0.1) → 선다
+        const fall = clamp01(t / 0.3);
+        const land = smooth((t - 0.29) / 0.03) * (1 - smooth((t - 0.36) / 0.14));
+        const rebound = t > 0.42 && t < 0.56 ? Math.sin(((t - 0.42) / 0.14) * Math.PI) : 0;
+        p.drop = 1 - fall * fall;
+        p.rootY = -1.5 * p.drop - 0.05 * rebound;
+        p.sy = 1 + 0.16 * (1 - fall) * (t < 0.3 ? 1 : 0) - 0.26 * land + 0.05 * rebound;
+        p.sx = 1 - 0.1 * (1 - fall) * (t < 0.3 ? 1 : 0) + 0.22 * land - 0.03 * rebound;
+        p.dirt = land * 0.6;
+        p.tuck = t < 0.34 ? 1 : 1 - smooth((t - 0.34) / 0.08);
+        p.eye = t < 0.4 ? 'wide' : 'open';
+      } else {
+        // 넋은 가는 연기에서 피어오른다
+        const k = outCubic(t / 0.45);
+        p.sx = lerp(0.25, 1, k);
+        p.sy = lerp(1.5, 1, k);
+        p.rootY = 0.25 * (1 - k);
+        p.eye = t < 0.35 ? 'blink' : 'open';
+      }
+      break;
+    }
+
+    case 'fly': {
+      const w = (t / 0.32) * TAU;
+      p.rootY = -0.34 + 0.035 * Math.sin(w + 0.9);
+      p.pitch = 0.16;
+      p.wing = 0.55 + 0.62 * Math.cos(w);
+      p.tuck = 1;
+      p.tail = -0.35 + 0.06 * Math.sin(w);
+      p.headX = 0.07;
+      p.headY = 0.02;
+      p.comb = 0.9;
+      break;
+    }
+
+    case 'burrow': {
+      const dig = smooth(t / 0.34);
+      const under = t > 0.3 ? 1 : 0;
+      const wig = under * Math.sin(((t - 0.3) / 0.44) * TAU);
+      p.sink = 0.9 * dig;
+      p.pitch = 0.32 * dig * (1 - dig) * 4 * 0.5;
+      p.dirt = under ? 0.25 + 0.15 * wig : 1;
+      p.shake = under ? 0.012 * wig : 0.014 * Math.sin(t * 80);
+      p.rot = under ? 0.05 * wig : 0;
+      p.wing = 0.3 * (1 - dig) * Math.abs(Math.sin(t * 40));
+      p.eye = 'narrow';
+      p.tail = 0.3 * dig;
+      p.comb = 1.1;
+      break;
+    }
+  }
+  return p;
+}

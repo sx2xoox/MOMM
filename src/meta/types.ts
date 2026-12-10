@@ -66,6 +66,10 @@ export interface CharMastery {
  *  최댓값      max: 로 시작하는 이름은 더하지 않고 더 큰 값만 남긴다.
  *              max:act(가장 멀리 간 경) · max:depthWon(이긴 가장 높은 깊이, 기본 깊이는 0) · max:endless(끝없는 밤 최고 길목 수)
  *              max:level · max:usurpChain · max:cardsHeld · max:noHitBoss(안 맞고 잡은 우두머리 수, 한 판)
+ *  굴이 적는 값 판 결과에 없어도 굴(src/meta)이 스스로 채운다. 업적·이야기 조건에 그대로 쓸 수 있다.
+ *              earned:feathers · earned:eggs(지금까지 번 것 전부, 업적 보상 포함)
+ *              max:account(밤눈 단계) · max:mastery(가장 높은 숙련) · max:mastery:<charId>
+ *              max:upgrades(한꺼번에 들고 있던 살림 단계 수) · max:seen(도감에 든 것의 수)
  */
 export type Counters = Record<string, number>;
 
@@ -115,11 +119,19 @@ export interface SaveData {
   /** 마지막으로 고른 출발 설정 */
   last: { charId: string; weaponId: string | null; depth: number; whims: string[] };
   run: SavedRun | null;
+  /**
+   * 굴이 혼자 쓰는 장부. 화면은 읽지 않는다.
+   *  feathers · eggs  살림에 실제로 낸 값 (값이 바뀐 뒤에도 낸 만큼 그대로 돌려주려고 적어 둔다)
+   *  play             addPlayTime 으로 이미 센 초 (판 결과의 playSeconds 와 겹쳐 세지 않으려고 적어 둔다)
+   */
+  ledger?: { feathers: number; eggs: number; play: number };
 }
 
 /** 결과 화면에 보여 줄, 한 판이 굴에 남긴 것 */
 export interface RunRewards {
+  /** 이번 결과로 늘어난 깃털 전부 (새로 달성한 업적의 보상 포함) */
   feathers: number;
+  /** 이번 결과로 늘어난 황금알 전부 (처음 잡은 우두머리의 알, 업적 보상 포함) */
   eggs: number;
   accountXp: number;
   levelBefore: number;
@@ -132,6 +144,10 @@ export interface RunRewards {
   lore: string[];
   masteryBefore: number;
   masteryAfter: number;
+  /** 이번에 처음 잡은 우두머리 id (하나에 황금알 1개가 eggs 에 들어 있다) */
+  firstKills?: string[];
+  /** 이번에 새로 고를 수 있게 된 가장 높은 깊이. 없으면 생략 */
+  depthOpened?: number;
 }
 
 /** 결과 화면용 요약에 쓰는 구성 */

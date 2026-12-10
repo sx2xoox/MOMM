@@ -1,0 +1,229 @@
+/**
+ * 엔진 안에서만 쓰는 엔티티 꼴. 읽기 모델(types.ts 의 Player/Enemy/…)에 시뮬레이션용 필드를 더한 것.
+ * 콘텐츠와 렌더러는 이 파일을 보지 않는다.
+ */
+import type { Rng } from '@/core/rng';
+import type {
+  AffixDef,
+  Ally,
+  AttackSpec,
+  CharacterDef,
+  Element,
+  Enemy,
+  Pickup,
+  Player,
+  Projectile,
+  Prop,
+  PropDef,
+  Script,
+  SourceRef,
+  StatMod,
+  StatusApply,
+  Zone,
+} from './types';
+import type { Stats } from './stats';
+import type { PlayerCtxImpl } from './ctx';
+import type { PlayerBuild } from './build';
+import type { BossRun } from './boss';
+
+// 밤손님 몸 크기 (types.ts 의 약속: 몸 12, 피격 5)
+export const PLAYER_RADIUS = 12;
+export const PLAYER_HURT_RADIUS = 5;
+/** 맞은 뒤 무적 시간 */
+export const HURT_IFRAMES = 0.6;
+/** 총구: 몸 중심에서 조준 방향으로 */
+export const MUZZLE_DIST = 18;
+
+export const MAX_HOOK_DEPTH = 6;
+
+// 닭의 행동 상태
+export const ST_MOVE = 0;
+export const ST_WINDUP = 1;
+export const ST_EXEC = 2;
+export const ST_RECOVER = 3;
+export const ST_CROW = 4;
+
+// 상태이상 비트 (Enemy.afflicted)
+export const SB_BURN = 1;
+export const SB_POISON = 2;
+export const SB_CHILL = 4;
+export const SB_FREEZE = 8;
+export const SB_SHOCK = 16;
+export const SB_CURSE = 32;
+export const SB_STUN = 64;
+export const SB_SLOW = 128;
+
+export interface SimPlayer extends Player {
+  stats: Stats;
+  rng: Rng;
+  charDef: CharacterDef;
+  build: PlayerBuild;
+  /** 출처별 숫자 기억 (ctx.counter). 판이 끝날 때까지 남는다 */
+  counters: Record<string, Record<string, number>>;
+  metaMods: StatMod[];
+  perks: string[];
+  /** 모으기 연장: 직전 틱에 발사를 누르고 있었는가 */
+  wasFiring: boolean;
+  dashDx: number;
+  dashDy: number;
+  dashSpeed: number;
+  /** 화상·중독 틱 누적 */
+  dotAcc: number;
+  /** 작은 회복을 모았다가 한 번에 연출 */
+  healShown: number;
+  statRev: number;
+  /** 이번 판에 쓴 되살아나기 횟수 */
+  revivesUsed: number;
+  /** 마지막으로 나를 때린 닭의 정의 id */
+  lastAttacker: string | null;
+  /** 장판에서 받은 둔화 (틱마다 다시 걸린다) */
+  zoneSlow: number;
+  zoneSlowT: number;
+}
+
+export interface Flock {
+  id: number;
+  /** 서열 순 (0 이 가장 높다). 죽은 닭도 남아 있다 */
+  members: SimEnemy[];
+  /** 이 무리에서 대장이 쓰러진 횟수 */
+  usurps: number;
+  /** 다음 대장이 서기까지 남은 시간. 음수 = 예정 없음 */
+  promoteT: number;
+  alive: number;
+}
+
+export interface SimEnemy extends Enemy {
+  mass: number;
+  /** 배율을 다 곱한 걸음 속도 */
+  baseSpeed: number;
+  /** 수식어가 주는 피해 배율 (길목 위협 배율과 별개) */
+  dmgMul: number;
+  /** 이번 틱의 이동 의도 (속도) */
+  wantX: number;
+  wantY: number;
+  /** 돌진·도약의 순간 속도 */
+  ix: number;
+  iy: number;
+  attacks: readonly AttackSpec[] | null;
+  cds: number[];
+  state: number;
+  stateT: number;
+  atk: number;
+  atkAngle: number;
+  atkX: number;
+  atkY: number;
+  /** 이번 공격에 이미 맞은 밤손님 (슬롯 비트) */
+  atkHit: number;
+  /** 도약 시작점 */
+  fromX: number;
+  fromY: number;
+  script: Script | null;
+  scriptWait: number;
+  teleZone: SimZone | null;
+  touchCd: number;
+  /** 걸려 있는 상태이상 (SB_* 비트) */
+  afflicted: number;
+  burnAcc: number;
+  poisonAcc: number;
+  chillImmune: number;
+  /** 울음에 북돋워진 남은 시간·배율 */
+  buffT: number;
+  buffMul: number;
+  /** 개체마다 다른 위상 (흔들림·엇박) */
+  phase: number;
+  moveT: number;
+  moveA: number;
+  moveS: number;
+  avoidT: number;
+  avoidDir: number;
+  sepX: number;
+  sepY: number;
+  /** 울음을 모으는 중 */
+  crowing: boolean;
+  crowRate: number;
+  crowRadius: number;
+  crowDamage: number;
+  crowBuff: number;
+  /** 울음 끊기 길목의 표적 */
+  crier: boolean;
+  /** 0 보다 크면 달아나는 중. 0 이 되면 사라진다 */
+  fleeT: number;
+  affixDefs: AffixDef[];
+  bossRun: BossRun | null;
+  lastHitSlot: number;
+  flock: Flock | null;
+  /** 돌고 있는 탄막 무늬 수 */
+  emitting: number;
+  /** 소환한 닭 수 세기용: 누가 불렀나 */
+  summonerId: number;
+}
+
+export interface SimProjectile extends Projectile {
+  /** 출발점 (lob), 기준선 위의 위치 (sine) */
+  sx: number;
+  sy: number;
+  bx: number;
+  by: number;
+  /** 처음 속도 */
+  speed0: number;
+  /** lob 의 체공 시간 */
+  airtime: number;
+  /** hitIds 와 짝: 맞힌 때의 age */
+  hitAt: number[];
+  /** 쏜 출처의 손잡이 (이 기기의 밤손님 탄일 때만) */
+  ctx: PlayerCtxImpl | null;
+  /** onHit/onCrit 을 부르지 않는다 */
+  noProc: boolean;
+  /** homing: 쫓는 대상 id, 다음에 다시 찾을 age */
+  homeId: number;
+  homeAt: number;
+  /** 크기 배율이 곱해지기 전의 정의 반지름 대비 배율 */
+  size: number;
+}
+
+export interface SimZone extends Zone {
+  damage: number;
+  element: Element;
+  status: StatusApply[] | null;
+  knockback: number;
+  tickEvery: number;
+  tickAcc: number;
+  follow: boolean;
+  grow: number;
+  pull: number;
+  slow: number;
+  source: SourceRef;
+  ctx: PlayerCtxImpl | null;
+  noProc: boolean;
+  /** 한 번 터지는 장판이 이미 터졌는가 */
+  burst: boolean;
+  /** 터진 뒤 연출만 남기는 시간 */
+  linger: number;
+  /** 이미 훑고 지나간 밤손님 (슬롯 비트). 거짓 새벽의 고리 */
+  swept: number;
+  sweep: boolean;
+  /** 당김·둔화 적용 누적 */
+  fieldAcc: number;
+  /** 따라다닐 닭 (team 1, follow) */
+  anchor: SimEnemy | null;
+  /** 닭 장판의 가해자 정의 id */
+  attacker: string | null;
+}
+
+export interface SimPickup extends Pickup {
+  vx: number;
+  vy: number;
+  /** 끌려오는 속도 */
+  pull: number;
+}
+
+export interface SimAlly extends Ally {
+  ctx: PlayerCtxImpl;
+  noProc: boolean;
+}
+
+export interface SimProp extends Prop {
+  def: PropDef;
+  rect: boolean;
+  destructible: boolean;
+}

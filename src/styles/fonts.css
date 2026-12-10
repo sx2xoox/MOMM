@@ -1,0 +1,39 @@
+/*
+ * 글꼴 파일은 `npm run fonts` 가 public/fonts/ 에 만든다(쓰인 글자만 담은 부분집합).
+ * 없는 글자는 --font-* 스택의 다음 글꼴로 넘어간다.
+ */
+@font-face {
+  font-family: 'Cheotdak Display';
+  font-weight: 900;
+  font-style: normal;
+  font-display: block;
+  src: url('/fonts/display-900.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Cheotdak Read';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/read-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Cheotdak Read';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/read-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Cheotdak UI';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/ui-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Cheotdak UI';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/ui-600.woff2') format('woff2');
+}
