@@ -11,7 +11,7 @@ import type { PropRig } from '@/render/rigs/api';
 import { allyRigs, creatureRigs, heldRigs, propRigs } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
 import { CAST } from '../cast';
-import { guestAt, poseAt, pulse } from '../guests';
+import { guestAt, lazy, poseAt, pulse } from '../guests';
 import { cap, makeStage, shadow, shadowRadius } from '../lib';
 import type { GallerySection } from '../lib';
 
@@ -192,7 +192,7 @@ export const section: GallerySection = {
     }
     items.sort((a, b) => a.y - b.y);
 
-    return (t) => {
+    return lazy(s, (t) => {
       const { g } = s;
       g.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       g.fillStyle = P.night;
@@ -214,6 +214,6 @@ export const section: GallerySection = {
         g.fill();
       }
       for (const it of items) it.draw(g, t);
-    };
+    });
   },
 };

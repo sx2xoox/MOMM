@@ -75,7 +75,10 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
 
   if (!narrow) {
     // 화면이 클수록 같이 커진다(게임 화면도 높이에 맞춰 커진다)
-    const u = scale * clamp(Math.min(w / 1180, h / 720), 0.8, 1.7);
+    let u = scale * clamp(Math.min(w / 1180, h / 720), 0.8, 1.7);
+    // 낮은 화면(휴대폰 가로): 위에 쌓이는 것들이 한가운데까지 내려오지 않게 줄인다
+    const stack = (opts.boss ? 62 : 0) + (opts.tall ? 62 : 32) + 20;
+    u = Math.min(u, (h * 0.3 - m) / stack);
     const xpH = Math.max(3, Math.round(4 * u));
     // 낟알 줄과 아래 칸들 사이: 단계 숫자표가 들어갈 틈
     const foot = Math.round(Math.max(m, 20 * u));
@@ -130,57 +133,64 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     return { mode: 'wide', u, margin: m, health, dash, weapon, skills, active, coins, xp: rect(0, h - xpH, w, xpH), level, objective, timer, bossBar, coop, arrows, centre };
   }
 
-  // 좁은 화면: 위에서부터 목표 → 우두머리 자리 → 체력·엽전 → 연장·재주
-  const u = scale * clamp(w / 400, 0.85, 1.15);
-  const xpH = Math.max(3, Math.round(4 * u));
-  const inner = w - m * 2;
-  let y = m;
+  const narrowAt = (u: number): { lay: HudLayout; bottom: number } => {
+    // 좁은 화면: 위에서부터 목표 → 우두머리 자리 → 체력·엽전 → 연장·재주
+    const xpH = Math.max(3, Math.round(4 * u));
+    const inner = w - m * 2;
+    let y = m;
 
-  const bossBar = rect(m, y, inner, Math.round(42 * u));
-  if (opts.boss) y += bossBar.h + Math.round(6 * u);
+    const bossBar = rect(m, y, inner, Math.round(42 * u));
+    if (opts.boss) y += bossBar.h + Math.round(6 * u);
 
-  const objW = Math.round(Math.min(inner, (opts.tall ? 260 : 210) * u));
-  const objH = Math.round((opts.tall ? 56 : 28) * u);
-  const objective = rect(Math.round((w - objW) / 2), y, objW, objH);
-  y += objH + Math.round(4 * u);
-  const timer = rect(objective.x, y, objective.w, Math.round(14 * u));
-  y += timer.h + Math.round(6 * u);
+    const objW = Math.round(Math.min(inner, (opts.tall ? 260 : 210) * u));
+    const objH = Math.round((opts.tall ? 56 : 28) * u);
+    const objective = rect(Math.round((w - objW) / 2), y, objW, objH);
+    y += objH + Math.round(4 * u);
+    const timer = rect(objective.x, y, objective.w, Math.round(14 * u));
+    y += timer.h + Math.round(6 * u);
 
-  const coinW = Math.round(78 * u);
-  const healthH = Math.round(26 * u);
-  const healthW = Math.round(Math.min(200 * u, inner - coinW - 70 * u));
-  const health = rect(m, y, healthW, healthH);
-  const dash = rect(health.x + health.w + Math.round(8 * u), y + Math.round(4 * u), Math.round(62 * u), Math.round(18 * u));
-  const coins = rect(w - m - coinW, y + Math.round((healthH - 22 * u) / 2), coinW, Math.round(22 * u));
-  y += healthH + Math.round(8 * u);
+    const coinW = Math.round(78 * u);
+    const healthH = Math.round(26 * u);
+    const healthW = Math.round(Math.min(200 * u, inner - coinW - 70 * u));
+    const health = rect(m, y, healthW, healthH);
+    const dash = rect(health.x + health.w + Math.round(8 * u), y + Math.round(4 * u), Math.round(62 * u), Math.round(18 * u));
+    const coins = rect(w - m - coinW, y + Math.round((healthH - 22 * u) / 2), coinW, Math.round(22 * u));
+    y += healthH + Math.round(8 * u);
 
-  const gap = Math.round(5 * u);
-  const sep = Math.round(10 * u);
-  // 여섯 칸이 한 줄에 들어가게 칸을 줄인다
-  const tile = Math.floor(Math.min(40 * u, (inner - 5 * gap - sep) / 6.15));
-  const big = Math.round(tile * 1.15);
-  let x = m;
-  const weapon = rect(x, y, big, big);
-  x += big + gap;
-  const skills: Rect[] = [];
-  for (let i = 0; i < 4; i++) {
-    skills.push(rect(x, y + big - tile, tile, tile));
-    x += tile + gap;
-  }
-  x += sep - gap;
-  const active = rect(x, y + big - tile, tile, tile);
-  y += big + Math.round(8 * u);
+    const gap = Math.round(5 * u);
+    const sep = Math.round(10 * u);
+    // 여섯 칸이 한 줄에 들어가게 칸을 줄인다
+    const tile = Math.floor(Math.min(40 * u, (inner - 5 * gap - sep) / 6.15));
+    const big = Math.round(tile * 1.15);
+    let x = m;
+    const weapon = rect(x, y, big, big);
+    x += big + gap;
+    const skills: Rect[] = [];
+    for (let i = 0; i < 4; i++) {
+      skills.push(rect(x, y + big - tile, tile, tile));
+      x += tile + gap;
+    }
+    x += sep - gap;
+    const active = rect(x, y + big - tile, tile, tile);
+    y += big + Math.round(8 * u);
 
-  const coop: Rect[] = [];
-  const tagW = Math.round(Math.min(120 * u, inner / 3 - 6 * u));
-  const tagH = Math.round(20 * u);
-  for (let i = 0; i < coopN; i++) coop.push(rect(m + i * (tagW + Math.round(6 * u)), y, tagW, tagH));
-  if (coopN > 0) y += tagH + Math.round(8 * u);
+    const coop: Rect[] = [];
+    const tagW = Math.round(Math.min(120 * u, inner / 3 - 6 * u));
+    const tagH = Math.round(20 * u);
+    for (let i = 0; i < coopN; i++) coop.push(rect(m + i * (tagW + Math.round(6 * u)), y, tagW, tagH));
+    if (coopN > 0) y += tagH + Math.round(8 * u);
 
-  const level = rect(m, h - xpH - Math.round(18 * u), Math.round(36 * u), Math.round(18 * u));
-  const inset = Math.round(26 * u);
-  const top = y + Math.round(8 * u);
-  const arrows = rect(inset, top, w - inset * 2, Math.max(40, h - xpH - Math.round(36 * u) - top));
-  const centre = rect(w * 0.2, h * 0.36, w * 0.6, h * 0.34);
-  return { mode: 'narrow', u, margin: m, health, dash, weapon, skills, active, coins, xp: rect(0, h - xpH, w, xpH), level, objective, timer, bossBar, coop, arrows, centre };
+    const level = rect(m, h - xpH - Math.round(18 * u), Math.round(36 * u), Math.round(18 * u));
+    const inset = Math.round(26 * u);
+    const top = y + Math.round(8 * u);
+    const arrows = rect(inset, top, w - inset * 2, Math.max(40, h - xpH - Math.round(36 * u) - top));
+    const centre = rect(w * 0.2, h * 0.36, w * 0.6, h * 0.34);
+    return { lay: { mode: 'narrow', u, margin: m, health, dash, weapon, skills, active, coins, xp: rect(0, h - xpH, w, xpH), level, objective, timer, bossBar, coop, arrows, centre }, bottom: y };
+  };
+  const u0 = scale * clamp(w / 400, 0.85, 1.15);
+  const first = narrowAt(u0);
+  // 위 띠가 화면의 3분의 1을 넘으면 통째로 줄인다(글씨 배율을 키운 작은 휴대폰)
+  const limit = h * 0.34;
+  if (first.bottom <= limit) return first.lay;
+  return narrowAt(Math.max(u0 * 0.6, (u0 * (limit - m)) / (first.bottom - m))).lay;
 }

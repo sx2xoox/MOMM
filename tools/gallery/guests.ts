@@ -6,6 +6,7 @@
 import type { CreaturePose } from '@/render/look';
 import type { CreatureRig, HeldRig } from '@/render/rigs/api';
 import { kit } from '@/render/rigs/kit';
+import type { Stage } from './lib';
 
 export const GUESTS: readonly { id: string; name: string }[] = [
   { id: 'jokjebi', name: '족제비' },
@@ -112,4 +113,23 @@ export function guestAt(g: CanvasRenderingContext2D, rig: CreatureRig, held: Hel
 export function pulse(t: number, period: number, length: number): number {
   const u = (t % period) / length;
   return u >= 1 ? 0 : 1 - u;
+}
+
+/**
+ * 그리기를 아낀다: 같은 시각(멈춤, ?t=)은 다시 그리지 않고, 화면 밖에 있는 장은 건너뛴다.
+ * 벡터 그림을 매 프레임 수백 장 그리는 장들이 한 쪽에 모이면 미리보기 전체가 굼떠지기 때문이다.
+ */
+export function lazy(stage: Stage, paint: (t: number) => void): (t: number) => void {
+  let last = Number.NaN;
+  let painted = false;
+  return (t) => {
+    if (t === last) return;
+    if (painted) {
+      const r = stage.canvas.getBoundingClientRect();
+      if (r.bottom < -120 || r.top > window.innerHeight + 120) return;
+    }
+    last = t;
+    painted = true;
+    paint(t);
+  };
 }

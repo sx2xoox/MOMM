@@ -2,12 +2,12 @@
 import { propRigs } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
 import type { PropRig } from '@/render/rigs/api';
-import { PROPS } from '../guests';
+import { PROPS, lazy } from '../guests';
 import { cap, makeStage, wipe } from '../lib';
 import type { GallerySection, Stage } from '../lib';
 
 const ZOOM = 1.5;
-const W = 1290;
+const W = 1330;
 const PAD = 16;
 
 interface Slot {
@@ -65,7 +65,7 @@ export const section: GallerySection = {
     for (const l of labels) cap(stage, l.text, l.x, l.y, 'center');
     cap(stage, '실제 크기 · 종이 위', 10, gridH + 6, 'ink');
 
-    return (t) => {
+    return lazy(stage, (t) => {
       const { g } = stage;
       wipe(stage, [0, gridH, W, stripH]);
       for (const s of slots) {
@@ -90,7 +90,7 @@ export const section: GallerySection = {
         g.restore();
       }
       // 종이 위, 실제 크기
-      let px = 40;
+      let px = 22;
       PROPS.forEach((p, i) => {
         const rig = propRigs[p.id];
         if (!rig) return;
@@ -100,8 +100,8 @@ export const section: GallerySection = {
         propShadow(g, rig, true);
         rig.draw(g, kit, (i % 6) + 1, 0);
         g.restore();
-        px += rig.w * 0.5 + 14;
+        px += rig.w * 0.5 + 6;
       });
-    };
+    });
   },
 };

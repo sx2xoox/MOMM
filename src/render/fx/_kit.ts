@@ -3,7 +3,7 @@
  * (주문서를 하나 두고 값만 바꿔 쓴다 — 한 판에 수천 번 불린다).
  */
 import type { Color } from '../look';
-import { lightOf, mix, P } from '../palette';
+import { mix, P } from '../palette';
 import { secondTone, type BurstSpec } from '../particles';
 import type { FxApi } from './registry';
 
@@ -13,12 +13,12 @@ export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo
 
 const plumes = new Map<Color, readonly Color[]>();
 
-/** 한 마리의 깃 색: 몸빛 둘에 그늘진 깃 하나, 볕 든 깃 하나 */
+/** 한 마리의 깃 색: 몸빛 둘에 그늘진 깃 하나 (색이 늘면 구워 둘 깃털 판도 는다) */
 export function plumage(body: Color): readonly Color[] {
   let t = plumes.get(body);
   if (!t) {
     if (plumes.size > 200) plumes.clear();
-    t = [body, body, secondTone(body, 0.36), lightOf(body, 0.2)];
+    t = [body, body, secondTone(body, 0.36)];
     plumes.set(body, t);
   }
   return t;

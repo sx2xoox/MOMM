@@ -406,7 +406,7 @@ input.onMenu(onMenuEvent);
 
 // 화면의 길잡이가 하는 일을 흉내 낸다: 화살표와 Esc 는 화면이 직접 받는다
 window.addEventListener('keydown', (ev) => {
-  if (!menuOpen) return;
+  if (!menuOpen || ev.defaultPrevented) return;
   const dirs: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const d = dirs[ev.key];
   if (d) {

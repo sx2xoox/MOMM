@@ -75,20 +75,23 @@ const newCrows = (): Map<number, Crow> => new Map<number, Crow>();
 const DAWN_TONES: readonly Color[] = [P.dawn, P.dawn, P.persimmon, P.dawnHot];
 const moteSpeed: Range = [0, 0];
 const moteLife: Range = [0, 0];
-const MOTE_IN: BurstSpec = { speed: moteSpeed, life: moteLife, angle: 0, spread: 0, drag: 0, z: [15, 15], size: [1.8, 3], color: DAWN_TONES };
+const PULL = 2.4;
+const MOTE_IN: BurstSpec = { speed: moteSpeed, life: moteLife, angle: 0, spread: 0, drag: -PULL, z: [15, 15], color: DAWN_TONES };
 
-/** 볕 한 점이 닭의 부리로 빨려든다 */
+/** 볕 한 줄기가 닭의 부리로 빨려든다: 갈수록 빨라진다 */
 function inhale(fx: FxApi, c: Crow): void {
   const th = fx.rng.angle();
-  const d = c.r * fx.rng.range(0.3, 0.85);
+  const d = c.r * fx.rng.range(0.35, 0.9);
   const ox = Math.cos(th) * d;
   const oy = Math.sin(th) * d * 0.8;
-  const life = fx.rng.range(0.4, 0.62);
-  const v = (Math.hypot(ox, oy) / life) * 0.94;
+  const life = fx.rng.range(0.42, 0.66);
+  // 속도가 초당 PULL 배로 불어날 때, life 뒤에 부리에 닿는 처음 속도
+  const v = (Math.hypot(ox, oy) * PULL) / (Math.exp(PULL * life) - 1);
   moteSpeed[0] = moteSpeed[1] = v;
   moteLife[0] = moteLife[1] = life;
   MOTE_IN.angle = Math.atan2(-oy, -ox);
-  fx.burst('mote', c.x + ox, c.y + oy, 1, MOTE_IN);
+  // 줄기 셋에 점 하나: 줄기가 방향을 말하고 점이 빛을 남긴다
+  fx.burst(fx.rng.chance(0.25) ? 'mote' : 'spark', c.x + ox, c.y + oy, 1, MOTE_IN);
 }
 
 defineFx(
@@ -121,7 +124,7 @@ defineFx(
         breath = 0.62 - 0.3 * c.p;
         f.ring(c.x, c.y - 8, 14, P.dawn, { from: c.r * (0.34 + 0.2 * c.p), life: 0.42, dry: true, width: 2.5 });
       }
-      acc += dt * (12 + 34 * c.p) * (f.load > 0.7 ? 0.35 : 1);
+      acc += dt * (22 + 44 * c.p) * (f.load > 0.7 ? 0.35 : 1);
       while (acc >= 1) {
         acc -= 1;
         inhale(f, c);

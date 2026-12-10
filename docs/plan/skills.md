@@ -837,8 +837,8 @@
 | `bueongi` | 멀리 가는 바람 기운 | `yeonnalligi` | 물러나며 쏘는 밤손님 뒤에 줄이 놓인다 |
 | `dokkaebi` | 내려찍는 재주 | `ttakjichigi` | 뒤집어 놓고 북으로 친다 |
 | `neoguri` | 아군을 부르는 재주 | `paengichigi` | 풀어 두면 혼자 도는 아군 |
-| `dukkeobi` | 독 기운 | `gonggi` | 독 구름을 까는 밤손님의 첫 구름 |
-| `horangi` | 불 기운 | `bulkkonnori` | 멀리서 크게 |
+| `dukkeobi` | 독 기운 | `gonggi` | 지나간 자리에 독을 남기는 밤손님에게 구름을 하나 더 얹는다 |
+| `horangi` | 불 기운 | `bulkkonnori` | 한 방을 모으는 사이를 불꽃이 메운다 |
 
 남는 열린 재주는 윷놀이와 제기차기다. 둘은 누구의 것도 아니어서 첫 고르기에 고루 나온다.
 

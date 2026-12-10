@@ -56,7 +56,7 @@ defineFx(
   (ev, fx) => {
     const s = ev.s ?? 1;
     const body = ev.c ?? P.henWhite;
-    const n = fx.count(clamp(Math.round(5 + s * 3 + fx.rng.next() * 3), 6, 14), 3);
+    const n = fx.count(clamp(Math.round(5 + s * 3 + fx.rng.next() * 3), 6, 14), 6);
     feathers(fx, ev.x, ev.y, n, body, s, 1, ev.a);
     // 볏 조각 하나: 깃 사이에 붉은 점이 섞여야 닭이다
     if (fx.rng.chance(0.45)) feathers(fx, ev.x, ev.y, 1, P.comb, s * 0.5, 1.2);
@@ -92,7 +92,7 @@ defineFx(
 // ── 터짐 ──
 const smokeSpeed: Range = [0, 0];
 const smokeSize: Range = [0, 0];
-const SMOKE: BurstSpec = { speed: smokeSpeed, size: smokeSize, life: [0.5, 0.95], z: [4, 16] };
+const SMOKE: BurstSpec = { speed: smokeSpeed, size: smokeSize, life: [0.5, 0.95], z: [4, 16], drag: 1.5, color: [P.inkSoft, P.inkSoft, P.ashDark] };
 
 defineFx(
   'explode',
@@ -102,12 +102,12 @@ defineFx(
     const c = ev.c ?? P.white;
     fx.ring(ev.x, ev.y, r, c, { hard: true, life: 0.28, width: Math.max(4, r * 0.1), from: r * 0.25 });
     fx.ring(ev.x, ev.y, r * 0.7, P.paperLit, { life: 0.2, width: Math.max(2, r * 0.05) });
-    smokeSpeed[0] = r * 0.3;
-    smokeSpeed[1] = r * 1.5;
-    smokeSize[0] = clamp(r * 0.1, 5, 16);
-    smokeSize[1] = clamp(r * 0.2, 8, 26);
-    SMOKE.scatter = r * 0.3;
-    fx.burst('smoke', ev.x, ev.y, fx.count(clamp(Math.round(r / 9), 5, 18), 3), SMOKE, P.inkSoft);
+    smokeSpeed[0] = r * 0.5;
+    smokeSpeed[1] = r * 1.8;
+    smokeSize[0] = clamp(r * 0.07, 4, 12);
+    smokeSize[1] = clamp(r * 0.15, 7, 20);
+    SMOKE.scatter = r * 0.35;
+    fx.burst('smoke', ev.x, ev.y, fx.count(clamp(Math.round(r / 11), 5, 14), 3), SMOKE);
     sparks(fx, ev.x, ev.y, fx.count(clamp(Math.round(r / 8), 6, 22), 3), c, clamp(r / 60, 0.8, 2.6));
     embers(fx, ev.x, ev.y, fx.count(clamp(Math.round(r / 14), 3, 14), 2), ev.c ?? P.paperLit, r / 40, r * 0.4);
     fx.decal(ev.x, ev.y, 'scorch', { size: clamp(r * 0.5, 14, 120) });

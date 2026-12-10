@@ -39,7 +39,6 @@ defineFx(
     // 조짐: 고리가 설 자리로 좁혀 들고, 깃이 먼저 내린다
     fx.ring(x, y, R * 0.6, P.paper, { from: R * 5, life: 0.8, dry: true, width: 4 });
     fx.ring(x, y, R * 0.5, P.vermilion, { from: R * 3.6, life: 0.66, width: 5, delay: 0.24 });
-    fx.decal(x, y, 'ink', { size: R * 1.4 });
     RAIN.scatter = R * 2.6;
     let acc = 0;
     fx.run(0.85, (_t, dt, f) => {
@@ -141,7 +140,7 @@ defineFx(
       f.ring(x, y, R * 3.4, P.white, { life: 0.3, width: 6 });
       impactLines(f, x, y, 14, R * 2.6, R * 4.6);
       for (let i = 0; i < PLUMES.length; i++) feathers(f, x, y, f.count(13, 5), PLUMES[i]!, 2.6, 2.2);
-      splat(f, x, y, R * 1.1, 10);
+      splat(f, x, y, 26, 10);
       for (let i = 0; i < 5; i++) {
         const a = f.rng.angle();
         const d = R * f.rng.range(1.1, 2.4);

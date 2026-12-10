@@ -73,8 +73,9 @@
 - **`ctx.hitCircle` 의 미는 방향은 밤손님 → 닭이다.** 한 점에서 바깥으로 밀어야 하면(호리병이 내뱉을 때, 떡메) 닭마다 `ctx.hit` 에 `dirX` · `dirY` 를 준다.
 - **`ctx.hitLine` 은 벽을 가리지 않는다.** 거문고의 줄은 벽과 소품을 지나간다. 그 연장의 맛으로 둔다.
 - **피해 0 인 장판.** 떡메 3단계의 눌어붙은 떡은 `damage: 0` 에 `slow` 만 건다. 엔진이 피해 0 틱을 조용히 넘긴다고 본다(패 설계서 §3 의 같은 가정).
-- **아군 정의.** 이 문서는 아군 셋(`heosuabi` · `geurimja` · `dukkeobi_saekki`)을 부른다. 재주 설계서가 같은 id 를 다르게 정하면 그쪽을 따르되 §7 의 최소 요구는 지킨다.
-- **시작 재주.** 지금 있는 재주는 `jwibulnori` 하나다. 나머지 일곱의 `startSkill` 은 바람만 적었다(§3). 재주 설계서가 나온 뒤 id 를 고르고, 맞는 것이 없으면 비워 둔다(없는 id 를 적으면 검사가 막는다).
+- **아군 정의.** 이 문서는 아군 셋(`heosuabi` · `geurimja` · `dukkeobi_saekki`)을 부르고, 그 정의는 §7 의 것이다. 재주 설계서(`docs/plan/skills.md` §12)는 `geurimja` · `dukkeobi_saekki` 의 그림만 빌리고 id 는 따로 둔다(`sumeunbunsin` · `deungdukkeobi`). `AllyDef` 하나에 `brain` 이 하나뿐이라, 하는 일이 다르면 id 도 달라야 한다.
+- **시작 재주.** 여덟 밤손님의 `startSkill` 은 재주 설계서(`docs/plan/skills.md` §14)가 처음부터 열린 재주 열 개 가운데서 골라 준 것이다(§3). 여덟이 다 다르고 잠긴 재주는 없다. 코드에 지금 있는 재주는 `jwibulnori` 하나라, 나머지 일곱의 `startSkill` 은 그 재주 파일이 생긴 뒤에 적는다(없는 id 를 적으면 검사가 막는다).
+- **늘 켜진 재주.** 재사용이 0 인 재주는 `cast` 가 없고 `onSkill` 도 내지 않는다(엔진). 여우의 꼬리는 그런 재주로는 서지 않고, 재주넘기와 부엉이의 `refund` 도 그런 재주에는 닿을 것이 없다.
 - **함께하기.** 연장과 패시브는 제 주인의 기기에서만 돈다. 손님 쪽에서는 타격과 밀어내기를 방장에 알리므로 말뚝(0.05초마다 꿰인 닭 수만큼)과 부채 각성이 가장 무겁다. 문제가 되면 말뚝의 간격을 0.1초로, 힘을 `v × 무게 × 0.55` 로 바꾼다.
 
 ## 3. 한눈에
@@ -97,13 +98,15 @@
 | id | `startSkill` | `altWeapons` | 풀리는 조건(제안) |
 |---|---|---|---|
 | `jokjebi` | `jwibulnori` | `dadeumi` · `yeopjeon` | 처음부터 |
-| `yeou` | 바람: 그림자나 달 기운의 재주 | `banditbul` · `bangul` | 우두머리를 처음 쓰러뜨린다 (`bossKills ≥ 1`) |
-| `sak` | 바람: 몸 가까이를 도는 재주 | `busitdol` · `nat` | 닭 1,000마리를 쓰러뜨린다 (`kills ≥ 1000`) |
-| `bueongi` | 바람: 멀리 가는 바람 기운의 재주 | `hwaseung` · `geomungo` | 울음을 30번 끊는다 (`crowCuts ≥ 30`) |
-| `dokkaebi` | 바람: 내려찍는 재주 | `tteokme` · `malttuk` | 대장닭 자리를 60번 빼앗는다 (`usurps ≥ 60`) |
-| `neoguri` | 바람: 아군을 부르는 재주 | `horibyeong` · `kkwaenggwari` | 삼경에 발을 들인다 (`max:act ≥ 3`) |
-| `dukkeobi` | 바람: 독 기운의 재주 | `solip` · `buchae` | 밤을 한 번 지킨다 (`wins ≥ 1`) |
-| `horangi` | 바람: 불 기운의 재주 | `dokkaebibul` · `godeureum` | 나머지 일곱 모두로 밤을 지키고, 깊이 3에서도 지킨다 (`win:<id> ≥ 1` 일곱 개와 `max:depthWon ≥ 3`) |
+| `yeou` | `sumbakkokjil` | `banditbul` · `bangul` | 우두머리를 처음 쓰러뜨린다 (`bossKills ≥ 1`) |
+| `sak` | `ganggangsullae` | `busitdol` · `nat` | 닭 1,000마리를 쓰러뜨린다 (`kills ≥ 1000`) |
+| `bueongi` | `yeonnalligi` | `hwaseung` · `geomungo` | 울음을 30번 끊는다 (`crowCuts ≥ 30`) |
+| `dokkaebi` | `ttakjichigi` | `tteokme` · `malttuk` | 대장닭 자리를 60번 빼앗는다 (`usurps ≥ 60`) |
+| `neoguri` | `paengichigi` | `horibyeong` · `kkwaenggwari` | 삼경에 발을 들인다 (`max:act ≥ 3`) |
+| `dukkeobi` | `gonggi` | `solip` · `buchae` | 밤을 한 번 지킨다 (`wins ≥ 1`) |
+| `horangi` | `bulkkonnori` | `dokkaebibul` · `godeureum` | 나머지 일곱 모두로 밤을 지키고, 깊이 3에서도 지킨다 (`win:<id> ≥ 1` 일곱 개와 `max:depthWon ≥ 3`) |
+
+시작 재주는 버릇과 맞물리는 것으로 골랐다. 여우의 숨바꼭질은 회피가 남기는 분신과 같은 결이고, 재사용이 14초라 꼬리는 처음에 더디 서다가 재주가 늘수록 빨라진다. 삵의 강강술래는 닭 속으로 들어갈 때 춤꾼이 탄을 대신 맞는다(춤꾼이 도는 둘레 70 은 피 맛의 120 안쪽이다). 부엉이의 연날리기는 물러나며 쏘는 길 뒤에 줄을 놓고, 연장을 쏘지 않으니 숨죽이기를 깨지 않는다. 도깨비의 딱지치기는 뒤집어 놓고 북으로 치게 한다. 너구리의 팽이치기는 덫 옆에 풀어 두는 또 하나의 손이다. 두꺼비의 공기놀이는 진 자리에 독 구름을 보탠다. 호랑이의 불꽃놀이는 뜸을 들이는 6초 동안 멀리서 일한다.
 
 `startCards` 는 아무도 갖지 않는다. 밤손님의 색은 버릇과 회피가 낸다. 잠긴 연장 16개는 저마다 한 밤손님의 `altWeapons` 에 한 번씩 들어 있다. 숙련으로 열린 연장은 그 밤손님의 시작 연장으로만 고를 수 있고, 판 안의 고르기에 나오려면 연장의 잠금이 따로 풀려야 한다고 본다.
 
@@ -136,7 +139,9 @@
 | `yeouguseul` | 여우구슬 | shadow | 누르는 동안 끌고 다니는 구슬 | 0.7 | O `dalmaji` | 보름 구슬 |  |  |
 | `deungjan` | 등잔 | fire | 던져서 불바다를 깐다 | 0.8 | O `deungjanmit` | 밑 빠진 등잔 |  |  |
 
-처음부터 열린 연장 8개는 밤손님 여덟의 시작 연장이고, 그 각성 열쇠는 전부 처음부터 열린 패(`O`)다. 한 패는 연장 하나의 열쇠로만 썼다(O 17 · △ 7). 재주 쪽 열쇠로는 아직 한 장도 쓰지 않았다.
+처음부터 열린 연장 8개는 밤손님 여덟의 시작 연장이고, 그 각성 열쇠는 전부 처음부터 열린 패(`O`)다. 한 패는 연장 하나의 열쇠로만 썼다(O 17 · △ 7). 패 설계서의 규칙대로 한 패는 재주 하나의 열쇠도 될 수 있고, 재주 설계서가 이 24장 가운데 13장을 함께 쓴다(§9).
+
+△ 열쇠 일곱 장은 대개 연장보다 늦게 풀린다(다듬이 방망이는 대장닭을 잇달아 두 번, 그 열쇠 `jwidosaedo` 는 세 번). 연장을 먼저 손에 익히고, 각성은 열쇠 패가 풀린 뒤에 온다. 재주 설계서는 △ 열쇠의 재주를 그 패와 같은 조건으로 풀었다. 연장도 그렇게 맞추려면 §5 의 `unlock` 일곱 줄(화승총 · 부채 · 방울 · 솔잎 다발 · 도깨비불 등 · 호리병 · 다듬이 방망이)을 패 설계서 §17 의 조건으로 바꾸면 된다.
 
 ## 4. 밤손님
 
@@ -167,7 +172,7 @@
 ### 여우 `yeou`
 - 이름 「여우」 · 한 마디 「구슬 가진 것」
 - 소개: 「꼬리가 몇인지 세어 본 닭은 없다.」 「연장은 거들 뿐이다. 재주로 잡는다.」
-- 바탕: `base: { maxHp: 85, moveSpeed: 195 }` · 연장 `yeouguseul`
+- 바탕: `base: { maxHp: 85, moveSpeed: 195 }` · 연장 `yeouguseul` · `startSkill: 'sumbakkokjil'`
 - 회피: `{ dist: 150, time: 0.1, iframes: 0.3, cooldown: 2.4, charges: 1 }`. 걷지 않고 깜빡 사라졌다 나타난다. 떠난 자리에 분신이 1.5초 선다: 패시브 `onDash` 에서 `ctx.summon('geurimja', player.x, player.y, 1.5)`. 닭은 분신을 쫀다.
 - 버릇 「아홉 꼬리」
   - `desc`: 「재주를 쓸수록 꼬리가 는다. 맞으면 준다.」
@@ -189,7 +194,7 @@
 ### 부엉이 `bueongi`
 - 이름 「부엉이」 · 한 마디 「소리 없는 것」
 - 소개: 「날개 소리가 없다. 닭은 맞고서야 안다.」 「멀리서, 한 발로, 대장닭부터.」
-- 바탕: `base: { maxHp: 80, moveSpeed: 185, critChance: 0.12 }` · 연장 `hwal`
+- 바탕: `base: { maxHp: 80, moveSpeed: 185, critChance: 0.12 }` · 연장 `hwal` · `startSkill: 'yeonnalligi'`
 - 회피: `{ dist: 230, time: 0.42, iframes: 0.5, cooldown: 2.6, charges: 1 }`. 길고 느린 활공이다. 날아가는 0.42초 내내 맞지 않고, 그동안 활을 모을 수 있다.
 - 버릇 「숨죽이기」 · 표시: 서열
   - `desc`: 「쏘지 않고 참으면 다음 한 발이 세다.」
@@ -213,7 +218,7 @@
 ### 삵 `sak`
 - 이름 「삵」 · 한 마디 「발톱」
 - 소개: 「가까이 온 닭은 운이 없다.」 「멀리 있는 닭에게는 제가 간다.」
-- 바탕: `base: { maxHp: 95, moveSpeed: 205 }` · 연장 `ttakchong`
+- 바탕: `base: { maxHp: 95, moveSpeed: 205 }` · 연장 `ttakchong` · `startSkill: 'ganggangsullae'`
 - 회피: `{ dist: 150, time: 0.14, iframes: 0.22, cooldown: 1.9, charges: 1 }`. 가장 빠른 회피다. 피하는 데보다 덮치는 데 쓴다. 끝난 자리에서 앞을 할퀴고, 그걸로 닭을 잡으면 회피가 곧 다시 찬다.
 - 버릇 「피 맛」
   - `desc`: 「가까이서 맞히면 더 아프고, 피를 빤다.」
@@ -236,7 +241,7 @@
 ### 도깨비 `dokkaebi`
 - 이름 「도깨비」 · 한 마디 「씨름꾼」
 - 소개: 「맞아도 웃는다. 때리면 더 웃는다.」 「씨름에서 진 적이 없다고 한다.」
-- 바탕: `base: { maxHp: 150, moveSpeed: 172, armor: 1 }` · 연장 `buk`
+- 바탕: `base: { maxHp: 150, moveSpeed: 172, armor: 1 }` · 연장 `buk` · `startSkill: 'ttakjichigi'`
 - 회피: `{ dist: 170, time: 0.3, iframes: 0.34, cooldown: 3.0, charges: 1 }`. 피하지 않고 어깨로 밀고 간다. 길에 있던 닭은 날아간다.
 - 버릇 「배짱」
   - `desc`: 「닭에 둘러싸일수록 덜 아프게 맞는다.」
@@ -258,7 +263,7 @@
 ### 너구리 `neoguri`
 - 이름 「너구리」 · 한 마디 「덫 놓는 것」
 - 소개: 「싸움은 덫과 동무들이 한다.」 「저는 뒤에서 등잔을 든다.」
-- 바탕: `base: { maxHp: 95, moveSpeed: 188 }` · 연장 `deungjan`
+- 바탕: `base: { maxHp: 95, moveSpeed: 188 }` · 연장 `deungjan` · `startSkill: 'paengichigi'`
 - 회피: `{ dist: 120, time: 0.2, iframes: 0.26, cooldown: 2.2, charges: 2 }`. 짧은 뒷걸음이 두 번. 떠난 자리마다 덫이 남는다. 회피가 달아나는 길이자 덫 놓는 손이다.
 - 버릇 「덫 놓기」
   - `desc`: 「회피한 자리에 덫이 남는다.」
@@ -276,7 +281,7 @@
 ### 두꺼비 `dukkeobi`
 - 이름 「두꺼비」 · 한 마디 「독 품은 것」
 - 소개: 「느리다. 지나간 자리가 남는다.」 「삼키면 안 되는 것을 닭이 삼킨다.」
-- 바탕: `base: { maxHp: 125, moveSpeed: 165 }` · 연장 `meokmul`
+- 바탕: `base: { maxHp: 125, moveSpeed: 165 }` · 연장 `meokmul` · `startSkill: 'gonggi'`
 - 회피: `{ dist: 260, time: 0.46, iframes: 0.52, cooldown: 3.4, charges: 1 }`. 가장 길고 가장 드문 회피다. 한 번 크게 뛰고, 떨어진 자리에 독이 튄다. 뛰는 내내 맞지 않는다.
 - 버릇 「진 자리」
   - `desc`: 「지나간 자리에 독이 고인다.」
@@ -293,7 +298,7 @@
 ### 호랑이 `horangi`
 - 이름 「호랑이」 · 한 마디 「담배 피우던 것」
 - 소개: 「옛날 얘기에 나오는 그 호랑이다.」 「한 대 피우고 나면 한 방이 나온다.」
-- 바탕: `base: { maxHp: 130, moveSpeed: 180 }` · 연장 `dambaetdae`
+- 바탕: `base: { maxHp: 130, moveSpeed: 180 }` · 연장 `dambaetdae` · `startSkill: 'bulkkonnori'`
 - 회피: `{ dist: 190, time: 0.24, iframes: 0.34, cooldown: 2.8, charges: 1 }`. 피한다기보다 지나간다. 지나간 길 둘레의 닭은 겁을 먹고 0.5초 굳는다: 패시브 `onDash` 에서 `mem.seen = {}`, `onTick` 에서 `player.dashT > 0` 이고 `ctx.every('awe', 0.05)` 이면 `ctx.enemiesIn(player.x, player.y, 130)` 가운데 처음 닿는 닭마다 `ctx.applyStatus(e, { id: 'stun', power: 1, duration: 0.5 })`. 피해는 없다.
 - 버릇 「한 대」
   - `desc`: 「뜸을 들였다가 크게 한 방 친다.」
@@ -800,7 +805,7 @@
 
 ## 7. 이 문서가 부르는 아군 셋
 
-`AllyDef` 는 재주 설계서의 몫일 수 있다. 여기 적은 것은 밤손님이 기대는 최소 요구다. 재주 쪽이 같은 id 를 더 풍성하게 정하면 그것을 쓰되 아래는 지킨다.
+이 셋의 `AllyDef` 는 이 문서의 것이다. 재주 설계서(`docs/plan/skills.md` §12)의 아군 여덟과 id 가 겹치지 않는다. 그쪽의 `sumeunbunsin` · `deungdukkeobi` 는 `geurimja` · `dukkeobi_saekki` 의 `rig` 만 빌려 쓴다. 파일은 `src/content/allies/<id>.ts`.
 
 - `heosuabi` 허수아비 (너구리의 고유 재주): `taunt: true` · `hp: 60` · `radius: 16` · `life: 8`. 움직이지 않는다. `brain`: 남은 수명이 0.05 아래로 내려간 틱이나 체력이 12 아래로 내려간 틱에 한 번 `ctx.hitCircle(ally.x, ally.y, ar(120), { damage: lv(40), element: 'fire', knockback: 300 })`; fx `explode`(s 120, c `P.wisp`) + `feathers`; `ally.life = 0`. 쓰러지는 것을 알려 주는 훅이 없어서 바닥나기 앞에 스스로 터진다.
 - `geurimja` 그림자 분신 (여우의 회피): `taunt: true` · 체력 없음(맞지 않는다) · `radius: 12` · 부를 때 준 수명 1.5초. 서 있기만 한다. 여우의 모습을 `P.shade` 한 색으로.
@@ -865,13 +870,18 @@
 
 **패 (`docs/plan/cards.md`)**
 - 각성 열쇠 24장: `janggu` · `solgae` · `hwayak` · `dalgunindu` · `saeudeung` · `gutpan` · `pandon` · `hwimori` · `honbul` · `pungbibaksan` · `sal` · `eoreumkkeul` · `saebyeokdal` · `byeongjugo` · `sseogeundalgyal` · `deulbul` · `oktokki` · `jeoseungmyeongbu` · `byeorangnom` · `jwidosaedo` · `yeonjul` · `nalbyeorak` · `dalmaji` · `deungjanmit`.
-- 재주 쪽에 남겨 둔 열쇠(연장이 쓰지 않은 것): O `bonghwa` · `seoritbal` · `doenseori` · `goppul` · `byeokjomok` · `boyak` · `ssiganjang` · `dokkaebigamtu` · `daldochamyeon` · `sinbaram` · `tikkeul`, △ `seokbinggo` · `monandol` · `mogitbul` · `byeotkkureomi` · `natdal`. 연장이 쓴 24장도 재주 하나의 열쇠로는 더 쓸 수 있다.
+- 연장이 쓰지 않은 열쇠: O `bonghwa` · `seoritbal` · `doenseori` · `goppul` · `byeokjomok` · `boyak` · `ssiganjang` · `dokkaebigamtu` · `daldochamyeon` · `sinbaram` · `tikkeul`, △ `seokbinggo` · `monandol` · `dokbuljanggun` · `mogitbul` · `byeotkkureomi` · `natdal`. 재주 설계서는 이 가운데 11장을 썼다.
+- 연장과 재주가 함께 쓰는 열쇠 13장(패 하나에 연장 하나와 재주 하나): `deulbul`(부싯돌 · 쥐불놀이) · `hwayak`(딱총 · 불꽃놀이) · `eoreumkkeul`(고드름 · 고누) · `nalbyeorak`(꽹과리 · 널뛰기) · `sseogeundalgyal`(담뱃대 · 공기놀이) · `sal`(먹물 · 탈춤) · `jeoseungmyeongbu`(낫 · 비석치기) · `dalmaji`(여우 구슬 · 강강술래) · `saebyeokdal`(반딧불 호롱 · 줄다리기) · `yeonjul`(말뚝 · 연날리기) · `saeudeung`(부채 · 자치기) · `pandon`(엽전 · 윷놀이) · `pungbibaksan`(북 · 씨름). 이 패 한 장을 쥐면 연장과 재주가 함께 각성 길에 오른다.
 - 글에서 짝으로 부른 패: `bulttong`(불똥) · `bonghwa`(봉화).
 - 지우는 본보기: 새총이 가리키던 `bulssi`.
 
-**재주**: `jwibulnori` (족제비의 시작 재주). 나머지 일곱의 시작 재주는 재주 설계서가 나온 뒤 고른다(§3 의 바람).
+**재주 (`docs/plan/skills.md`)**
+- 시작 재주 여덟(그 문서 §14 의 표): `jwibulnori` · `sumbakkokjil` · `ganggangsullae` · `yeonnalligi` · `ttakjichigi` · `paengichigi` · `gonggi` · `bulkkonnori`. 전부 처음부터 열린 재주다.
+- 그 문서의 아군 `sumeunbunsin` · `deungdukkeobi` 가 이 문서의 `geurimja` · `dukkeobi_saekki` 그림을 빌린다.
+- 도우미: 이 문서의 `watch` · `fallen` 과 그 문서의 `alive` · `dashEdge` · `hurtEdge` 는 같은 사정(훅이 없다)에서 나온 같은 꼴이다. 한 파일로 합쳐도 된다.
+- 손맛이 겹치지 않게 갈라 둔 짝: 말뚝(꿰어 밀기)과 말뚝박기(올라타기), 호리병(빨아들이기)과 줄다리기 · 고싸움, 북(밀어내기)과 자치기, 낫(돌아오기)과 그네뛰기.
 
-**아군 (`docs/plan/roster.md`)**: `heosuabi` · `geurimja` · `dukkeobi_saekki` (§7).
+**아군 (`docs/plan/roster.md`)**: `heosuabi` · `geurimja` · `dukkeobi_saekki` (§7). 정의는 이 문서의 것이다.
 
 **닭 (`docs/plan/enemies.md`)**: 무게(`mass`. 병아리 0.3 ~ 정예 6)에 말뚝 · 호리병 · 메치기가 기댄다. 기절이 듣지 않는 닭(통닭 · 전기구이), 서리에 약한 닭(후라이드 · 불닭 · 오경의 닭), 날아다니는 닭(장판을 덜 밟는다)이 §8 의 조율과 얽힌다. 서열 규칙(대장닭이 쓰러지면 무리 기절 0.8초, 1.6초 뒤 후계)과 울음 규칙(받은 피해만큼 깎인다, 기절하면 멈춘다)은 엔진의 것이다.
 
@@ -886,6 +896,7 @@
 **화면 부탁(HUD)**
 - 모으기 연장: 모으기 고리가 가득 차는 틱에 한 번 번쩍인다(활 4단계가 여기 기댄다).
 - 여우: 초상 옆에 꼬리 수(0~9)를 작은 점으로.
+- 각성 칸: 열쇠 패가 아직 풀리지 않은 패면 그렇다고 보인다(△ 열쇠의 연장 일곱이 여기 기댄다).
 - 호랑이: 고유 재주 칸 옆에 한 방이 차오르는 눈금(6초). 없어도 머리 위 연기로 읽히게 해 두었다.
 - 부싯돌 5단계: 열이 차오르는 눈금. 없으면 총구의 불빛이 굵어지는 것으로.
 

@@ -1,6 +1,6 @@
 /** 밤손님 8. 줄마다 한 손님: 연장 셋을 들고 한 바퀴 겨누기 · 달리기 · 회피 · 피격 · 반동 · 쓰러짐. 아래는 실제 크기. */
 import { creatureRigs, heldRigs } from '@/render/rigs/index';
-import { GUESTS, guestAt, poseAt, pulse } from '../guests';
+import { GUESTS, guestAt, lazy, poseAt, pulse } from '../guests';
 import { cap, makeStage, shadow, wipe } from '../lib';
 import type { GallerySection } from '../lib';
 
@@ -44,7 +44,7 @@ export const section: GallerySection = {
     cap(s, '실제 크기', 10, gridH + 6, 'head');
     cap(s, '실제 크기 · 종이 위', 10, gridH + STRIP + 6, 'ink');
 
-    return (t) => {
+    return lazy(s, (t) => {
       const { g } = s;
       wipe(s, [0, gridH + STRIP, w, STRIP]);
       GUESTS.forEach((c, r) => {
@@ -90,6 +90,6 @@ export const section: GallerySection = {
           guestAt(g, rig, hold, x0 + 92, y, poseAt(t + i, { downed: true }), 1);
         });
       }
-    };
+    });
   },
 };

@@ -1,0 +1,221 @@
+/**
+ * 판의 수치: 깊이 들어갈수록 세지는가(단조), 주문서에 제대로 담기는가, 끝난 판이 굴에 남기는 양.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  accountXpFor,
+  ACT_HP,
+  actDamageMul,
+  actHpMul,
+  actSpeedMul,
+  bossHpMul,
+  CARD_PRICE,
+  chickenHpMul,
+  combatSpec,
+  eggsFor,
+  feathersFor,
+  flockBudget,
+  nodeFeathers,
+  price,
+  priceMul,
+  rewardCoins,
+  xpToNext,
+} from '@/sim/run';
+import type { FightOrder } from '@/sim/run';
+import { baseRunMods } from '@/sim/mods';
+
+const mods = baseRunMods();
+const order = (over: Partial<FightOrder> = {}): FightOrder => ({
+  seed: 'scale',
+  serial: 0,
+  biomeId: 'any',
+  act: 1,
+  nodeIndex: 0,
+  nodeId: 0,
+  kind: 'fight',
+  objective: 'purge',
+  mods,
+  players: 1,
+  depth: 0,
+  ...over,
+});
+
+describe('경마다 세진다', () => {
+  it('닭의 체력·피해·예산은 경을 따라 오르기만 한다 (끝없는 밤까지)', () => {
+    for (let act = 1; act < 14; act++) {
+      expect(actHpMul(act + 1)).toBeGreaterThan(actHpMul(act));
+      expect(actDamageMul(act + 1)).toBeGreaterThan(actDamageMul(act));
+      expect(actSpeedMul(act + 1)).toBeGreaterThanOrEqual(actSpeedMul(act));
+      expect(bossHpMul(act + 1, mods, 1)).toBeGreaterThan(bossHpMul(act, mods, 1));
+      for (let node = 0; node < 8; node++) {
+        expect(flockBudget(act + 1, node, mods, 1)).toBeGreaterThan(flockBudget(act, node, mods, 1));
+        expect(chickenHpMul(act + 1, node, mods, 1)).toBeGreaterThan(chickenHpMul(act, node, mods, 1));
+      }
+    }
+  });
+
+  it('같은 경 안에서도 길목이 뒤일수록 세진다', () => {
+    for (let act = 1; act <= 8; act++) {
+      for (let node = 0; node < 8; node++) {
+        expect(flockBudget(act, node + 1, mods, 1)).toBeGreaterThan(flockBudget(act, node, mods, 1));
+        expect(chickenHpMul(act, node + 1, mods, 1)).toBeGreaterThan(chickenHpMul(act, node, mods, 1));
+      }
+    }
+  });
+
+  it('다음 경의 첫 길목은 이번 경의 마지막 길목보다 무르지 않다', () => {
+    for (let act = 1; act <= 8; act++) {
+      expect(chickenHpMul(act + 1, 0, mods, 1)).toBeGreaterThan(chickenHpMul(act, 6, mods, 1));
+    }
+  });
+
+  it('밤손님이 늘면 닭도 는다', () => {
+    for (let n = 1; n < 4; n++) {
+      expect(flockBudget(2, 3, mods, n + 1)).toBeGreaterThan(flockBudget(2, 3, mods, n));
+      expect(chickenHpMul(2, 3, mods, n + 1)).toBeGreaterThan(chickenHpMul(2, 3, mods, n));
+      expect(bossHpMul(2, mods, n + 1)).toBeGreaterThan(bossHpMul(2, mods, n));
+      expect(xpToNext(10, n + 1)).toBeGreaterThan(xpToNext(10, n));
+    }
+  });
+
+  it('약속한 값: 체력 [1, 1.7, 2.7, 4.2, 6.4], 끝없는 밤은 경마다 ×1.5, 빠르기는 1.25 에서 멈춘다', () => {
+    expect([1, 2, 3, 4, 5].map(actHpMul)).toEqual([...ACT_HP]);
+    expect(ACT_HP).toEqual([1, 1.7, 2.7, 4.2, 6.4]);
+    expect(actHpMul(6)).toBeCloseTo(6.4 * 1.5);
+    expect(actHpMul(7)).toBeCloseTo(6.4 * 2.25);
+    expect(actDamageMul(1)).toBe(1);
+    expect(actDamageMul(6) - actDamageMul(5)).toBeGreaterThan(actDamageMul(5) - actDamageMul(4));
+    expect(actSpeedMul(1)).toBe(1);
+    expect(actSpeedMul(40)).toBe(1.25);
+    expect(flockBudget(1, 0, mods, 1)).toBe(10);
+    expect(flockBudget(3, 4, mods, 1)).toBe(10 + 12 + 18);
+    expect(flockBudget(1, 0, mods, 3)).toBeCloseTo(18);
+    expect(chickenHpMul(2, 4, mods, 1)).toBeCloseTo(1.7 * 1.2);
+    expect(chickenHpMul(1, 0, mods, 2)).toBeCloseTo(1.55);
+    expect(bossHpMul(3, mods, 2)).toBeCloseTo(2.7 * 1.7);
+  });
+});
+
+describe('싸움 주문서', () => {
+  it('같은 주문이면 같은 주문서, 길목이나 차례가 다르면 씨앗이 다르다', () => {
+    expect(combatSpec(order())).toEqual(combatSpec(order()));
+    const seeds = new Set([
+      combatSpec(order()).seed,
+      combatSpec(order({ nodeId: 1 })).seed,
+      combatSpec(order({ act: 2 })).seed,
+      combatSpec(order({ serial: 1 })).seed,
+      combatSpec(order({ seed: 'other' })).seed,
+    ]);
+    expect(seeds.size).toBe(5);
+  });
+
+  it('깊이·변덕의 닭 체력과 무리 수는 배율에 들어가고, 엔진이 읽는 것은 그대로 넘긴다', () => {
+    const hard = { ...baseRunMods(), enemyHp: 1.5, bossHp: 2, spawnRate: 1.25, enemyDamage: 1.3 };
+    const plain = combatSpec(order({ act: 2, nodeIndex: 3 }));
+    const spec = combatSpec(order({ act: 2, nodeIndex: 3, mods: hard }));
+    expect(spec.hpMul).toBeCloseTo(plain.hpMul * 1.5);
+    expect(spec.budget).toBeCloseTo(plain.budget * 1.25);
+    // 닭의 피해 배율은 엔진이 mods 에서 직접 곱한다 — 여기서 미리 곱하면 두 번 걸린다
+    expect(spec.damageMul).toBe(plain.damageMul);
+    expect(spec.mods).toBe(hard);
+    const boss = combatSpec(order({ act: 2, nodeIndex: 7, kind: 'boss', objective: 'boss', bossId: 'b', mods: hard }));
+    expect(boss.hpMul).toBeCloseTo(actHpMul(2) * 2);
+    expect(boss.bossId).toBe('b');
+    expect(combatSpec(order({ kind: 'hunt', objective: 'hunt', eliteId: 'e' })).eliteId).toBe('e');
+    expect('bossId' in plain).toBe(false);
+    expect(combatSpec(order({ depth: 17 })).depth).toBe(17);
+  });
+});
+
+describe('낟알과 단계', () => {
+  it('단계가 오를수록 더 든다', () => {
+    for (let l = 1; l < 120; l++) expect(xpToNext(l + 1)).toBeGreaterThan(xpToNext(l));
+    expect(xpToNext(1)).toBeLessThanOrEqual(12);
+  });
+
+  it('잰 낟알로 초경 끝 11단계쯤, 오경 끝 45단계쯤', () => {
+    const levelAt = (xp: number): number => {
+      let l = 1;
+      for (let left = xp; left >= xpToNext(l); l++) left -= xpToNext(l);
+      return l;
+    };
+    // 봇이 기준 콘텐츠로 경을 마칠 때까지 모은 낟알(평균): 570 · 1390 · 2690 · 4240 · 6060
+    expect(levelAt(570)).toBe(11);
+    expect(levelAt(1390)).toBeGreaterThanOrEqual(18);
+    expect(levelAt(1390)).toBeLessThanOrEqual(20);
+    expect(levelAt(2690)).toBeGreaterThanOrEqual(27);
+    expect(levelAt(2690)).toBeLessThanOrEqual(29);
+    expect(levelAt(6060)).toBeGreaterThanOrEqual(44);
+    expect(levelAt(6060)).toBeLessThanOrEqual(46);
+  });
+});
+
+describe('엽전과 값', () => {
+  it('값은 경을 따라 오르고, 급이 높을수록 비싸다', () => {
+    for (let act = 1; act < 10; act++) expect(priceMul(act + 1)).toBeGreaterThan(priceMul(act));
+    expect(CARD_PRICE.pi).toBeLessThan(CARD_PRICE.tti);
+    expect(CARD_PRICE.tti).toBeLessThan(CARD_PRICE.kkut);
+    expect(CARD_PRICE.kkut).toBeLessThan(CARD_PRICE.gwang);
+    expect(price(100, 1, 0, false)).toBe(100);
+    expect(price(100, 1, 0.16, false)).toBe(84);
+    expect(price(100, 1, 0, true)).toBe(150);
+    expect(price(100, 3, 0, false)).toBe(150);
+    expect(price(0.1, 1, 0, false)).toBe(1);
+  });
+
+  it('길목 보상: 싸움 < 사냥 < 우두머리, 조용한 길목은 없다', () => {
+    for (let act = 1; act <= 6; act++) {
+      expect(rewardCoins('fight', act)).toBeLessThan(rewardCoins('hunt', act));
+      expect(rewardCoins('hunt', act)).toBeLessThan(rewardCoins('boss', act));
+      expect(rewardCoins('fight', act + 1)).toBeGreaterThan(rewardCoins('fight', act));
+    }
+    expect(rewardCoins('shop', 3)).toBe(0);
+    expect(rewardCoins('event', 3)).toBe(0);
+  });
+});
+
+describe('판이 굴에 남기는 것', () => {
+  const tally = { nodeFeathers: 0, bonusFeathers: 0, bossKills: 0, won: false, depth: 0, bounty: 0 };
+
+  it('초경에서 지면 깃털 20–40, 깊이 0 에서 이기면 250–400 남짓', () => {
+    // 초경의 길목 다섯을 넘기고 우두머리에게 졌다
+    const early = feathersFor({ ...tally, nodeFeathers: 6 * nodeFeathers(1) });
+    expect(early).toBeGreaterThanOrEqual(20);
+    expect(early).toBeLessThanOrEqual(40);
+    // 경마다 길목 일곱에 우두머리 하나, 끝 우두머리까지
+    let nodes = 0;
+    for (let act = 1; act <= 5; act++) nodes += 7 * nodeFeathers(act);
+    const win = feathersFor({ ...tally, nodeFeathers: nodes + nodeFeathers(5), bossKills: 6, won: true });
+    expect(win).toBeGreaterThanOrEqual(250);
+    expect(win).toBeLessThanOrEqual(420);
+  });
+
+  it('깊이 하나에 +12%, 변덕의 몫이 더해지고, 주운 깃털은 그대로 붙는다', () => {
+    const base = feathersFor({ ...tally, nodeFeathers: 94 });
+    expect(base).toBe(100);
+    expect(feathersFor({ ...tally, nodeFeathers: 94, depth: 5 })).toBe(160);
+    expect(feathersFor({ ...tally, nodeFeathers: 94, bounty: 0.25 })).toBe(125);
+    expect(feathersFor({ ...tally, nodeFeathers: 94, bounty: -0.2 })).toBe(80);
+    expect(feathersFor({ ...tally, nodeFeathers: 94, depth: 5, bonusFeathers: 7 })).toBe(167);
+    // 변덕을 아무리 유리하게 걸어도 0 아래로 가지 않는다
+    expect(feathersFor({ ...tally, nodeFeathers: 94, bounty: -5 })).toBeGreaterThan(0);
+    for (let d = 0; d < 20; d++) {
+      expect(feathersFor({ ...tally, nodeFeathers: 94, depth: d + 1 })).toBeGreaterThan(feathersFor({ ...tally, nodeFeathers: 94, depth: d }));
+    }
+  });
+
+  it('황금알: 깊이 1 부터 경의 우두머리마다 하나, 이기면 둘', () => {
+    expect(eggsFor(0, 3, false, 0)).toBe(0);
+    expect(eggsFor(0, 5, true, 0)).toBe(2);
+    expect(eggsFor(1, 3, false, 0)).toBe(3);
+    expect(eggsFor(4, 5, true, 0)).toBe(7);
+    expect(eggsFor(0, 0, false, 2)).toBe(2);
+  });
+
+  it('밤눈 경험치: 4초에 1, 넘긴 경마다 40, 이기면 150', () => {
+    expect(accountXpFor(0, 0, false)).toBe(0);
+    expect(accountXpFor(400, 0, false)).toBe(100);
+    expect(accountXpFor(400, 2, false)).toBe(180);
+    expect(accountXpFor(2400, 5, true)).toBe(600 + 200 + 150);
+  });
+});

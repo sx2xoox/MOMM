@@ -213,9 +213,9 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
     },
     count(n, min = 1) {
       const load = particles.load;
-      if (load < 0.45) return n;
-      // 통이 찰수록 덜 뿌린다. 85% 를 넘기면 최소만
-      const k = load >= 0.85 ? 0 : 1 - (load - 0.45) / 0.4;
+      if (load < 0.25) return n;
+      // 통이 찰수록 덜 뿌린다. 70% 를 넘기면 최소만
+      const k = load >= 0.7 ? 0 : 1 - (load - 0.25) / 0.45;
       return Math.max(min, Math.round(n * k));
     },
     ring(x, y, radius, color, o) {
@@ -503,7 +503,7 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
       const t = e.t / e.dur;
       // 단숨에 들어와서 천천히 물러난다(흐려지지 않는다)
       const env = t < 0.14 ? 1 - (1 - t / 0.14) * (1 - t / 0.14) : Math.pow(1 - (t - 0.14) / 0.86, 1.7);
-      const depth = unit * 0.1 * e.strength * env * (reduce ? 0.4 : 1);
+      const depth = unit * 0.13 * e.strength * env * (reduce ? 0.4 : 1);
       if (depth < 1) continue;
       const dir = !Number.isNaN(e.from);
       const fx = dir ? Math.cos(e.from) : 0;

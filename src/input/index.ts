@@ -16,7 +16,7 @@ import type { AimContext, InputDevice, InputFrame, InputManager, InputOptions, M
 
 export { EMPTY_INPUT } from './types';
 export type { AimContext, InputDevice, InputFrame, InputManager, InputOptions, MenuDir, MenuEvent, TouchHints } from './types';
-export { PAD_AXIS, PAD_BUTTON, PAD_MAP } from './pad';
+export { PAD_AXIS, PAD_BUTTON, PAD_LABEL, PAD_MAP } from './pad';
 
 /** 글을 치는 칸 안에서는 키를 조작으로 치지 않는다 */
 const TEXT_INPUTS = new Set(['text', 'search', 'password', 'email', 'number', 'url', 'tel']);
@@ -31,6 +31,16 @@ function isTyping(target: EventTarget | null): boolean {
 const NOT_GAME = 'button, a, input, select, textarea, [role="button"], [data-input-skip]';
 
 const onWidget = (target: EventTarget | null, surface: HTMLElement): boolean => target instanceof Element && target !== surface && target.closest(NOT_GAME) !== null;
+
+/**
+ * 게임 요소를 눌렀을 때 초점을 게임으로 가져온다. 누름의 기본 동작을 막기 때문에 직접 해야 한다:
+ * 글 칸이나 메뉴 단추에 남은 초점이 키를 삼키지 않게 거두고, 틀(iframe) 안이라면 창의 초점도 받아 온다.
+ */
+function takeFocus(surface: HTMLElement): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused !== document.body && focused !== surface) focused.blur();
+  if (!document.hasFocus()) window.focus();
+}
 
 /** 손가락으로만 쓰는 기기에서는 처음부터 화면 막대를 보인다 */
 function firstDevice(): InputDevice {
@@ -77,6 +87,7 @@ export function createInput(target: HTMLElement, opts: InputOptions): InputManag
     press: (action) => core.press(action, 'touch'),
     pause: () => core.pause('touch'),
     detail: (on) => core.setTouchDetail(on),
+    focus: () => takeFocus(target),
   });
 
   function syncTouch(): void {
@@ -87,11 +98,28 @@ export function createInput(target: HTMLElement, opts: InputOptions): InputManag
 
   // ── 키보드 ───────────────────────────────────────────────────────────────
 
+  /** 싸움 단계에서 이미 받은 누름. 그 누름이 메뉴를 열었더라도 같은 누름을 메뉴 신호로 또 받지 않는다 */
+  let taken: Event | null = null;
+
+  const usable = (ev: KeyboardEvent): boolean => !!ev.code && !isTyping(ev.target) && !isShortcut(opts.keys(), ev.ctrlKey, ev.metaKey);
+
+  /**
+   * 싸움 중의 키는 맨 먼저(capture) 받고 기본 동작을 막는다.
+   * 화면의 길잡이는 막힌 키를 건너뛰므로, 멈춤으로 쓴 Esc 가 "뒤로"로 한 번 더 먹히지 않는다.
+   */
+  const onKeyDownFirst = (ev: KeyboardEvent): void => {
+    if (!core.enabled || !usable(ev)) return;
+    taken = ev;
+    if (core.keyDown(ev.code, ev.repeat)) ev.preventDefault();
+  };
+
+  /** 메뉴 중의 키는 맨 나중에 받는다: 화면이 먼저 쓰고(키 배정 받기 등), 남은 것만 메뉴 신호가 된다 */
   const onKeyDown = (ev: KeyboardEvent): void => {
-    if (!ev.code || isTyping(ev.target)) return;
-    if (isShortcut(opts.keys(), ev.ctrlKey, ev.metaKey)) return;
-    // 메뉴에서 다른 것이 이미 받은 키는 건드리지 않는다
-    if (!core.enabled && ev.defaultPrevented) return;
+    if (ev === taken) {
+      taken = null;
+      return;
+    }
+    if (core.enabled || ev.defaultPrevented || !usable(ev)) return;
     if (core.keyDown(ev.code, ev.repeat)) ev.preventDefault();
   };
 
@@ -114,9 +142,7 @@ export function createInput(target: HTMLElement, opts: InputOptions): InputManag
     if (ev.pointerType === 'touch') return;
     trackCursor(ev);
     if (!core.enabled || onWidget(ev.target, target)) return;
-    // 기본 동작(mousedown)을 막으므로 초점은 직접 거둔다: 글 칸이나 메뉴 단추에 남은 초점이 키를 삼키지 않게
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && focused !== document.body && focused !== target) focused.blur();
+    takeFocus(target);
     core.mouseButtons(ev.buttons);
     try {
       // 단추를 누른 채 요소 밖으로 나가도 떼는 순간을 놓치지 않는다
@@ -195,8 +221,9 @@ export function createInput(target: HTMLElement, opts: InputOptions): InputManag
     else wakePad();
   };
 
+  window.addEventListener('keydown', onKeyDownFirst, true);
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('keyup', onKeyUp, true);
   target.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
@@ -263,8 +290,9 @@ export function createInput(target: HTMLElement, opts: InputOptions): InputManag
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      window.removeEventListener('keydown', onKeyDownFirst, true);
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keyup', onKeyUp, true);
       target.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

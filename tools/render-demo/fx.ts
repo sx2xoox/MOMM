@@ -8,6 +8,7 @@
  *  kills=<초당 잡는 수>   only=kills,leader,crow,player,pickups 가운데 켤 것만 (기본은 전부, none 이면 아무것도)
  *  fx=<연출 이름>   그 연출 하나를 되풀이해서 본다 (아래 목록을 눌러도 된다). every=<초>
  *  objective=purge|survive|silence|hunt|boss   uiscale=0.85..1.3   timer=1   hud=0   ui=0
+ *  bossslot=1 (boss=1 과 함께)   우두머리 체력바가 들어갈 자리를 점선으로 본다
  *  reduce=1 번쩍임 줄이기 · numbers=0 피해 숫자 끄기 · shake=0..1
  *  bench=1   연출이 몰리는 프레임을 잰다 (2초 동안 200마리)
  *  manual=1  스스로 돌지 않는다. 콘솔에서 __advance(프레임 수) 로 넘긴다 (갈무리용)
@@ -478,6 +479,17 @@ async function main(): Promise<void> {
           showTimer: () => q.get('timer') === '1',
           activeKey: () => 'Q',
         });
+
+  // 우두머리 체력바 자리 보기: 다른 쪽이 채울 칸을 점선으로만 그린다
+  if (hud && q.get('bossslot') === '1') {
+    hud.setBossBar((g, r) => {
+      g.strokeStyle = P.paper;
+      g.lineWidth = 1.5;
+      g.setLineDash([6, 5]);
+      g.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      g.setLineDash([]);
+    });
+  }
 
   // 연출 목록: 누르면 그 연출만 되풀이한다
   for (const name of [...CORE_FX].filter((k) => k !== 'sfx')) {

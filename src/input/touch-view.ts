@@ -23,6 +23,8 @@ export interface TouchHost {
   press(action: EdgeAction): void;
   pause(): void;
   detail(on: boolean): void;
+  /** 게임 요소에 손이 닿았다: 다른 데 남은 초점을 거둔다 */
+  focus(): void;
 }
 
 /** 고리의 반지름과 꼭지가 갈 수 있는 거리(px) */
@@ -35,6 +37,8 @@ const LONG_PRESS_MS = 420;
 const LONG_PRESS_SLOP = 12;
 /** 손가락이 닿아도 막대를 만들지 않는 것들 */
 const NOT_STICK = 'button, a, input, select, textarea, [role="button"], [data-input-skip]';
+
+const clampPx = (v: number, lo: number, hi: number): number => Math.round(Math.min(hi, Math.max(lo, v)));
 
 const svg = (box: number, body: string): string => `<svg viewBox="${-box} ${-box} ${box * 2} ${box * 2}" aria-hidden="true" focusable="false">${body}</svg>`;
 
@@ -95,7 +99,6 @@ export class TouchView {
   private readonly bounds: StickBounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private readonly observer: ResizeObserver | null;
   private width = 0;
-  private height = 0;
   private shown = false;
   private active = true;
   private madeRelative = false;
@@ -270,8 +273,13 @@ export class TouchView {
     const h = this.layer.clientHeight;
     if (w === 0 || h === 0) return;
     this.width = w;
-    this.height = h;
-    this.layer.dataset.tall = String(h > w);
+    // 쉬는 자리는 엄지가 닿는 데: 전화기에서는 구석 가까이, 큰 판에서는 조금 안쪽 위로
+    const tall = h > w;
+    const restX = tall ? clampPx(w * 0.225, 76, 120) : clampPx(w * 0.1, 96, 140);
+    const restY = tall ? clampPx(h * 0.175, 120, 220) : clampPx(h * 0.16, 92, 200);
+    this.layer.dataset.tall = String(tall);
+    this.layer.style.setProperty('--tl-rest-x', `${restX}px`);
+    this.layer.style.setProperty('--tl-rest-y', `${restY}px`);
     this.bounds.x0 = EDGE;
     this.bounds.y0 = EDGE;
     this.bounds.x1 = w - EDGE;
@@ -340,6 +348,7 @@ export class TouchView {
     const stick = p.x < this.width / 2 ? this.move : this.aim;
     if (stick.model.held) return;
     ev.preventDefault();
+    this.host.focus();
     try {
       this.surface.setPointerCapture(ev.pointerId);
     } catch {

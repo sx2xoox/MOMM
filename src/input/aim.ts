@@ -67,7 +67,8 @@ export function resolveAim(prev: AimState, s: AimSources, ctx: AimContext, out: 
     if (s.cursorKnown) {
       aimFromScreen(ctx.playerScreenX, ctx.playerScreenY, s.cursorX, s.cursorY, ctx.unitsPerPixel, scratch);
       if (scratch.angle !== null) out.angle = scratch.angle;
-      out.dist = scratch.dist;
+      // 밤손님의 화면 자리를 아직 모를 때(숫자가 아닐 때)는 앞의 값을 지킨다
+      if (Number.isFinite(scratch.dist)) out.dist = scratch.dist;
     }
     return out;
   }

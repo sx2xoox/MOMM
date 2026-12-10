@@ -2,7 +2,7 @@
 import { allyRigs } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
 import type { AllyRig } from '@/render/rigs/api';
-import { ALLIES, poseAt, pulse } from '../guests';
+import { ALLIES, lazy, poseAt, pulse } from '../guests';
 import { cap, makeStage, shadow, wipe } from '../lib';
 import type { GallerySection } from '../lib';
 
@@ -45,7 +45,7 @@ export const section: GallerySection = {
     cap(s, '실제 크기', 10, gridH + 4, 'head');
     cap(s, '실제 크기 · 종이 위', 10, gridH + STRIP + 4, 'ink');
 
-    return (t) => {
+    return lazy(s, (t) => {
       const { g } = s;
       wipe(s, [0, gridH + STRIP, w, STRIP]);
       ALLIES.forEach((a, i) => {
@@ -77,6 +77,6 @@ export const section: GallerySection = {
           allyAt(g, rig, x0 + 50, y, t + i + 2, 1, 1, 0, -1);
         });
       }
-    };
+    });
   },
 };

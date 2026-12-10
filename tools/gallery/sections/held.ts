@@ -1,7 +1,7 @@
 /** 연장 24. 네 배로 키운 모습: 쉬는 모습과 쏘는 모습이 번갈아 나온다. 모으는 연장은 시위를 당긴다. */
 import { heldRigs } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
-import { TOOLS, pulse } from '../guests';
+import { TOOLS, lazy, pulse } from '../guests';
 import { cap, makeStage, wipe } from '../lib';
 import type { GallerySection } from '../lib';
 
@@ -29,7 +29,7 @@ export const section: GallerySection = {
     cap(s, '실제 크기', 10, gridH + 6, 'head');
     cap(s, '실제 크기 · 종이 위', 10, gridH + STRIP + 6, 'ink');
 
-    return (t) => {
+    return lazy(s, (t) => {
       const { g } = s;
       wipe(s, [0, gridH + STRIP, w, STRIP]);
       TOOLS.forEach((tool, i) => {
@@ -66,6 +66,6 @@ export const section: GallerySection = {
           g.restore();
         });
       }
-    };
+    });
   },
 };

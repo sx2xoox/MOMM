@@ -94,7 +94,7 @@ const INFO: readonly KindInfo[] = [
   /* shell   */ K(1.3, 560, 0, LAND_BOUNCE, [0.9, 1.4], [5, 8], 14, 0.5),
   /* leaf    */ K(2.6, 230, 44, LAND_REST, [1.4, 2.3], [8, 11], 3, 0.7),
   /* ash     */ K(2.0, 70, 24, LAND_REST, [1.0, 1.8], [4, 6], 4, 0.3),
-  /* feather */ K(2.8, 300, 36, LAND_REST, [1.3, 2.2], [12, 18], 5, 0.9),
+  /* feather */ K(2.8, 300, 36, LAND_REST, [1.2, 1.9], [12, 18], 5, 0.7),
   /* ink     */ K(0.5, 660, 0, LAND_SPLAT, [0.45, 0.9], [1.8, 3.2]),
   /* crown   */ K(0.9, 640, 0, LAND_BOUNCE, [1.5, 1.5], [20, 20], 9, 0.45),
   /* snow    */ K(2.4, 90, 30, LAND_DIE, [0.8, 1.4], [2, 3.4], 2),
@@ -119,7 +119,15 @@ const SPRITE: readonly boolean[] = (() => {
 
 /** 판의 크기 사다리 (월드 단위) */
 const LADDER: readonly number[] = [4, 5.6, 8, 11, 15, 21, 30, 42];
-const ATLAS_CAP = 72;
+const ATLAS_CAP = 160;
+/** 판 하나의 넓이 상한(px). 넘으면 낮은 배율로 굽고 늘려 찍는다: 큰 깃은 드물고 금세 지나간다 */
+const ATLAS_PX_MAX = 132_000;
+/** 판 전체의 메모리 상한. 한 프레임이 쓰는 그림이 수십 MB 를 넘으면 브라우저가 프레임 중간에 그려 버린다 */
+const ATLAS_BYTES_MAX = 20 * 1024 * 1024;
+/** 판을 굽는 배율의 상한: 이보다 큰 화면에서는 늘려 찍는다(날리는 부스러기라 흐려도 티가 안 난다) */
+const ATLAS_SCALE_MAX = 1.6;
+/** 한 프레임에 새로 굽는 판의 수. 넘치면 그 입자는 다음 프레임부터 보인다 */
+const ATLAS_PER_FRAME = 3;
 const LEVELS = 3;
 /** 나풀거릴 때 보이는 폭: 넓게, 비스듬히, 모로 */
 const WIDTHS: readonly number[] = [1, 0.6, 0.28];
@@ -181,6 +189,9 @@ interface Atlas {
   cell: number;
   rots: number;
   used: number;
+  /** 그릴 때 키우는 배율 (큰 화면에서는 판을 작게 굽고 늘려 찍는다) */
+  up: number;
+  bytes: number;
 }
 
 type G = CanvasRenderingContext2D;
@@ -262,7 +273,9 @@ export class Particles {
   private colorIds = new Map<Color, number>();
   private atlases = new Map<number, Atlas>();
   private atlasScale = 0;
-  private runAtlas: Array<Atlas | null> = new Array<Atlas | null>(LADDER.length).fill(null);
+  private atlasBytes = 0;
+  private runAtlas: Array<Atlas | null | undefined> = new Array<Atlas | null | undefined>(LADDER.length).fill(null);
+  private built = 0;
   private frame = 0;
   private seed = 0x2f6e2b1;
   private evict = 0;
@@ -516,6 +529,7 @@ export class Particles {
   /** 한 프레임 굴린다. 그리기 전에 한 번 */
   update(dt: number): void {
     this.frame++;
+    this.built = 0;
     const kind = this.kind;
     const flag = this.flag;
     const x = this.x;
@@ -664,6 +678,7 @@ export class Particles {
   private drawRange(g: G, cam: Camera, w: number, h: number, from: number, to: number): void {
     if (cam.scale !== this.atlasScale) {
       this.atlases.clear();
+      this.atlasBytes = 0;
       this.atlasScale = cam.scale;
     }
     const order = this.order;
@@ -792,9 +807,19 @@ export class Particles {
       const Y = (this.y[i]! - zz) * s + ty;
       const si = this.sidx[i]!;
       let at = run[si];
-      if (!at) at = run[si] = this.atlas(k, c, si, s);
+      if (at === undefined) continue;
+      if (!at) {
+        at = this.atlas(k, c, si, s);
+        // 이번 프레임에는 더 못 굽는다: 이 크기는 건너뛴다
+        if (!at) {
+          run[si] = undefined;
+          continue;
+        }
+        run[si] = at;
+      }
       const cell = at.cell;
-      if (X < -cell || Y < -cell || X > w + cell || Y > h + cell) continue;
+      const dc = cell * at.up;
+      if (X < -dc || Y < -dc || X > w + dc || Y > h + dc) continue;
       let ang = this.rot[i]!;
       let level = 0;
       const fl = this.flag[i]!;
@@ -814,10 +839,12 @@ export class Particles {
       if (step < 0) step += R;
       const left = this.life[i]! - ag;
       if (left < 0.22) {
-        const d = Math.max(1, cell * (left / 0.22));
+        const d = Math.max(1, dc * (left / 0.22));
         g.drawImage(at.canvas, step * cell, level * cell, cell, cell, Math.round(X - d / 2), Math.round(Y - d / 2), d, d);
-      } else {
+      } else if (at.up === 1) {
         g.drawImage(at.canvas, step * cell, level * cell, cell, cell, Math.round(X) - (cell >> 1), Math.round(Y) - (cell >> 1), cell, cell);
+      } else {
+        g.drawImage(at.canvas, step * cell, level * cell, cell, cell, X - dc / 2, Y - dc / 2, dc, dc);
       }
     }
   }
@@ -1169,18 +1196,31 @@ export class Particles {
 
   // ── 미리 그려 둔 판 ─────────────────────────────────────────────────────────
 
-  private atlas(kind: number, c: number, si: number, scale: number): Atlas {
+  private atlas(kind: number, c: number, si: number, view: number): Atlas | null {
     const key = ((kind * COLOR_CAP + c) << 3) | si;
     let at = this.atlases.get(key);
     if (at) {
       at.used = this.frame;
       return at;
     }
+    if (this.built >= ATLAS_PER_FRAME) return null;
+    this.built++;
+    let scale = Math.min(view, ATLAS_SCALE_MAX);
     const size = LADDER[si]!;
-    const px = size * scale;
-    let cell = Math.ceil(px * (kind === PKind.crown ? 1.5 : 1.22)) + 4;
-    cell += cell & 1;
-    const rots = kind === PKind.shell ? 12 : px < 13 ? 20 : px < 30 ? 28 : 36;
+    const pad = kind === PKind.crown ? 1.5 : 1.22;
+    const cellOf = (sc: number): number => {
+      const c0 = Math.ceil(size * sc * pad) + 4;
+      return c0 + (c0 & 1);
+    };
+    let cell = cellOf(scale);
+    // 회전 단계는 화면에 보이는 크기로 정한다: 판을 작게 구워도 도는 결은 그대로다
+    const seen = size * scale;
+    const rots = kind === PKind.shell ? 10 : seen < 13 ? 14 : seen < 30 ? 18 : 22;
+    const area = cell * cell * rots * LEVELS;
+    if (area > ATLAS_PX_MAX) {
+      scale *= Math.sqrt(ATLAS_PX_MAX / area);
+      cell = cellOf(scale);
+    }
     const canvas = document.createElement('canvas');
     canvas.width = cell * rots;
     canvas.height = cell * LEVELS;
@@ -1196,18 +1236,22 @@ export class Particles {
         paintShape(g, kind, size, lv, color, tone, scale);
       }
     }
-    at = { canvas, cell, rots, used: this.frame };
+    at = { canvas, cell, rots, used: this.frame, up: view / scale, bytes: canvas.width * canvas.height * 4 };
     this.atlases.set(key, at);
-    if (this.atlases.size > ATLAS_CAP) {
+    this.atlasBytes += at.bytes;
+    // 오래 안 쓴 판부터 버린다. 이번 프레임에 쓴 판은 남긴다(버리면 바로 다시 굽게 된다)
+    while (this.atlases.size > ATLAS_CAP || this.atlasBytes > ATLAS_BYTES_MAX) {
       let oldest = -1;
-      let when = Infinity;
+      let when = this.frame;
       for (const [k2, v] of this.atlases) {
         if (v.used < when) {
           when = v.used;
           oldest = k2;
         }
       }
-      if (oldest >= 0 && oldest !== key) this.atlases.delete(oldest);
+      if (oldest < 0) break;
+      this.atlasBytes -= this.atlases.get(oldest)!.bytes;
+      this.atlases.delete(oldest);
     }
     return at;
   }

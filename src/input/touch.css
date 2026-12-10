@@ -15,7 +15,10 @@
 
 .touch-layer {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
@@ -29,7 +32,7 @@
   --tl-safe-r: env(safe-area-inset-right, 0px);
   --tl-safe-t: env(safe-area-inset-top, 0px);
   --tl-safe-b: env(safe-area-inset-bottom, 0px);
-  /* 막대가 쉬는 자리: 가장자리에서 고리 가운데까지 */
+  /* 막대가 쉬는 자리: 가장자리에서 고리 가운데까지. 화면 크기에 맞춰 touch-view.ts 가 다시 적는다 */
   --tl-rest-x: 96px;
   --tl-rest-y: 92px;
   --tl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -40,12 +43,6 @@
   opacity: 1;
   visibility: visible;
   transition: opacity 140ms ease-out;
-}
-
-/* 세워 든 화면: 엄지가 닿는 높이로 올린다 */
-.touch-layer[data-tall='true'] {
-  --tl-rest-x: 88px;
-  --tl-rest-y: 148px;
 }
 
 .touch-layer svg {
@@ -98,7 +95,10 @@
 
 .ts__ring {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .ts__knob {
@@ -175,6 +175,22 @@
 .tb--interact {
   right: calc(var(--tl-rest-x) - 44px + var(--tl-safe-r));
   bottom: calc(var(--tl-rest-y) + 78px + var(--tl-safe-b));
+}
+
+/* 세워 든 화면은 좁다: 단추를 겨누는 막대 위로 둘러 세운다 */
+.touch-layer[data-tall='true'] .tb--dash {
+  right: calc(var(--tl-rest-x) + 42px + var(--tl-safe-r));
+  bottom: calc(var(--tl-rest-y) + 52px + var(--tl-safe-b));
+}
+
+.touch-layer[data-tall='true'] .tb--skill {
+  right: calc(var(--tl-rest-x) - 40px + var(--tl-safe-r));
+  bottom: calc(var(--tl-rest-y) + 80px + var(--tl-safe-b));
+}
+
+.touch-layer[data-tall='true'] .tb--interact {
+  right: calc(var(--tl-rest-x) + 52px + var(--tl-safe-r));
+  bottom: calc(var(--tl-rest-y) + 128px + var(--tl-safe-b));
 }
 
 .tb--pause {

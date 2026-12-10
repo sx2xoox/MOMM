@@ -46,8 +46,8 @@ const LUCK_PULL: RankOdds = [0, 0.5, 1, 1.5];
 
 /** 사냥 보상에 다른 연장이 끼어들 확률 */
 const SWAP_CHANCE = 0.35;
-const BOON_HEAL = 25;
-const BOON_MAX_HP = 6;
+const BOON_HEAL = 15;
+const BOON_MAX_HP = 4;
 
 export interface OfferCtx {
   rng: Rng;

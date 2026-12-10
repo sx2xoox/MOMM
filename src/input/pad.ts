@@ -50,6 +50,18 @@ export const PAD_MAP = {
   back: [PAD_BUTTON.B],
 } as const;
 
+/** 동작 → 단추에 적힌 이름 (안내 글에 쓴다. 엑스박스식 이름) */
+export const PAD_LABEL = {
+  fire: 'RT',
+  dash: 'LT',
+  skill: 'RB',
+  interact: 'X',
+  detail: 'Y',
+  pause: 'Start',
+  ok: 'A',
+  back: 'B',
+} as const;
+
 /** 방아쇠는 이만큼 당기면 눌린 것으로 친다 */
 export const TRIGGER_ON = 0.3;
 /** 오른쪽 막대를 이만큼 밀면 쏜다(알아서 쏘기가 켜져 있을 때) */
