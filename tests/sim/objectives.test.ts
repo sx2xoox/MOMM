@@ -276,6 +276,116 @@ describe('우두머리', () => {
   });
 });
 
+describe('우두머리의 무늬 고르기', () => {
+  /** 고르는 닭과 마주 선다. 밤손님을 우두머리에게서 d 만큼 떨어진 곳에 세우는 손잡이를 함께 준다 */
+  function chooser(): T & { boss: SimEnemy; stand(d: number): void; picks(ticks: number): Array<{ name: string; at: number }> } {
+    const t = fight({ objective: 'boss', kind: 'boss', bossId: 't.chooser' });
+    const boss = sim(t.world.getEnemy(t.world.combat.bossId));
+    const stand = (d: number): void => {
+      t.player.x = boss.x;
+      t.player.y = boss.y + d;
+    };
+    /** ticks 동안 돌리며 새로 고른 무늬와 그때의 시각을 적는다 */
+    const picks = (ticks: number): Array<{ name: string; at: number }> => {
+      const out: Array<{ name: string; at: number }> = [];
+      let seen = trace.events.length;
+      runTicks(t.world, ticks, undefined, () => {
+        for (; seen < trace.events.length; seen++) {
+          const ev = trace.events[seen];
+          if (ev.startsWith('pick.')) out.push({ name: ev.slice(5), at: t.world.time });
+        }
+        return false;
+      });
+      return out;
+    };
+    return { ...t, boss, stand, picks };
+  }
+
+  it('거리에 맞는 무늬만 고른다. 쓸 것이 하나뿐이면 그것을 되풀이한다', () => {
+    const a = chooser();
+    a.stand(60);
+    const near = a.picks(600);
+    expect(near.length).toBeGreaterThan(20);
+    expect(new Set(near.map((p) => p.name))).toEqual(new Set(['near']));
+
+    // 맞는 무늬가 없는 거리에서는 쉬면서 기다린다
+    a.stand(320);
+    a.picks(30);
+    expect(a.picks(180)).toEqual([]);
+    expect(a.boss.dead).toBe(false);
+
+    a.stand(60);
+    expect(a.picks(120).length).toBeGreaterThan(0);
+  });
+
+  it('무게가 큰 무늬를 더 자주 고르고, 같은 무늬를 잇달아 쓰지 않는다', () => {
+    const a = chooser();
+    a.stand(180);
+    const list = a.picks(3000).map((p) => p.name);
+    expect(list.length).toBeGreaterThan(150);
+    const n = (name: string): number => list.filter((x) => x === name).length;
+    expect(n('heavy') + n('lightA') + n('lightB')).toBe(list.length);
+    // 무게가 0 인 무늬는 다른 것이 있는 한 나오지 않는다
+    expect(n('never')).toBe(0);
+    for (let i = 1; i < list.length; i++) expect(list[i], `${i}번째`).not.toBe(list[i - 1]);
+    // 잇달아 쓰지 못하니 무거운 무늬도 절반을 넘지는 못한다: 무거운 것 47%, 가벼운 것 각 26% 쯤
+    expect(n('heavy')).toBeGreaterThan(n('lightA') * 1.4);
+    expect(n('heavy')).toBeGreaterThan(n('lightB') * 1.4);
+    expect(n('heavy')).toBeLessThanOrEqual(Math.ceil(list.length / 2));
+    expect(n('lightA')).toBeGreaterThan(0);
+    expect(n('lightB')).toBeGreaterThan(0);
+    // 가벼운 무늬 다음에는 여덟에 일곱 꼴 넘게 무거운 무늬가 온다 (8 : 1)
+    let afterLight = 0;
+    let heavyNext = 0;
+    for (let i = 0; i + 1 < list.length; i++) {
+      if (list[i] === 'heavy') continue;
+      afterLight++;
+      if (list[i + 1] === 'heavy') heavyNext++;
+    }
+    expect(heavyNext / afterLight).toBeGreaterThan(0.75);
+  });
+
+  it('재사용 대기가 있는 무늬는 그동안 다시 나오지 않는다', () => {
+    const a = chooser();
+    a.stand(440);
+    const list = a.picks(900);
+    expect(new Set(list.map((p) => p.name))).toEqual(new Set(['slow', 'filler']));
+    const slow = list.filter((p) => p.name === 'slow');
+    expect(slow.length).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < slow.length; i++) expect(slow[i].at - slow[i - 1].at).toBeGreaterThanOrEqual(2);
+    // 기다리는 동안에는 남은 하나를 되풀이한다
+    let repeats = 0;
+    for (let i = 1; i < list.length; i++) if (list[i].name === 'filler' && list[i - 1].name === 'filler') repeats++;
+    expect(repeats).toBeGreaterThan(10);
+    // 대기가 끝나면 곧 다시 쓴다
+    for (let i = 1; i < slow.length; i++) expect(slow[i].at - slow[i - 1].at).toBeLessThan(2.6);
+  });
+
+  it('손수 짠 쓰러지는 연출이 끝나야 쓰러진다. 알림은 똑같이 나간다', () => {
+    const a = chooser();
+    a.stand(440);
+    a.picks(200);
+    const ctx = playerCtx(a.player);
+    ctx.hit(a.boss, { damage: 99999 });
+    expect(a.boss.hp).toBe(0);
+    expect(a.boss.dead).toBe(false);
+    expect(a.boss.boss!.invuln).toBe(true);
+    expect(countFx(a.world, 'bossDeath')).toBe(1);
+    runTicks(a.world, 2);
+    expect(trace.count('chooser.death')).toBe(1);
+    expect(a.boss.boss!.bark).toEqual({ ko: '저울이 기운다.' });
+    // 연출 중에는 무늬를 더 고르지 않는다
+    expect(a.picks(24)).toEqual([]);
+    expect(a.boss.dead).toBe(false);
+    expect(a.world.combat.cleared).toBe(false);
+    runTicks(a.world, 8);
+    expect(trace.count('chooser.gone')).toBe(1);
+    expect(a.boss.dead).toBe(true);
+    expect(a.world.combat.cleared).toBe(true);
+    expect(a.log.kills.filter((k) => k.boss).length).toBe(1);
+  });
+});
+
 describe('우두머리의 손잡이', () => {
   /** 꼭두각시 우두머리에게 무늬 하나를 시키고, 그 무늬가 시작된 틱에서 멈춘다 */
   function puppet(run: (ctx: BossCtx) => Script): T & { boss: SimEnemy; ctx: PlayerCtx } {

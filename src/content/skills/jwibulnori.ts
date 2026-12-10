@@ -12,7 +12,7 @@ export default defineSkill({
   detail: [{ ko: '피해 5 · 3초 동안 돈다' }, { ko: '화상 초당 4 · 재사용 6초' }],
   element: 'fire',
   suit: 'fire',
-  icon: { motif: 'jwibulnori' },
+  icon: { motif: 'jwibul' },
   cooldown: 6,
   levels: [
     { desc: { ko: '깡통이 하나 더 돈다.' } },

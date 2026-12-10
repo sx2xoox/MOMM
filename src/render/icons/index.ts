@@ -34,12 +34,16 @@ export function motifInfo(name: string): Motif | undefined {
 export const MOTIF_ALIASES: ReadonlyArray<readonly [alias: string, target: string]> = allAliases();
 
 function paint(g: IconG, spec: IconSpec, size: number): void {
-  const m = findMotif(spec.motif) ?? findMotif(FALLBACK_MOTIF);
-  if (!m) return;
-  const raw = Math.floor(spec.variant ?? 0);
-  const v = Number.isFinite(raw) ? ((raw % m.n) + m.n) % m.n : 0;
   g.lineJoin = 'round';
   g.lineCap = 'round';
+  const m = findMotif(spec.motif);
+  if (!m) {
+    // 없는 이름: 먹 얼룩 물음표. 변주와 색은 따르지 않는다(엉뚱한 그림으로 보이지 않게)
+    findMotif(FALLBACK_MOTIF)?.draw(g, 0, undefined, kitFor(size));
+    return;
+  }
+  const raw = Math.floor(spec.variant ?? 0);
+  const v = Number.isFinite(raw) ? ((raw % m.n) + m.n) % m.n : 0;
   m.draw(g, v, spec.tint, kitFor(size));
 }
 

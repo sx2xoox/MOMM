@@ -94,7 +94,7 @@ def('star', '별', ['별 하나', '북두칠성', '별 무리'], (g, v, tint, k)
     k.put(g, [k.part(k.spark(19, -19, 7, 0, 0.26), c, 0), k.part(k.spark(-21, 20, 5, 0, 0.26), c, 0)], k.w * 0.8);
   } else if (v === 1) {
     const at = [-25, -9, -15, -15, -5, -10, 4, -2, 7, 13, 22, 14, 24, -2];
-    k.cord(g, [...at, 4, -2], 1.5, P.indigoLit, false);
+    k.cord(g, [...at, 4, -2], 1.6, P.shade, false);
     const stars: Part[] = [];
     for (let i = 0; i < at.length; i += 2) stars.push(k.part(k.spark(at[i]!, at[i + 1]!, i === 12 ? 7.5 : 5.6, 0, 0.3), c, 0));
     k.put(g, stars, k.w * 0.85);

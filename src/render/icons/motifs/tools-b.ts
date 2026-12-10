@@ -113,7 +113,7 @@ def('nat', '낫', ['낫 한 자루', '돌며 난다'], (g, v, tint, k0) => {
 
 def('geomungo', '거문고', ['줄을 고른다', '벼락이 지나간다'], (g, v, tint, k0) => {
   const c = tint ?? k0.P.violet;
-  k0.at(g, 0, 0, -0.52, 1, (k) => {
+  k0.at(g, -1, 1, -0.52, 0.93, (k) => {
     const P = k.P;
     const board = k.box(0, 0, 56, 16.5, 0, 6);
     k.put(g, [k.part(k.bar(22, -5, 31, -8, 1.8), P.cinnabar, 0), k.part(k.bar(22, 0, 32, 0, 1.8), P.cinnabar, 0), k.part(k.bar(22, 5, 31, 8, 1.8), P.cinnabar, 0)]);
@@ -135,8 +135,9 @@ def('dadeumi', '다듬이 방망이', ['엇갈린 두 자루', '다듬잇돌을 
   // 몸통은 굵고 곧다. 자루는 가늘게 깎았다
   const bat = (q: MotifKit): void => {
     q.put(g, [q.part(q.bar(0, 6, 0, 22, 2.4), P.ochre, 0), q.part(q.box(0, -8, 12.5, 30, 0, 5), P.ochre, 0.9)]);
-    q.hair(g, [-6, 3, 0, 4.5, 6, 3], 1.5, 1.2, { profile: 'swell' });
-    q.hair(g, [-6, -1, 0, 0.5, 6, -1], 1.5, 1.2, { profile: 'swell' });
+    q.put(g, [q.part(q.box(0, 9.5, 7, 4.4, 0, 1.5), c, 0)], q.w * 0.8);
+    q.hair(g, [-6, 2, 0, 3.5, 6, 2], 1.5, 1.2, { profile: 'swell' });
+    q.hair(g, [-6, -2, 0, -0.5, 6, -2], 1.5, 1.2, { profile: 'swell' });
   };
   if (v === 0) {
     k.at(g, -1, 0, -0.62, 1.1, bat);
@@ -173,7 +174,7 @@ def('kkwaenggwari', '꽹과리', ['채와 함께', '울린다'], (g, v, tint, k)
   const P = k.P;
   const c = tint ?? P.violet;
   const x = v === 0 ? -3 : 3;
-  k.cord(g, [x - 8, -11, x, -22, x + 8, -11], 1.8, P.cinnabar);
+  k.cord(g, [x - 8, -11, x, -22, x + 8, -11], 1.8, c);
   k.put(g, [k.part(k.disc(x, 5, 18.5, 2, 0.012), P.gardenia, 1.1)]);
   k.put(g, [k.part(k.disc(x, 5, 12.5, 3, 0.012), k.lighten(P.gardenia, 0.35), 0)], k.w * 0.5);
   k.put(g, [k.part(k.bar(x + 25, -22, x + 12, -6, 1.7), P.ochre, 0), k.part(k.disc(x + 11, -5, 4.8, 2), P.henBrown, 0.4)]);

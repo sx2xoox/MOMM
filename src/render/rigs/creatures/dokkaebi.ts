@@ -3,8 +3,8 @@
  * 살빛은 푸르스름한 잿빛이고 방망이를 등에 멨다. 허리끈 매듭만 옥빛이다.
  */
 import { P } from '../../palette';
-import type { CreatureRig } from '../api';
-import type { Part } from '../kit';
+import type { CreatureRig, G } from '../api';
+import type { DrawKit, Part } from '../kit';
 import { INK_W, arm, enter, eyeMark, gust, handIn, ink, leg, motion, step } from './_body';
 import type { MotionSpec } from './_body';
 
@@ -48,10 +48,7 @@ const rig: CreatureRig = {
     g.rotate(sway + dash * 0.1);
 
     // 등에 멘 방망이: 손잡이가 아래, 굵은 머리가 어깨 위로 솟는다
-    const club = kit.blob([-6.4, -11, -9, -11.6, -12.4, -22, -15.4, -29.4, -13.4, -33.2, -9.4, -32.6, -8.2, -27, -7.2, -18], 0.45);
-    kit.group(g, [{ path: club, fill: CLUB, shade: CLUB_SHADE, shadeDx: 1.2, shadeDy: -0.6 }], INK_W);
-    g.fillStyle = STUD;
-    for (const [x, y] of [[-12.6, -30], [-10.6, -27.2], [-12.4, -24.6], [-10.2, -22]] as const) g.fill(kit.circle(x, y, 1.05));
+    if (!out) club(g, kit);
 
     // 먼 쪽 팔
     kit.group(g, [{ path: kit.limb(-4.6, -20, 3, -8.4 - dash * 2 + splay * 0.4, -12 + Math.sin(ph + Math.PI) * 1.6 * run, 2.5), fill: SKIN_FAR }], INK_W * 0.9);
@@ -129,7 +126,23 @@ const rig: CreatureRig = {
 
     gust(g, kit, m, -26, -6, 15, P.celadon);
     g.restore();
+
+    // 쓰러지면 방망이는 발치에 굴러 있다
+    if (out) {
+      g.save();
+      g.translate(26, 4.6);
+      g.rotate(-1.42);
+      club(g, kit);
+      g.restore();
+    }
   },
 };
+
+function club(g: G, kit: DrawKit): void {
+  const path = kit.blob([-6.4, -11, -9, -11.6, -12.4, -22, -15.4, -29.4, -13.4, -33.2, -9.4, -32.6, -8.2, -27, -7.2, -18], 0.45);
+  kit.group(g, [{ path, fill: CLUB, shade: CLUB_SHADE, shadeDx: 1.2, shadeDy: -0.6 }], INK_W);
+  g.fillStyle = STUD;
+  for (const [x, y] of [[-12.6, -30], [-10.6, -27.2], [-12.4, -24.6], [-10.2, -22]] as const) g.fill(kit.circle(x, y, 1.05));
+}
 
 export default rig;

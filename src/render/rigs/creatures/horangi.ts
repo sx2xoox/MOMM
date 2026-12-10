@@ -37,15 +37,18 @@ const rig: CreatureRig = {
 
     // ── 꼬리: 등 뒤에서 S 자로 선다 ──
     const sw = Math.sin(t * (1.7 + 3 * run)) * (0.8 + run);
-    const flat = dash * 0.8 + (out ? 0.9 : 0);
-    const tail = [
-      -10.6, -5 + hop * 0.4,
-      -15.4 - flat * 2, lerp(-7.4, -4.4, flat),
-      -18.4 - flat * 4, lerp(-13.6, -4, flat) + sw * 0.4,
-      -15.6 - flat * 8 + sw * 0.5, lerp(-19.6, -3.6, flat),
-      -16.6 - flat * 11 + sw, lerp(-25.6, -3.6, flat),
-      -19.6 - flat * 12 + sw * 1.3, lerp(-28.6, -4.4, flat),
-    ];
+    const flat = dash * 0.8;
+    // 벌렁 누우면 꼬리는 발 쪽 땅바닥에 늘어진다(몸 좌표로는 아래쪽)
+    const tail = out
+      ? [-10.6, -5, -9.2, -1, -8, 3.4, -7.6, 7.4, -7.8, 11, -7.4 + sw * 0.3, 14]
+      : [
+          -10.6, -5 + hop * 0.4,
+          -15.4 - flat * 2, lerp(-7.4, -4.4, flat),
+          -18.4 - flat * 4, lerp(-13.6, -4, flat) + sw * 0.4,
+          -15.6 - flat * 8 + sw * 0.5, lerp(-19.6, -3.6, flat),
+          -16.6 - flat * 11 + sw, lerp(-25.6, -3.6, flat),
+          -19.6 - flat * 12 + sw * 1.3, lerp(-28.6, -4.4, flat),
+        ];
     const tailPath = tube(kit, tail, (u) => 2.2 - 0.5 * u, 5);
     kit.group(g, [{ path: tailPath, fill: FUR, shade: FUR_SHADE, shadeDx: 0.8, shadeDy: -0.4 }], INK_W);
     kit.clipped(g, tailPath, () => {

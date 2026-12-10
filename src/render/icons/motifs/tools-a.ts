@@ -120,6 +120,7 @@ def('bangul', '방울', ['방울 다발', '울린다', '한 알'], (g, v, tint, 
     k.stroke(g, [x, y + r * 0.1, x, y + r * 0.86], Math.max(1.2, r * 0.17), Math.max(1.2, r * 0.17), { profile: 'even', smooth: false });
   };
   if (v === 2) {
+    k.put(g, [k.part(k.ribbon([3, -20, 14, -22, 22, -15], 4.4, 2.2, { wobble: 0.3, profile: 'even' }), c, 0), k.part(k.ribbon([-3, -20, -13, -24, -20, -19], 4.4, 2.2, { wobble: 0.3, profile: 'even' }), c, 0)], k.w * 0.85);
     k.put(g, [k.part(k.annulus(0, -19, 5.5, 2.6), P.cinnabar, 0)], k.w * 0.85);
     bell(0, 3, 18.5);
     return;

@@ -15,7 +15,7 @@ const PALE = '#eeeae0';
 const MARK = '#35312d';
 const NOSE = '#8c6f72';
 
-const HAND = { x: 13, y: -8.5 };
+const HAND = { x: 15, y: -4.6 };
 const SPEC: MotionSpec = { freq: 3, lie: { kind: 'flip', top: 17 }, hand: HAND, seed: 4 };
 
 const rig: CreatureRig = {
@@ -54,15 +54,18 @@ const rig: CreatureRig = {
 
     // ── 꼬리: 낮게 끌다가 끝만 든다 ──
     const sway = Math.sin(t * (1.8 + 4 * run)) * (0.7 + run);
-    const flat = Math.min(1, dash + limp);
-    const tail = [
-      -12.6, -11.4 + low + lift * 0.4,
-      -17 - flat * 2, lerp(-8.6, -9.6, flat) + low * 0.5,
-      -20 - flat * 4, lerp(-4.6, -9, flat) + sway * 0.4,
-      -22 - flat * 6, lerp(-8.4, -8.6, flat) + sway,
-      -20.6 - flat * 9 + sway * 0.6, lerp(-13.4, -8.4, flat) + sway,
-    ];
-    const tailPath = tube(kit, tail, (u) => 2.1 - 0.3 * u, 5);
+    // 꼬리는 갈고리처럼 위로 든다. 회피하면 뒤로 곧게 펴지고, 뒤집히면 땅에 늘어진다
+    const flat = dash;
+    const tail = out
+      ? [-12.6, -11.4 + low, -16.6, -13.6, -20, -15.2, -23, -15.4 + sway * 0.2, -25.4, -15.2 + sway * 0.3]
+      : [
+          -12.6, -11.4 + low + lift * 0.4,
+          -17 - flat * 2, lerp(-10, -10.6, flat) + low * 0.5,
+          -20.6 - flat * 4, lerp(-12.4, -10, flat) + sway * 0.3,
+          -21.8 - flat * 7 + sway * 0.4, lerp(-17, -9.6, flat) + sway * 0.4,
+          -19.4 - flat * 12 + sway, lerp(-20.8, -9.4, flat),
+        ];
+    const tailPath = tube(kit, tail, (u) => 2 - 0.2 * u, 5);
     kit.group(g, [{ path: tailPath, fill: FUR, shade: FUR_SHADE, shadeDx: 0.7, shadeDy: -0.7 }], INK_W);
     kit.clipped(g, tailPath, () => {
       // 고리 무늬 셋과 검은 끝
@@ -148,7 +151,7 @@ const rig: CreatureRig = {
 
     // ── 연장 쥔 앞발 ──
     const [px, py] = handIn(m, 14 - twitch, -3);
-    arm(g, kit, 7.4, -8.4 + lift * 0.7, px, py, 2.3, 1.7, FUR, PALE);
+    arm(g, kit, 8, -7 + lift * 0.7, px, py, 2.3, 1.7, FUR, PALE);
 
     gust(g, kit, m, -14, -4, 20, P.celadon);
     g.restore();

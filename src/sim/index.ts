@@ -32,6 +32,7 @@ export { baseRunMods } from './mods';
 export { worldHash } from './hash';
 export { NetOutbox } from './net';
 export type {
+  NetBossState,
   NetEnemyDeath,
   NetEnemySpawn,
   NetEnemyState,

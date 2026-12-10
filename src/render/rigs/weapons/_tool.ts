@@ -7,6 +7,8 @@ import { P } from '../../palette';
 import type { G } from '../api';
 import type { DrawKit } from '../kit';
 
+export { tube } from '../creatures/_body';
+
 export const TAU = Math.PI * 2;
 /** 연장의 먹선 굵기 */
 export const HW = 1.45;

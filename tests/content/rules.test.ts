@@ -1,6 +1,6 @@
 /**
  * 콘텐츠의 문지기. src/content 에 있는 모든 정의가 지켜야 하는 것을 검사한다:
- * 글 길이(DESIGN.md 4장) · 쓰지 않는 말(3·4장) · 이모지 · 가리키는 id 가 실제로 있는가 · 전조 최소 시간 · 꼴(단계 4줄, 끗·급, 우두머리 단계).
+ * 글 길이(DESIGN.md 4장) · 쓰지 않는 말(3·4장) · 이모지 · 가리키는 id 가 실제로 있는가 · 그려 둔 도안인가 · 전조 최소 시간 · 꼴(단계 4줄, 끗·급, 우두머리 단계).
  *
  * 실패하면 "[종류 id] 무엇이 어떻게 틀렸는가"를 전부 모아 한 번에 보여 준다.
  * 글자 수는 바이트가 아니라 글자(코드 포인트)로 센다. 띄어쓰기와 문장 부호도 한 글자다.
@@ -27,6 +27,7 @@ import {
   Stories,
   Weapons,
 } from '@/sim/registry';
+import { icons } from '@/render/icons';
 import { BASE_STATS } from '@/sim/types';
 import type { Described, EventOutcome, LText, StatMod } from '@/sim/types';
 
@@ -36,6 +37,8 @@ const NAME = 10;
 const LINE = 34;
 const LORE_LINE = 40;
 const MIN_WINDUP = 0.35;
+/** 우두머리의 무늬가 덮어야 하는 거리. 싸움터에서 서로 이보다 멀어질 일은 드물다 */
+const FAR = 1000;
 
 /** 화면에 쓰지 않는 말. 앞쪽은 DESIGN.md 4장(광고 문구·번역투·영어 게임 용어), 뒤쪽은 3장 표의 "쓰지 않는 말" 가운데 다른 낱말에 섞여 들지 않는 것 */
 const BANNED = [
@@ -476,7 +479,22 @@ describe('콘텐츠 규칙', () => {
               if (ids.has(pt.id)) r.add(d.id, `${at} 에 무늬 id "${pt.id}" 가 겹친다`);
               ids.add(pt.id);
               if (typeof pt.run !== 'function') r.add(d.id, `${at} 의 무늬 "${pt.id}" 에 run 이 없다`);
+              if (pt.weight !== undefined) r.num(d.id, `${at} 의 무늬 "${pt.id}" 의 weight`, pt.weight, 0, true);
+              if (pt.cooldown !== undefined) r.num(d.id, `${at} 의 무늬 "${pt.id}" 의 cooldown`, pt.cooldown, 0);
+              if (pt.range !== undefined && !(Array.isArray(pt.range) && pt.range.length === 2 && pt.range[0] >= 0 && pt.range[0] < pt.range[1])) {
+                r.add(d.id, `${at} 의 무늬 "${pt.id}" 의 range 는 [가까이, 멀리] 여야 한다 (지금 ${JSON.stringify(pt.range)})`);
+              }
             }
+          }
+          if (Array.isArray(p.patterns) && p.patterns.length > 0) {
+            // 어느 거리에 서 있어도 쓸 무늬가 하나는 있어야 한다. 빈 거리가 있으면 거기 선 밤손님을 보고만 있는다
+            const spans = p.patterns.map((pt) => pt.range ?? [0, Infinity]).sort((a, b) => a[0] - b[0]);
+            let reach = 0;
+            for (const [lo, hi] of spans) {
+              if (!(lo <= reach)) break;
+              if (hi > reach) reach = hi;
+            }
+            if (reach < FAR) r.add(d.id, `${at}: 거리 ${reach} 부터 쓸 무늬가 없다 (range 없는 무늬를 하나 두거나 ${FAR} 까지 덮는다)`);
           }
           if (!Array.isArray(p.rest) || !(p.rest[0] >= 0) || !(p.rest[0] <= p.rest[1])) r.add(d.id, `${at}.rest 는 [최소, 최대] 초여야 한다`);
         }
@@ -628,6 +646,27 @@ describe('콘텐츠 규칙', () => {
       if (!d.goal || typeof d.goal.counter !== 'string' || !(d.goal.gte > 0)) r.add(`업적 ${d.id}`, 'goal 은 { counter, gte > 0 } 이어야 한다');
       r.vocabulary(`업적 ${d.id}`, d);
     }
+    r.check();
+  });
+
+  /**
+   * 없는 도안 이름은 물음표로 그려진다(src/render/icons 의 FALLBACK_MOTIF). 판은 돌아가지만 고르는 화면에서 바로 티가 난다.
+   * 리그(rig · held · overlay)는 여기서 보지 않는다. 그림은 콘텐츠보다 늦게 붙고, 없으면 렌더 쪽이 대신 그리며 알린다.
+   */
+  it('도안', () => {
+    const r = new Report('도안');
+    const motif = (id: string, field: string, icon: { motif?: unknown } | undefined): void => {
+      const name = icon?.motif;
+      // 비어 있는 것은 종류별 검사가 이미 말한다
+      if (typeof name !== 'string' || name === '') return;
+      if (!icons.has(name)) r.add(id, `${field} "${name}" 은(는) 그려 둔 도안이 아니다 (src/render/icons/motifs 에 있는 이름을 쓴다)`);
+    };
+    for (const d of Weapons.all()) motif(`연장 ${d.id}`, 'icon.motif', d.icon);
+    for (const d of Skills.all()) motif(`재주 ${d.id}`, 'icon.motif', d.icon);
+    for (const d of Cards.all()) motif(`패 ${d.id}`, 'icon.motif', d.icon);
+    for (const d of Characters.all()) motif(`밤손님 ${d.id}`, 'active.icon.motif', d.active?.icon);
+    for (const d of Events.all()) motif(`사건 ${d.id}`, 'icon.motif', d.icon);
+    for (const d of MetaUpgrades.all()) motif(`살림 ${d.id}`, 'icon.motif', d.icon);
     r.check();
   });
 

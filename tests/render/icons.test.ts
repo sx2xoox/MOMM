@@ -1,0 +1,206 @@
+/**
+ * 도안 등록소: 이름이 빠지지 않았는지, 목록이 가지런한지, 어떤 이름·변주·크기를 줘도 그리다 넘어지지 않는지.
+ * 그림이 좋은지는 여기서 따지지 않는다(도안표 tools/icon-sheet 에서 눈으로 본다).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { FALLBACK_MOTIF, MOTIFS, MOTIF_ALIASES, icons, motifInfo } from '@/render/icons';
+import type { IconG } from '@/render/icons';
+import { P } from '@/render/palette';
+
+const WEAPONS = [
+  'saechong', 'hwal', 'ttakchong', 'hwaseung', 'buchae', 'bangul', 'yeopjeon', 'solip', 'dokkaebibul', 'buk', 'meokmul', 'godeureum',
+  'banditbul', 'horibyeong', 'dambaetdae', 'busitdol', 'tteokme', 'nat', 'geomungo', 'dadeumi', 'malttuk', 'kkwaenggwari', 'yeouguseul', 'deungjan',
+];
+const GUESTS = ['jokjebi', 'yeou', 'bueongi', 'sak', 'dokkaebi', 'neoguri', 'dukkeobi', 'horangi'];
+const GAMES = [
+  'jwibul', 'jegi', 'paengi', 'yut', 'yeon', 'neolttwigi', 'tuho', 'ttakji', 'gonggi', 'ganggangsullae', 'geune', 'juldarigi',
+  'biseokchigi', 'sumbakkokjil', 'jachigi', 'gonu', 'sseolmae', 'gulleongsoe', 'talchum', 'bulkkot', 'chajeon', 'gossaum', 'ssireum', 'malttukbakgi',
+];
+const CHICKEN = ['comb', 'egg', 'crackedegg', 'feather', 'footprint', 'drumstick', 'nest', 'coop', 'beak', 'wishbone', 'rooster'];
+const THINGS = [
+  'persimmon', 'sandal', 'fist', 'eye', 'potlid', 'incense', 'taffy', 'key', 'lock', 'scroll', 'brush', 'seal', 'lantern', 'bell', 'janggu',
+  'mountain', 'wave', 'cloud', 'star', 'sunegg', 'gate', 'bridge', 'well', 'trail', 'crossedtools',
+];
+const MARKS = ['reroll', 'banish', 'question'];
+/** 기운마다 주제가 여럿 있어야 한다 */
+const SUITS = ['fire', 'frost', 'shock', 'poison', 'shadow', 'moon', 'wind', 'luck'];
+
+// ── 캔버스 없이 그려 보기 위한 가짜 ───────────────────────────────
+class FakePath {
+  constructor(_from?: unknown) {}
+  moveTo(): void {}
+  lineTo(): void {}
+  arc(): void {}
+  arcTo(): void {}
+  ellipse(): void {}
+  rect(): void {}
+  roundRect(): void {}
+  bezierCurveTo(): void {}
+  quadraticCurveTo(): void {}
+  closePath(): void {}
+  addPath(): void {}
+}
+
+interface FakeG {
+  g: IconG;
+  depth: () => number;
+  calls: () => number;
+  /** 쓴 색(fillStyle·strokeStyle 에 넣은 값)들 */
+  fills: () => string[];
+}
+
+function fakeG(): FakeG {
+  let depth = 0;
+  let calls = 0;
+  const fills: string[] = [];
+  const store: Record<string, unknown> = {};
+  const g = new Proxy(store, {
+    get(target, key: string) {
+      if (key in target) return target[key];
+      if (key === 'save') return () => void depth++;
+      if (key === 'restore') return () => void depth--;
+      if (key === 'measureText') return () => ({ width: 0 });
+      return () => void calls++;
+    },
+    set(target, key: string, value) {
+      if ((key === 'fillStyle' || key === 'strokeStyle') && typeof value === 'string') fills.push(value);
+      target[key] = value;
+      return true;
+    },
+  }) as unknown as IconG;
+  return { g, depth: () => depth, calls: () => calls, fills: () => fills };
+}
+
+beforeAll(() => {
+  (globalThis as { Path2D?: unknown }).Path2D ??= FakePath;
+});
+
+describe('도안 목록', () => {
+  it('110개를 넘고, 이름순이며, 겹치지 않는다', () => {
+    expect(MOTIFS.length).toBeGreaterThanOrEqual(110);
+    expect([...MOTIFS].sort()).toEqual([...MOTIFS]);
+    expect(new Set(MOTIFS).size).toBe(MOTIFS.length);
+    expect(icons.motifs()).toEqual([...MOTIFS]);
+  });
+
+  it('이름은 소문자 로마자와 숫자뿐이다', () => {
+    for (const name of MOTIFS) expect(name).toMatch(/^[a-z][a-z0-9]*$/);
+    for (const [alias] of MOTIF_ALIASES) expect(alias).toMatch(/^[a-z][a-z0-9]*$/);
+  });
+
+  it('연장 24개, 밤손님 8명, 놀이 24가지가 다 있다', () => {
+    for (const name of [...WEAPONS, ...GUESTS, ...GAMES]) expect(MOTIFS, name).toContain(name);
+    expect(new Set(WEAPONS).size).toBe(24);
+    expect(new Set(GAMES).size).toBe(24);
+  });
+
+  it('닭의 것, 몸과 살림, 표식이 다 있다', () => {
+    for (const name of [...CHICKEN, ...THINGS, ...MARKS]) expect(MOTIFS, name).toContain(name);
+  });
+
+  it('기운마다 주제가 다섯 넘게 있다', () => {
+    for (const suit of SUITS) {
+      const n = MOTIFS.filter((name) => motifInfo(name)?.group === suit).length;
+      expect(n, suit).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('도안마다 설명과 변주 이름이 있다', () => {
+    for (const name of MOTIFS) {
+      const m = motifInfo(name);
+      expect(m, name).toBeDefined();
+      if (!m) continue;
+      expect(m.ko.length, name).toBeGreaterThan(0);
+      expect(m.n, name).toBeGreaterThanOrEqual(1);
+      expect(m.n, name).toBeLessThanOrEqual(5);
+      expect(m.vs.length, name).toBe(m.n);
+      if (m.n > 1) for (const label of m.vs) expect(label.length, name).toBeGreaterThan(0);
+    }
+  });
+
+  it('도안 열에 아홉은 변주가 둘 넘는다', () => {
+    const many = MOTIFS.filter((name) => (motifInfo(name)?.n ?? 1) >= 2).length;
+    expect(many / MOTIFS.length).toBeGreaterThan(0.9);
+  });
+});
+
+describe('이름 찾기', () => {
+  it('has 는 본이름과 다른 이름을 알고, 없는 이름은 모른다', () => {
+    expect(icons.has('torch')).toBe(true);
+    expect(icons.has('jwibulnori')).toBe(true);
+    expect(icons.has('no-such-motif')).toBe(false);
+    expect(icons.has('')).toBe(false);
+  });
+
+  it('다른 이름은 본이름을 가리키고, 본이름과 겹치지 않는다', () => {
+    const names = new Set(MOTIFS);
+    for (const [alias, target] of MOTIF_ALIASES) {
+      expect(names.has(alias), alias).toBe(false);
+      expect(names.has(target), `${alias} → ${target}`).toBe(true);
+      expect(motifInfo(alias)?.name).toBe(target);
+    }
+  });
+
+  it('없는 이름을 대신할 도안이 등록되어 있다', () => {
+    expect(MOTIFS).toContain(FALLBACK_MOTIF);
+  });
+});
+
+describe('그리기', () => {
+  it('모든 도안·변주·크기·색에서 넘어지지 않고, 캔버스 상태를 되돌려 놓는다', () => {
+    for (const name of MOTIFS) {
+      const n = motifInfo(name)?.n ?? 1;
+      for (let v = 0; v < n; v++) {
+        for (const size of [24, 48, 96]) {
+          for (const tint of [undefined, P.jade]) {
+            const f = fakeG();
+            expect(() => icons.draw(f.g, { motif: name, variant: v, tint }, 40, 40, size), `${name} ${v} ${size}`).not.toThrow();
+            expect(f.depth(), `${name} ${v} ${size}`).toBe(0);
+            expect(f.calls(), `${name} ${v} ${size}`).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('변주 번호는 접힌다: 넘치거나 음수여도 그린다', () => {
+    for (const v of [-1, 7, 1000, 2.6, Number.NaN]) {
+      const f = fakeG();
+      expect(() => icons.draw(f.g, { motif: 'yut', variant: v }, 0, 0, 48)).not.toThrow();
+      expect(f.calls()).toBeGreaterThan(0);
+    }
+  });
+
+  it('tint 를 바꾸면 어느 도안의 어느 변주든 쓰는 색이 달라진다', () => {
+    const deaf: string[] = [];
+    for (const name of MOTIFS) {
+      const n = motifInfo(name)?.n ?? 1;
+      for (let v = 0; v < n; v++) {
+        const a = fakeG();
+        const b = fakeG();
+        icons.draw(a.g, { motif: name, variant: v, tint: '#12ab34' }, 0, 0, 96);
+        icons.draw(b.g, { motif: name, variant: v, tint: '#ab1234' }, 0, 0, 96);
+        if (a.fills().join() === b.fills().join()) deaf.push(`${name} ${v}`);
+      }
+    }
+    expect(deaf).toEqual([]);
+  });
+
+  it('없는 이름은 물음표 얼룩으로 그린다', () => {
+    const a = fakeG();
+    const b = fakeG();
+    icons.draw(a.g, { motif: 'no-such-motif', variant: 3, tint: '#12ab34' }, 0, 0, 48);
+    icons.draw(b.g, { motif: FALLBACK_MOTIF, variant: 0 }, 0, 0, 48);
+    expect(a.calls()).toBeGreaterThan(0);
+    expect(a.calls()).toBe(b.calls());
+    expect(a.fills()).toEqual(b.fills());
+  });
+
+  it('크기가 0 이하면 아무것도 하지 않는다', () => {
+    const f = fakeG();
+    icons.draw(f.g, { motif: 'torch' }, 0, 0, 0);
+    icons.draw(f.g, { motif: 'torch' }, 0, 0, -8);
+    expect(f.calls()).toBe(0);
+    expect(f.depth()).toBe(0);
+  });
+});

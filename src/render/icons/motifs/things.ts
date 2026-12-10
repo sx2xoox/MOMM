@@ -78,11 +78,13 @@ def('eye', '눈', ['뜬 눈', '감은 눈', '밤눈'], (g, v, tint, k) => {
     lid.quadraticCurveTo(0, 8, -27, -3);
     lid.closePath();
     k.put(g, [k.part(lid, P.paperAged, 0)]);
+    k.clipped(g, lid, () => k.flat(g, k.ribbon([-23, -0.6, -11, 4.6, 0, 6.6, 11, 4.6, 23, -0.6], 2.6, 2.6, { profile: 'swell' }), c));
     for (const [x, y, dx] of [[-15, 6, -3], [-5, 9.5, -1], [5, 9.5, 1], [15, 6, 3]]) k.stroke(g, [x!, y!, x! + dx!, y! + 8], 2.4, 0.9);
     return;
   }
   const night = v === 2;
-  k.put(g, [k.part(almond, night ? P.inkSoft : P.paperLit, night ? 0 : 0.7)]);
+  // 밤눈의 흰자는 쪽빛이다. 밤 바탕에서도 눈매가 남는다
+  k.put(g, [night ? k.part(almond, P.indigoLit, -0.8, k.mix(P.indigoLit, P.ice, 0.35)) : k.part(almond, P.paperLit, 0.7)]);
   k.clipped(g, almond, () => {
     k.put(g, [k.part(k.disc(0, 0, night ? 12.5 : 10.5, 2), c, 0.5)], k.w * 0.8);
     if (night) k.flat(g, k.ellipse(0, 0, 2.6, 10.5), P.ink);
@@ -220,7 +222,8 @@ def('scroll', '두루마리', ['말았다', '펼쳤다'], (g, v, tint, k) => {
 
 def('brush', '붓', ['붓 한 자루', '한 획 그었다'], (g, v, tint, k) => {
   const P = k.P;
-  const c = tint ?? P.inkSoft;
+  // 쪽빛 먹. 검은 먹은 밤 바탕에서 획이 사라진다
+  const c = tint ?? P.indigoLit;
   if (v === 1) k.put(g, [k.part(k.ribbon([-26, 14, -12, 23, 6, 22, 22, 15], 7, 2, { profile: 'press', wobble: 0.5 }), c, 0)], k.w * 0.6);
   k.at(g, v === 1 ? 2 : 0, v === 1 ? -4 : 0, -PI / 4, v === 1 ? 0.95 : 1.1, (q) => {
     // 세로로 선 붓: 위가 꼭지, 아래가 붓끝
@@ -260,7 +263,7 @@ def('seal', '도장', ['도장', '찍은 자리'], (g, v, tint, k) => {
 function lantern(g: IconG, k: MotifKit, c: string, lit: boolean): void {
   const P = k.P;
   const body = k.blob([-10, -15, -15.5, -6, -15.5, 6, -10, 15, 10, 15, 15.5, 6, 15.5, -6, 10, -15], 0.5);
-  const top = lit ? c : k.mix(c, P.ashDark, 0.55);
+  const top = lit ? c : k.mix(c, P.ashDark, 0.5);
   const bottom = lit ? P.cinnabar : k.mix(P.cinnabar, P.ashDark, 0.6);
   k.put(g, [k.part(k.ribbon([0, 18, 1, 24, -1, 29], 3.4, 1.4, { wobble: 0.3 }), P.jade, 0)], k.w * 0.8);
   k.put(g, [k.part(k.annulus(0, -25, 4.2, 2), P.ashDark, 0), k.part(body, top, 0), k.part(k.box(0, -17.5, 17, 5, 0, 1.6), P.ashDark, 0), k.part(k.box(0, 17.5, 15, 5, 0, 1.6), P.ashDark, 0)]);

@@ -113,27 +113,31 @@ def('thornvine', '가시덩굴', ['굽은 줄기', '둥근 덩굴', '열매 맺�
   if (v === 2) k.put(g, [k.part(k.disc(18, 6, 6, 2), P.shade, 0.5), k.part(k.disc(20, 18, 5, 3), P.shade, 0.5), k.part(k.disc(9, 15, 4.6, 4), P.shade, 0.4)], k.w * 0.85);
 });
 
-/** 독니 하나. 뿌리는 위, 끝은 아래 안쪽으로 살짝 휜다 */
+/** 독니 하나. 뿌리는 위, 끝은 아래 안쪽(s 쪽 반대)으로 휜 송곳니 */
 function fang(k: MotifKit, x: number, s: number, len = 40): Part {
-  return k.part(k.blob([x - 8, -19, x + 8, -19, x + 7.5 * s + 1.5, -19 + len * 0.35, x + 3 * s, -19 + len * 0.75, x - 3 * s, -19 + len, x - 3.5 * s - 3, -19 + len * 0.6, x - 7 + 1.5 * s, -19 + len * 0.3], 0.5), k.P.bone, 0.9);
+  const y = -15;
+  return k.part(k.blob([x - 7.5, y, x + 7.5, y, x + 6.5 - s * 1.5, y + len * 0.42, x - s * 5.5, y + len, x - 5 - s * 2.5, y + len * 0.5], 0.42), k.P.bone, 0.9);
 }
 
 def('fang', '독니', ['하나', '한 쌍', '독이 고였다'], (g, v, tint, k) => {
   const P = k.P;
   const c = tint ?? P.venom;
-  const gum = (x0: number, x1: number): Part => k.part(k.ribbon([x0, -21, (x0 + x1) / 2, -18.5, x1, -21], 8, 8, { profile: 'even', wobble: 0.2 }), P.glaze, 0);
+  // 윗잇몸: 가운데가 들린 두툼한 띠
+  const gum = (x0: number, x1: number): Part => k.part(k.ribbon([x0, -16, (x0 + x1) / 2, -21, x1, -16], 12, 12, { profile: 'even', wobble: 0.15 }), P.glaze, 0.5);
+  const small = (x: number): Part => k.part(k.blob([x - 3.4, -15, x + 3.4, -15, x + 2.4, -8, x, -4.5, x - 2.4, -8], 0.4), P.bone, 0);
   if (v === 0) {
-    k.put(g, [fang(k, 2, -1, 42)]);
-    k.put(g, [gum(-12, 16)]);
-    k.put(g, [k.part(k.drop(8, 24, 3.4, 8, -PI / 2 - 0.2), c, 0.5)], k.w * 0.85);
+    k.put(g, [small(-9), fang(k, 5, 1, 40)]);
+    k.put(g, [gum(-17, 17)]);
+    k.put(g, [k.part(k.drop(-1, 28, 3.2, 7.5, -PI / 2 + 0.2), c, 0.5)], k.w * 0.85);
     return;
   }
-  k.put(g, [fang(k, -13, 1, v === 1 ? 38 : 32), fang(k, 13, -1, v === 1 ? 38 : 32)]);
-  k.put(g, [gum(-25, 25)]);
+  const len = v === 1 ? 36 : 30;
+  k.put(g, [small(-4.2), small(4.2), fang(k, -15, -1, len), fang(k, 15, 1, len)]);
+  k.put(g, [gum(-26, 26)]);
   if (v === 1) {
-    k.put(g, [k.part(k.drop(-10, 25, 2.8, 7, -PI / 2), c, 0.4), k.part(k.drop(10, 25, 2.8, 7, -PI / 2), c, 0.4)], k.w * 0.85);
+    k.put(g, [k.part(k.drop(-9.5, 25, 2.8, 7, -PI / 2), c, 0.4), k.part(k.drop(9.5, 25, 2.8, 7, -PI / 2), c, 0.4)], k.w * 0.85);
   } else {
-    k.put(g, [k.part(k.oval(0, 23, 17, 3.8), c, 0.4), k.part(k.drop(-10, 17, 2.4, 5, -PI / 2), c, 0)], k.w * 0.85);
+    k.put(g, [k.part(k.oval(0, 23.5, 17, 3.8), c, 0.4), k.part(k.drop(-9.5, 18, 2.4, 5, -PI / 2), c, 0)], k.w * 0.85);
   }
 });
 

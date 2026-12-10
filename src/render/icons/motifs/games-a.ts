@@ -42,7 +42,7 @@ def('jwibul', '쥐불놀이', ['한 바퀴', '크게 돌린다', '깡통 둘'], 
   k.put(g, [k.part(k.ribbon([-22, 6, -17, -11, -3, -21, 12, -18], 2, 9, { wobble: 0.2, profile: 'even' }), c, 0)]);
   k.cord(g, [-12, 18, 14, -6], 1.3, P.paperAged, false);
   k.put(g, [k.part(k.disc(-13, 19, 3.4), P.henCream, 0)], k.w * 0.8);
-  k.at(g, 15, -8, 0.7, 1.15, (q) => fireCan(g, q, c));
+  k.at(g, 13, -7, 0.7, 1.08, (q) => fireCan(g, q, c));
 });
 
 /** 제기. 원점 = 밑동(엽전) */
@@ -85,8 +85,8 @@ def('paengi', '팽이', ['팽이 하나', '팽이채', '맞붙는다'], (g, v, t
   const P = k.P;
   const c = tint ?? P.celadon;
   if (v === 0) {
-    k.at(g, 0, -3, 0.1, 1.4, (q) => top(g, q, c));
-    k.put(g, [k.part(k.sector(0, 21, 14, 17, PI * 0.15, PI * 0.85), c, 0)], k.w * 0.75);
+    k.at(g, 0, -5, 0.1, 1.3, (q) => top(g, q, c));
+    k.put(g, [k.part(k.sector(0, 16, 14, 17, PI * 0.15, PI * 0.85), c, 0)], k.w * 0.75);
   } else if (v === 1) {
     k.put(g, [k.part(k.bar(25, -24, 8, -14, 1.9), P.ochre, 0), k.part(k.ribbon([9, -14, 0, -18, -9, -12, -17, -17], 4, 2, { wobble: 0.3, profile: 'even' }), c, 0)]);
     k.at(g, -2, 6, 0.12, 1.12, (q) => top(g, q, c));
@@ -153,7 +153,7 @@ def('tuho', '투호', ['꽂혔다', '던진다'], (g, v, tint, k) => {
     dart(-3, y - 9, -0.3, 22);
     dart(2, y - 9, 0.12, 25);
     dart(5, y - 9, 0.45, 20);
-  } else dart(15, -3, 0.75, 24);
+  } else dart(12, -3, 0.7, 22);
   // 귀 달린 병
   k.put(g, [k.part(k.box(-9.5, y - 8, 5, 9, 0, 2), P.ochre, 0), k.part(k.box(9.5, y - 8, 5, 9, 0, 2), P.ochre, 0)]);
   k.put(g, [k.part(k.box(0, y - 8, 11, 13, 0, 2), P.ochre, 0.4), k.part(k.blob([-7, y - 3, 7, y - 3, 14, y + 5, 12, y + 14, -12, y + 14, -14, y + 5], 0.5), P.ochre, 1)]);
@@ -242,9 +242,9 @@ def('ganggangsullae', '강강술래', ['손을 잡았다', '달 아래', '둥글
     return;
   }
   if (v === 1) k.put(g, [k.part(k.disc(0, -13, 14.5, 2, 0.012), P.gardeniaLit, 0.6)]);
-  const s = v === 0 ? 1.12 : 0.9;
-  const y = v === 0 ? 19 : 26;
-  const gap = v === 0 ? 18.5 : 17;
+  const s = v === 0 ? 0.96 : 0.84;
+  const y = v === 0 ? 17 : 26;
+  const gap = v === 0 ? 15.5 : 14.5;
   k.put(g, [...person(k, -gap, y, s, other, -0.06, 'out'), ...person(k, gap, y, s, other, 0.06, 'out')]);
   k.put(g, person(k, 0, y + 1, s * 1.04, c, 0, 'out'));
 });
@@ -262,6 +262,9 @@ def('geune', '그네', ['그네를 탄다', '빈 그네'], (g, v, tint, k) => {
     if (v === 0) {
       q.put(g, person(q, 0, 37, 1, c, 0, 'out'));
       q.put(g, [q.part(q.ribbon([-4, 20, -13, 24, -18, 33], 4.4, 1.4, { wobble: 0.3 }), P.cinnabar, 0)], q.w * 0.8);
+    } else {
+      // 누가 두고 간 댕기
+      q.put(g, [q.part(q.ribbon([8, 22, 13, 28, 11, 36], 4.4, 1.6, { wobble: 0.3 }), c, 0), q.part(q.ribbon([8, 22, 17, 24, 21, 31], 4.4, 1.6, { wobble: 0.3 }), c, 0), q.part(q.box(8, 21, 6, 5, 0, 2), c, 0)], q.w * 0.8);
     }
   });
 });

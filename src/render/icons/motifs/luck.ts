@@ -26,7 +26,7 @@ def('magpie', '까치', ['앉았다', '운다', '까치밥'], (g, v, tint, k) =>
   const c = tint ?? P.indigoLit;
   k.put(g, [k.part(k.bar(-25, 20, 25, 17, 2.4), P.henBrown, 0), k.part(k.bar(-12, 19, -21, 11, 1.4), P.henBrown, 0)]);
   if (v === 2) k.put(g, [k.part(k.disc(-21, 6, 6, 2), P.persimmon, 0.5)], k.w * 0.9);
-  k.at(g, 0, 0, v === 1 ? -0.2 : 0, 1.1, (q) => perchBird(g, q, { body: q.mix(P.indigo, P.ink, 0.12), rim: c, belly: P.white, tail: 27, open: v === 1, wing: P.white }));
+  k.at(g, v === 1 ? -3 : 0, v === 1 ? 1 : 0, v === 1 ? -0.14 : 0, v === 1 ? 1 : 1.1, (q) => perchBird(g, q, { body: q.mix(P.indigo, P.ink, 0.12), rim: c, belly: P.white, tail: 27, open: v === 1, wing: P.white }));
   if (v === 1) k.put(g, [k.part(k.ribbon([-23, -23, -26, -17], 2.6, 1.2), c, 0), k.part(k.ribbon([-17, -27, -18, -22], 2.6, 1.2), c, 0)], k.w * 0.7);
 });
 
@@ -74,8 +74,9 @@ def('persimmon', '홍시', ['한 알', '가지에 둘', '한 입 베어 문'], (
 function yutStick(g: IconG, k: MotifKit, x: number, y: number, rot: number, flat: boolean, c: string): void {
   const P = k.P;
   k.at(g, x, y, rot, 1, (q) => {
-    q.put(g, [q.part(q.box(0, 0, 10.5, 44, 0, 4.5), flat ? P.paperLit : c, flat ? 0.5 : 0.9)]);
+    q.put(g, [q.part(q.box(0, 0, 10.5, 44, 0, 4.5), c, flat ? 0 : 0.9)]);
     if (flat) {
+      q.flat(g, q.box(0.4, 0, 7.4, 41.5, 0, 3), P.paperLit);
       for (const yy of [-12, 0, 12]) {
         q.stroke(g, [-2.8, yy - 3.2, 2.8, yy + 3.2], 1.8, 1.4, { profile: 'even', smooth: false });
         q.stroke(g, [2.8, yy - 3.2, -2.8, yy + 3.2], 1.8, 1.4, { profile: 'even', smooth: false });

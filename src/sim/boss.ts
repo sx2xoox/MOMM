@@ -162,33 +162,42 @@ function enterPhase(w: World, e: SimEnemy, phase: number, first: boolean): void 
   }
 }
 
+/**
+ * 다음 무늬를 고른다. 재사용 대기 중이거나 거리가 맞지 않는 것은 빼고, 방금 쓴 것은 다른 것이 있는 한 다시 쓰지 않는다.
+ * 남은 것 가운데 weight 에 비례해 뽑는다. 쓸 것이 없으면 -1.
+ */
 function pickPattern(w: World, e: SimEnemy): number {
   const run = e.bossRun!;
   const patterns = run.def.phases[e.boss!.phase].patterns;
   const d = e.hasAim ? Math.hypot(e.aimX - e.x, e.aimY - e.y) : 0;
   let total = 0;
-  let usable = 0;
+  let first = -1;
+  let lastUsable = false;
   for (let k = 0; k < patterns.length; k++) {
     const p = patterns[k];
     if (run.cds[k] > 0) continue;
     if (p.range !== undefined && (d < p.range[0] || d > p.range[1])) continue;
-    usable++;
-    if (k !== run.last) total += p.weight ?? 1;
+    if (first < 0) first = k;
+    if (k === run.last) lastUsable = true;
+    else total += Math.max(0, p.weight ?? 1);
   }
-  if (usable === 0) return -1;
-  // 고를 것이 하나뿐이면 같은 무늬를 다시 쓴다
-  const skipLast = total > 0;
-  if (!skipLast) total = patterns[run.last].weight ?? 1;
+  if (first < 0) return -1;
+  // 고를 것이 있든 없든 한 번 뽑는다: 난수의 자리가 무늬 사정에 따라 달라지지 않는다
   let r = w.rng.next() * total;
+  // 쓸 수 있는 것이 방금 쓴 무늬뿐이면 그것을 다시 쓴다
+  if (total <= 0) return lastUsable ? run.last : first;
+  let pick = -1;
   for (let k = 0; k < patterns.length; k++) {
     const p = patterns[k];
-    if (run.cds[k] > 0) continue;
+    if (k === run.last || run.cds[k] > 0) continue;
     if (p.range !== undefined && (d < p.range[0] || d > p.range[1])) continue;
-    if (skipLast && k === run.last) continue;
-    r -= p.weight ?? 1;
-    if (r < 0) return k;
+    const weight = Math.max(0, p.weight ?? 1);
+    if (weight <= 0) continue;
+    pick = k;
+    r -= weight;
+    if (r < 0) break;
   }
-  return -1;
+  return pick;
 }
 
 function aimBoss(w: World, e: SimEnemy): void {
@@ -325,13 +334,10 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
   cancelPatterns(w, e);
   clearEnemyShots(w);
   clearEnemyZones(w);
+  // 체력 띠·소리·화면이 한결같이 반응하도록, 손수 짠 연출이 있어도 알림은 똑같이 낸다
+  w.emitShared('bossDeath', e.x, e.y, undefined, run.def.look.size / 30, undefined, e.id, undefined, run.def.id);
+  setAnim(e, 'stun');
   const custom = run.def.death;
-  if (custom !== undefined) {
-    run.script = custom(run.ctx);
-  } else {
-    setAnim(e, 'stun');
-    w.emitShared('bossDeath', e.x, e.y, undefined, run.def.look.size / 30, undefined, e.id, undefined, run.def.id);
-    run.script = pause(1.5);
-  }
+  run.script = custom !== undefined ? custom(run.ctx) : pause(1.5);
   run.scriptWait = 0;
 }

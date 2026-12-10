@@ -104,6 +104,7 @@ def('gulleongsoe', '굴렁쇠', ['굴렁쇠와 채', '굴린다'], (g, v, tint, 
   if (v === 1) k.put(g, [k.part(k.sector(x, 2, 22.5, 25.5, PI * 0.8, PI * 1.25), c, 0), k.part(k.ribbon([-22, 24, -8, 25.5, 8, 24], 2, 3, { profile: 'swell' }), c, 0)], k.w * 0.75);
   k.put(g, [k.part(k.annulus(x, 2, 20.5, 16.2), P.ash, 0.8)]);
   k.put(g, [k.part(k.bar(26, -24, x + 15, 17, 1.9), P.ochre, 0), k.part(k.ribbon([x + 15, 17, x + 11, 22, x + 17, 24], 2.4, 2.4, { profile: 'even' }), P.ashDark, 0)]);
+  k.put(g, [k.part(k.box(24.5, -20, 6.5, 7, 0.28, 2), c, 0)], k.w * 0.8);
 });
 
 /** 말뚝이탈. 원점 = 얼굴 가운데 */
@@ -126,7 +127,9 @@ def('talchum', '탈춤', ['한삼을 뿌린다', '말뚝이탈'], (g, v, tint, k
   const P = k.P;
   const c = tint ?? P.jade;
   if (v === 1) {
-    k.at(g, 0, 3, 0, 1.25, (q) => malttugi(g, q));
+    // 탈 뒤로 늘어진 탈보
+    k.put(g, [k.part(k.blob([-20, -22, 0, -28, 20, -22, 26, -2, 23, 22, 12, 16, 0, 25, -12, 16, -23, 22, -26, -2], 0.5), c, 0.9)]);
+    k.at(g, 0, 1, 0, 1.12, (q) => malttugi(g, q));
     return;
   }
   const sleeve = (pts: number[]): void => {
@@ -181,8 +184,8 @@ def('chajeon', '차전놀이', ['동채가 맞붙는다', '동채 하나'], (g, 
     q.put(g, [q.part(q.box(0, -17, 6, 5, 0, 1.5), P.cinnabar, 0)], q.w * 0.8);
   };
   if (v === 0) {
-    k.at(g, -11, 7, 0.52, 0.94, (q) => frame(q, c));
-    k.at(g, 11, 7, -0.52, 0.94, (q) => frame(q, P.cinnabar), true);
+    k.at(g, -10, 5, 0.52, 0.84, (q) => frame(q, c));
+    k.at(g, 10, 5, -0.52, 0.84, (q) => frame(q, P.cinnabar), true);
     k.put(g, [k.part(k.spark(0, -19, 7, 0.2, 0.26), P.gardeniaLit, 0)], k.w * 0.8);
   } else {
     k.at(g, 0, 3, 0, 1, (q) => frame(q, c));

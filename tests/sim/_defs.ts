@@ -603,6 +603,49 @@ defineBoss({
   blurb: T('시키는 대로 한다.'),
 });
 
+/** 무늬 고르기(거리 · 무게 · 재사용 대기)와 손수 짠 쓰러지는 연출을 보는 우두머리. 무늬는 이름만 적고 끝난다 */
+const picked = (name: string) =>
+  function* (): Script {
+    trace.events.push(`pick.${name}`);
+    yield 0.05;
+  };
+defineBoss({
+  id: 't.chooser',
+  name: T('고르는 닭'),
+  title: T('시험의 저울'),
+  act: 0,
+  look: { ...LOOK, size: 120 },
+  hp: 5000,
+  speed: 100,
+  radius: 40,
+  touch: 0,
+  bar: { paper: '#eee', ink: '#a00', seal: '試', edge: 'ink' },
+  phases: [
+    {
+      until: 0,
+      patterns: [
+        { id: 'near', range: [0, 100], run: picked('near') },
+        { id: 'heavy', range: [100, 250], weight: 8, run: picked('heavy') },
+        { id: 'lightA', range: [100, 250], run: picked('lightA') },
+        { id: 'lightB', range: [100, 250], run: picked('lightB') },
+        { id: 'never', range: [100, 250], weight: 0, run: picked('never') },
+        { id: 'slow', range: [400, 9999], cooldown: 2, run: picked('slow') },
+        { id: 'filler', range: [400, 9999], run: picked('filler') },
+      ],
+      rest: [0.1, 0.1],
+      move: { kind: 'static' },
+    },
+  ],
+  *death(ctx) {
+    trace.events.push('chooser.death');
+    ctx.bark(T('저울이 기운다.'), 1);
+    yield 0.5;
+    trace.events.push('chooser.gone');
+  },
+  intro: [T('저울이 선다.')],
+  blurb: T('고르고 또 고른다.'),
+});
+
 // ── 소품 · 경 ───────────────────────────────────────────────────────────────
 defineProp({ id: 't.crate', name: T('궤짝'), rig: 'test', r: 16, solid: true, hp: 20, drop: [{ kind: 'coin', chance: 1, value: 3 }] });
 defineProp({ id: 't.wall', name: T('담'), rig: 'test', rect: { w: 80, h: 20 }, solid: true });

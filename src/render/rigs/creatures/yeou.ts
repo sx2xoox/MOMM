@@ -83,7 +83,7 @@ const rig: CreatureRig = {
       const tx = tail[8]!;
       const ty = tail[9]!;
       // 톱니진 경계: 붓으로 툭툭 찍은 털끝
-      g.fill(kit.poly([tx - 7, ty + 9.5, tx - 3.6, ty + 6.2, tx - 2.2, ty + 9.4, tx + 0.4, ty + 6, tx + 2.2, ty + 9, tx + 4.4, ty + 5.4, tx + 8, ty + 6, tx + 8, ty - 6, tx - 8, ty - 6]));
+      g.fill(kit.poly([tx - 8, ty + 7.2, tx - 4.4, ty + 4.4, tx - 2.8, ty + 7.2, tx - 0.4, ty + 4.2, tx + 1.6, ty + 6.8, tx + 4, ty + 3.6, tx + 8, ty + 4.4, tx + 8, ty - 6, tx - 8, ty - 6]));
     });
 
     // ── 몸통 ──
