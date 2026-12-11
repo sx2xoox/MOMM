@@ -2,7 +2,7 @@
  * 상태이상이 붙는 소리. 작고 짧다. 한꺼번에 많이 붙어도 시끄럽지 않게 간격을 넓게 둔다.
  */
 import { defineSound } from '../registry';
-import { ICE, air, struck, thump, tick } from './_kit';
+import { ICE, air, struck, thump, tick, wood } from './_kit';
 
 const QUIET = { voices: 2, gap: 160, variants: 2, vary: 0.1, prio: 0 } as const;
 
@@ -98,4 +98,14 @@ defineSound(
     space: { mix: 0.15, time: 0.7, damp: 0.6 },
   },
   { ...QUIET, gap: 220 },
+);
+
+// 버텼다(우두머리·정예가 기절·빙결을 받지 않았다): 굳은 가죽에 튕기는 짧고 둔한 소리. 걸리는 소리보다 낮다.
+defineSound(
+  'status_resist',
+  {
+    level: 0.14,
+    layers: [thump(180, 120, 0.05, { gain: 0.7 }), ...wood(420, 0.06, { hard: 0.3, gain: 0.5 })],
+  },
+  { ...QUIET, gap: 260 },
 );

@@ -564,6 +564,7 @@ export const CORE_FX = [
   'statusShock',
   'statusPoison',
   'statusCurse',
+  'resist', // 기절·빙결을 버텼다(우두머리·정예의 기절 틈). s = 크기, id = 닭
   'chain', // 감전 연쇄. x,y → a 방향 s 거리
   'propBreak',
   'chest',

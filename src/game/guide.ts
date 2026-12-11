@@ -1,11 +1,27 @@
 /**
- * 첫 판의 안내 여섯 줄: 움직이기 · 겨누고 쏘기 · 회피 · 대장닭 표식 · 울음 게이지 · 패 고르기.
+ * 첫 판의 길잡이 여섯 줄: 움직이기 · 겨누고 쏘기 · 회피 · 대장닭 표식 · 울음 · 패 고르기 (docs/plan/story.md 5.5).
  * 저마다 제때(그 일이 처음 눈앞에 벌어질 때) 한 번씩만, 한 번에 하나만 뜬다. 해 보이면(움직였다, 쐈다, 피했다)
  * 조금 뒤 닫히고, 아니어도 몇 초 뒤 닫힌다. "알았다"로 닫거나 "그만 본다"로 전부 끌 수 있다.
  * 굴에는 settings.seenGuide 하나만 남는다: 첫 판이 끝나거나 여섯 줄을 다 보이면 true.
+ *
+ * 줄은 이야기꾼의 글 그대로이고 글쇠 이름이 없다. 누를 글쇠의 그림은 화면(안내 띠)이 기기에 맞춰 붙인다.
+ *
+ * 뜨는 때 (5.5 의 표):
+ *  move    첫 길목에 들어서고 1초 뒤
+ *  shoot   닭이 처음 보일 때
+ *  dash    닭의 탄이나 돌진 전조가 처음 가까워질 때
+ *  leader  대장닭 표식이 처음 화면에 들어올 때
+ *  crow    닭이 처음 울음을 모으기 시작할 때
+ *  pick    패 고르기가 처음 열릴 때
  */
-import type { Player, RunPhase, WorldView } from '@/sim/types';
+import { t } from '@/i18n/ko';
+import type { Enemy, Player, RunPhase, WorldView } from '@/sim/types';
 import { GUIDE_IDS, type GuideHint, type GuideId } from './state';
+
+/** 길잡이 한 줄 (지금 말로) */
+export function guideLine(id: GuideId): string {
+  return t(`core.guide.line.${id}`);
+}
 
 /** 안내 하나가 떠 있는 가장 긴 시간(초) · 해 보인 뒤에도 남아 있는 시간 · 적어도 떠 있는 시간 */
 const SHOW_MAX = 7;
@@ -18,6 +34,18 @@ const GAP = 1.5;
  * 차례가 없다 (번호를 달면 4/6 다음에 3/6 이 오고, 끝 번호는 끝내 안 뜨기도 한다)
  */
 const NUMBERED: readonly GuideId[] = ['move', 'shoot', 'dash'];
+/** 움직이기 안내는 싸움이 열리고 이만큼 뒤에 뜬다(초) */
+const MOVE_AFTER = 1;
+/**
+ * "화면에 보인다"로 치는 칸: 밤손님을 가운데 둔 가로 ±SIGHT_X, 세로 ±SIGHT_Y (월드 단위).
+ * 카메라는 세로로 720, 가로로 600(세워 든 전화기)..1600 단위를 보이므로, 이 칸 안은 어느 기기에서든 화면 안이다.
+ */
+const SIGHT_X = 300;
+const SIGHT_Y = 300;
+/** 닭의 탄이 이만큼 가까우면 회피 안내 */
+const BULLET_NEAR = 300;
+/** 돌진을 모으는 닭이 이만큼 가까우면 회피 안내 (돌진은 멀리서도 닿는다) */
+const CHARGE_NEAR = 440;
 
 export interface GuideFrame {
   phase: RunPhase;
@@ -44,7 +72,6 @@ export class Guide {
     private active: boolean,
     private readonly out: {
       show(h: GuideHint | null): void;
-      text(id: GuideId): string;
       /** 다 보였거나 그만 보기로 했다: 굴에 남긴다 */
       done(): void;
     },
@@ -133,40 +160,51 @@ export class Guide {
 
   private publish(id: GuideId): void {
     const n = NUMBERED.indexOf(id);
-    this.out.show({ id, text: this.out.text(id), index: n + 1, total: n >= 0 ? NUMBERED.length : 0 });
+    this.out.show({ id, text: guideLine(id), index: n + 1, total: n >= 0 ? NUMBERED.length : 0 });
   }
 
-  /** 지금 띄울 안내 (없으면 null) */
+  /** 지금 띄울 안내 (없으면 null). 손에 익힐 셋은 움직이기 → 쏘기 → 회피 차례를 지킨다 */
   private due(f: GuideFrame): GuideId | null {
     const has = (id: GuideId): boolean => this.shown.has(id);
     if (f.phase === 'levelup') return has('pick') ? null : 'pick';
     if (f.phase !== 'combat' || f.player === null) return null;
     const p = f.player;
-    if (!has('move')) return f.fightTime > 0.6 ? 'move' : null;
-    if (!has('shoot')) return f.fightTime > 2 ? 'shoot' : null;
-    if (!has('crow') && this.near(f, p, 620, (e) => e.crow > 0.05)) return 'crow';
-    if (!has('leader') && this.near(f, p, 480, (e) => e.leader && e.boss === null)) return 'leader';
-    if (!has('dash') && (f.fightTime > 16 || this.bulletNear(f.world, p, 300))) return 'dash';
+    if (!has('move')) return f.fightTime >= MOVE_AFTER ? 'move' : null;
+    if (!has('shoot')) return this.seen(f, p, () => true) ? 'shoot' : null;
+    if (!has('crow') && this.seen(f, p, (e) => e.crow > 0.02)) return 'crow';
+    if (!has('leader') && this.seen(f, p, (e) => e.leader && e.boss === null)) return 'leader';
+    if (!has('dash') && (this.bulletNear(f.world, p) || this.chargeNear(f.world, p))) return 'dash';
     return null;
   }
 
-  private near(f: GuideFrame, p: Player, r: number, test: (e: WorldView['enemies'][number]) => boolean): boolean {
-    const r2 = r * r;
+  /** test 에 맞는 닭이 화면 안에 있는가 (등장 연출이 끝난 닭만) */
+  private seen(f: GuideFrame, p: Player, test: (e: Enemy) => boolean): boolean {
     for (const e of f.world.enemies) {
       if (e.dead || e.spawnT > 0 || !test(e)) continue;
-      const dx = e.x - p.x;
-      const dy = e.y - p.y;
+      if (Math.abs(e.x - p.x) <= SIGHT_X && Math.abs(e.y - p.y) <= SIGHT_Y) return true;
+    }
+    return false;
+  }
+
+  private bulletNear(w: WorldView, p: Player): boolean {
+    const r2 = BULLET_NEAR * BULLET_NEAR;
+    for (const b of w.projectiles) {
+      if (b.team !== 1 || b.dead) continue;
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
       if (dx * dx + dy * dy <= r2) return true;
     }
     return false;
   }
 
-  private bulletNear(w: WorldView, p: Player, r: number): boolean {
-    const r2 = r * r;
-    for (const b of w.projectiles) {
-      if (b.team !== 1) continue;
-      const dx = b.x - p.x;
-      const dy = b.y - p.y;
+  /** 돌진을 모으는(전조 중인) 닭이 가까운가. 우두머리의 전조도 친다(우두머리의 돌진은 패턴 안에 있다) */
+  private chargeNear(w: WorldView, p: Player): boolean {
+    const r2 = CHARGE_NEAR * CHARGE_NEAR;
+    for (const e of w.enemies) {
+      if (e.dead || e.anim !== 'windup') continue;
+      if (e.boss === null && !e.def.attacks?.some((a) => a.kind === 'charge')) continue;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
       if (dx * dx + dy * dy <= r2) return true;
     }
     return false;

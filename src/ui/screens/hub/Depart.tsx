@@ -9,7 +9,7 @@ import { Achievements, Characters, Mutators, Weapons } from '@/sim/registry';
 import type { CharacterDef, MutatorDef } from '@/sim/types';
 import { Button, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
 import type { TipContent } from '../../components';
-import { extrasOpen, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '../../logic/depart';
+import { departTools, extrasOpen, resolveWeapon, signedPercent, whimBounty } from '../../logic/depart';
 import { meta } from '../../meta';
 import { departMode } from '../../state';
 
@@ -49,10 +49,8 @@ export function Depart() {
   const chosen = chars.find((c) => c.id === save.last.charId && isOpen(c)) ?? chars.find(isOpen) ?? chars[0]!;
   const mastery = meta.masteryInfo(chosen.id);
 
-  const tools = weaponChoices(chosen, meta.altWeaponsUnlocked(chosen.id), ALT_WEAPON_EVERY)
-    .map((c) => ({ ...c, def: Weapons.find(c.id) }))
-    .filter((c) => c.def)
-    .map((c) => ({ ...c, def: c.def!, open: c.open && meta.isUnlocked(c.def!) }));
+  // 숙련이 연 연장은 연장 제 잠금과 상관없이 든다 (meta §5.3)
+  const tools = departTools(chosen, meta.altWeaponsUnlocked(chosen.id), ALT_WEAPON_EVERY, (id) => Weapons.find(id));
   const weaponId = resolveWeapon(tools, save.last.weaponId);
   const weapon = tools.find((c) => c.id === weaponId)?.def;
 

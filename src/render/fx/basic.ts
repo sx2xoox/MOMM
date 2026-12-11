@@ -2,6 +2,7 @@
  * 콘텐츠가 직접 부르는 기본 꼴. ctx.fx('ring', x, y, { s: 80, c: P.vermilion }) 처럼 쓴다.
  *
  *   n = 개수 · s = 크기(고리·호·광선은 월드 단위 길이, 나머지는 배율) · a = 방향 · c = 색
+ *   방향(a)을 받는 것: feathers · dust · spark · ember · slash · beam (생략하면 사방)
  *
  * 색을 주지 않으면 밤손님 쪽(찬 색)으로 그린다. 닭의 공격에서 부를 때는 더운 색을 넘긴다.
  */
@@ -83,7 +84,7 @@ defineFx('ink', (ev, fx) => splat(fx, ev.x, ev.y, 12 * (ev.s ?? 1), clamp(Math.r
 
 defineFx(
   'ember',
-  (ev, fx) => embers(fx, ev.x, ev.y, fx.count(clamp(Math.round(ev.n ?? 6), 1, 30), 1), ev.c ?? P.wisp, ev.s ?? 1, 8 * (ev.s ?? 1)),
+  (ev, fx) => embers(fx, ev.x, ev.y, fx.count(clamp(Math.round(ev.n ?? 6), 1, 30), 1), ev.c ?? P.wisp, ev.s ?? 1, 8 * (ev.s ?? 1), ev.a),
   { max: 16 },
 );
 

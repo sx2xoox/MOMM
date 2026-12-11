@@ -1010,15 +1010,16 @@ describe('B5: 어미', () => {
     toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
     toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
     toPhase(world, boss, 3, () => pin(player, spot.x, spot.y));
+    expect(alive(world, 'haekkeopdegi').length).toBeGreaterThan(0);
     (boss as SimEnemy).hp = 3;
+    world.fx.length = 0;
     playerCtx(player).hit(boss, { damage: 50, raw: true });
     const anims = new Set<string>();
-    let shellFx = 0;
     const n = hold(world, player, spot.x, spot.y, sec(8), () => {
       anims.add(boss.anim);
-      shellFx += countFx(world, 'shell');
       return boss.dead;
     });
+    const shellFx = countFx(world, 'shell');
     expect(boss.dead).toBe(true);
     expect(n * DT).toBeGreaterThan(3.5);
     expect(anims.has('spawn')).toBe(true);

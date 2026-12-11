@@ -15,7 +15,7 @@ import { ALT_WEAPON_EVERY } from '@/meta';
 import { connectRelay, createLobby, relayUrlFor, RelayFailure, startNetRun, type Lobby, type LobbySettings } from '@/net';
 import { Characters, Mutators, Weapons } from '@/sim/registry';
 import type { CharacterDef } from '@/sim/types';
-import { extrasOpen, resolveWeapon, weaponChoices } from '../../logic/depart';
+import { departTools, extrasOpen, resolveWeapon } from '../../logic/depart';
 import { meta } from '../../meta';
 
 /** 방이 닫히거나 붙지 못한 까닭 (글은 coop.problem.<why>) */
@@ -96,11 +96,9 @@ export function myPick(): MyPick | null {
   return { char, weaponId: resolveWeapon(toolsOf(char), save.last.weaponId) };
 }
 
-/** 밤손님이 들 수 있는 연장 (굴에서 풀린 것만 open) */
+/** 밤손님이 들 수 있는 연장 (숙련이 연 것은 연장 제 잠금과 상관없이 open: meta §5.3) */
 export function toolsOf(char: CharacterDef): Array<{ id: string; open: boolean; need: number }> {
-  return weaponChoices(char, meta.altWeaponsUnlocked(char.id), ALT_WEAPON_EVERY)
-    .filter((c) => Weapons.has(c.id))
-    .map((c) => ({ ...c, open: c.open && meta.isUnlocked(Weapons.get(c.id)) }));
+  return departTools(char, meta.altWeaponsUnlocked(char.id), ALT_WEAPON_EVERY, (id) => Weapons.find(id)).map(({ id, open, need }) => ({ id, open, need }));
 }
 
 /** 방장이 처음 내놓는 판의 규칙: 굴의 마지막 깊이 · 변덕 (첫 승리 전에는 이야기 · 깊이 0) */

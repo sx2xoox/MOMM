@@ -32,6 +32,25 @@ export function weaponChoices(char: Pick<CharacterDef, 'weapon' | 'altWeapons'>,
   return out;
 }
 
+/**
+ * 출발 장(굴 · 함께하기 대기실)에 놓는 연장 칸: 정의가 있는 것만, 정의를 붙여서.
+ * 숙련이 연 연장은 연장 제 잠금(unlock 업적)과 상관없이 시작 연장으로 든다 (meta §5.3, arsenal §3).
+ * 연장의 업적은 판 안의 고르기에 나오는가만 정한다 — 여기서는 묻지 않는다.
+ */
+export function departTools<D>(
+  char: Pick<CharacterDef, 'weapon' | 'altWeapons'>,
+  unlocked: readonly string[],
+  every: number,
+  find: (id: string) => D | undefined,
+): Array<WeaponChoice & { def: D }> {
+  const out: Array<WeaponChoice & { def: D }> = [];
+  for (const c of weaponChoices(char, unlocked, every)) {
+    const def = find(c.id);
+    if (def !== undefined) out.push({ ...c, def });
+  }
+  return out;
+}
+
 /** 고른 연장이 지금 들 수 있는 것이면 그대로, 아니면 기본 연장 */
 export function resolveWeapon(choices: readonly WeaponChoice[], wanted: string | null | undefined): string {
   const hit = choices.find((c) => c.id === wanted && c.open);

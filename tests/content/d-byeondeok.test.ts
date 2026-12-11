@@ -10,17 +10,17 @@ import { describe, expect, it } from 'vitest';
 import { allProblems, checkContent } from '@/content/_lib/gate';
 import { FixedLoop } from '@/game/loop';
 import { dailyWhims } from '@/meta/runs';
-import { skillSlots } from '@/sim/build';
+import { giveCard, skillSlots } from '@/sim/build';
 import { hurtPlayer } from '@/sim/damage';
 import { composeFlock, NEXT_BOSS_WAIT } from '@/sim/director';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { spawnPickup } from '@/sim/pickups';
-import { Achievements, Biomes, Cards, defineBiome, Enemies, Mutators } from '@/sim/registry';
+import { Achievements, Biomes, Cards, Enemies, MetaUpgrades, Mutators, Skills } from '@/sim/registry';
 import { buildRunMods, feathersFor, MAP_COLS, pilotStep, QUICK_NIGHT_PACE, Run, SHORT_MAP_COLS } from '@/sim/run';
 import type { RunHooks } from '@/sim/run';
 import { giveSkill, killAll, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import { DT } from '@/sim/types';
-import type { Enemy, EnemyTier, MutatorDef, Player, RunConfig, RunMods } from '@/sim/types';
+import type { Enemy, EnemyTier, MutatorDef, Player, RunConfig, RunMods, StatMod } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { gateEnv } from './_gate';
 
@@ -90,29 +90,52 @@ const quiet: RunHooks = {
   flow: () => undefined,
 };
 
-function runConfig(seed: string, whims: string[]): RunConfig {
+function runConfig(seed: string, whims: string[], metaMods: StatMod[] = []): RunConfig {
   return {
     seed,
     mode: 'story',
     depth: 0,
     whims,
     players: [{ slot: 0, name: '시험', charId: 'jokjebi', local: true }],
-    metaMods: [[]],
+    metaMods: [metaMods],
     perks: [[]],
     unlocked: [],
   };
 }
 
-const newRun = (seed: string, whims: string[]): Run => Run.create(runConfig(seed, whims), quiet);
+const newRun = (seed: string, whims: string[], metaMods: StatMod[] = []): Run => Run.create(runConfig(seed, whims, metaMods), quiet);
 /** 판의 국면 (함수를 부른 뒤에도 좁혀지지 않게 따로 읽는다) */
 const phaseOf = (run: Run): string => run.phase;
 
-/** 지도에서 싸움 길목 하나를 골라 들어간다 */
+/**
+ * 지도에서 싸움 길목 하나를 골라 들어간다. 갈 수 있는 길목에 싸움이 없으면(사건 · 장 …) 아직 밟지 않은 길목을
+ * 싸움으로 바꿔 끼운다 (판에는 길목을 골라 여는 문이 없다. testkit 의 openEventNode 와 같은 수)
+ */
 function enterFight(run: Run): void {
   expect(run.phase).toBe('map');
-  const node = run.choices().find((n) => n.kind === 'fight') ?? run.choices()[0]!;
+  let node = run.choices().find((n) => n.kind === 'fight');
+  if (node === undefined) {
+    node = run.choices()[0]!;
+    node.kind = 'fight';
+  }
   run.pickNode(node.id);
   expect(run.phase).toBe('combat');
+}
+
+/** 든 싸움을 끝까지 몬다: 닭을 거듭 쓰러뜨리고, 단계 올림은 대신 고른다. 싸움 뒤 국면을 돌려준다 */
+function clearFight(run: Run): string {
+  for (let t = 0; t < ticks(240) && (phaseOf(run) === 'combat' || phaseOf(run) === 'levelup'); t++) {
+    if (phaseOf(run) === 'levelup') {
+      pilotStep(run);
+      continue;
+    }
+    for (const p of run.world.players) simP(p).iframes = 1;
+    if (t % 6 === 0) killAll(run.world, 0);
+    for (const pk of run.world.pickups) pk.towardId = 0;
+    run.step([null]);
+    run.world.fx.length = 0;
+  }
+  return phaseOf(run);
 }
 
 const TIER: Record<EnemyTier, number> = { fodder: 0, grunt: 1, heavy: 2, elite: 3 };
@@ -398,25 +421,21 @@ describe('울음 장 (ureumjang)', () => {
 
 describe('우두머리 둘 (dumeori)', () => {
   it('경의 우두머리 길목에 그 경의 다른 우두머리가 정해지고, 첫째가 쓰러지면 같은 싸움터에 둘째가 선다', () => {
-    // 우두머리 둘이 든 초경 (진짜 초경의 무리 · 소품에 우두머리 둘을 함께 둔다. 이 시험 파일 안에서만 있다)
-    if (!Biomes.has('dby.duel')) defineBiome({ ...Biomes.get('chogyeong'), id: 'dby.duel', bosses: ['saebyeokjabi', 'alhalmeom'] });
-    let run: Run | null = null;
-    for (let i = 0; i < 40 && run === null; i++) {
-      const r = newRun(`dby/double/${i}`, ['dumeori']);
-      if (r.biomeId === 'dby.duel') run = r;
-    }
-    expect(run).not.toBeNull();
-    const node = run!.map.nodes.find((n) => n.kind === 'boss')!;
+    // 진짜 초경: 우두머리 둘(새벽잡이 · 알할멈)이 든다
+    expect([...Biomes.get('chogyeong').bosses].sort()).toEqual(['alhalmeom', 'saebyeokjabi']);
+    const run = newRun('dby/double/0', ['dumeori']);
+    expect(run.biomeId).toBe('chogyeong');
+    const node = run.map.nodes.find((n) => n.kind === 'boss')!;
     expect([node.bossId, node.bossNext].sort()).toEqual(['alhalmeom', 'saebyeokjabi']);
     // 끄면 둘째가 없다
-    const plain = newRun(run!.config.seed, []);
-    expect(plain.biomeId).toBe('dby.duel');
+    const plain = newRun(run.config.seed, []);
+    expect(plain.biomeId).toBe('chogyeong');
     expect(plain.map.nodes.find((n) => n.kind === 'boss')!.bossNext).toBeUndefined();
 
     // 판이 세우는 대로 우두머리 싸움을 세운다
-    const { world } = makeTestWorld({
+    const { world, log } = makeTestWorld({
       idle: false,
-      spec: { kind: 'boss', objective: 'boss', biomeId: 'chogyeong', bossId: node.bossId, bossNext: node.bossNext, mods: run!.mods },
+      spec: { kind: 'boss', objective: 'boss', biomeId: 'chogyeong', bossId: node.bossId, bossNext: node.bossNext, mods: run.mods },
     });
     const first = world.combat.bossId;
     expect(world.enemyById.get(first)!.boss!.defId).toBe(node.bossId);
@@ -433,6 +452,14 @@ describe('우두머리 둘 (dumeori)', () => {
     expect(second.hp).toBe(second.maxHp);
     expect(goneAt).toBeGreaterThan(0);
     expect(world.time - goneAt).toBeLessThanOrEqual(NEXT_BOSS_WAIT + 0.1);
+    // 둘째까지 쓰러뜨려야 싸움이 끝난다
+    for (let i = 0; i < ticks(90) && !world.combat.cleared; i++) {
+      for (const p of world.players) simP(p).iframes = 1;
+      if (i % 6 === 0) killAll(world, 0);
+      runTicks(world, 1);
+    }
+    expect(world.combat.cleared).toBe(true);
+    expect(log.kills.filter((k) => k.boss).map((k) => k.defId)).toEqual([node.bossId, node.bossNext]);
   });
 });
 
@@ -519,7 +546,8 @@ describe('뒤집힌 서열 (dwijipeunseoyeol)', () => {
     for (let i = 0; i < 400 && picked.length < 5; i++) {
       const f = composeFlock(world, 12);
       const hps = new Set(f.map((m) => Enemies.get(m.enemy)).filter((d) => d.noLeader !== true).map((d) => d.hp));
-      if (hps.size >= 2) picked.push(f.flatMap((m) => Array.from({ length: m.count }, () => m.enemy)));
+      // 끝에 대장이 될 수 없는 병아리를 하나 붙인다: 홀로 남은 닭은 물려받지 않으니(곁에 둘 이상), 마지막 큰 닭도 물려받게
+      if (hps.size >= 2) picked.push([...f.flatMap((m) => Array.from({ length: m.count }, () => m.enemy)), 'byeongari']);
     }
     expect(picked.length).toBe(5);
     for (const [k, members] of picked.entries()) {
@@ -573,6 +601,13 @@ describe('빠른 밤 (ppareunbam)', () => {
     };
     expect(flow(['ppareunbam'])).toBeCloseTo(1.5, 6);
     expect(flow([])).toBeCloseTo(1, 6);
+  });
+
+  it('진짜 게임 고리(src/game/game.ts)의 pace 가 위의 식과 같다: 싸움 중이고 깃발이 켜지면 QUICK_NIGHT_PACE', () => {
+    const game = Object.values(import.meta.glob('/src/game/game.ts', { query: '?raw', import: 'default', eager: true }))[0] as string;
+    const pace = /pace: \(\) => \{([\s\S]*?)\n {4}\},/.exec(game)?.[1] ?? '';
+    expect(pace).toMatch(/run\.phase === 'combat'/);
+    expect(pace).toMatch(/run\.mods\.flags\.quickNight === true \? QUICK_NIGHT_PACE : 1/);
   });
 });
 
@@ -791,33 +826,140 @@ describe('엎어 둔 패 (eopeunpae)', () => {
     expect(off.ranks.has('pi')).toBe(true);
   });
 
-  it('장의 패는 엎지 않는다', () => {
-    for (let i = 0; i < 40; i++) {
-      const run = newRun(`dby/blindshop/${i}`, ['eopeunpae']);
-      for (let guard = 0; guard < 10 && phaseOf(run) === 'map'; guard++) {
-        const shop = run.choices().find((n) => n.kind === 'shop');
-        if (shop !== undefined) {
-          run.pickNode(shop.id);
-          const offer = run.offer!;
-          expect(offer.kind).toBe('shop');
-          expect((offer as { blind?: boolean }).blind).toBeUndefined();
-          return;
-        }
-        enterFight(run);
-        for (let t = 0; t < ticks(240) && (phaseOf(run) === 'combat' || phaseOf(run) === 'levelup'); t++) {
-          if (phaseOf(run) === 'levelup') {
-            pilotStep(run);
-            continue;
-          }
-          for (const p of run.world.players) simP(p).iframes = 1;
-          if (t % 6 === 0) killAll(run.world, 0);
-          for (const pk of run.world.pickups) pk.towardId = 0;
-          run.step([null]);
-          run.world.fx.length = 0;
-        }
-        for (let s = 0; s < 50 && phaseOf(run) !== 'map' && phaseOf(run) !== 'ended'; s++) pilotStep(run);
+  it('싸움 뒤 보상의 패도 엎어 두고, 피는 나오지 않는다', () => {
+    let seen = 0;
+    for (let i = 0; i < 6; i++) {
+      const run = newRun(`dby/blindreward/${i}`, ['eopeunpae']);
+      enterFight(run);
+      expect(clearFight(run)).toBe('offer');
+      const offer = run.offer!;
+      expect(offer.kind).toBe('reward');
+      if (offer.kind !== 'reward') continue;
+      expect(offer.blind).toBe(true);
+      for (const o of offer.options) {
+        if (o.kind !== 'card') continue;
+        seen++;
+        expect(Cards.get(o.id).rank).not.toBe('pi');
       }
     }
-    throw new Error('장 길목을 찾지 못했다');
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('장의 패는 엎지 않는다: 급도 그대로라 변덕 없는 판과 같은 물건이 깔린다', () => {
+    /** 첫 길목을 장으로 바꿔 끼우고 연다 (판에는 장을 골라 여는 문이 없다. testkit 의 openEventNode 와 같은 수) */
+    const shopOf = (seed: string, whims: string[]): { blind: unknown; goods: string[]; ranks: string[] } => {
+      const run = newRun(seed, whims);
+      const node = run.choices()[0]!;
+      node.kind = 'shop';
+      run.pickNode(node.id);
+      const offer = run.offer!;
+      expect(offer.kind).toBe('shop');
+      if (offer.kind !== 'shop') return { blind: undefined, goods: [], ranks: [] };
+      const cards = offer.items.map((it) => it.option).filter((o) => o.kind === 'card');
+      return {
+        blind: (offer as { blind?: boolean }).blind,
+        goods: offer.items.map((it) => `${it.option.kind}:${'id' in it.option ? it.option.id : ''}:${it.price}`),
+        ranks: cards.map((o) => Cards.get(o.id).rank),
+      };
+    };
+    const ranks: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const seed = `dby/blindshop/${i}`;
+      const on = shopOf(seed, ['eopeunpae']);
+      expect(on.blind).toBeUndefined();
+      expect(on.goods).toEqual(shopOf(seed, []).goods);
+      ranks.push(...on.ranks);
+    }
+    // 장에는 피가 그대로 나온다 (고르기와 달리 급을 올리지 않는다)
+    expect(ranks).toContain('pi');
+  });
+});
+
+// ── 겹칠 때 (meta.md 2장 "겹칠 때"와 이미 있는 콘텐츠) ─────────────────────────
+
+describe('겹칠 때', () => {
+  it('한 우물 + 사랑방(살림, 재주 칸 +1): 칸이 둘이고, 두 재주가 다 0.3초 뒤 메아리친다', () => {
+    const run = newRun('dby/sarang', ['hanumul'], MetaUpgrades.get('sarangbang').mods(1));
+    enterFight(run);
+    const p = run.world.players[0]!;
+    expect(skillSlots(p)).toBe(2);
+    expect(giveSkill(p, 'jegichagi')).toBe(true);
+    expect(giveSkill(p, 'paengichigi')).toBe(false);
+    // 재주의 cast 가 불린 때를 적는다 (끝나면 되돌린다)
+    const at: Record<string, number[]> = { jwibulnori: [], jegichagi: [] };
+    const restore: Array<() => void> = [];
+    for (const id of Object.keys(at)) {
+      const def = Skills.get(id);
+      const cast = def.cast!;
+      def.cast = (ctx) => {
+        at[id]!.push(run.world.time);
+        cast(ctx);
+      };
+      restore.push(() => {
+        def.cast = cast;
+      });
+    }
+    try {
+      for (let t = 0; t < ticks(4) && (at.jwibulnori!.length < 2 || at.jegichagi!.length < 2); t++) {
+        for (const pl of run.world.players) simP(pl).iframes = 1;
+        if (run.world.enemies.length === 0) spawnTestEnemy(run.world, 'amtak', 380, 0);
+        run.step([null]);
+      }
+    } finally {
+      for (const r of restore) r();
+    }
+    for (const id of Object.keys(at)) {
+      expect(at[id]!.length, id).toBeGreaterThanOrEqual(2);
+      expect(at[id]![1]! - at[id]![0]!, id).toBeCloseTo(0.3, 1);
+    }
+  });
+
+  it('묶인 발목 + 뒷문(살림, 회피 횟수 +1): 그래도 회피 칸은 0 이다', () => {
+    const run = newRun('dby/dwitmun', ['mukkinbalmok'], MetaUpgrades.get('dwitmun').mods(1));
+    enterFight(run);
+    expect(run.world.players[0]!.dashMax).toBe(0);
+    const plain = newRun('dby/dwitmun', [], MetaUpgrades.get('dwitmun').mods(1));
+    enterFight(plain);
+    expect(plain.world.players[0]!.dashMax).toBe(3);
+  });
+
+  it('두 대장 + 뒤집힌 서열: 연출가가 보낸 넷 이상 무리에서 가장 약한 둘이 대장이다', () => {
+    const { world } = makeTestWorld({ idle: false, seed: 11, spec: { mods: modsOf('dudaejang', 'dwijipeunseoyeol'), budget: 40 } });
+    for (const p of world.players) simP(p).iframes = 1e9;
+    runTicks(world, ticks(12));
+    const big = world.flocks.filter((f) => f.members.length >= 4);
+    expect(big.length).toBeGreaterThan(0);
+    for (const f of big) {
+      const ids = f.members.map((m) => m.defId);
+      const leaders = f.members.filter((m) => m.leader);
+      expect(leaders.length, ids.join(' ')).toBe(2);
+      const worst = Math.max(...leaders.map((m) => rankKey(m.defId)));
+      for (const m of f.members) if (!m.leader) expect(rankKey(m.defId), ids.join(' ')).toBeGreaterThanOrEqual(worst);
+    }
+  });
+
+  it('울음 잔치 + 입막음 값(패): 울던 닭을 쓰러뜨리면 떨어지는 값과 패의 엽전이 다 든다', () => {
+    const { world, player, log } = arena(['ureumjanchi']);
+    expect(giveCard(player, 'immageum')).toBe(true);
+    const crier = sim(spawnTestEnemy(world, 'ureumdak', 340, 0));
+    runTicks(world, ticks(8), undefined, () => crier.crowing);
+    expect(crier.crowing).toBe(true);
+    fell(player, crier);
+    runTicks(world, 1);
+    expect(log.counters.crowCuts).toBe(1);
+    // 패: 엽전 3 이 곧장 든다. 변덕: 그 자리에 엽전 3 · 낟알 5 가 떨어진다
+    expect(player.coins).toBe(3);
+    expect(world.pickups.filter((p) => !p.dead && p.kind === 'coin').map((p) => p.value)).toContain(3);
+    expect(lying(world, 'xp')).toBeCloseTo(Enemies.get('ureumdak').xp + 5, 6);
+  });
+
+  it('장 없는 밤 + 무거운 전대: 엽전이 손에 남지 않으니 걸음도 무겁지 않다', () => {
+    const { world, player, log } = arena(['jangeomneun', 'mugeounjeondae']);
+    const speed = player.stats.get('moveSpeed');
+    for (let i = 0; i < 4; i++) spawnPickup(world, 'coin', player.x, player.y, 30, 0);
+    runTicks(world, 30);
+    expect(player.coins).toBe(0);
+    expect(log.xp).toBeGreaterThan(0);
+    expect(player.stats.get('moveSpeed')).toBeCloseTo(speed, 9);
   });
 });

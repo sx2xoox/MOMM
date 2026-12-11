@@ -161,7 +161,7 @@ export const GUIDE_IDS: readonly GuideId[] = ['move', 'shoot', 'dash', 'leader',
 
 export interface GuideHint {
   id: GuideId;
-  /** 지금 장치에 맞춘 한 줄 (키 이름까지 채워져 있다) */
+  /** 길잡이 한 줄 (docs/plan/story.md 5.5). 글쇠 이름은 없다: 누를 글쇠의 그림은 안내 띠가 기기에 맞춰 붙인다 */
   text: string;
   /** 몇 번째 안내인가 (1..total). 손에 익힐 셋(움직이기 · 쏘기 · 회피)만 번호가 있다 */
   index: number;

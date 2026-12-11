@@ -33,7 +33,7 @@ import { screen, type StartOptions } from './bridge';
 import { Guide } from './guide';
 import { MusicDirector } from './music';
 import * as S from './state';
-import type { BuildView, GuideId, HudTick, MapView } from './state';
+import type { BuildView, HudTick, MapView } from './state';
 
 /** 우두머리 등장 쪽지가 떠 있는 시간(초) */
 export const BOSS_INTRO_SECONDS = 1.8;
@@ -156,7 +156,6 @@ export class RunSession {
       show: (h) => {
         if (S.guide.peek()?.text !== h?.text) S.guide.value = h;
       },
-      text: (id) => this.guideText(id),
       done: () => {
         if (!this.ports.meta.save.value.settings.seenGuide) this.ports.meta.setSettings({ seenGuide: true });
       },
@@ -814,35 +813,6 @@ export class RunSession {
     this.pilotClock = 0;
     if (p === 'story') this.ackStory();
     else this.act(() => pilotStep(this.run));
-  }
-
-  private guideText(id: GuideId): string {
-    const settings = this.ports.meta.save.value.settings;
-    const device = this.ports.input?.device.peek() ?? 'keyboard';
-    const keys = settings.keys;
-    const key = (action: keyof typeof keys): string => shortKey(keys[action]?.[0] ?? '');
-    switch (id) {
-      case 'move': {
-        if (device !== 'keyboard') return t(`core.guide.move.${device}`);
-        const four = [key('up'), key('left'), key('down'), key('right')];
-        return t('core.guide.move.keyboard', { keys: four.every((k) => k.length === 1) ? four.join('') : four.join(' ') });
-      }
-      case 'shoot':
-        if (settings.autoAim && settings.autoFire) return t('core.guide.shoot.auto');
-        if (device === 'gamepad') return t('core.guide.shoot.gamepad', { fire: 'RT' });
-        return t(`core.guide.shoot.${device}`);
-      case 'dash':
-        if (device === 'gamepad') return t('core.guide.dash.gamepad', { key: 'LT' });
-        if (device === 'touch') return t('core.guide.dash.touch');
-        return t('core.guide.dash.keyboard', { key: key('dash') });
-      case 'leader':
-        return t('core.guide.leader');
-      case 'crow':
-        return t('core.guide.crow');
-      case 'pick':
-        if (device === 'gamepad') return t('core.guide.pick.gamepad', { ok: 'A' });
-        return t(`core.guide.pick.${device}`);
-    }
   }
 }
 

@@ -107,16 +107,25 @@ export function sparks(fx: FxApi, x: number, y: number, n: number, color: Color,
 const eSpeed: Range = [0, 0];
 const eUp: Range = [0, 0];
 const EMBERS: BurstSpec = { speed: eSpeed, up: eUp, z: [4, 18] };
+const EMBERS_DIR: BurstSpec = { speed: eSpeed, up: eUp, z: [4, 18], angle: 0, spread: 1.2 };
 
-/** 떠오르는 불티 */
-export function embers(fx: FxApi, x: number, y: number, n: number, color: Color | readonly Color[], spread = 1, scatter = 8): void {
+/** 떠오르는 불티. dir 을 주면 그쪽으로 흩날린다(바람·휘두른 쪽) */
+export function embers(fx: FxApi, x: number, y: number, n: number, color: Color | readonly Color[], spread = 1, scatter = 8, dir?: number): void {
   eSpeed[0] = 8 * spread;
   eSpeed[1] = 70 * spread;
   eUp[0] = 20;
   eUp[1] = 90;
-  EMBERS.scatter = scatter;
-  EMBERS.color = color;
-  fx.burst('ember', x, y, n, EMBERS);
+  let spec = EMBERS;
+  if (dir !== undefined) {
+    spec = EMBERS_DIR;
+    spec.angle = dir;
+    // 한쪽으로 날리면 사방으로 퍼질 때보다 멀리 간다
+    eSpeed[0] = 30 * spread;
+    eSpeed[1] = 110 * spread;
+  }
+  spec.scatter = scatter;
+  spec.color = color;
+  fx.burst('ember', x, y, n, spec);
 }
 
 /** 이번 프레임 안에서 몇 번째인지 세는 작은 계수기 (프레임마다 0 으로 돌아간다) */

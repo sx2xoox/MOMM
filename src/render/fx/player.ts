@@ -3,6 +3,7 @@
  * 맞았을 때 화면을 붉게 물들이지 않는다 — 붉은색은 닭의 색이다. 대신 화면 가장자리가 종이처럼 뜯긴다.
  */
 import type { Color } from '../look';
+import type { FloatTextOpts } from '../numbers';
 import { P } from '../palette';
 import type { BurstSpec } from '../particles';
 import { clamp, DUST, puff, sparks, splat, type Range } from './_kit';
@@ -131,12 +132,20 @@ defineFx(
 );
 
 // ── 머리 위의 짧은 글 ──
+/** 글 크기 배율(s)의 한계: 작아도 읽히고, 커도 화면을 덮지 않게 */
+export const TEXT_SCALE: readonly [number, number] = [0.6, 2.2];
+const TEXT_SIZE = 15;
+const textOpts: FloatTextOpts = {};
+
+/** s = 글 크기 배율(기본 1, 0.6~2.2), c = 색, id = 따라다닐 밤손님의 자리 */
 defineFx(
   'text',
   (ev, fx) => {
     if (!ev.str) return;
-    if (ev.id === undefined) fx.text(ev.x, ev.y, ev.str);
-    else fx.text(ev.x, ev.y, ev.str, { follow: ev.id });
+    textOpts.size = ev.s === undefined ? undefined : TEXT_SIZE * clamp(ev.s, TEXT_SCALE[0], TEXT_SCALE[1]);
+    textOpts.color = ev.c;
+    textOpts.follow = ev.id;
+    fx.text(ev.x, ev.y, ev.str, textOpts);
   },
   { always: true, max: 8 },
 );

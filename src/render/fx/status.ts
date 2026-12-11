@@ -4,7 +4,7 @@
  */
 import { ELEMENT_COLOR, P } from '../palette';
 import type { BurstSpec } from '../particles';
-import { embers, sparks } from './_kit';
+import { clamp, embers, sparks } from './_kit';
 import { defineFx, type FxOptions } from './registry';
 
 const OPTS: FxOptions = { merge: 30, gap: 0.16, max: 8 };
@@ -56,4 +56,24 @@ defineFx(
     fx.ring(ev.x, ev.y - 6, 12, ELEMENT_COLOR.shadow, { from: 34, life: 0.3, width: 2.5, dry: true });
   },
   OPTS,
+);
+
+const TAU = Math.PI * 2;
+
+/**
+ * 기절·빙결을 버텼다(우두머리·정예의 기절 틈). 걸리려던 찬 기운이 머리 위에서 오므라들다
+ * 세 조각으로 깨져 재가 되어 떨어진다. 상태 고리(퍼지는 고리)와 반대로 움직여 "안 걸렸다"로 읽힌다.
+ * 글은 띄우지 않는다(0.3초에 한 번씩 날 수 있다). s = 닭 크기 배율
+ */
+defineFx(
+  'resist',
+  (ev, fx) => {
+    const s = clamp(ev.s ?? 1, 0.6, 3);
+    const y = ev.y - 12 * s;
+    const r = 15 * s;
+    fx.ring(ev.x, y, r, P.moon, { from: r * 2.2, hard: true, life: 0.14, width: 2.5 });
+    const a0 = fx.rng.angle();
+    for (let k = 0; k < 3; k++) fx.shard(ev.x, y, r, a0 + (k * TAU) / 3, 1.2, P.moon, P.ash, 2.5, 0.42);
+  },
+  { merge: 40, gap: 0.25, max: 6 },
 );

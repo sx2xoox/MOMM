@@ -131,8 +131,8 @@ function hold(world: World, player: Player, x: number, y: number, n: number, unt
 }
 
 /** 밤손님의 탄 한 발을 (x, y) 에서 (tx, ty) 쪽으로 쏜다. 엔진의 탄 길(부딪힘 · 막기 · 무적)을 그대로 탄다 */
-function fireAt(player: Player, x: number, y: number, tx: number, ty: number, damage: number): Projectile {
-  const p = playerCtx(player).shoot({ proj: 'p.pebble', x, y, angle: Math.atan2(ty - y, tx - x), speed: 900, damage, range: 900, raw: true });
+function fireAt(player: Player, x: number, y: number, tx: number, ty: number, damage: number, pierce = 0): Projectile {
+  const p = playerCtx(player).shoot({ proj: 'p.pebble', x, y, angle: Math.atan2(ty - y, tx - x), speed: 900, damage, range: 900, pierce, raw: true });
   expect(p).not.toBeNull();
   return p!;
 }
@@ -655,14 +655,16 @@ describe('무정란: 틈', () => {
     expect(boss.boss!.invuln).toBe(false);
   });
 
-  it('진짜 탄: 닫힌 쪽에서 쏘면 곁알이 받고 알은 멀쩡하다. 그 곁알을 탄으로 깨면 열린 칸으로 든 탄이 알을 깎는다', () => {
+  it('진짜 탄: 다 닫혀 있으면 곁알을 꿰뚫은 탄도 알을 못 깎는다. 그 곁알을 탄으로 깨면 열린 칸으로 든 탄이 알을 깎는다', () => {
     const { world, player, boss, px, py } = egg(13);
-    hold(world, player, px, py, sec(1), () => runOf(boss).mode === M_PATTERN);
+    // 들어선 뒤의 쉼: 엔진이 무적을 풀어 둔다. 꿰뚫는 탄이 곁알을 지나 알에 닿아도 막기가 막는다
+    expect(boss.boss!.invuln).toBe(false);
     const hp0 = boss.hp;
     const out = (a: number, r: number): [number, number] => [boss.x + Math.cos(a) * r, boss.y + Math.sin(a) * r];
     const a0 = Math.atan2(py - boss.y, px - boss.x) + 0.2;
-    fireAt(player, ...out(a0, 260), boss.x, boss.y, 20);
-    hold(world, player, px, py, sec(0.5));
+    fireAt(player, ...out(a0, 260), boss.x, boss.y, 20, 3);
+    hold(world, player, px, py, sec(0.4));
+    expect(runOf(boss).mode).toBe(M_REST);
     expect(boss.hp).toBe(hp0);
     const g = shellOf(world, 0).find((q) => q !== null && q.hp < q.maxHp);
     expect(g, '탄을 받은 곁알').toBeDefined();
@@ -1021,14 +1023,14 @@ describe('흰닭: 깃보라 띠', () => {
     expect(g.damage).toBeGreaterThan(0);
     for (const z of bands(world)) z.damage = 0;
     const hp0 = player.hp;
-    // 회오리 앞 50 에 서서 기다린다. 띠는 피해를 꺼 두고 다른 탄은 걷는다
+    // 회오리 속에 선다. 띠는 피해를 꺼 두고 다른 탄은 걷는다
     runTicks(
       world,
       sec(1.5),
       () => {
         quiet(world, 'wind', 'eb.gust');
         player.iframes = 0;
-        pin(player, g.x + Math.cos(g.angle) * 50, g.y + Math.sin(g.angle) * 50);
+        pin(player, g.x, g.y);
         return [input()];
       },
       () => player.hp < hp0 || g.dead,
@@ -1140,7 +1142,10 @@ describe('B3: 진짜 연장과 재주로', () => {
 
   /** 막는 때: 귀신은 흙무덤 · 솟기, 무정란은 곁알 여덟이 다 섰을 때, 흰닭은 띠에 숨었을 때 */
   const sealedOf: Record<string, (w: World, b: Enemy) => boolean> = {
-    dalgyalgwisin: (_w, b) => [MODE.GATHER, MODE.SHUFFLE, MODE.RISE].includes(b.data[DG.mode] ?? MODE.COLD),
+    dalgyalgwisin: (_w, b) => {
+      const m = b.data[DG.mode];
+      return m === MODE.GATHER || m === MODE.SHUFFLE || m === MODE.RISE;
+    },
     mujeongran: (w, b) =>
       w.enemies.filter((e) => !e.dead && e.defId === 'gyeotal' && e.spawnT <= 0 && Math.hypot(e.x - b.x, e.y - b.y) <= SHELL_R + 50).length >= 8,
     huindak: (_w, b) => b.data.hd_hidden === 1,

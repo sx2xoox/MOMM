@@ -1,5 +1,9 @@
+import '@/content';
 import { describe, expect, it } from 'vitest';
-import { extrasOpen, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '@/ui/logic/depart';
+import { ALT_WEAPON_EVERY, SAVE_KEY, createMeta, freshSave, masteryXpAt } from '@/meta';
+import type { StorageLike } from '@/meta';
+import { Characters, Weapons } from '@/sim/registry';
+import { departTools, extrasOpen, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '@/ui/logic/depart';
 
 describe('출발 장의 셈', () => {
   it('밤을 한 번 지키기 전에는 깊이와 변덕이 닫혀 있다', () => {
@@ -54,5 +58,46 @@ describe('출발 장의 셈', () => {
     expect(signedPercent(0)).toBe('+0%');
     expect(signedPercent(-0.2)).toBe('−20%');
     expect(signedPercent(1)).toBe('+100%');
+  });
+
+  it('숙련이 연 연장은 연장 제 잠금과 상관없이 고를 수 있다 (meta §5.3)', () => {
+    const defs: Record<string, { unlock?: string }> = { a: {}, b: { unlock: 'ach.far' }, c: { unlock: 'ach.far' } };
+    const list = departTools({ weapon: 'a', altWeapons: ['b', 'c', 'gone'] }, ['b', 'c'], 3, (id) => defs[id]);
+    // 정의가 없는 연장은 칸에 서지 않는다
+    expect(list.map((c) => [c.id, c.open, c.need])).toEqual([
+      ['a', true, 0],
+      ['b', true, 3],
+      ['c', true, 6],
+    ]);
+    expect(list[1]!.def).toBe(defs.b);
+  });
+
+  it('진짜 굴: 숙련 9 의 밤손님은 세 칸을 다 든다 (잠긴 연장의 업적이 없어도)', () => {
+    const shelf = new Map<string, string>();
+    const storage: StorageLike = {
+      getItem: (k) => shelf.get(k) ?? null,
+      setItem: (k, v) => void shelf.set(k, String(v)),
+      removeItem: (k) => void shelf.delete(k),
+    };
+    const save = freshSave(1);
+    for (const c of Characters.all()) save.mastery[c.id] = { xp: masteryXpAt(9), level: 9, runs: 10, wins: 3, bestDepth: 0 };
+    shelf.set(SAVE_KEY, JSON.stringify(save));
+    const meta = createMeta({ storage });
+    meta.load();
+    let locked = 0;
+    for (const c of Characters.all()) {
+      const tools = departTools(c, meta.altWeaponsUnlocked(c.id), ALT_WEAPON_EVERY, (id) => Weapons.find(id));
+      expect(tools.length).toBe(1 + (c.altWeapons ?? []).length);
+      for (const tool of tools) {
+        expect(tool.open, `${c.id} · ${tool.id}`).toBe(true);
+        if (!meta.isUnlocked(tool.def)) locked++;
+      }
+      // 굴이 판을 세울 때도 그 연장을 그대로 들려 보낸다
+      for (const tool of tools.slice(1)) {
+        expect(meta.buildRunConfig({ charId: c.id, weaponId: tool.id, depth: 0, whims: [], mode: 'story', seed: 's' }).players[0]!.weaponId).toBe(tool.id);
+      }
+    }
+    // 이 시험이 뜻이 있으려면 업적으로 잠긴 연장이 적어도 하나는 끼어 있어야 한다
+    expect(locked).toBeGreaterThan(0);
   });
 });

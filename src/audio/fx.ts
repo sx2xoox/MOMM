@@ -39,6 +39,7 @@ export const FX_SOUND: Record<string, string | null> = {
   statusShock: 'status_shock',
   statusPoison: 'status_poison',
   statusCurse: 'status_curse',
+  resist: 'status_resist', // 우두머리·정예가 기절·빙결을 버텼다
   chain: 'chain',
   propBreak: 'prop_break',
   chest: 'chest',

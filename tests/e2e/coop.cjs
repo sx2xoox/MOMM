@@ -11,10 +11,11 @@
  *     번호 다섯 자를 적어 들어간다. 손님은 방장과 다른 밤손님을 고르고 채비를 마친다. 방장이 출발을 누른다.
  *  4. 두 쪽 모두 개발 봇(?bot · ?pilot)이 <seconds> 초 동안 논다. 손님은 일부러 늦게 골라 방장의 "기다린다"가 보이게 한다.
  *     0.25초마다 두 쪽의 상태를 읽고, 몇 번은 같은 순간에 두 화면을 찍고 두 세계의 닭 자리를 견준다.
- *  5. 방장의 브라우저를 닫는다. 손님은 "방장이 나갔다" 알림 뒤 혼자 이어 가야 한다(판이 서지 않고 시간이 흐른다).
+ *  5. 방장의 탭을 3초 가린 척한다(visibilitychange). 함께하기는 재우지 않으므로 방장의 세계가 계속 흘러야 한다.
+ *  6. 방장의 브라우저를 닫는다. 손님은 "방장이 나갔다" 알림 뒤 혼자 이어 가야 한다(판이 서지 않고 시간이 흐른다).
  *
  * 실패: console.error · pageerror · 고장 쪽지 · 어느 쪽이든 닭을 못 봤다 · 단계가 오르지 않았다 · 닭 자리가 크게 어긋난다
- *       · 내 탄이 내 기기에 바로 생기지 않는다 · 방장이 나간 뒤 손님 판이 멈췄다.
+ *       · 내 탄이 내 기기에 바로 생기지 않는다 · 방장 탭이 가려지면 판이 선다 · 방장이 나간 뒤 손님 판이 멈췄다.
  * 결과: <out>/report.json, 화면은 <out>/*.png (짝 사진은 pair-<n>-host.png · pair-<n>-guest.png)
  */
 const { chromium } = require('playwright');
@@ -142,6 +143,34 @@ function worldOf(side) {
       };
     })
     .catch(() => null);
+}
+
+/** 탭을 가린 척한다(visibilitychange). 싸우는 동안 3초 가려 두고 세계의 틱이 흐르는지 본다 */
+async function hideAndWatch(side) {
+  const setHidden = (hidden) =>
+    side.page.evaluate((h) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  for (let i = 0; i < 40; i++) {
+    const st = await state(side);
+    if (st && st.phase === 'combat') break;
+    await sleep(250);
+  }
+  await setHidden(true);
+  const a = await worldOf(side);
+  const sa = await state(side);
+  await sleep(3000);
+  const b = await worldOf(side);
+  const sb = await state(side);
+  await setHidden(false);
+  if (!a || !b || sa?.phase !== 'combat' || sb?.phase !== 'combat') {
+    note(`${side.tag} 탭 가림: 싸우는 동안이 아니라 건너뛴다 (${sa?.phase} → ${sb?.phase})`);
+    return;
+  }
+  note(`${side.tag} 탭 가림 3초: 틱 ${a.tick} → ${b.tick}`);
+  if (b.tick - a.tick < 60) fail(`${side.tag} 탭이 가려지면 판이 선다 (틱 ${a.tick} → ${b.tick})`);
 }
 
 function gap(a, b) {
@@ -369,6 +398,9 @@ function gap(a, b) {
     }
     if (pairN > 0 && seen.guest.shotsOwn === 0) fail('손님의 탄이 손님 기기에 보이지 않는다');
     if (pairN > 0 && seen.host.shotsOwn === 0) fail('방장의 탄이 방장 기기에 보이지 않는다');
+
+    // ── 방장의 탭이 가려진다: 함께하기는 재우지 않는다(방장이 서면 손님의 닭도 선다) ──
+    await hideAndWatch(host);
 
     // ── 방장이 나간다 ──
     await shot(host, 'before-leave');

@@ -4,12 +4,15 @@
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
-import type { SimEnemy, SimProp } from '@/sim/internal';
+import type { SimEnemy, SimPlayer, SimProp } from '@/sim/internal';
 import { hitProp } from '@/sim/projectiles';
-import { defineBoss, defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
+import { defineBoss, defineCard, defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
 import { spawnBoss } from '@/sim/boss';
-import { enemyCtx, holdStill, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
+import { hurtPlayer } from '@/sim/damage';
+import { dawnBreaks } from '@/sim/director';
+import { enemyCtx, giveCard, holdStill, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
 import { DT } from '@/sim/types';
+import type { HurtKind } from '@/sim/types';
 import type { World } from '@/sim';
 
 /** 쏘기를 누른 채 틱을 돌리다가 밤손님의 탄이 처음 나온 틱에 멈춘다. 그 틱 수를 돌려준다 */
@@ -364,6 +367,102 @@ describe('4. 터진 소품이 남긴 불이 닭도 태운다 (burst.zone.enemyDa
     runTicks(world, 220);
     expect(z.dead).toBe(true);
     expect(e.hp).toBe(e.maxHp);
+  });
+});
+
+/** 받은 피해를 고칠 때 넘어온 것을 적어 두는 패 */
+const hurtSeen: Array<{ kind: HurtKind; through: boolean }> = [];
+defineCard({
+  id: 'pe.hurtlog',
+  name: T('시험 패'),
+  desc: T('받는 피해를 적는다.'),
+  suit: 'shadow',
+  rank: 'pi',
+  icon: { motif: 'test' },
+  special: true,
+  hooks: {
+    modifyHurt(_ctx, damage, _attackerId, kind, through) {
+      hurtSeen.push({ kind, through });
+      return damage;
+    },
+  },
+});
+
+/** 친 닭과 다른 닭을 하나 더 쓰러뜨리는 패 (훅 안에서 다시 친다) */
+defineCard({
+  id: 'pe.echo',
+  name: T('시험 메아리'),
+  desc: T('맞히면 옆의 닭을 하나 쓰러뜨린다.'),
+  suit: 'shadow',
+  rank: 'pi',
+  icon: { motif: 'test' },
+  special: true,
+  hooks: {
+    onHit(ctx, ev) {
+      const other = ctx.world.enemies.find((o) => !o.dead && o !== ev.target);
+      if (other) ctx.hit(other, { damage: 1e9, raw: true });
+    },
+  },
+});
+
+describe('5. modifyHurt 의 through · ctx.hitKilled · 방향 있는 불티', () => {
+  it('modifyHurt 다섯째 값: 거짓 새벽(무적·방어를 건너뛰는 피해)은 true, 닭의 탄·몸통은 false', () => {
+    hurtSeen.length = 0;
+    const { world, player } = makeTestWorld();
+    giveCard(player, 'pe.hurtlog');
+    const p = player as SimPlayer;
+    dawnBreaks(world);
+    p.iframes = 0;
+    hurtPlayer(world, p, 5, -1, null, p.x + 1, p.y, null, false, 'bullet');
+    p.iframes = 0;
+    hurtPlayer(world, p, 5, -1, null, p.x + 1, p.y, null, false, 'touch');
+    expect(hurtSeen).toEqual([
+      { kind: 'dawn', through: true },
+      { kind: 'bullet', through: false },
+      { kind: 'touch', through: false },
+    ]);
+  });
+
+  it('hitKilled: 쓰러뜨린 타격이면 true, 버틴 닭·이미 쓰러진 닭이면 false. hit 은 예전처럼 아무것도 돌려주지 않는다', () => {
+    const { world, player } = makeTestWorld();
+    const ctx = playerCtx(player);
+    const e = spawnTestEnemy(world, 'pe.crier', 200, 0) as SimEnemy;
+    holdStill(e);
+    e.maxHp = e.hp = 100;
+    expect(ctx.hit(e, { damage: 10, raw: true })).toBeUndefined();
+    expect(ctx.hitKilled(e, { damage: 10, raw: true })).toBe(false);
+    expect(e.hp).toBe(80);
+    expect(ctx.hitKilled(e, { damage: 500, raw: true })).toBe(true);
+    expect(e.dead).toBe(true);
+    expect(ctx.hitKilled(e, { damage: 500, raw: true })).toBe(false);
+  });
+
+  it('hitKilled: 우두머리는 단계의 바닥에 걸리면 false, 마지막 단계에서 쓰러지는 연출에 들어가면 true', () => {
+    const { world, player } = makeTestWorld();
+    const ctx = playerCtx(player);
+    const b = spawnBoss(world, 'pe.boss', 0, -200) as SimEnemy;
+    runTicks(world, 1);
+    expect(ctx.hitKilled(b, { damage: 1e7, raw: true })).toBe(false);
+    expect(b.hp).toBeGreaterThan(0);
+    let got = false;
+    for (let i = 0; i < 20 && !got; i++) {
+      runTicks(world, 30);
+      got = ctx.hitKilled(b, { damage: 1e7, raw: true });
+    }
+    expect(got).toBe(true);
+    expect(b.hp).toBeLessThanOrEqual(0);
+  });
+
+  it('hitKilled: 훅 안에서 다른 닭을 쓰러뜨려도 돌려받는 것은 제 타격의 결과다', () => {
+    const { world, player } = makeTestWorld();
+    giveCard(player, 'pe.echo');
+    const big = spawnTestEnemy(world, 'pe.crier', 200, 0) as SimEnemy;
+    const small = spawnTestEnemy(world, 'pe.crier', 260, 0) as SimEnemy;
+    holdStill(big);
+    holdStill(small);
+    big.maxHp = big.hp = 1e6;
+    expect(playerCtx(player).hitKilled(big, { damage: 10, raw: true })).toBe(false);
+    expect(small.dead).toBe(true);
   });
 });
 

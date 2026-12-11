@@ -16,8 +16,8 @@ import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { baseRunMods } from '@/sim/mods';
 import { spawnPickup } from '@/sim/pickups';
 import { Biomes, Mutators } from '@/sim/registry';
-import { buildRunMods, combatSpec, pilotStep, price, REST_HEAL, Run } from '@/sim/run';
-import { countFx, killAll, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { buildRunMods, combatSpec, feathersFor, pilotStep, price, REST_HEAL, Run } from '@/sim/run';
+import { countFx, giveCard, killAll, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { MapNode, Offer, RunConfig, RunMods } from '@/sim/types';
@@ -52,9 +52,9 @@ function crier(depth: number, fill = 0): ReturnType<typeof fight> & { crier: Sim
   return { ...t, crier: c };
 }
 
-/** 우두머리 싸움 (새벽잡이). 밤손님은 맞지 않는다 */
-function bossFight(depth: number): ReturnType<typeof fight> & { boss: SimEnemy } {
-  const t = fight(depth, { idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'saebyeokjabi' } });
+/** 우두머리 싸움 (기본은 새벽잡이). 밤손님은 맞지 않는다 */
+function bossFight(depth: number, bossId = 'saebyeokjabi'): ReturnType<typeof fight> & { boss: SimEnemy } {
+  const t = fight(depth, { idle: false, spec: { objective: 'boss', kind: 'boss', bossId } });
   untouchable(t.world);
   return { ...t, boss: sim(t.world.getEnemy(t.world.combat.bossId)) };
 }
@@ -68,7 +68,7 @@ function henFlock(w: World): SimEnemy[] {
 
 const QUIET = { seenStory: (): boolean => true };
 
-function config(depth: number, seed: string): RunConfig {
+function config(depth: number, seed: string, perks: string[] = []): RunConfig {
   return {
     seed,
     mode: 'story',
@@ -76,7 +76,7 @@ function config(depth: number, seed: string): RunConfig {
     whims: [],
     players: [{ slot: 0, name: '시험', charId: 'jokjebi', local: true }],
     metaMods: [[]],
-    perks: [[]],
+    perks: [perks],
     unlocked: [],
   };
 }
@@ -145,8 +145,8 @@ function twin(kind: MapNode['kind'], depths: [number, number], base: string): [R
 }
 
 /** 첫 싸움 길목에 들어선 판 */
-function firstFight(depth: number, seed: string): Run {
-  const run = Run.create(config(depth, seed), QUIET);
+function firstFight(depth: number, seed: string, perks: string[] = []): Run {
+  const run = Run.create(config(depth, seed, perks), QUIET);
   const node = run.choices().find((n) => n.kind === 'fight')!;
   expect(run.pickNode(node.id)).toBe(true);
   expect(run.phase).toBe('combat');
@@ -226,6 +226,14 @@ describe('깊이 20 · 정의와 쌓임', () => {
     );
     // 한 걸음씩 내려가면 앞 깊이에 없던 것이 하나씩 붙는다
     for (let n = 1; n <= 20; n++) expect(JSON.stringify(at(n))).not.toBe(JSON.stringify(at(n - 1)));
+  });
+
+  it('깊이는 깃털을 걸음마다 +12% 따로 불린다: 이긴 판 420 이 깊이 10 에 920, 20 에 1,430 안팎 (meta.md §0)', () => {
+    // 시작 6 + 길목 207 + 우두머리 132 + 이김 60 = 405, 상자와 사건의 덤 15
+    const won = (depth: number): number => feathersFor({ nodeFeathers: 207, bonusFeathers: 15, bossKills: 6, won: true, depth, bounty: buildRunMods(depth, []).bounty });
+    expect(won(0)).toBe(420);
+    expect(Math.abs(won(10) / 920 - 1)).toBeLessThan(0.03);
+    expect(Math.abs(won(20) / 1430 - 1)).toBeLessThan(0.03);
   });
 });
 
@@ -449,6 +457,48 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
       expect(killed.has(id), `호위 ${id} 는 잡힌 것으로 세지 않는다`).toBe(false);
       expect(world.getEnemy(id)).toBeNull();
     }
+  });
+
+  it('깊이 10 · 우두머리 호위: 호위를 잡아도 닭과 대장닭으로 센다. 서열 패(판돈)가 우두머리 싸움에서도 일감을 얻는다', () => {
+    const { world, player, log } = bossFight(10);
+    giveCard(player, 'pandon');
+    runTicks(world, ticks(ESCORT_FIRST + 0.5));
+    const [f] = [...world.director!.escorts];
+    const head = sim(f.members[0]);
+    runTicks(world, ticks(3), undefined, () => f.members.every((m) => m.spawnT <= 0));
+    const purse = player.coins;
+    playerCtx(player).hit(head, { damage: 1e5, raw: true });
+    runTicks(world, 1);
+    expect(log.kills.some((k) => k.enemyId === head.id && k.leader && k.usurp === 1)).toBe(true);
+    expect(log.counters.usurps).toBe(1);
+    // 판돈 1장: 첫 대장 엽전 +2 (줍는 엽전이 아니라 곧장 든다)
+    expect(player.coins - purse).toBe(2);
+    // 깊이 10 은 두 겹 물림(5)을 품는다: 호위 무리를 물려받은 닭도 수식어 둘
+    const n = runTicks(world, ticks(3), undefined, () => f.members.some((m) => m.leader && !m.dead));
+    expect(n).toBeLessThan(ticks(3));
+    expect(f.members.find((m) => m.leader && !m.dead)!.affixes.length).toBe(2);
+  });
+
+  it('깊이 10 · 15: 첫닭 싸움에는 호위만 붙고 끼워 우는 울음이 없다. 어미 싸움에는 둘 다 없다', () => {
+    const watch = (id: string): { mimic: boolean; escort: boolean } => {
+      const { world, boss } = bossFight(15, id);
+      let mimic = false;
+      let escort = false;
+      runTicks(world, ticks(BOSS_CROW_EVERY + 15), undefined, () => {
+        escort ||= world.director!.escorts.size > 0;
+        if (boss.crowing && boss.crowRadius === BOSS_CROW.radius && boss.crowDamage === BOSS_CROW.damage) mimic = true;
+        return false;
+      });
+      // 우두머리는 그동안 내내 서서 싸웠다
+      expect(boss.dead).toBe(false);
+      expect(world.combat.cleared).toBe(false);
+      expect(world.time).toBeGreaterThan(BOSS_CROW_EVERY + 14);
+      return { mimic, escort };
+    };
+    // 견줄 거리: 여느 우두머리(알할멈)는 둘 다 받는다
+    expect(watch('alhalmeom')).toEqual({ mimic: true, escort: true });
+    expect(watch('cheotdak')).toEqual({ mimic: false, escort: true });
+    expect(watch('eomi')).toEqual({ mimic: false, escort: false });
   });
 
   it('깊이 11 · 무거운 발: 회피가 20% 더디게 찬다', () => {
@@ -688,6 +738,19 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     };
     expect(firstLevelUp(19)).toBe(3);
     expect(firstLevelUp(20)).toBe(2);
+  });
+
+  it('깊이 20 · 두 갈래: 다락(extraChoice)이 있으면 넷에서 셋으로 준다', () => {
+    const offered = (depth: number): number => {
+      const run = firstFight(depth, 'gipi20/darak', ['extraChoice']);
+      let n = -1;
+      winFight(run, (o) => {
+        if (n < 0 && o.kind === 'levelup') n = o.options.length;
+      });
+      return n;
+    };
+    expect(offered(19)).toBe(4);
+    expect(offered(20)).toBe(3);
   });
 });
 
