@@ -246,7 +246,8 @@ const gyeryong: SunrootStyle = {
     wall.add(cx - 210, top, cx + 210, base + 6, (g) => {
       for (let j = 0; j < 2; j++) {
         const y0 = top + 30 + j * 58;
-        const band = [cx - 140, y0 + 40, cx - 60, y0 + 22, cx + 20, y0 + 4, cx + 100, y0 - 12, cx + 160, y0 - 22];
+        const sp = 92 + j * 34;
+        const band = [cx - sp, y0 + 34, cx - sp * 0.4, y0 + 20, cx + sp * 0.2, y0 + 6, cx + sp * 0.8, y0 - 8, cx + sp * 1.1, y0 - 14];
         skinRibbon(g, band, 30, j * 1.3, 1.4, c.ink);
       }
     });
@@ -256,11 +257,12 @@ const gyeryong: SunrootStyle = {
     // 안쪽 뿌리에 감긴 허물. 뿌리 줄을 넘나들며 뒤틀린다
     for (let side = 0; side < 4; side++) {
       const span = side < 2 ? hw : hh;
-      const out = side === 0 ? 26 : 30;
+      // 가운데 줄이 경계에서 22 밖, 너비 30: 싸움터 안으로는 들지 않는다
+      const out = 32;
       for (let s = -span - 40 + rng.range(0, 260); s < span - 200; s += rng.range(520, 820)) {
         const len = Math.min(rng.range(280, 460), span + 40 - s);
         const pts: number[] = [];
-        const amp = rng.range(10, 18);
+        const amp = rng.range(5, 10);
         const ph = rng.angle();
         for (let u = 0; u <= len; u += 18) {
           const [x, y] = wallSpot(k, side, s + u, out + Math.sin(ph + u / 70) * amp);
@@ -281,7 +283,7 @@ const gyeryong: SunrootStyle = {
 export const BONGHWANG_ASH: CrackLook = { ink: '#100a0f', seam: '#4f4446', glow: '#8d8079', light: null, strength: 0 };
 /** 드물게 남은 불씨 */
 export const BONGHWANG_EMBER: CrackLook = { ink: '#100a0f', seam: '#6b3a2e', glow: '#a4502e', light: '#c0603a', strength: 0.12 };
-const HEMP = mix(P.paperAged, P.ashDark, 0.32);
+const HEMP = mix(P.paperAged, P.ashDark, 0.48);
 const HEMP_FOLD = mix(HEMP, '#463136', 0.35);
 const DYE = mix(P.persimmon, P.henRust, 0.45);
 const DYE_DARK = mix(P.cinnabar, '#463136', 0.3);
@@ -437,7 +439,7 @@ const gajjabonghwang: SunrootStyle = {
     const top = -hh + TRUNK.top;
     const base = -hh + TRUNK.base;
     // 걸개를 비추는 불: 무대다
-    lights.push({ x: cx, y: -hh - 40, r: 320, color: '#ffb866', strength: 0.5, flicker: 0.06 });
+    lights.push({ x: cx, y: -hh - 40, r: 300, color: '#ffb866', strength: 0.36, flicker: 0.06 });
     const half = 250;
     const y0 = -hh - 172;
     const y1 = -hh - 14;
@@ -461,6 +463,8 @@ const gajjabonghwang: SunrootStyle = {
     // 딱총 줄: 위 벽 뿌리에 늘어진 줄, 붉은 종이 통이 매달렸다
     for (let x = -hw + rng.range(80, 260); x < hw - 120; x += rng.range(520, 760)) {
       const len = rng.range(200, 300);
+      // 걸개 앞은 비운다
+      if (x + len > k.cx - 300 && x < k.cx + 300) continue;
       const sag = rng.range(18, 34);
       const y = -hh - rng.range(60, 96);
       const pts: number[] = [];
@@ -549,7 +553,7 @@ const cheotdak: SunrootStyle = {
     const { c, hh, hw, wall, lights } = k;
     const top = -hh + TRUNK.top;
     const base = -hh + TRUNK.base;
-    lights.push({ x: cx, y: -hh - 24, r: 320, color: '#ffc070', strength: 0.55, flicker: 0.08 });
+    lights.push({ x: cx, y: -hh - 24, r: 300, color: '#ffc070', strength: 0.4, flicker: 0.08 });
     // 첫 가지: 밑동에서 동쪽으로 벽 위를 따라 뻗는다
     const end = Math.min(hw + 60, cx + 640);
     const branch: number[] = [];
@@ -572,11 +576,51 @@ const cheotdak: SunrootStyle = {
       const lit = branch.slice(Math.floor(branch.length * 0.55) & ~1);
       taper(g, lit.map((v, i) => v + (i % 2 ? -7 : 0)), 7, 3, mix(BRANCH, P.dawn, 0.45));
       trunkBody(k, g, cx, top, base);
-      // 틈: 동쪽을 향한 쪽이 더 밝다
-      const split = [cx - 6, top, cx - 15, base - 112, cx + 5, base - 78, cx - 9, base - 44, cx + 3, base - 6];
-      inkStroke(g, split, 27, c.ink, 0.25);
-      inkStroke(g, split, 19, DAWN_EAST.seam, 0.35);
-      inkStroke(g, split, 9, P.dawn, 0.55);
+      // 틈은 닫혔다: 빛은 동쪽 벽에서 온다
+      inkStroke(g, [cx - 6, top, cx - 15, base - 112, cx + 5, base - 78, cx - 9, base - 44, cx + 3, base - 10], 6, c.ink, 0.4);
+      // 홰: 밑동에 새끼로 동여맨 가로대. 발톱에 긁혔다
+      const py = base - 44;
+      const pole: number[] = [];
+      for (let x = cx - 250; x <= cx + 262; x += 32) pole.push(x, py + 5 * Math.sin(((x - cx + 250) / 512) * Math.PI));
+      taper(g, pole, 26, 22, c.ink);
+      taper(g, pole, 21, 17, BRANCH);
+      taper(g, pole.map((v, i) => v + (i % 2 ? 6 : 0)), 6, 5, BRANCH_DARK);
+      taper(g, pole.map((v, i) => v + (i % 2 ? -5 : 0)), 3, 2.4, mix(BRANCH, P.dawn, 0.35));
+      // 자른 끝의 나이테
+      for (const [ex, ey] of [[pole[0]!, pole[1]!], [pole[pole.length - 2]!, pole[pole.length - 1]!]] as const) {
+        g.fillStyle = c.ink;
+        g.beginPath();
+        g.ellipse(ex, ey, 6.5, 12.5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = mix(BRANCH, P.paperShade, 0.35);
+        g.beginPath();
+        g.ellipse(ex, ey, 4.5, 10, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      // 새끼 감은 자리 둘
+      g.strokeStyle = c.ink;
+      g.lineWidth = 4.5;
+      g.beginPath();
+      for (const lx of [cx - 88, cx + 92]) for (let j = 0; j < 3; j++) {
+        g.moveTo(lx - 10 + j * 7, py - 14);
+        g.lineTo(lx - 2 + j * 7, py + 14);
+      }
+      g.stroke();
+      g.strokeStyle = mix(P.paperShade, '#715151', 0.35);
+      g.lineWidth = 2.6;
+      g.stroke();
+      // 발톱 자국
+      g.strokeStyle = BRANCH_DARK;
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (let x = cx - 200; x < cx + 230; x += 37) {
+        if (Math.abs(x - cx + 88) < 20 || Math.abs(x - cx - 92) < 20) continue;
+        for (let j = 0; j < 3; j++) {
+          g.moveTo(x + j * 4, py - 6);
+          g.lineTo(x + j * 4 + 3, py + 2);
+        }
+      }
+      g.stroke();
     });
   },
   wall(k) {
@@ -675,7 +719,7 @@ const eomi: SunrootStyle = {
     const { c, hh, wall, rng } = k;
     // 둥지 무더기: 밑동 자리를 잔가지와 짚이 덮었다. 빛은 없다
     const top = -hh - 182;
-    const mound = cutBlob(rng, cx, -hh - 84, 236, 92, 0.12, 14).map((v, i) => (i % 2 ? Math.min(v, -hh - 6) : v));
+    const mound = cutBlob(rng, cx, -hh - 78, 236, 76, 0.12, 14).map((v, i) => (i % 2 ? Math.min(v, -hh - 6) : v));
     const sticks: number[][] = [];
     for (let i = 0; i < 46; i++) {
       const a = rng.range(-0.5, 0.5) + (rng.chance(0.5) ? 0 : Math.PI);
@@ -697,7 +741,7 @@ const eomi: SunrootStyle = {
     const downs: number[] = [];
     for (let i = 0; i < 6; i++) downs.push(cx + rng.range(-170, 170), -hh - rng.range(40, 140), rng.range(7, 12), rng.angle());
     wall.add(cx - 260, top, cx + 260, -hh, (g) => {
-      fillCut(g, mound, '#3a2629');
+      fillCut(g, mound, '#4a3234');
       traceCut(g, mound);
       g.strokeStyle = c.ink;
       g.lineWidth = 4;
@@ -736,7 +780,10 @@ const eomi: SunrootStyle = {
         const sx = x + ax.ox * rng.range(4, 20);
         const sy = y + ax.oy * rng.range(4, 20);
         const sa = a + rng.range(-0.8, 0.8);
-        const sl = rng.range(26, 44);
+        // 짚 끝도 경계 밖에 머문다(바깥으로 4 넘게)
+        const reach = (Math.cos(sa) * ax.ox + Math.sin(sa) * ax.oy) * 44;
+        const room = (sx - wallSpot(k, side, 0, 0)[0]) * ax.ox + (sy - wallSpot(k, side, 0, 0)[1]) * ax.oy - 4;
+        const sl = reach < 0 ? Math.min(rng.range(26, 44), (room / -reach) * 44) : rng.range(26, 44);
         const b = boundsOf(pts, 14);
         wall.add(b.x0 - 50, b.y0 - 50, b.x1 + 50, b.y1 + 50, (g) => {
           twig(g, pts, w, body, k);
