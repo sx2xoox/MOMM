@@ -7,9 +7,23 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
-import { Allies, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
+import type { InputFrame } from '@/input/types';
+import { Allies, defineCard, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
-import { enemyCtx, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, upgradeSkill } from '@/sim/testkit';
+import {
+  awakenSkill,
+  enemyCtx,
+  giveCard,
+  giveSkill,
+  holdStill,
+  input,
+  makeTestWorld,
+  playerCtx,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+  upgradeSkill,
+} from '@/sim/testkit';
 import type { Ally, Enemy, Player, SkillInstance } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
