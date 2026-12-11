@@ -66,8 +66,9 @@ function walk(ctx: PlayerCtx, g: number, x: number, y: number): void {
 /** 3단계부터 HUD 에 한 동까지 남은 칸을 막대로 보인다 */
 export function lapGauge(ctx: PlayerCtx): void {
   if (ctx.level < 3) return;
-  const kan = ctx.counter('kan');
-  ctx.gauge('kan', { value: ((kan % LAP) + LAP) % LAP, max: LAP, style: 'bar' });
+  // 빽도로 0 아래에 있으면 첫 동까지 아직 한 칸도 못 간 것이다
+  const kan = Math.max(0, ctx.counter('kan'));
+  ctx.gauge('kan', { value: kan % LAP, max: LAP, style: 'bar' });
 }
 
 /** 끗을 실은 가락이 떨어졌다: 둘레를 치고, 끗 이름을 말하고, 칸을 쌓고, 잡았으면 한 번 더 */

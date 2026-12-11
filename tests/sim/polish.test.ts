@@ -5,8 +5,9 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { SimEnemy } from '@/sim/internal';
-import { Weapons } from '@/sim/registry';
-import { holdStill, input, makeTestWorld, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
+import { defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
+import { enemyCtx, holdStill, input, killAll, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
+import { DT } from '@/sim/types';
 import type { World } from '@/sim';
 
 /** 쏘기를 누른 채 틱을 돌리다가 밤손님의 탄이 처음 나온 틱에 멈춘다. 그 틱 수를 돌려준다 */
@@ -79,5 +80,166 @@ describe('1. 바싹 붙은 닭도 곧은 탄에 맞는다 (총구 안쪽)', () =
       if (e.hp >= 1e6) missed.push(id);
     }
     expect(missed).toEqual([]);
+  });
+});
+
+// ── 2. 닭 쪽 손잡이: 몸짓 붙들기 · 바라보는 쪽 잠그기 · 장판 걷기 · 던진 탄의 낙하 전조 ──────────────
+
+const PE_LOOK = { body: 'hen' as const, size: 28, palette: { body: '#c8b79a' } };
+const T = (ko: string): { ko: string } => ({ ko });
+
+/** onTick 에서 한 번(처음 틱) 몸짓을 붙든다. data.pe_mode: 1 = holdAnim, 2 = setAnim 을 틱마다(예전 방식) */
+defineEnemy({
+  id: 'pe.crier',
+  name: T('시험닭'),
+  blurb: T('시험용.'),
+  tier: 'fodder',
+  look: PE_LOOK,
+  hp: 100,
+  speed: 60,
+  radius: 12,
+  touch: 0,
+  xp: 1,
+  move: { kind: 'chase' },
+  onTick(e, ctx) {
+    const d = e.data;
+    if (d.pe_mode === 1 && d.pe_done !== 1) {
+      d.pe_done = 1;
+      ctx.holdAnim(e, 'crow', 1);
+    } else if (d.pe_mode === 2) ctx.setAnim(e, 'crow');
+  },
+});
+
+defineProjectile({ id: 'pe.lob', look: { shape: 'orb' }, radius: 6, motion: { kind: 'lob', airtime: 0.8 }, lobTell: 40 });
+defineProjectile({ id: 'pe.lob.plain', look: { shape: 'orb' }, radius: 6, motion: { kind: 'lob', airtime: 0.8 } });
+
+const tells = (world: World) => world.zones.filter((z) => !z.dead && z.team === 1 && z.visual === 'telegraph' && z.shape.kind === 'circle');
+
+describe('2. 닭 쪽 손잡이', () => {
+  it('holdAnim: 한 번 부르면 쫓아 걷는 동안에도 그 몸짓이 이어 돈다 (setAnim 을 틱마다 부르면 첫 그림에 멈춘다)', () => {
+    const held = makeTestWorld();
+    const a = spawnTestEnemy(held.world, 'pe.crier', 200, 0) as SimEnemy;
+    a.data.pe_mode = 1;
+    runTicks(held.world, 30);
+    expect(a.anim).toBe('crow');
+    expect(a.animT).toBeGreaterThan(0.45);
+    expect(Math.hypot(a.x - 200, a.y)).toBeGreaterThan(10);
+    // 1초가 지나면 다시 걷는다
+    runTicks(held.world, 40);
+    expect(a.anim).toBe('walk');
+
+    const old = makeTestWorld();
+    const b = spawnTestEnemy(old.world, 'pe.crier', 200, 0) as SimEnemy;
+    b.data.pe_mode = 2;
+    runTicks(old.world, 30);
+    expect(b.anim).toBe('crow');
+    expect(b.animT).toBeLessThan(0.05);
+  });
+
+  it('holdAnim: 공격의 전조와 기절이 앞선다', () => {
+    const { world } = makeTestWorld();
+    const e = spawnTestEnemy(world, 'pe.crier', 200, 0) as SimEnemy;
+    enemyCtx(world).setAnim(e, 'windup');
+    enemyCtx(world).holdAnim(e, 'crow', 1);
+    expect(e.anim).toBe('windup');
+    e.statuses.stun = { power: 1, t: 0.5, stacks: 1 } as never;
+    e.afflicted |= 1;
+    runTicks(world, 1);
+  });
+
+  it('lockFacing: 잠근 동안은 표적이 등 뒤로 가도 돌아서지 않고, 풀리면 돈다', () => {
+    const { world, player } = makeTestWorld();
+    const e = spawnTestEnemy(world, 'pe.crier', -100, 0) as SimEnemy;
+    holdStill(e);
+    runTicks(world, 2);
+    expect(e.facing).toBe(1);
+    enemyCtx(world).lockFacing(e, 0.5, -1);
+    expect(e.facing).toBe(-1);
+    runTicks(world, 20);
+    expect(e.facing).toBe(-1);
+    runTicks(world, 20);
+    expect(e.facing).toBe(1);
+    expect(player.x).toBeGreaterThan(e.x);
+  });
+
+  it('endZone: 닭의 장판을 바로 걷고, 함께하기 편지함에 id 를 싣는다. 받는 쪽은 endZoneById 로 걷는다', () => {
+    const { world } = makeTestWorld();
+    world.outbox.enabled = true;
+    const ectx = enemyCtx(world);
+    const z = ectx.zone(null, { x: 0, y: 0, shape: { kind: 'circle', r: 50 }, visual: 'fire', delay: 0.5, duration: 4, damage: 1 });
+    const z2 = ectx.zone(null, { x: 0, y: 0, shape: { kind: 'circle', r: 50 }, visual: 'fire', delay: 0.5, duration: 4, damage: 1 });
+    runTicks(world, 5);
+    // 밤손님의 손잡이로는 닭의 장판을 걷지 못한다
+    playerCtx(world.players[0]).endZone(z);
+    expect(z.dead).toBe(false);
+    ectx.endZone(z);
+    ectx.endZone(z2.id);
+    expect(z.dead).toBe(true);
+    expect(z2.dead).toBe(true);
+    expect(world.outbox.zoneEnds).toEqual([z.id, z2.id]);
+    // 다른 기기의 복제본
+    const other = makeTestWorld();
+    const rz = enemyCtx(other.world).zone(null, { x: 0, y: 0, shape: { kind: 'circle', r: 50 }, visual: 'fire', delay: 0.5, duration: 4, damage: 1 });
+    other.world.endZoneById(rz.id);
+    expect(rz.dead).toBe(true);
+  });
+
+  it('endZone: 밤손님은 제 장판만 걷는다', () => {
+    const { world, player } = makeTestWorld({ players: 2 });
+    const mine = playerCtx(player).zone({ x: 0, y: 0, shape: { kind: 'circle', r: 50 }, visual: 'fire', duration: 4, damage: 1 });
+    const theirs = playerCtx(world.players[1]).zone({ x: 0, y: 0, shape: { kind: 'circle', r: 50 }, visual: 'fire', duration: 4, damage: 1 });
+    playerCtx(player).endZone(theirs);
+    playerCtx(player).endZone(mine);
+    expect(theirs.dead).toBe(false);
+    expect(mine.dead).toBe(true);
+  });
+
+  it('lobTell: 던진 탄이 떨어질 자리에 체공 시간만큼 차오르는 전조 원이 깔린다. tell 0 이면 없고, airtime 은 한 발만 바꾼다', () => {
+    const { world } = makeTestWorld();
+    const ectx = enemyCtx(world);
+    const e = spawnTestEnemy(world, 'pe.crier', -200, 0);
+    holdStill(e);
+    ectx.shoot(e, { proj: 'pe.lob', angle: 0, speed: 0, damage: 5, tx: 100, ty: 50 });
+    let t = tells(world);
+    expect(t.length).toBe(1);
+    expect(t[0]!.x).toBe(100);
+    expect(t[0]!.y).toBe(50);
+    expect(t[0]!.delay).toBeCloseTo(0.8, 6);
+    expect((t[0]!.shape as { r: number }).r).toBe(40);
+    t[0]!.dead = true;
+
+    ectx.shoot(e, { proj: 'pe.lob', angle: 0, speed: 0, damage: 5, tx: 100, ty: 50, tell: 0 });
+    ectx.shoot(e, { proj: 'pe.lob.plain', angle: 0, speed: 0, damage: 5, tx: 100, ty: 50 });
+    expect(tells(world).length).toBe(0);
+
+    ectx.shoot(e, { proj: 'pe.lob.plain', angle: 0, speed: 0, damage: 5, tx: -50, ty: 0, tell: 30, airtime: 0.5 });
+    t = tells(world);
+    expect(t.length).toBe(1);
+    expect(t[0]!.delay).toBeCloseTo(0.5, 6);
+    const shot = world.projectiles.find((p) => p.team === 1 && p.defId === 'pe.lob.plain' && p.tx === -50)!;
+    runTicks(world, Math.round(0.5 / DT) - 1);
+    expect(shot.dead).toBe(false);
+    runTicks(world, 1);
+    expect(shot.dead).toBe(true);
+    expect(shot.x).toBe(-50);
+  });
+
+  it('lobTell: 떨어지기 전에 탄이 걷히면 전조 원도 걷힌다. 쏜 닭이 쓰러져도 전조는 남는다', () => {
+    const { world, player } = makeTestWorld();
+    const ectx = enemyCtx(world);
+    const e = spawnTestEnemy(world, 'pe.crier', -200, 0);
+    holdStill(e);
+    ectx.shoot(e, { proj: 'pe.lob', angle: 0, speed: 0, damage: 5, tx: 300, ty: 0 });
+    ectx.shoot(e, { proj: 'pe.lob', angle: 0, speed: 0, damage: 5, tx: 0, ty: 300 });
+    expect(tells(world).length).toBe(2);
+    killAll(world);
+    runTicks(world, 2);
+    expect(tells(world).length).toBe(2);
+    // 탄은 아직 던진 닭 곁에 있다: 그 둘레를 걷는다
+    const shot = world.projectiles.find((p) => p.team === 1 && p.ty === 300)!;
+    playerCtx(player).clearBullets(shot.x, shot.y, 1);
+    const left = tells(world);
+    expect(left.length).toBe(1);
+    expect(left[0]!.x).toBe(300);
   });
 });

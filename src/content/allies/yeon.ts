@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineAlly } from '@/sim/registry';
 import type { Ally, Enemy, PlayerCtx, StatusApply } from '@/sim/types';
-import { alive, ar, crowing } from '../skills/_lib';
+import { alive, ar, crowing, mine } from '../skills/_lib';
 
 /** 연날리기가 ctx.mem 에 적는 것(재주의 훅과 연의 두뇌가 같이 쓴다) */
 export interface KiteMem {
@@ -188,7 +188,7 @@ export default defineAlly({
     m.cut = (m.cut ?? 0) + n;
     if (m.cut >= CUT_AT) {
       m.cut = 0;
-      const long = short ? ctx.world.allies.find((a) => !a.dead && a.ownerId === pl.slot && a.defId === 'yeon' && a.data.short !== 1) : ally;
+      const long = short ? mine(ctx, 'yeon').find((a) => a.data.short !== 1) : ally;
       if (long !== undefined) release(ctx, long);
     }
     ctx.gauge('cut', { value: m.cut, max: CUT_AT, style: 'bar' });
