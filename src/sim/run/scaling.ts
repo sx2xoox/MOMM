@@ -61,8 +61,11 @@ export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.15, 1.05, 0.8];
  * 깊이 자체의 몫 (조율 4차). 깊이(난이도 0–20) 하나마다 닭 · 우두머리가 조금씩 질겨지고 아파진다.
  * 걸음(gipi01–gipi20) 위에 곱하는 매끈한 곡선이다: 걸음은 규칙을 바꾸고, 이 곡선은 걸음 사이에서도 깊이가 물게 한다.
  * - 깊이 0 은 1 이다.
- * - 경마다 DEPTH_ACT_SHARE 만큼만 탄다. 초경은 타지 않는다: 초경은 살림과 시작 구성만으로 싸우는 자리라, 몫을 고르게 얹으면
- *   깊은 판의 진 판이 다 초경에서 났다(조율 4차, 130시간 · 깊이 15 에서 열에 일곱). 무는 몫은 판 안의 구성이 자란 삼경 · 사경 · 오경에 둔다.
+ * - 경마다 DEPTH_ACT_SHARE 만큼만 탄다. 초경 · 이경은 타지 않는다: 살림과 덜 자란 구성으로 싸우는 자리라, 몫을 고르게 얹으면
+ *   깊은 판의 진 판이 초경으로 몰렸고(70시간 · 깊이 10 열여섯에 열하나), 이경에 0.3 만 주어도 130시간 · 깊이 17 의 진 판 절반이 이경이었다.
+ *   이경까지는 판이 몫 없을 때와 똑같이 흐른다. 무는 몫은 판 안의 구성이 자란 삼경 · 사경 · 오경에 둔다.
+ * - 체력은 걸음마다 ×1.08, 피해는 걸음마다 +4%(체력의 반쯤 순하게). 깊이 20 의 사경 · 오경은 체력 ×4.66 · 피해 ×1.8.
+ * - 잰 값과 까닭은 docs/plan/meta.md §1 「깊이 자체의 몫」.
  * - 싸움의 배율(hpMul · damageMul)에만 들어가고 RunMods 는 건드리지 않는다. 그래서 우는 닭의 상한(crowerHpMul)과
  *   우두머리 호위의 무리(director.ts)는 이 몫을 타지 않는다(울음 규칙: 깊은 판에서도 공정한 구성이 울음을 끊는다).
  * - 패 · 재주의 고정 수치(lv)도 이 몫을 따라 크지 않는다(baseHpMul 에 같이 곱한다). 따라 크면 늦은 경 피해의 60–78% 를 내는 패가
@@ -74,20 +77,25 @@ export const DEPTH_DAMAGE_STEP = 0.04;
 /** 경마다 깊이 몫을 타는 몫 (초경 · 이경 · 삼경 · 사경 · 오경. 끝없는 밤은 오경 값) */
 export const DEPTH_ACT_SHARE: readonly number[] = [0, 0, 0.6, 1, 1];
 /**
- * 얕은 깊이의 덧걸음: 걸음 수 = 깊이 + DEPTH_EARLY × 깊이 × e^(−깊이 / DEPTH_EARLY_FADE).
- * 깊이 1–5 의 걸음(대장 기질 · 이른 울음 · 떼거리 · 사냥철 · 두 겹 물림)은 거의 물지 않고, 6 · 7(회복 −50% · 피해 +50%)이 크게 문다.
- * 그 사이를 곡선이 메우게 얕은 쪽에 혹을 두었다: 깊이 2 는 4.7 걸음, 5 는 7, 10 은 10.5, 15 부터는 깊이 그대로.
+ * 깊이가 걸리는 걸음 수 = 앞 몫 + 뒷 몫.
+ * - 앞 몫 DEPTH_FRONT × (1 − e^(−깊이 / DEPTH_FRONT_FADE)): 깊이 1–5 의 걸음(대장 기질 · 이른 울음 · 떼거리 · 사냥철 · 두 겹 물림)은
+ *   거의 물지 않아서 곡선이 먼저 문다. 깊이 2 에 4.8, 5 에 6.3 걸음이고 6.5 에서 멈춘다(6 · 7 · 10 의 걸음이 크게 물기 때문).
+ * - 뒷 몫 DEPTH_BACK × (깊이 − DEPTH_BACK_FROM): 깊이 10 부터 깊이마다 1.35 걸음. 살림이 70 → 200시간에 크게 자라는 만큼이다.
+ * 걸음 수는 깊이 10 에 6.5, 12 에 9.2, 15 에 13.2, 17 에 16, 20 에 20.
  */
-export const DEPTH_EARLY = 3;
-export const DEPTH_EARLY_FADE = 2.5;
+export const DEPTH_FRONT = 6.5;
+export const DEPTH_FRONT_FADE = 1.5;
+export const DEPTH_BACK = 1.35;
+export const DEPTH_BACK_FROM = 10;
 /** 깊이의 위끝 (깊이 20 너머는 없다. 끝없는 밤도 고른 깊이를 그대로 쓴다) */
 const DEPTH_TOP = 20;
 
-/** 그 경에서 깊이 몫이 걸리는 걸음 수: 깊이 × 경의 몫 */
+/** 그 경에서 깊이 몫이 걸리는 걸음 수: 깊이의 걸음 수(앞 몫 + 뒷 몫) × 경의 몫 */
 function depthSteps(depth: number, act: number): number {
   const d = Math.max(0, Math.min(DEPTH_TOP, Math.floor(depth)));
   const a = Math.max(1, Math.min(LAST_ACT, Math.floor(act)));
-  return (d + DEPTH_EARLY * d * Math.exp(-d / DEPTH_EARLY_FADE)) * DEPTH_ACT_SHARE[a - 1];
+  const steps = DEPTH_FRONT * (1 - Math.exp(-d / DEPTH_FRONT_FADE)) + DEPTH_BACK * Math.max(0, d - DEPTH_BACK_FROM);
+  return steps * DEPTH_ACT_SHARE[a - 1];
 }
 
 /** 깊이 몫: 길목 닭의 체력 (우두머리 싸움이 아닌 싸움의 hpMul) */

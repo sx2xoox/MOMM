@@ -11,8 +11,10 @@ import {
   DEPTH_ACT_SHARE,
   DEPTH_BOSS_STEP,
   DEPTH_DAMAGE_STEP,
-  DEPTH_EARLY,
-  DEPTH_EARLY_FADE,
+  DEPTH_BACK,
+  DEPTH_BACK_FROM,
+  DEPTH_FRONT,
+  DEPTH_FRONT_FADE,
   DEPTH_HP_STEP,
   depthBossHpMul,
   depthDamageMul,
@@ -83,17 +85,39 @@ describe('깊이 몫의 꼴', () => {
     for (let d = 1; d <= 20; d++) expect(depthDamageMul(d, 5)).toBeLessThan(depthHpMul(d, 5));
   });
 
-  it('얕은 깊이에 혹이 있다: 걸음이 약한 깊이 1–5 를 곡선이 메우고, 깊이 15 부터는 깊이 그대로다', () => {
-    expect(DEPTH_EARLY).toBeGreaterThan(0);
-    expect(DEPTH_EARLY_FADE).toBeGreaterThan(0);
+  it('앞 몫은 걸음이 약한 깊이 1–5 에서 먼저 물고 멈추며, 뒷 몫은 깊이 10 부터 깊이마다 같은 걸음이다', () => {
+    expect(DEPTH_FRONT).toBeGreaterThan(0);
+    expect(DEPTH_FRONT_FADE).toBeGreaterThan(0);
+    expect(DEPTH_BACK).toBeGreaterThan(0);
     /** 오경에서 걸리는 걸음 수 */
     const steps = (d: number): number => Math.log(depthHpMul(d, 5)) / Math.log(1 + DEPTH_HP_STEP);
-    for (let d = 1; d <= 20; d++) expect(steps(d)).toBeGreaterThanOrEqual(d);
-    expect(steps(2)).toBeGreaterThan(4);
-    expect(steps(5)).toBeGreaterThan(6.5);
-    expect(steps(10)).toBeLessThan(11);
-    expect(steps(15)).toBeCloseTo(15, 0);
-    expect(steps(20)).toBeCloseTo(20, 1);
+    expect(steps(0)).toBe(0);
+    expect(steps(2)).toBeGreaterThan(4.5);
+    expect(steps(5)).toBeGreaterThan(6);
+    expect(steps(DEPTH_BACK_FROM)).toBeLessThan(DEPTH_FRONT);
+    expect(steps(DEPTH_BACK_FROM) - steps(5)).toBeLessThan(0.5);
+    for (let d = DEPTH_BACK_FROM + 1; d <= 20; d++) expect(steps(d) - steps(d - 1)).toBeCloseTo(DEPTH_BACK, 1);
+    expect(steps(20)).toBeGreaterThan(19.5);
+    expect(steps(20)).toBeLessThan(21);
+  });
+});
+
+describe('조율 4차에서 잰 값', () => {
+  it('걸음 수와 배율 (meta.md §1 「깊이 자체의 몫」의 표와 같게)', () => {
+    expect(DEPTH_ACT_SHARE).toEqual([0, 0, 0.6, 1, 1]);
+    expect([DEPTH_HP_STEP, DEPTH_BOSS_STEP, DEPTH_DAMAGE_STEP]).toEqual([0.08, 0.08, 0.04]);
+    expect([DEPTH_FRONT, DEPTH_FRONT_FADE, DEPTH_BACK, DEPTH_BACK_FROM]).toEqual([6.5, 1.5, 1.35, 10]);
+    const at = (d: number): [number, number] => [depthHpMul(d, 5), depthDamageMul(d, 5)];
+    expect(at(2)[0]).toBeCloseTo(1.45, 2);
+    expect(at(2)[1]).toBeCloseTo(1.19, 2);
+    expect(at(10)[0]).toBeCloseTo(1.65, 2);
+    expect(at(10)[1]).toBeCloseTo(1.26, 2);
+    expect(at(15)[0]).toBeCloseTo(2.77, 2);
+    expect(at(15)[1]).toBeCloseTo(1.53, 2);
+    expect(at(20)[0]).toBeCloseTo(4.66, 2);
+    expect(at(20)[1]).toBeCloseTo(1.8, 2);
+    // 삼경은 걸음의 0.6
+    expect(depthHpMul(20, 3)).toBeCloseTo(Math.pow(1.08, 20 * 0.6), 2);
   });
 });
 
