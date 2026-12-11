@@ -991,7 +991,7 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
   });
 
   it('울음 장사(§18): 울음 끊기 길목에서 청단과 삼광이 함께 돈다. 끊을 때마다 싸움터가 멎고, 다 운 울음마다 달빛이 닭을 친다', () => {
-    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14, hpMul: 4 } });
+    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14, hpMul: 8 } });
     sim(player).iframes = 1e9;
     standUp(player, 'cheongdan');
     standUp(player, 'samgwang');
