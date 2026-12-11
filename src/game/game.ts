@@ -321,9 +321,9 @@ export function startGame(env: GameEnv): Game {
   };
 }
 
-/** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
 /** 함께하기에서 탭이 가려진 동안, 타이머가 한 번 깰 때 몰아서 미는 시간의 한도 (초) */
 const HIDDEN_CATCHUP = 2;
+/** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
 const INTRO_EASE_BACK = 0.7;
 /** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위): 위는 우두머리 체력바(아래 끝이 65px 쯤), 아래는 HUD 줄, 옆은 조금 */
 const INTRO_PAD_TOP = 80;
