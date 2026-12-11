@@ -173,6 +173,10 @@ interface Seen {
   slow: number;
   t: number;
 }
+/** line 장판의 둥근 끝 반지름 */
+function halfW(z: Seen): number {
+  return z.shape.kind === 'line' ? z.shape.width / 2 : 0;
+}
 function collect(world: World, n: number, each?: () => boolean | void): Seen[] {
   const seen = new Map<number, Seen>();
   const t0 = world.time;
@@ -748,16 +752,15 @@ describe('B5: 첫닭', () => {
         expect(s.shape.kind === 'line' && s.shape.width).toBe(200);
         expect(s.damage).toBeGreaterThan(0);
       }
-      if (segs.length === 2) {
-        const top = segs[0]!;
-        const lenTop = top.shape.kind === 'line' ? top.shape.len : 0;
-        const gapLo = top.y + lenTop;
-        const gapHi = segs[1]!.y;
-        expect(gapHi - gapLo).toBeCloseTo(WAVE.gap, 3);
-        const g = (gapLo + gapHi) / 2;
-        if (prevGap !== null) expect(Math.abs(g - prevGap)).toBeCloseTo(WAVE.drift, 3);
-        prevGap = g;
-      }
+      // 둥근 끝 사이가 그늘이다. 그늘이 벽에 붙으면 그쪽 토막은 없다(한 토막에서 그늘 가운데를 셈한다)
+      const lenOf = (z: Seen): number => (z.shape.kind === 'line' ? z.shape.len : 0);
+      const top = segs.find((z) => Math.abs(z.y - (-H / 2 - 20)) < 1);
+      const bottom = segs.find((z) => z !== top);
+      if (top && bottom) expect(bottom.y - (top.y + lenOf(top)) - WAVE.width).toBeCloseTo(WAVE.gap, 3);
+      const g = bottom ? bottom.y - WAVE.width / 2 - WAVE.gap / 2 : top!.y + lenOf(top!) + WAVE.width / 2 + WAVE.gap / 2;
+      expect(Math.abs(g)).toBeLessThanOrEqual(H / 2 - WAVE.gap / 2 + 1e-6);
+      if (prevGap !== null) expect(Math.abs(g - prevGap)).toBeCloseTo(WAVE.drift, 3);
+      prevGap = g;
     });
     expect(Math.abs(H)).toBeGreaterThan(0);
     expect(dawnOf(boss)).toBeCloseTo(DAWN.after, 5);
@@ -837,7 +840,8 @@ describe('B5: 어미', () => {
     expect(lines.length).toBeGreaterThan(12);
     expect(lines.length).toBeLessThanOrEqual(18);
     for (const z of lines) {
-      expect(Math.hypot(z.x - boss.x, z.y - boss.y)).toBeCloseTo(BEAM.r0Sit, 0);
+      // 둥근 끝이 r0 에서 멎는다: 토막은 r0 + 너비/2 에서 시작한다
+      expect(Math.hypot(z.x - boss.x, z.y - boss.y)).toBeCloseTo(BEAM.r0Sit + halfW(z), 0);
       expect(z.color).toBe(P.dawnHot);
       expect(z.delay).toBeCloseTo(1.0, 5);
       expect(z.shape.kind === 'line' && z.shape.width).toBe(110);
@@ -921,7 +925,7 @@ describe('B5: 어미', () => {
     expect(wide.length).toBeLessThanOrEqual(SUNRISE.rays * 2);
     for (const z of wide) {
       expect(z.delay).toBeCloseTo(SUNRISE.delay, 5);
-      expect(z.shape.kind === 'line' && z.shape.len + BEAM.r0Sit).toBeLessThanOrEqual(SUNRISE.maxLen + 0.5);
+      expect(z.shape.kind === 'line' && z.shape.len + BEAM.r0Sit + halfW(z)).toBeLessThanOrEqual(SUNRISE.maxLen + 0.5);
     }
     const t0 = Math.min(...wide.map((z) => z.t));
     const second = wide.filter((z) => z.t > t0 + 0.3);
@@ -944,7 +948,7 @@ describe('B5: 어미', () => {
     const lines = dawnLines(zs).filter((z) => z.ownerId === boss.id && z.delay > 0.85 && z.delay < 0.95);
     expect(lines.length).toBeGreaterThan(30);
     const e = egg[0]!;
-    for (const z of lines) expect(Math.hypot(z.x - e.x, z.y - e.y)).toBeCloseTo(BEAM.r0Egg, 0);
+    for (const z of lines) expect(Math.hypot(z.x - e.x, z.y - e.y)).toBeCloseTo(BEAM.r0Egg + halfW(z), 0);
     // 같은 때 깔린 볕살은 셋
     const byT = new Map<number, number>();
     for (const z of lines) byT.set(Math.round(z.t * 100), (byT.get(Math.round(z.t * 100)) ?? 0) + 1);
@@ -1543,7 +1547,7 @@ describe('B5 검토: 어미의 나머지 무늬', () => {
     const hug = dawnLines(zs).filter((z) => z.ownerId === boss.id && z.shape.kind === 'line' && z.delay > 0.95 && z.delay < 1.05);
     expect(hug.length).toBeGreaterThanOrEqual(4);
     expect(hug.length).toBeLessThanOrEqual(6);
-    for (const z of hug) expect(Math.hypot(z.x - at.x, z.y - at.y)).toBeCloseTo(BEAM.r0Sit, 0);
+    for (const z of hug) expect(Math.hypot(z.x - at.x, z.y - at.y)).toBeCloseTo(BEAM.r0Sit + halfW(z), 0);
     // 품기 앞에 깔린 볕살(아직 타지 않은 것)은 빼고, 품는 동안 새로 깔린 구르는 볕살이 없다
     const rolling = dawnLines(zs).filter((z) => z.ownerId === boss.id && z.delay > 0.85 && z.delay < 0.95 && z.t > 2 * DT && z.t < 3.8);
     expect(rolling).toHaveLength(0);
@@ -1574,39 +1578,53 @@ describe('B5 검토: 어미의 나머지 무늬', () => {
 });
 
 describe('B5 검토: 그늘은 정말 그늘이다(장판 line 의 둥근 끝까지 셈한다)', () => {
-  it('날이 밝는다: 제 줄의 그늘 한가운데 선 밤손님은 회피 없이 물결을 넘긴다', () => {
+  /** D = 1 로 날이 밝는다를 부르고 줄 k 의 두 토막과 그늘(둥근 끝 사이)을 돌려준다. 동쪽 볕의 피해는 지운다(줄만 본다) */
+  function wave(k: number, spot: { x: number; y: number }) {
     const { world, player, boss } = bossWorld('cheotdak', 5);
     const W = world.arena.w;
-    const away = inside(world, -0.4 * W, 0.4 * world.arena.h);
-    force(boss, 'nalibakneunda');
-    let lines: SimZone[] = [];
-    hold(world, player, away.x, away.y, sec(3), () => {
-      lines = (world.zones as SimZone[]).filter((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && z.damage > 0);
-      return lines.length > 0;
+    const noBand = (): void => {
+      for (const z of world.zones as SimZone[]) if (z.team === 1 && z.visual === 'dawn' && z.shape.kind === 'rect') z.damage = 0;
+    };
+    player.iframes = 1e9;
+    hold(world, player, spot.x, spot.y, sec(15), () => runOf(boss).mode === M_REST);
+    boss.data[K.dawn] = 1;
+    const xk = W / 2 - WAVE.width / 2 - WAVE.step * k;
+    const segsAt = (): SimZone[] =>
+      (world.zones as SimZone[]).filter((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && Math.abs(z.x - xk) < 1).sort((p, q) => p.y - q.y);
+    hold(world, player, spot.x, spot.y, sec(3), () => {
+      noBand();
+      return segsAt().length === 2;
     });
-    expect(lines.length).toBeGreaterThan(0);
-    const xk = W / 2 - WAVE.width / 2 - WAVE.step * 4;
-    const segs = lines.filter((z) => Math.abs(z.x - xk) < 1).sort((a, b) => a.y - b.y);
+    const segs = segsAt();
     expect(segs).toHaveLength(2);
-    const topEnd = segs[0]!.y + (segs[0]!.shape.kind === 'line' ? segs[0]!.shape.len : 0);
-    const g = (topEnd + segs[1]!.y) / 2;
+    const len0 = segs[0]!.shape.kind === 'line' ? segs[0]!.shape.len : 0;
+    const shadeLo = segs[0]!.y + len0 + WAVE.width / 2;
+    const shadeHi = segs[1]!.y - WAVE.width / 2;
+    return { world, player, boss, xk, shadeLo, shadeHi, noBand };
+  }
+
+  it('날이 밝는다: 줄마다 둥근 끝 사이가 그늘 160 이고, 그 한가운데 선 밤손님은 회피 없이 물결을 넘긴다', () => {
+    const { world, player, xk, shadeLo, shadeHi, noBand } = wave(4, { x: 0, y: 0 });
+    expect(shadeHi - shadeLo).toBeCloseTo(WAVE.gap, 3);
     player.iframes = 0;
     const hp0 = player.hp;
-    hold(world, player, xk, g, sec(4));
+    hold(world, player, xk, (shadeLo + shadeHi) / 2, sec(5), () => {
+      noBand();
+      return false;
+    });
     expect(player.hp).toBe(hp0);
-    // 그늘 밖(같은 줄, 그늘에서 200 아래)에 선 밤손님은 맞는다
-    player.iframes = 1e9;
-    hold(world, player, away.x, away.y, sec(4), () => runOf(boss).mode === M_REST);
-    boss.data[K.dawn] = 0;
-    force(boss, 'nalibakneunda');
-    hold(world, player, away.x, away.y, sec(3), () => (world.zones as SimZone[]).some((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && z.damage > 0));
-    const segs2 = (world.zones as SimZone[]).filter((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && Math.abs(z.x - xk) < 1).sort((a, b) => a.y - b.y);
-    const end2 = segs2[0]!.y + (segs2[0]!.shape.kind === 'line' ? segs2[0]!.shape.len : 0);
-    const g2 = (end2 + segs2[1]!.y) / 2;
+  });
+
+  it('날이 밝는다: 같은 줄에서 그늘을 벗어나 선 밤손님은 맞는다', () => {
+    const { world, player, xk, shadeLo, shadeHi, noBand } = wave(4, { x: 0, y: 0 });
+    const g = (shadeLo + shadeHi) / 2;
     player.iframes = 0;
-    const hp1 = player.hp;
-    hold(world, player, xk, g2 + (g2 > 0 ? -200 : 200), sec(4));
-    expect(player.hp).toBeLessThan(hp1);
+    const hp0 = player.hp;
+    hold(world, player, xk, g + (g > 0 ? -220 : 220), sec(5), () => {
+      noBand();
+      return false;
+    });
+    expect(player.hp).toBeLessThan(hp0);
   });
 
   it('뒤척이기: 앉은 어미의 날개 밑(r0 150 안)에 붙은 밤손님은 볕살에 맞지 않는다', () => {

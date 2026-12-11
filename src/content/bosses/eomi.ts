@@ -99,11 +99,13 @@ function blockers(ctx: BossCtx): Blocker[] {
 /** 볕살 한 가닥: (sx, sy) 에서 r0 떨어진 곳부터 처음 닿는 가림까지. 전조 뒤 한 번 탄다 */
 function beam(ctx: BossCtx, sx: number, sy: number, angle: number, r0: number, width: number, delay: number, damage: number, maxLen: number = BEAM.maxLen, list?: Blocker[]): void {
   const end = ray(ctx.world, sx, sy, angle, r0, maxLen, list ?? blockers(ctx));
-  const len = end - r0;
+  // line 은 끝이 둥글게 width/2 더 나간다: 둥근 끝이 r0 에서 멎어야 날개 밑(r0 안)이 그늘로 남는다
+  const a = r0 + width / 2;
+  const len = end - a;
   if (len < 12) return;
   ctx.zone(ctx.boss, {
-    x: sx + Math.cos(angle) * r0,
-    y: sy + Math.sin(angle) * r0,
+    x: sx + Math.cos(angle) * a,
+    y: sy + Math.sin(angle) * a,
     angle,
     shape: { kind: 'line', len, width },
     visual: 'dawn',

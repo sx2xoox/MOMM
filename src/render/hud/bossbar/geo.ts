@@ -1,13 +1,24 @@
 /**
- * 부적의 자리 셈. HUD 가 비워 준 칸(rect, 높이 60u — 좁은 화면 48u) 안에 위에서부터
+ * 부적의 자리 셈. HUD 가 비워 준 칸(rect, 높이 72u — 좁은 화면 58u) 안에 위에서부터
  * 호칭 줄 · 이름 · 종이띠(획과 인장) · 단계 인장이 들어간다. 한 줄 대사는 칸 아래로 내려쓴다.
- * 치수는 전부 s(칸 높이 / 60) 의 배수다.
+ *
+ * 단위가 둘이다.
+ *  - u (칸 높이 / 72): 자리와 글자. 1280×720 에서 1px.
+ *  - s (획 굵기 / 16): 그림. 획 · 종이 결 · 불씨 · 재 · 노끈 같은 것의 굵기와 크기는 전부 s 의 배수다
+ *    (획이 굵어지면 타는 끝과 날리는 것도 함께 커진다). 1280×720 에서 획이 27px, s ≈ 1.69.
  */
 import type { Rect } from '../layout';
 
+/** 칸의 설계 높이 (u). layout.ts 의 BOSS_BAR_H 와 같다 */
+export const GEO_H = 72;
+/** 획의 굵기 (u). 1280×720 에서 27px — 화면 한가운데를 보며 싸우면서도 곁눈으로 읽힌다 */
+export const STROKE_U = 27;
+
 export interface Geo {
-  /** 설계 단위 하나의 CSS 픽셀 수 */
+  /** 그림 단위 하나의 CSS 픽셀 수 (획 굵기 / 16) */
   s: number;
+  /** 자리 단위 하나의 CSS 픽셀 수 (칸 높이 / 72) */
+  u: number;
   x: number;
   y: number;
   w: number;
@@ -45,7 +56,7 @@ export interface Geo {
 
 export function emptyGeo(): Geo {
   return {
-    s: 1, x: 0, y: 0, w: 0, h: 0, px: 0, py: 0, pw: 0, ph: 0, sx0: 0, sx1: 0, L: 1, sy: 0, sh: 1,
+    s: 1, u: 1, x: 0, y: 0, w: 0, h: 0, px: 0, py: 0, pw: 0, ph: 0, sx0: 0, sx1: 0, L: 1, sy: 0, sh: 1,
     nameX: 0, nameY: 0, nameSize: 12, nameOut: 2, titleY: 0, titleSize: 10, titleOut: 1, titleInline: false, sealX: 0, sealY: 0, sealSize: 20,
     tickY: 0, tickSize: 8, barkY: 0, barkSize: 12,
   };
@@ -61,30 +72,32 @@ export const GLYPH = { displayUp: 0.49, displayDown: 0.48, readUp: 0.57, readDow
 /** 칸이 바뀌었을 때만 다시 셈한다. 바뀌었으면 true */
 export function layoutGeo(G: Geo, r: Rect): boolean {
   if (G.x === r.x && G.y === r.y && G.w === r.w && G.h === r.h) return false;
-  const s = r.h / 60;
-  G.s = s;
+  const u = r.h / GEO_H;
+  G.u = u;
   G.x = r.x;
   G.y = r.y;
   G.w = r.w;
   G.h = r.h;
   G.px = r.x;
   G.pw = r.w;
-  G.py = r.y + 27 * s;
-  G.ph = 22.5 * s;
-  G.sealSize = 28 * s;
-  G.sealX = r.x + r.w - 19 * s;
-  G.sealY = G.py + G.ph * 0.5 - 0.5 * s;
-  G.sx0 = r.x + 11 * s;
-  G.sx1 = G.sealX - G.sealSize * 0.5 - 7 * s;
-  G.L = Math.max(40, G.sx1 - G.sx0);
+  G.py = r.y + 28 * u;
+  G.ph = 35 * u;
   // 획은 괘선 바로 안쪽까지 차게 (머리의 불룩한 배는 아래 괘선을 넘는다)
-  G.sh = 16 * s;
+  G.sh = STROKE_U * u;
+  G.s = G.sh / 16;
   G.sy = G.py + (G.ph - G.sh) * 0.5;
-  G.nameX = r.x + 6 * s;
+  // 인장은 종이보다 조금 커서 위아래로 2u 씩 넘는다
+  G.sealSize = 39 * u;
+  G.sealX = r.x + r.w - G.sealSize * 0.5 - 3 * u;
+  G.sealY = G.py + G.ph * 0.5 - 0.5 * u;
+  G.sx0 = r.x + 12 * u;
+  G.sx1 = G.sealX - G.sealSize * 0.5 - 7 * u;
+  G.L = Math.max(40, G.sx1 - G.sx0);
+  G.nameX = r.x + 6 * u;
   // nameY·titleY 는 글줄의 눈높이 가운데 (TextPainter 의 oy). 글자가 그 위아래로 차지하는 몫은 GLYPH 에 재어 두었다
-  G.nameSize = Math.max(13, 17.5 * s);
+  G.nameSize = Math.max(13, 19 * u);
   // 호칭은 12px 아래로 내리지 않는다 (그보다 작으면 받침이 테두리에 묻힌다)
-  G.titleSize = Math.max(12, 9.5 * s);
+  G.titleSize = Math.max(12, 10 * u);
   // drawNames 의 테두리 굵기와 같은 셈 (기기 배율 1 일 때가 CSS 로 가장 굵다)
   G.nameOut = Math.max(2, Math.round(0.14 * Math.round(G.nameSize)));
   G.titleOut = Math.max(1, Math.round(0.1 * Math.round(G.titleSize)));
@@ -95,9 +108,9 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   let titleY = nameY - gapT;
   // 호칭 윗선은 칸 위로 4.5u 까지 나가도 된다. 그래도 모자라면 이름을 내려 종이 윗자락에 걸쳐 쓴다
   const top = titleY - GLYPH.readUp * G.titleSize - G.titleOut;
-  const drop = Math.max(0, r.y - 4.5 * s - top);
+  const drop = Math.max(0, r.y - 4.5 * u - top);
   // 이름을 3.2u 넘게 내리면 획 머리를 덮는다: 그때는 호칭을 이름 오른쪽에 붙여 쓴다 (낮은 칸)
-  G.titleInline = drop > 3.2 * s;
+  G.titleInline = drop > 3.2 * u;
   if (G.titleInline) {
     titleY = nameY + 0.12 * G.nameSize;
   } else {
@@ -107,11 +120,11 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   G.nameY = nameY;
   G.titleY = titleY;
   // 단계 인장은 획의 발치와 종이 아랫자락에 걸쳐 찍는다 (두 장에 걸쳐 찍는 騎縫印처럼).
-  // 칠해 본 숫자 획(一 二 三, bake.numeralShape)의 너비가 1280 화면(s = 1)에서 12px 넘게 → 인장 17px.
+  // 칠해 본 숫자 획(一 二 三, bake.numeralShape)의 너비가 1280 화면(u = 1)에서 12px 넘게 → 인장 18px.
   // 칸이 아주 작아도 11px 아래로는 내리지 않는다 (그보다 작으면 숫자가 읽히지 않는다)
-  G.tickSize = Math.max(11, Math.min(17, 18 * s), 13 * s);
-  G.tickY = Math.min(G.py + G.ph - 0.5 * s, r.y + r.h - 0.6 * G.tickSize);
-  G.barkSize = Math.max(11, 12 * s);
-  G.barkY = r.y + r.h + 7.5 * s;
+  G.tickSize = Math.max(11, Math.min(18, 18 * u), 13 * u);
+  G.tickY = Math.min(G.py + G.ph - 0.5 * u, r.y + r.h - 0.6 * G.tickSize);
+  G.barkSize = Math.max(11, 12.5 * u);
+  G.barkY = r.y + r.h + 7.5 * u;
   return true;
 }

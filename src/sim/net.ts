@@ -203,6 +203,37 @@ export interface NetAllyState {
   hp: number;
 }
 
+/**
+ * 아군의 그림이 읽는 Ally.data 몫 (부른 기기 → 모두). 설 때와 그 값이 바뀔 때만 보낸다.
+ * 받는 쪽은 world.applyAllyData 로 그 이름들만 덮어쓴다
+ */
+export interface NetAllyData {
+  id: number;
+  data: Record<string, number>;
+}
+
+/**
+ * 아군의 그림(AllyRig.tether)이 읽는 Ally.data 의 이름. 부른 기기가 이것만 다른 기기에 보낸다 — 두뇌의 셈(타이머 따위)은
+ * 보내지 않는다. 새 그림이 다른 이름을 읽으면 여기에 더한다. 한 아군에 ALLY_RIG_DATA_MAX 개까지.
+ *  short  연: 짧은 줄 연이면 1 (줄 길이)
+ *  c      연: 쫓는 닭의 번호, 없으면 -1 (쫓는 동안 줄이 팽팽하다)
+ */
+export const ALLY_RIG_DATA: readonly string[] = ['short', 'c'];
+export const ALLY_RIG_DATA_MAX = 4;
+
+/** 아군의 data 가운데 그림이 읽는 몫 (없으면 null). 유한한 수만 */
+export function allyRigData(data: Readonly<Record<string, number>>): Record<string, number> | null {
+  let out: Record<string, number> | null = null;
+  let n = 0;
+  for (const k of ALLY_RIG_DATA) {
+    const v = data[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    (out ??= {})[k] = v;
+    if (++n >= ALLY_RIG_DATA_MAX) break;
+  }
+  return out;
+}
+
 /** 밤손님 하나의 스냅숏(주인 기기 → 모두) */
 export interface NetPlayerState {
   slot: number;

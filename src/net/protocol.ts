@@ -19,6 +19,7 @@
 import type { Anim } from '@/render/look';
 import type { RunFlow } from '@/sim/run';
 import type {
+  NetAllyData,
   NetAllySpawn,
   NetAllyState,
   NetEnemyDeath,
@@ -32,6 +33,7 @@ import type {
   NetStrike,
   NetZone,
 } from '@/sim/net';
+import { ALLY_RIG_DATA_MAX } from '@/sim/net';
 import type { CombatState, Element, FxEvent, KillEvent, LText, ObjectiveKind, PickupKind, RunConfig, SourceRef, StatusId, ZoneShape } from '@/sim/types';
 import type { ZoneVisual } from '@/render/look';
 
@@ -554,6 +556,28 @@ export const ALLY_STATE: Codec<NetAllyState> = obj<NetAllyState>({
   anim: ENUM<Anim>(),
   hp: F32,
 });
+/** 아군 그림의 data 몫: [수 u8][이름 · 값 f64]... 이름은 ALLY_RIG_DATA_MAX 개까지 (넘으면 깨진 편지) */
+const RIG_DATA = codec<Record<string, number>>(
+  (w, v) => {
+    const keys = Object.keys(v).slice(0, ALLY_RIG_DATA_MAX);
+    w.u8(keys.length);
+    for (const k of keys) {
+      w.str(k);
+      w.f64(v[k]!);
+    }
+  },
+  (r) => {
+    const n = r.u8();
+    if (n > ALLY_RIG_DATA_MAX) throw new NetDecodeError('[net] 아군 data 가 너무 많다');
+    const out: Record<string, number> = {};
+    for (let i = 0; i < n; i++) {
+      const k = r.str();
+      out[k] = r.f64();
+    }
+    return out;
+  },
+);
+export const ALLY_DATA: Codec<NetAllyData> = obj<NetAllyData>({ id: VU, data: RIG_DATA });
 
 export const COMBAT: Codec<CombatState> = obj<CombatState>({
   objective: ENUM<ObjectiveKind>(),
@@ -715,6 +739,8 @@ export interface FrameBody {
   allyGone?: number[];
   combat?: CombatState;
   team?: TeamState;
+  /** 아군 그림의 data 몫 (설 때 · 바뀔 때). 끝 토막이라 이것을 모르는 판도 앞의 것은 읽는다 */
+  allyData?: NetAllyData[];
 }
 
 export interface Frame extends FrameBody {
@@ -752,6 +778,7 @@ const SECTIONS: ReadonlyArray<[number, SectionKey, Codec<never>]> = (
     [20, 'allyGone', arr(VU)],
     [21, 'combat', COMBAT],
     [22, 'team', TEAM],
+    [23, 'allyData', arr(ALLY_DATA)],
   ] as Array<[number, SectionKey, Codec<unknown>]>
 ).map(([n, k, c]) => [n, k, c as Codec<never>]);
 

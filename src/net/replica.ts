@@ -427,9 +427,10 @@ export class HostReplica {
   private pickupGone(id: number, slot: number): void {
     const info = this.pickups.get(id);
     this.pickups.delete(id);
-    this.world.removePickupById(id);
+    // 아직 이 화면에 남아 있었다 = 이 기기가 줍기 전에 방장이 누군가의 몫으로 올렸다
+    const unseen = this.world.removePickupById(id);
     if (info !== undefined && slot >= 0 && slot === this.mine) {
-      this.world.creditOwnPickup(slot, info.kind as PickupKind, info.value);
+      this.world.creditOwnPickup(slot, info.kind as PickupKind, info.value, unseen);
       this.stats.credited++;
     }
   }

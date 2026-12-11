@@ -31,8 +31,9 @@ import type {
 import type { Color } from '@/render/look';
 import { SB_CHILL, SB_SLOW, STATUS_IDS } from './internal';
 import type { Flock, SimAlly, SimEnemy, SimPickup, SimPlayer, SimProjectile, SimProp, SimZone } from './internal';
-import { NetOutbox } from './net';
+import { allyRigData, NetOutbox } from './net';
 import type {
+  NetAllyData,
   NetAllySpawn,
   NetAllyState,
   NetEnemyDeath,
@@ -62,7 +63,7 @@ import type { PatternRun } from './patterns';
 import { clearEnemyShots, hitProp, markMuzzle, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
 import { Projectiles } from './registry';
 import { clearEnemyZones, createReplicaZone, sweepZones, updateZones, zoneById } from './zones';
-import { creditPickup, spawnPickup, sweepPickups, updatePickups } from './pickups';
+import { applyPickup, creditPickup, pullAllPickups, spawnPickup, sweepPickups, updatePickups } from './pickups';
 import { sweepAllies, updateAllies } from './allies';
 import { createPlayer, resetForCombat, updatePlayers } from './players';
 import type { PlayerInit } from './players';
@@ -328,6 +329,9 @@ export class World implements WorldView {
     if (host) {
       this.combat.flocks = updateFlocks(this);
       updateDirector(this);
+    } else if (this.combat.cleared) {
+      // 싸움이 닫혔다: 방장이 남은 것을 가장 가까운 밤손님에게 보내는 것을 이 기기에서도 같은 길로 날려 보인다
+      pullAllPickups(this);
     }
     drainKills(this);
     sweepEnemies(this);
@@ -822,25 +826,28 @@ export class World implements WorldView {
   /**
    * [손님] 방장이 이 기기의 밤손님 몫으로 장부에 올린 것(pickupGone 의 slot)을 제 판에도 올린다:
    * 엽전은 제 주머니로, 보따리 · 황금알 · 깃털은 제 판 진행 층으로. 낟알은 팀의 것이라 방장이 센다.
+   * unseen: 이 기기가 줍기 전에 방장이 먼저 올렸다 (싸움이 닫혀 남은 것을 보낼 때). 주운 효과(연출 · 회복 · 엿 · 폭죽 · 훅)를 여기서 낸다
    */
-  creditOwnPickup(slot: number, kind: PickupKind, value: number): void {
-    if (this.isHost || kind === 'xp') return;
+  creditOwnPickup(slot: number, kind: PickupKind, value: number, unseen = false): void {
+    if (this.isHost) return;
     const pl = this.bySlot[slot];
     if (!pl || !pl.local) return;
-    creditPickup(this, slot, kind, value, pl.stats.get('xpGain'), pl.stats.get('coinGain'));
+    const shown = kind === 'xp' ? value : creditPickup(this, slot, kind, value, pl.stats.get('xpGain'), pl.stats.get('coinGain'));
+    if (unseen && pl.alive && !pl.downed) applyPickup(this, pl, kind, shown);
   }
 
-  /** [손님] 누가 주워 간 것을 치운다. 이 기기의 밤손님이 주운 것이면 이미 치워져 있다 */
-  removePickupById(id: number): void {
+  /** [손님] 누가 주워 간 것을 치운다. 이 기기의 밤손님이 주운 것이면 이미 치워져 있다. 아직 남아 있었으면 true */
+  removePickupById(id: number): boolean {
     const arr = this.pickups;
     for (let i = 0; i < arr.length; i++) {
       const p = arr[i];
       if (p.id === id && !p.dead) {
         p.dead = true;
         if (p.kind === 'xp') this.xpAlive--;
-        return;
+        return true;
       }
     }
+    return false;
   }
 
   /** [손님] 무리에 일어난 일: 승계, 끊긴 울음, 거짓 새벽 */
@@ -918,6 +925,7 @@ export class World implements WorldView {
       animT: 0,
       life: n.life,
       hp: n.hp,
+      // 그림이 읽는 몫(연의 줄 길이 · 쫓는 닭)은 applyAllyData 로 따로 온다
       data: {},
       dead: false,
       // 복제본은 두뇌를 돌리지 않으므로 손(ctx)이 없다
@@ -944,6 +952,19 @@ export class World implements WorldView {
         a.animT = 0;
       }
       a.hp = s.hp;
+      return;
+    }
+  }
+
+  /** 다른 기기의 아군이 그림에 쓰는 data 몫 (ALLY_RIG_DATA 의 이름만, 받은 것만 덮어쓴다) */
+  applyAllyData(n: NetAllyData): void {
+    const d = allyRigData(n.data);
+    if (d === null) return;
+    const arr = this.allies;
+    for (let i = 0; i < arr.length; i++) {
+      const a = arr[i];
+      if (a.id !== n.id || a.auth || a.dead) continue;
+      Object.assign(a.data, d);
       return;
     }
   }

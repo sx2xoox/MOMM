@@ -835,8 +835,11 @@ function* nalibakneunda(ctx: BossCtx): Script {
       if (len < 4) return;
       ctx.zone(b, { x, y: y0, angle: Math.PI / 2, shape: { kind: 'line', len, width: WAVE.width }, visual: 'dawn', color: P.dawnHot, delay, duration: 0, damage: WAVE.damage });
     };
-    seg(-H / 2 - 20, g - WAVE.gap / 2 + H / 2 + 20);
-    seg(g + WAVE.gap / 2, H / 2 + 20 - g - WAVE.gap / 2);
+    // line 은 양 끝이 둥글게 width/2 만큼 더 나간다: 둥근 끝 사이가 그늘 160 이 되게 끝을 당긴다
+    const lo2 = g - WAVE.gap / 2 - WAVE.width / 2;
+    const hi2 = g + WAVE.gap / 2 + WAVE.width / 2;
+    seg(-H / 2 - 20, lo2 + H / 2 + 20);
+    seg(hi2, H / 2 + 20 - hi2);
     lines++;
   }
   ctx.fx('sfx', b.x, b.y, { str: 'dawn' });

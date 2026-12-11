@@ -262,7 +262,7 @@ describe('protocol: 값 하나씩 되돌리기', () => {
 });
 
 describe('protocol: 편지 한 통', () => {
-  it('토막 스물둘을 모두 실어 되돌린다', () => {
+  it('토막 스물셋을 모두 실어 되돌린다', () => {
     const body: Required<FrameBody> = {
       snap: [{ id: 1, x: 1, y: 2, hp: 3, anim: 'idle', facing: 1, leader: false, air: false, flee: false, status: 0, crow: 0 }],
       spawns: [{ id: 1, defId: 'hen', boss: false, x: 1, y: 2, maxHp: 50, flockId: -1, rank: 0, leader: false, elite: false, affixes: [], scale: 1, spawnT: 0.5 }],
@@ -286,6 +286,7 @@ describe('protocol: 편지 한 통', () => {
       allyGone: [9],
       combat: { objective: 'survive', progress: 1, count: 0, goal: 60, time: 60, cleared: true, dawn: 0, bossId: 12, flocks: 0 },
       team: { xp: 3, level: 2 },
+      allyData: [{ id: 9, data: { short: 1, c: 70001 } }],
     };
     const f: Frame = { kind: KIND_HOST, tick: 4_000_000_000, fight: 0xdeadbeef, ...body };
     const buf = encodeFrame(f);

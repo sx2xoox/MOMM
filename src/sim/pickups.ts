@@ -232,6 +232,17 @@ function collect(w: World, pk: SimPickup, pl: SimPlayer): void {
   applyPickup(w, pl, pk.kind, shown);
 }
 
+/**
+ * [방장] 남의 기기 밤손님의 몫으로 장부에 올린다. 그 기기는 pickupGone 의 slot 을 보고 제 판에 올리고,
+ * 아직 제 화면에 남아 있던 것이면 주운 효과도 낸다 (world.creditOwnPickup)
+ */
+function creditRemote(w: World, pk: SimPickup, pl: SimPlayer): void {
+  pk.dead = true;
+  if (pk.kind === 'xp') w.xpAlive--;
+  creditPickup(w, pl.slot, pk.kind, pk.value, pl.stats.get('xpGain'), pl.stats.get('coinGain'));
+  if (w.outbox.enabled) w.outbox.pickupGone.push({ id: pk.id, slot: pl.slot });
+}
+
 export function updatePickups(w: World): void {
   const arr = w.pickups;
   const ps = w.players;
@@ -245,8 +256,9 @@ export function updatePickups(w: World): void {
     pk.py = pk.y;
     pk.age += DT;
     if (pk.towardId >= 0) {
+      // 남의 기기의 밤손님에게도 날아간다 (싸움이 닫혀 남은 것을 가장 가까운 이에게 보낼 때: pullAllPickups)
       const pl = w.bySlot[pk.towardId];
-      if (!pl || !pl.local || !pl.alive || pl.downed) {
+      if (!pl || !pl.alive || pl.downed) {
         pk.towardId = -1;
         pk.pull = 0;
         continue;
@@ -257,7 +269,13 @@ export function updatePickups(w: World): void {
       pk.pull = Math.min(1100, (pk.pull || 220) + 2200 * DT);
       const step = pk.pull * DT;
       if (d <= COLLECT_DIST + step) {
-        collect(w, pk, pl);
+        if (pl.local) collect(w, pk, pl);
+        else if (w.isHost) creditRemote(w, pk, pl);
+        else {
+          // 손님: 남의 몫은 방장의 장부(pickupGone)가 치운다. 그때까지 그 밤손님 곁에 붙어 있다
+          pk.x = pl.x;
+          pk.y = pl.y;
+        }
         continue;
       }
       pk.x += (dx / d) * step;
@@ -293,7 +311,10 @@ export function updatePickups(w: World): void {
   }
 }
 
-/** 남은 것을 전부 밤손님에게 날려 보낸다 (길목 목표 달성 뒤) */
+/**
+ * 남은 것을 전부 밤손님에게 날려 보낸다 (길목 목표 달성 뒤). 저마다 가장 가까운 산 밤손님에게 간다 —
+ * 함께하기에서는 남의 기기의 밤손님도 받는다 (방장이 장부에 올리고, 손님 기기는 같은 길로 날려 보이기만 한다)
+ */
 export function pullAllPickups(w: World): void {
   const arr = w.pickups;
   const ps = w.players;
@@ -304,7 +325,7 @@ export function pullAllPickups(w: World): void {
     let bd = Infinity;
     for (let k = 0; k < ps.length; k++) {
       const pl = ps[k];
-      if (!pl.local || !pl.alive || pl.downed) continue;
+      if (!pl.alive || pl.downed) continue;
       const d = (pl.x - pk.x) * (pl.x - pk.x) + (pl.y - pk.y) * (pl.y - pk.y);
       if (d < bd) {
         bd = d;
@@ -318,7 +339,7 @@ export function pullAllPickups(w: World): void {
 
 /**
  * 아직 날아오는 중인 것까지 그 자리에서 줍는다 (정리 시간이 끝날 때, 방장).
- * 받을 밤손님이 이 기기에 없으면(방장의 밤손님이 쓰러져 있는 함께하기) 가장 가까운 산 밤손님의 몫으로 장부에 올린다 —
+ * 날아가던 곳(남의 기기의 밤손님일 수도 있다)이 없으면 가장 가까운 산 밤손님의 몫으로 장부에 올린다 —
  * 낟알·엽전·보따리·황금알이 싸움터에 버려지지 않는다.
  */
 export function collectAllNow(w: World): void {
@@ -328,7 +349,7 @@ export function collectAllNow(w: World): void {
     const pk = arr[i];
     if (pk.dead) continue;
     let pl: SimPlayer | undefined = pk.towardId >= 0 ? w.bySlot[pk.towardId] : undefined;
-    if (!pl || !pl.local || !pl.alive || pl.downed) {
+    if (!pl || !pl.alive || pl.downed) {
       pl = undefined;
       let bd = Infinity;
       for (let k = 0; k < ps.length; k++) {
@@ -347,11 +368,7 @@ export function collectAllNow(w: World): void {
       collect(w, pk, pl);
       continue;
     }
-    if (!w.isHost) continue;
-    pk.dead = true;
-    if (pk.kind === 'xp') w.xpAlive--;
-    creditPickup(w, pl.slot, pk.kind, pk.value, pl.stats.get('xpGain'), pl.stats.get('coinGain'));
-    if (w.outbox.enabled) w.outbox.pickupGone.push({ id: pk.id, slot: pl.slot });
+    if (w.isHost) creditRemote(w, pk, pl);
   }
 }
 

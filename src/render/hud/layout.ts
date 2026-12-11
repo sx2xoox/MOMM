@@ -39,7 +39,7 @@ export interface HudLayout {
   timer: Rect;
   /**
    * 우두머리 체력바 자리: 가운데 위, 화면 너비의 46% (420..860 px 로 묶는다. 좁은 화면에서는 여백을 뺀 전체).
-   * 높이 60u 안에 작은 호칭 줄 · 이름 · 종이띠 · 단계 눈금이 들어간다. 한 줄 대사는 이 아래 18u 까지 내려써도 된다
+   * 높이 72u(좁은 화면 58u) 안에 작은 호칭 줄 · 이름 · 종이띠 · 단계 눈금이 들어간다. 한 줄 대사는 이 아래 18u 까지 내려써도 된다
    * (우두머리 길목에서는 목표표가 그 자리를 비운다).
    */
   bossBar: Rect;
@@ -66,7 +66,9 @@ export const BOSS_BAR_WIDTH = 0.46;
 export const BOSS_BAR_MIN = 420;
 export const BOSS_BAR_MAX = 860;
 /** 우두머리 체력바 자리의 높이 (HUD 단위) */
-export const BOSS_BAR_H = 60;
+export const BOSS_BAR_H = 72;
+/** 좁은 화면(휴대폰 세로)의 우두머리 체력바 자리 높이 */
+export const BOSS_BAR_H_NARROW = 58;
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -160,7 +162,7 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     const inner = w - m * 2;
     let y = m;
 
-    const bossBar = rect(m, y, inner, Math.round(48 * u));
+    const bossBar = rect(m, y, inner, Math.round(BOSS_BAR_H_NARROW * u));
     if (opts.boss) y += bossBar.h + Math.round(6 * u);
 
     const objW = Math.round(Math.min(inner, (opts.tall ? 260 : 210) * u));

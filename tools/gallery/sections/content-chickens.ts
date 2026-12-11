@@ -18,6 +18,7 @@ import type { Anim, ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import type { BossOverlayRig } from '@/render/rigs/api';
 import { animFrame, drawChicken, frameTime } from '@/render/rigs/chicken';
+import { chickenBounds } from '@/render/rigs/chicken/bounds';
 import { bossOverlays } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
 import { Biomes, Bosses, Enemies } from '@/sim/registry';
@@ -58,8 +59,22 @@ interface Row {
   members: { name: string; id: string; look: ChickenLook; boss: BossDef | null }[];
 }
 
-/** 칸 너비: 몸 크기에 따라 (이름이 읽힐 만큼은 둔다) */
-const cellW = (look: ChickenLook, zoom: number): number => Math.max(96, Math.round(look.size * 1.5 * zoom) + 16);
+/** 우두머리의 덧그림(둥지 · 기운 · 햇살)이 몸 둘레로 퍼지는 몫(몸 크기 배). 몸의 네모만으로는 옆 칸과 겹친다 */
+const OVERLAY_REACH = 1.15;
+
+/**
+ * 칸 너비와 칸 왼쪽에서 발까지의 거리. 몸의 네모(꼬리 · 볏 · 덧붙인 것까지)로 잰다: 긴 꼬리나 정예의 장식이
+ * 옆 칸 · 이름 위로 넘어가지 않게. 우두머리는 덧그림이 퍼지는 만큼 발 둘레를 넉넉히 둔다(이름이 읽힐 만큼은 늘 둔다)
+ */
+function cellSpan(look: ChickenLook, boss: boolean, zoom: number): { w: number; foot: number } {
+  const b = chickenBounds(look);
+  let left = -b.x0;
+  let right = b.x1;
+  if (boss) left = right = Math.max(left, right, look.size * OVERLAY_REACH);
+  const body = (left + right) * zoom;
+  const w = Math.max(96, Math.ceil(body) + 16);
+  return { w, foot: Math.round((w - body) / 2 + left * zoom) };
+}
 
 /** 줄들을 너비에 맞게 접어 무대 하나에 세운다 */
 function mountRows(host: HTMLElement, title: string, rows: Row[], dpr: number, zoom: number, lit: boolean, phase: number): (t: number) => void {
@@ -80,8 +95,8 @@ function mountRows(host: HTMLElement, title: string, rows: Row[], dpr: number, z
       const below = line.some((m) => m.boss !== null) ? Math.round(tall * 0.24) : 0;
       let cx = PAD;
       for (const m of line) {
-        const w = cellW(m.look, zoom);
-        cells.push({ x: cx + w / 2, y: feet, look: m.look, boss: m.boss, rig: m.boss?.overlay ? bossOverlays[m.boss.overlay] : undefined });
+        const { w, foot } = cellSpan(m.look, m.boss !== null, zoom);
+        cells.push({ x: cx + foot, y: feet, look: m.look, boss: m.boss, rig: m.boss?.overlay ? bossOverlays[m.boss.overlay] : undefined });
         caps.push([m.name, cx + w / 2, feet + 6 + below, 'center']);
         caps.push([m.id, cx + w / 2, feet + 22 + below, 'dim center']);
         cx += w;
@@ -90,7 +105,7 @@ function mountRows(host: HTMLElement, title: string, rows: Row[], dpr: number, z
       line = [];
     };
     for (const m of row.members) {
-      const w = cellW(m.look, zoom);
+      const { w } = cellSpan(m.look, m.boss !== null, zoom);
       if (x + w > WIDTH - PAD && line.length > 0) {
         flush();
         x = PAD;
