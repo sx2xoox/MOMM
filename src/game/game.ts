@@ -15,6 +15,7 @@ import { PAD_LABEL } from '@/input';
 import type { InputManager } from '@/input/types';
 import { meta } from '@/meta';
 import { icons } from '@/render/icons';
+import { hudInsets, type HudLayout } from '@/render/hud/layout';
 import { createGameRenderer, type GameRenderer, type HudRun } from '@/render/index';
 import { P } from '@/render/palette';
 import { Cards } from '@/sim/registry';
@@ -106,7 +107,7 @@ export function startGame(env: GameEnv): Game {
       if (s.arenaVisible()) {
         // 우두머리 등장 쪽지 동안은 우두머리와 밤손님을 한 화면에 담는다. 쪽지가 닫히면 천천히 밤손님에게 돌아온다
         const cam0 = renderer.renderer.camera;
-        const spot = S.bossIntro.peek() !== null ? introFrame(w, cam0.viewW, cam0.viewH) : null;
+        const spot = S.bossIntro.peek() !== null ? introFrame(w, cam0.viewW, cam0.viewH, introPads(renderer.hud.layout(), cam0.screenH, cam0.zoom)) : null;
         if (spot) {
           introSpot = spot;
           introMix = 1;
@@ -349,26 +350,37 @@ const HIDDEN_CATCHUP = 2;
 const HOST_HIDDEN_NOTE_MS = 3000;
 /** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
 const INTRO_EASE_BACK = 0.7;
-/** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위): 위는 우두머리 체력바(아래 끝이 65px 쯤), 아래는 HUD 줄, 옆은 조금 */
+/** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위)의 가장 작은 값: 위는 우두머리 체력바, 아래는 HUD 줄, 옆은 조금 */
 const INTRO_PAD_TOP = 80;
 const INTRO_PAD_BOTTOM = 95;
 const INTRO_PAD_X = 60;
+
+/**
+ * 위·아래 가장자리 (월드 단위): HUD 가 실제로 덮는 높이(우두머리 체력바와 그 아래 인장·대사, 좁은 화면의 위 띠 전체)에
+ * 조금 더. 화면 크기와 HUD 배율마다 다르므로 그때그때 HUD 배치에서 잰다
+ */
+function introPads(lay: HudLayout, screenH: number, zoom: number): [number, number] {
+  const [top, bottom] = hudInsets(lay, screenH);
+  const z = zoom > 0 ? zoom : 1;
+  const barFoot = lay.bossBar.y + lay.bossBar.h + 20 * lay.u;
+  return [Math.max(INTRO_PAD_TOP, (Math.max(top, barFoot) + 10 * lay.u) / z), Math.max(INTRO_PAD_BOTTOM, (bottom + 10 * lay.u) / z)];
+}
 
 /**
  * 우두머리 등장 때 볼 자리: 우두머리의 몸(발에서 머리까지)과 밤손님이 한 화면에 들면 둘을 함께 담는 가운데.
  * 너무 멀면(넓은 싸움터에서는 둘이 한 화면 넘게 떨어져 선다) 쪽지가 소개하는 우두머리를 온몸이 보이게 두고,
  * 거기서 밤손님 쪽으로 최대한 당겨 본다. 쪽지 동안은 싸움이 서 있어 밤손님이 다치지 않고, 닫히면 천천히 돌아온다.
  */
-function introFrame(w: WorldView, viewW: number, viewH: number): { x: number; y: number } | null {
+function introFrame(w: WorldView, viewW: number, viewH: number, pads: [number, number] = [INTRO_PAD_TOP, INTRO_PAD_BOTTOM]): { x: number; y: number } | null {
   const b = bossSpot(w);
   if (!b) return null;
   const p = w.localPlayer();
   if (!p) return b;
-  // 화면에 담을 상자: 우두머리는 발 자리 위로 몸이 선다(볏 끝까지 둘레의 세 배쯤), 밤손님은 작다
+  // 화면에 담을 상자: 우두머리는 발 자리 위로 몸이 선다(볏·관·뿔 끝까지 둘레의 세 배 남짓), 밤손님은 작다
   const r = b.r;
   const bx0 = b.x - r * 1.2;
   const bx1 = b.x + r * 1.2;
-  const by0 = b.y - r * 2.8;
+  const by0 = b.y - r * 3.4;
   const by1 = b.y + r * 0.5;
   const px0 = p.x - 40;
   const px1 = p.x + 40;
@@ -387,7 +399,7 @@ function introFrame(w: WorldView, viewW: number, viewH: number): { x: number; y:
     return m0 >= b0 ? b0 - pad0 + view / 2 : b1 + pad1 - view / 2;
   };
   const x = fit(bx0, bx1, px0, px1, viewW, INTRO_PAD_X, INTRO_PAD_X);
-  const y = fit(by0, by1, py0, py1, viewH, INTRO_PAD_TOP, INTRO_PAD_BOTTOM);
+  const y = fit(by0, by1, py0, py1, viewH, pads[0], pads[1]);
   return { x, y };
 }
 

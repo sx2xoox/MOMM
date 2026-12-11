@@ -13,7 +13,7 @@
  *    다 탄 뒤에도 dead = true 가 더 들어올 수 있다(쓰러지는 연출 동안 몸이 남는 우두머리). 그때는 아무것도 그리지 않는다.
  */
 import { Bosses } from '@/sim/registry';
-import type { BossBarSkin, Enemy, LText, WorldView } from '@/sim/types';
+import type { BossBarSkin, BossDef, Enemy, LText, WorldView } from '@/sim/types';
 import type { BossBarSlot, BossBarSlotEnv } from './hud';
 import type { Rect } from './layout';
 import type { FontSet, TextPainter } from './text';
@@ -143,6 +143,20 @@ function underBoss(world: WorldView, boss: Enemy, rect: Rect, cam: Readonly<{ sc
   return best;
 }
 
+/**
+ * 막기(BossDef.guard)가 아무에게서 온 것도 아닌 피해까지 다 막는가: 그렇다면 지금은 무엇으로도 닿지 않는다 (무정란이
+ * 곁알 여섯에 싸인 동안). 엔진의 무적 표시(invuln)는 거짓이어도 체력바는 접어 둔다 — 맞아도 줄지 않는 체력을 펼쳐 두지 않게.
+ * 쏜 쪽이나 방향을 보고 막는 것(오골의 칼 앞 받아넘기기)은 by 가 없으면 막지 않으니 여기 걸리지 않는다
+ */
+export function guardShut(def: Pick<BossDef, 'guard'> | undefined, e: Enemy, world: WorldView): boolean {
+  if (!def?.guard) return false;
+  try {
+    return def.guard(e, 1, null, 'phys', world) <= 0;
+  } catch {
+    return false;
+  }
+}
+
 /** BossBarLayer 를 HUD 의 우두머리 자리에 맞는 꼴로 감싼다 */
 export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions = {}): BossBarSlot & { readonly layer: BossBarLayer } {
   const text = opts.text ?? ((t: LText): string => t.ko);
@@ -163,6 +177,7 @@ export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions 
   };
   /** 상태가 채워져 있는가 (한 번이라도 우두머리를 본 뒤) */
   let held = false;
+  let def: BossDef | undefined;
   let linger = 0;
   let barkRef: LText | null = null;
   let barkStr: string | null = null;
@@ -190,10 +205,10 @@ export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions 
     return e && e.boss && !e.dead ? e : null;
   }
 
-  function read(e: Enemy): void {
+  function read(e: Enemy, world: WorldView): void {
     const b = e.boss!;
     if (!held || state.uid !== e.id || state.id !== b.defId) {
-      const def = Bosses.find(b.defId);
+      def = Bosses.find(b.defId);
       state.id = b.defId;
       state.uid = e.id;
       state.name = def ? text(def.name) : text(e.def.name);
@@ -204,7 +219,7 @@ export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions 
     state.hpRatio = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
     state.thresholds = b.thresholds;
     state.phase = b.phase;
-    state.invuln = b.invuln;
+    state.invuln = b.invuln || guardShut(def, e, world);
     state.crow = e.crow > 0.001 ? Math.min(1, e.crow) : null;
     if (b.bark && b.barkT > 0) {
       // 같은 대사를 프레임마다 다시 옮기지 않는다
@@ -238,7 +253,7 @@ export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions 
     draw(g, rect, world, dt, slot: BossBarSlotEnv) {
       const e = bossOf(world);
       if (e) {
-        read(e);
+        read(e, world);
       } else if (held) {
         if (!state.dead) {
           state.dead = true;

@@ -40,7 +40,7 @@ export function parseArgs(argv: string[]): CliArgs {
 }
 
 export async function allSections(): Promise<Section[]> {
-  const [{ weaponsSection }, { skillsSection }, { guestsSection }, { cardsSection }, { bossesSection }, { runsSection }, { fightsSection }] = await Promise.all([
+  const [{ weaponsSection }, { skillsSection }, { guestsSection }, { cardsSection }, { bossesSection }, { runsSection }, { fightsSection }, { suspectsSection }] = await Promise.all([
     import('./sections/weapons'),
     import('./sections/skills'),
     import('./sections/guests'),
@@ -48,8 +48,9 @@ export async function allSections(): Promise<Section[]> {
     import('./sections/bosses'),
     import('./sections/runs'),
     import('./sections/fights'),
+    import('./sections/suspects'),
   ]);
-  return [weaponsSection, skillsSection, guestsSection, cardsSection, bossesSection, runsSection, fightsSection];
+  return [weaponsSection, skillsSection, guestsSection, cardsSection, bossesSection, runsSection, fightsSection, suspectsSection];
 }
 
 /** 구역들을 돌려 마크다운 한 덩어리를 돌려준다(걸린 시간 줄은 빼고) */

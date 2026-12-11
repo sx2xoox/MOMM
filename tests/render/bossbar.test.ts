@@ -147,7 +147,7 @@ describe('탄 자리의 박자', () => {
 });
 
 describe('단계 넘기', () => {
-  it('넘긴 단계마다 인장이 갈라지고, 번쩍임과 덧칠이 끝난 뒤에야 접힌다', () => {
+  it('넘긴 단계마다 인장이 갈라지고, 튀어 오르는 것(CRACK_POP)을 보인 뒤에 접힌다', () => {
     const { m, s } = settled();
     s.hpRatio = 0.6;
     s.phase = 1;
@@ -156,14 +156,15 @@ describe('단계 넘기', () => {
     expect(ev.filter((e) => e[0] === EV_PHASE)).toEqual([[EV_PHASE, 0]]);
     expect(m.crack[0]).toBeGreaterThanOrEqual(0);
     expect(m.crack[1]).toBe(-1);
-    expect(m.flashT).toBeGreaterThanOrEqual(0);
+    expect(m.phaseT).toBeGreaterThanOrEqual(0);
     expect(m.reinkT).toBeGreaterThanOrEqual(0);
     expect(m.fold).toBe(0);
-    run(m, s, Math.max(TIMING.FLASH, TIMING.REINK) - 0.02);
+    run(m, s, TIMING.CRACK_POP - 0.02);
     expect(m.fold).toBe(0);
     run(m, s, 0.05 + TIMING.FOLD_IN);
-    expect(m.deep).toBeCloseTo(DEEP_STEP, 6);
     expect(m.fold).toBe(1);
+    run(m, s, TIMING.REINK);
+    expect(m.deep).toBeCloseTo(DEEP_STEP, 6);
   });
 
   it('두 단계를 한꺼번에 넘으면 두 인장이 함께 갈라진다', () => {

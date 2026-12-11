@@ -7,8 +7,8 @@
  *  - 첫닭: 흰 종이에 먹, 위아래에 붉은 괘선 두 줄 (어명). 쓰러질 때 인장이 갈라지고 새벽빛이 뚫고 나온다.
  *  - 달걀귀신: 잿빛 종이에 검은 먹.
  *  - 무정란: 껍데기처럼 금 간 가장자리.
- *  - 반반: 획이 두 가닥으로 갈렸다 (위는 양념, 아래는 튀김).
- *  - 알할멈: 크림빛 종이에 갈색 깃.
+ *  - 반반: 튀김옷 빛 종이에 짙은 양념 먹, 획이 두 가닥으로 갈렸다 (위는 양념, 아래는 튀김).
+ *  - 알할멈: 갈색 달걀 껍데기 빛 종이에 크림빛 먹 (어미의 살구빛 종이와 갈린다).
  *  - 계룡: 옻칠한 검붉은 두루마리에 금 먹, 양 끝에 축.
  *  - 가마솥: 무쇠빛 종이에 감빛 불 (먹을 하얗게 바래지 않고 종이를 어둡게).
  *  - 흰닭: 흰 종이에 볏빛 붉은 먹.
@@ -46,8 +46,8 @@ export const DRESS: Readonly<Record<string, Dress>> = {
   cheotdak: { motif: 'edict', finish: 'dawn' },
   dalgyalgwisin: { paper: mix(P.henGrey, P.paper, 0.3), ink: P.henBlack, motif: 'plain' },
   mujeongran: { motif: 'shell' },
-  banban: { motif: 'plain', split: mix(P.henBrown, P.ink, 0.25) },
-  alhalmeom: PLAIN,
+  banban: { paper: P.batter, ink: mix(P.glaze, P.ink, 0.35), motif: 'plain', split: mix(P.henBrown, P.ink, 0.45) },
+  alhalmeom: { paper: P.henBrown, ink: P.henWhite, motif: 'plain' },
   gyeryong: { paper: mix(P.ink, P.glaze, 0.35), ink: mix(P.ochre, P.dawn, 0.5), seal: mix(P.dawn, P.ochre, 0.3), sealCut: mix(P.ink, P.glaze, 0.35), motif: 'scroll' },
   gamasot: { paper: mix(P.henBlack, P.ashDark, 0.35), motif: 'plain' },
   huindak: { paper: P.white, ink: P.comb, motif: 'plain' },

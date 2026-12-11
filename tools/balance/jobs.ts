@@ -7,6 +7,7 @@ import { probeJob } from './fair';
 import { fightJob } from './sections/bosses';
 import { cardJob, comboJob, sakJob, setJob } from './sections/cards';
 import { guestJob } from './sections/guests';
+import { dancerJob, echoJob, godoriJob, hoopJob } from './sections/suspects';
 import { registerProbes } from './probe';
 import { runJob as playJob } from './sections/runs';
 import { skillJob } from './sections/skills';
@@ -23,6 +24,10 @@ const JOBS: Record<string, (args: never) => unknown> = {
   set: setJob,
   combo: comboJob,
   sak: sakJob,
+  hoop: hoopJob,
+  dancers: dancerJob,
+  echo: echoJob,
+  godori: godoriJob,
 };
 
 let ready: Promise<void> | null = null;

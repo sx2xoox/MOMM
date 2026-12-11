@@ -27,6 +27,8 @@ export const EV_PHASE = 3;
 export const EV_STAMP = 4;
 export const EV_TICK = 5;
 export const EV_SEAL_FALL = 7;
+/** 울음을 터뜨렸다 (새벽빛이 부적을 한 번 훑고 지나간다) */
+export const EV_FLARE = 8;
 
 /** 단계 눈금은 넷까지 (一 二 三 亖) */
 export const MAX_TICKS = 4;
@@ -60,12 +62,19 @@ export const TIMING = {
   FLASH: 0.34,
   REINK: 0.42,
   CRACK: 0.42,
+  /** 단계 인장이 튀어 오르며 갈라지는 동안: 이것이 보인 뒤에 접기 시작한다 (무적인데 펼쳐 둔 틈을 줄인다) */
+  CRACK_POP: 0.14,
+  /** 갈라진 두 쪽이 날아 떨어지고 자국만 남기까지 */
+  CRACK_FX: 0.95,
+  /** 울음을 터뜨린 순간 새벽빛이 부적을 훑고 지나가는 시간 */
+  FLARE: 0.6,
   FOLD_IN: 0.22,
   FOLD_OUT: 0.2,
   CROW_FADE: 0.28,
   BARK_IN: 0.18,
   BARK_OUT: 0.42,
-  DEATH_WAIT: 0.4,
+  /** 쓰러진 뒤 불이 붙기까지: 마지막 일격과 함께 바로 갈라지기 시작한다 */
+  DEATH_WAIT: 0.06,
   DEATH_BURN: 1.1,
   SEAL_HANG: 0.14,
   SEAL_FALL: 0.8,
@@ -191,6 +200,8 @@ export class BarModel {
   jy = 0;
 
   phase = 0;
+  /** 마지막으로 단계를 넘긴 뒤 흐른 시간 (-1 = 넘긴 적 없음) */
+  phaseT = -1;
   flashT = -1;
   reinkT = -1;
   deep = 0;
@@ -204,6 +215,11 @@ export class BarModel {
   fold = 0;
   crow = 0;
   crowA = 0;
+  /** 울음을 터뜨린 뒤 흐른 시간 (-1 = 없음) */
+  flareT = -1;
+  private crowWas = false;
+  /** 지난 프레임에 받은 울음 게이지 그대로 (다 찼다가 꺼졌는지 본다: 도중에 끊긴 울음은 터뜨리지 않은 것) */
+  private crowRaw = 0;
 
   bark: string | null = null;
   barkA = 0;
@@ -265,6 +281,7 @@ export class BarModel {
     this.joltT = 9;
     this.jx = this.jy = 0;
     this.phase = 0;
+    this.phaseT = -1;
     this.flashT = -1;
     this.reinkT = -1;
     this.deep = this.deepFrom = this.deepTo = 0;
@@ -273,6 +290,9 @@ export class BarModel {
     this.fold = 0;
     this.crow = 0;
     this.crowA = 0;
+    this.flareT = -1;
+    this.crowWas = false;
+    this.crowRaw = 0;
     this.bark = null;
     this.barkA = 0;
     this.barkT = 0;
@@ -569,6 +589,7 @@ export class BarModel {
           this.push(EV_PHASE, i);
         }
         this.flashT = 0;
+        this.phaseT = 0;
         this.reinkT = 0;
         this.deepFrom = this.deep;
         this.deepTo = Math.min(3, s.phase) * DEEP_STEP;
@@ -581,6 +602,7 @@ export class BarModel {
     }
     if (this.ticks !== Math.min(MAX_TICKS, s.thresholds.length)) this.ticks = Math.min(MAX_TICKS, s.thresholds.length);
     for (let i = 0; i < MAX_TICKS; i++) if (this.crack[i]! >= 0 && this.crack[i]! < 50) this.crack[i]! += dt;
+    if (this.phaseT >= 0) this.phaseT += dt;
     if (this.flashT >= 0) {
       this.flashT += dt;
       if (this.flashT > T.FLASH) this.flashT = -1;
@@ -594,15 +616,27 @@ export class BarModel {
     }
 
     // ── 무적: 종이가 접힌다 (등장 연출 동안은 다들 아는 일이라 접지 않는다.
-    //    단계가 넘어가는 번쩍임과 덧칠이 먼저 보이고 나서 접는다) ──
+    //    단계 인장이 튀어 오르며 갈라지는 것(CRACK_POP)이 먼저 보이고 나서 곧 접는다. 덧칠은 접힌 아래에서 마저 한다) ──
     // 붓이 긋는 동안(단계 전환의 회복)에는 접기 시작하지 않는다 — 다 그은 걸 보이고 접는다. 이미 접혀 있으면 펴지 않는다
-    const wantRaw = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 && this.flashT < 0 && this.reinkT < 0;
+    const popping = this.phaseT >= 0 && this.phaseT < T.CRACK_POP;
+    const wantRaw = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 && !popping;
     const foldWant = wantRaw && (this.fold > 0 || this.mode !== MODE_PAINT) ? 1 : 0;
     if (foldWant > this.fold) this.fold = Math.min(1, this.fold + dt / T.FOLD_IN);
     else if (foldWant < this.fold) this.fold = Math.max(0, this.fold - dt / T.FOLD_OUT);
 
     // ── 울음 ──
     const crowOn = s.crow !== null && this.deathT < 0;
+    // 다 찬 울음이 꺼졌다(또는 한 번에 크게 떨어졌다) = 울음을 터뜨렸다
+    if (this.deathT < 0 && !s.dead && this.crowWas && this.crowRaw >= 0.97 && (!crowOn || (s.crow as number) < this.crowRaw - 0.4)) {
+      this.flareT = 0;
+      this.push(EV_FLARE);
+    }
+    this.crowWas = crowOn;
+    this.crowRaw = crowOn ? (s.crow as number) : 0;
+    if (this.flareT >= 0) {
+      this.flareT += dt;
+      if (this.flareT > T.FLARE) this.flareT = -1;
+    }
     if (crowOn) this.crow += ((s.crow as number) - this.crow) * Math.min(1, dt * 12);
     this.crowA = crowOn ? Math.min(1, this.crowA + dt / T.CROW_FADE) : Math.max(0, this.crowA - dt / T.CROW_FADE);
     if (this.crowA <= 0) this.crow = 0;

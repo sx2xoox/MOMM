@@ -11,7 +11,9 @@ import { nameOf, playRun, type RunOut } from '../play';
 import { flagRow, judge, num, share, table, type FlagRow } from '../table';
 import { CURVE, RUN_WIN_MINUTES } from '../targets';
 
-const SEEDS = 5;
+const SEEDS = 8;
+/** 굴 없이 깊이만 올려 보는 줄 (깊이가 얼마나 어렵게 하는가) */
+const BARE_DEPTHS = [10, 20];
 const CARES = [0.35, 0.5, 0.7];
 const HUMAN = 0.5;
 /** 판 하나에 주는 싸움 시간(초). 넘기면 그만두고 "시간이 다 됐다"로 적는다 */
@@ -62,6 +64,9 @@ export function runPlan(quick: boolean, only?: string[]): RunJobArgs[] {
       if (depth > DEPTH_MAX) continue;
       for (const care of cares) for (let s = 0; s < seeds; s++) out.push({ hours: c.hours, depth, care, seed: `balance-run-${s + 1}` });
     }
+    if (c.hours === 0 && !quick) {
+      for (const depth of BARE_DEPTHS) for (const care of cares) for (let s = 0; s < seeds; s++) out.push({ hours: 0, depth, care, seed: `balance-run-${s + 1}` });
+    }
   }
   return out;
 }
@@ -87,7 +92,7 @@ export function runTables(rows: RunRow[]): SectionOut {
     const stop = counts(lost.map((r) => `${r.act}경`))
       .map(([k, v]) => `${k} ${v}`)
       .join(', ');
-    const killers = counts(lost.map((r) => nameOf(r.killedBy)))
+    const killers = counts(lost.map((r) => (r.killedBy === null ? '적히지 않음' : nameOf(r.killedBy))))
       .slice(0, 3)
       .map(([k, v]) => `${k} ${v}`)
       .join(', ');
@@ -161,6 +166,8 @@ export function runTables(rows: RunRow[]): SectionOut {
     '',
     `- 이긴 판의 평균 길이 (깊이 0, 눈썰미 ${HUMAN}): ${winLen === null ? '—' : `${num(winLen)}분`} (설계 ${RUN_WIN_MINUTES}분).`,
     '- 진 판이 멈춘 경: 다 이겼으면 6 으로 적는다(끝까지 갔다).',
+    `- 0시간 깊이 ${BARE_DEPTHS.join(' · ')} 줄은 굴 없이 깊이만 올린 것이다(곡선에는 넣지 않는다). 깊이가 봇을 얼마나 막는지 본다.`,
+    '- 누구에게 "적히지 않음": 판이 쓰러뜨린 닭을 적지 않은 것(거짓 새벽 · 터의 장판 따위).',
   ].join('\n');
   return { md, flags };
 }

@@ -12,6 +12,7 @@ import type { EventOutcome } from '@/sim/types';
 import { fairBuilds, fairSeeds, FAIR_CARE, FAIR_HOURS, snapFor } from '../fair';
 import type { FightKind, FightOpts, FightOut } from '../play';
 import type { Section, SectionCtx, SectionOut } from '../section';
+import { WHO } from './bosses';
 import { num, share, table, type FlagRow } from '../table';
 
 const MAX_SECONDS = 240;
@@ -74,7 +75,7 @@ export function fightCases(only?: string[]): FightCase[] {
 function whoOf(key: string): string {
   const who = key.split('/')[0];
   const id = who.split(':')[0];
-  return Enemies.find(id)?.name.ko ?? id;
+  return Enemies.find(id)?.name.ko ?? WHO[id] ?? id;
 }
 
 const mean = (xs: number[]): number => (xs.length === 0 ? NaN : xs.reduce((a, b) => a + b, 0) / xs.length);

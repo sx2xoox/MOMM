@@ -119,75 +119,53 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   }
   G.nameY = nameY;
   G.titleY = titleY;
-  // 단계 인장은 획의 발치와 종이 아랫자락에 걸쳐 찍는다 (두 장에 걸쳐 찍는 騎縫印처럼).
-  // 칠해 본 숫자 획(一 二 三, bake.numeralShape)의 너비가 1280 화면(u = 1)에서 12px 넘게 → 인장 18px.
-  // 칸이 아주 작아도 11px 아래로는 내리지 않는다 (그보다 작으면 숫자가 읽히지 않는다)
-  G.tickSize = Math.max(11, Math.min(18, 18 * u), 13 * u);
-  G.tickY = Math.min(G.py + G.ph - 0.5 * u, r.y + r.h - 0.6 * G.tickSize);
+  // 단계 인장은 종이 아랫자락에 걸쳐 찍는다 (두 장에 걸쳐 찍는 騎縫印처럼: 4할은 종이 위, 6할은 종이 밖).
+  // 1280 화면(u = 1)에서 24px: 숫자 획(一 二 三, bake.numeralShape)이 16px 남짓 — 싸우면서 곁눈으로 읽힌다.
+  // 칸이 아주 작아도 13px 아래로는 내리지 않는다 (그보다 작으면 숫자가 읽히지 않는다)
+  G.tickSize = Math.max(13, 24 * u);
+  G.tickY = G.py + G.ph + 0.1 * G.tickSize;
   G.barkSize = Math.max(11, 12.5 * u);
-  G.barkY = r.y + r.h + 7.5 * u;
+  // 한 줄 대사는 인장 아래로 (칸 아래 18u 안: 글자가 11px 아래로 줄지 않는 작은 배율에서는 인장 쪽으로 당긴다)
+  G.barkY = r.y + r.h + Math.min(10.5 * u, 18 * u - 0.6 * G.barkSize);
   return true;
 }
 
-const spreadOrder = new Int8Array(8);
-const spreadStart = new Int8Array(8);
-const spreadCount = new Int8Array(8);
-const spreadSum = new Float64Array(8);
+/** 단계 인장의 꼴 */
+export const SEAL_PIP = 0;
+export const SEAL_FULL = 1;
+export const SEAL_GONE = 2;
+
+const slotOrder = new Int8Array(8);
 
 /**
- * 단계 인장을 찍을 자리. 경계 자리 xs[0..n) 에 찍되, 둘이 gap 보다 가까우면 서로 비켜 나란히 선다
- * (몰린 무리는 그 경계들의 가운데에 gap 간격으로). 무리는 lo..hi 안으로 민다. 차례(왼쪽·오른쪽)는 바뀌지 않는다.
- * 경계가 한쪽 끝에 몰린 우두머리(가짜 봉황의 0.08 · 0.06 · 0.05)도 인장이 겹치지 않고 하나하나 갈라진다. 할당 없음
+ * 단계 인장마다 지금 무엇을 찍어 둘지. 인장은 늘 제 경계 자리(xs)에 선다 — 비켜 세우면 획 끝이 인장에 닿았는데도
+ * 단계가 넘어가지 않아 거짓말이 된다. 대신 먼저 넘을 경계(오른쪽)부터 차례로 보며:
+ *  - gone[i] 이 참이면 SEAL_GONE (갈라져 떨어져 나갔다: 자국만 남고 아무것도 가리지 않는다)
+ *  - 오른쪽에 아직 남은 인장과 gap 보다 가까우면 SEAL_PIP (작은 표만. 앞선 인장이 갈라지고 나면 그 자리에 찍힌다)
+ *  - 아니면 SEAL_FULL
+ * 가짜 봉황의 0.08 · 0.06 · 0.05 는 一 만 찍혀 있다가 갈라지면 二 가, 그다음 三 이 제자리에 찍힌다. 할당 없음
  */
-export function spreadTicks(xs: ArrayLike<number>, n: number, gap: number, lo: number, hi: number, out: Float64Array | number[]): void {
+export function sealSlots(xs: ArrayLike<number>, n: number, gap: number, gone: ArrayLike<boolean>, out: Int8Array | number[]): void {
   const m = Math.min(n, 8);
-  // 왼쪽부터의 차례 (넣어 고르기: 넷 남짓)
   for (let i = 0; i < m; i++) {
+    // 오른쪽(큰 x)부터
     let j = i;
-    while (j > 0 && xs[spreadOrder[j - 1]!]! > xs[i]!) {
-      spreadOrder[j] = spreadOrder[j - 1]!;
+    while (j > 0 && xs[slotOrder[j - 1]!]! < xs[i]!) {
+      slotOrder[j] = slotOrder[j - 1]!;
       j--;
     }
-    spreadOrder[j] = i;
+    slotOrder[j] = i;
   }
-  let nc = 0;
+  let last = Infinity;
   for (let k = 0; k < m; k++) {
-    spreadStart[nc] = k;
-    spreadCount[nc] = 1;
-    spreadSum[nc] = xs[spreadOrder[k]!]!;
-    nc++;
-    // 바로 왼쪽 무리와 gap 보다 가까우면 합친다 (합친 무리가 또 왼쪽과 닿으면 거듭)
-    while (nc > 1) {
-      const a = nc - 2;
-      const b = nc - 1;
-      const ca = spreadSum[a]! / spreadCount[a]!;
-      const cb = spreadSum[b]! / spreadCount[b]!;
-      const ra = ca + ((spreadCount[a]! - 1) * gap) / 2;
-      const lb = cb - ((spreadCount[b]! - 1) * gap) / 2;
-      if (lb - ra >= gap) break;
-      spreadCount[a] = spreadCount[a]! + spreadCount[b]!;
-      spreadSum[a] = spreadSum[a]! + spreadSum[b]!;
-      nc--;
-    }
-  }
-  for (let c = 0; c < nc; c++) {
-    const cnt = spreadCount[c]!;
-    const span = (cnt - 1) * gap;
-    let first = spreadSum[c]! / cnt - span / 2;
-    if (first + span > hi) first = hi - span;
-    if (first < lo) first = lo;
-    for (let k = 0; k < cnt; k++) out[spreadOrder[spreadStart[c]! + k]!] = first + k * gap;
-  }
-  // 끝으로 밀린 무리가 이웃 무리에 닿았으면 오른쪽으로 한 번, 넘쳤으면 hi 에서 왼쪽으로 한 번 더 민다
-  for (let k = 1; k < m; k++) {
-    const a = out[spreadOrder[k - 1]!]!;
-    if (out[spreadOrder[k]!]! < a + gap) out[spreadOrder[k]!] = a + gap;
-  }
-  if (m > 0 && out[spreadOrder[m - 1]!]! > hi) {
-    out[spreadOrder[m - 1]!] = hi;
-    for (let k = m - 2; k >= 0; k--) {
-      const b = out[spreadOrder[k + 1]!]!;
-      if (out[spreadOrder[k]!]! > b - gap) out[spreadOrder[k]!] = Math.max(lo, b - gap);
+    const i = slotOrder[k]!;
+    if (gone[i]) {
+      out[i] = SEAL_GONE;
+    } else if (last - xs[i]! < gap) {
+      out[i] = SEAL_PIP;
+    } else {
+      out[i] = SEAL_FULL;
+      last = xs[i]!;
     }
   }
 }

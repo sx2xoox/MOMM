@@ -206,18 +206,22 @@ describe('bossbar model: 회복', () => {
 });
 
 describe('bossbar model: 단계와 무적', () => {
-  it('단계를 넘기면 인장이 갈라지고, 번쩍이고, 짙게 덧칠한 뒤에야 접힌다', () => {
+  it('단계를 넘기면 인장이 갈라져 튀어 오르는 것을 보인 뒤 곧 접히고, 덧칠은 접힌 아래에서 마저 한다', () => {
     const { m, s } = settled({ hpRatio: 0.7 });
     const next = { ...s, hpRatio: 0.6, phase: 1, invuln: true };
     const ev = run(m, next, DT);
     expect(ev).toContain(EV_PHASE);
     expect(m.crack[0]).toBeGreaterThanOrEqual(0);
     expect(m.crack[1]).toBe(-1);
-    expect(m.flashT).toBeGreaterThanOrEqual(0);
+    expect(m.phaseT).toBeGreaterThanOrEqual(0);
     expect(m.deepTo).toBeCloseTo(DEEP_STEP, 6);
-    run(m, next, TIMING.FLASH * 0.9);
+    run(m, next, TIMING.CRACK_POP * 0.8);
     expect(m.fold).toBe(0);
-    run(m, next, TIMING.REINK + TIMING.FOLD_IN + 0.1);
+    // 무적인데 펼쳐 둔 틈은 인장이 튀어 오르는 동안뿐 (0.2초 안)
+    expect(TIMING.CRACK_POP).toBeLessThanOrEqual(0.2);
+    run(m, next, TIMING.CRACK_POP * 0.2 + TIMING.FOLD_IN + 0.02);
+    expect(m.fold).toBe(1);
+    run(m, next, TIMING.REINK);
     expect(m.deep).toBeCloseTo(DEEP_STEP, 6);
     expect(m.fold).toBe(1);
     run(m, { ...next, invuln: false }, TIMING.FOLD_OUT + 0.05);
@@ -272,7 +276,10 @@ describe('bossbar geo · material', () => {
       expect(G.px).toBeGreaterThanOrEqual(r.x);
       expect(G.px + G.pw).toBeLessThanOrEqual(r.x + r.w + 1e-6);
       expect(G.py + G.ph).toBeLessThanOrEqual(r.y + r.h);
-      expect(G.tickY + G.tickSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 1e-6);
+      // 단계 인장은 종이 아랫자락에 걸쳐 찍는다 (종이 위에 걸치고, 칸 아래로는 8u 안)
+      expect(G.tickY - 0.5 * G.tickSize).toBeLessThan(G.py + G.ph);
+      expect(G.tickY).toBeGreaterThanOrEqual(G.py + G.ph);
+      expect(G.tickY + 0.5 * G.tickSize).toBeLessThanOrEqual(r.y + r.h + 8 * G.u + 1e-6);
       expect(G.sealX + G.sealSize * 0.5).toBeLessThanOrEqual(r.x + r.w);
       // 넓은 화면의 칸(72u)에서는 호칭이 이름 위에 있다 (호칭은 12px 아래로 줄지 않아서 아주 작은 배율에서는 옆으로 간다)
       if (Math.abs(h - 72 * u) < 1e-6 && u >= 0.95) expect(G.titleInline).toBe(false);
@@ -281,7 +288,9 @@ describe('bossbar geo · material', () => {
       expect(G.sy).toBeGreaterThanOrEqual(G.py);
       expect(G.sy + G.sh).toBeLessThanOrEqual(G.py + G.ph);
       expect(G.titleSize).toBeGreaterThanOrEqual(12);
-      expect(G.tickSize).toBeGreaterThanOrEqual(11);
+      expect(G.tickSize).toBeGreaterThanOrEqual(13);
+      // 1280×720 에서 24px (720p 에서도 一 二 三 이 읽힌다)
+      if (u === 1 && h === 72) expect(G.tickSize).toBeCloseTo(24, 6);
       // 이름은 종이 윗자락에 걸쳐도 되지만 획을 덮지 않는다 (재어 둔 글자 아랫선이 획 윗선 위)
       expect(G.nameY + GLYPH.displayDown * G.nameSize).toBeLessThanOrEqual(G.sy + 1e-6);
       if (!G.titleInline) {

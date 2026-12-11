@@ -1,11 +1,11 @@
 /**
  * 체력바가 720p 에서도 읽히게 한 셈들: 맞은 크기만큼 넓어지는 탄 자리(tear),
- * 몰린 단계 인장을 비켜 세우는 자리 셈(spreadTicks), 단계를 건너뛰었을 때 인장마다 갈라지는지.
+ * 몰린 단계 인장을 제자리에 두고 차례로 찍는 셈(sealSlots), 단계를 건너뛰었을 때 인장마다 갈라지는지.
  */
 import { describe, expect, it } from 'vitest';
 import type { BossBarState } from '@/render/hud/bossSlot';
 import { underRect } from '@/render/hud/bossSlot';
-import { spreadTicks } from '@/render/hud/bossbar/geo';
+import { SEAL_FULL, SEAL_GONE, SEAL_PIP, sealSlots } from '@/render/hud/bossbar/geo';
 import { BarModel, EV_PHASE, TEAR_FADE, TEAR_FULL, TEAR_HOLD, tearOf, TIMING } from '@/render/hud/bossbar/model';
 
 const DT = 1 / 120;
@@ -115,33 +115,27 @@ describe('bossbar: 맞은 크기만큼 뜯기는 탄 자리', () => {
   });
 });
 
-describe('bossbar: 몰린 단계 인장 비켜 세우기', () => {
-  const out = new Float64Array(8);
+describe('bossbar: 몰린 단계 인장은 제자리에, 차례로', () => {
+  const out = new Int8Array(8);
+  const none = [false, false, false, false];
 
-  it('떨어진 인장은 제자리에 둔다', () => {
-    spreadTicks([400, 200], 2, 20, 0, 600, out);
-    expect(out[0]).toBe(400);
-    expect(out[1]).toBe(200);
+  it('떨어진 인장은 둘 다 찍혀 있다', () => {
+    sealSlots([400, 200], 2, 25, none, out);
+    expect([out[0], out[1]]).toEqual([SEAL_FULL, SEAL_FULL]);
   });
 
-  it('가짜 봉황의 0.08 · 0.06 · 0.05 는 겹치지 않고 차례대로 갈라선다', () => {
-    const lo = 40;
-    const hi = 560;
-    const w = 500;
-    const xs = [0.08, 0.06, 0.05].map((t) => 30 + w * t);
-    const gap = 19.8;
-    spreadTicks(xs, 3, gap, lo, hi, out);
-    expect(out[2]!).toBeLessThan(out[1]!);
-    expect(out[1]!).toBeLessThan(out[0]!);
-    expect(out[1]! - out[2]!).toBeGreaterThanOrEqual(gap - 1e-9);
-    expect(out[0]! - out[1]!).toBeGreaterThanOrEqual(gap - 1e-9);
-    expect(out[2]!).toBeGreaterThanOrEqual(lo);
-    // 무리의 가운데는 경계들의 가운데에 (왼쪽 끝으로 밀리지 않았으면)
-    const mid = (xs[0]! + xs[1]! + xs[2]!) / 3;
-    if (mid - gap > lo) expect((out[0]! + out[1]! + out[2]!) / 3).toBeCloseTo(mid, 6);
+  it('가짜 봉황의 0.08 · 0.06 · 0.05: 一 만 찍혀 있고, 갈라지면 二 가, 그다음 三 이 제자리에 찍힌다', () => {
+    const xs = [0.08, 0.06, 0.05].map((t) => 12 + 528 * t);
+    const gap = 25.2;
+    sealSlots(xs, 3, gap, none, out);
+    expect([out[0], out[1], out[2]]).toEqual([SEAL_FULL, SEAL_PIP, SEAL_PIP]);
+    sealSlots(xs, 3, gap, [true, false, false], out);
+    expect([out[0], out[1], out[2]]).toEqual([SEAL_GONE, SEAL_FULL, SEAL_PIP]);
+    sealSlots(xs, 3, gap, [true, true, false], out);
+    expect([out[0], out[1], out[2]]).toEqual([SEAL_GONE, SEAL_GONE, SEAL_FULL]);
   });
 
-  it('끝으로 밀린 무리도 이웃과 겹치지 않고 lo..hi 를 벗어나지 않는다', () => {
+  it('다 찍힌 인장끼리는 gap 보다 가깝지 않고, 넘을 차례(오른쪽)가 먼저 찍힌다 (경계를 적은 차례와 상관없이)', () => {
     const gap = 20;
     const cases: number[][] = [
       [5, 8, 12, 40],
@@ -150,14 +144,12 @@ describe('bossbar: 몰린 단계 인장 비켜 세우기', () => {
       [0.5, 300, 299, 301],
     ];
     for (const xs of cases) {
-      spreadTicks(xs, xs.length, gap, 10, 600, out);
-      const order = xs.map((x, i) => [x, i] as const).sort((a, b) => a[0] - b[0]);
-      for (let k = 0; k < order.length; k++) {
-        const p = out[order[k]![1]]!;
-        expect(p).toBeGreaterThanOrEqual(10 - 1e-9);
-        expect(p).toBeLessThanOrEqual(600 + 1e-9);
-        if (k > 0) expect(p - out[order[k - 1]![1]]!).toBeGreaterThanOrEqual(gap - 1e-9);
-      }
+      sealSlots(xs, xs.length, gap, [false, false, false, false, false], out);
+      const full = xs.filter((_, i) => out[i] === SEAL_FULL).sort((a, b) => a - b);
+      for (let k = 1; k < full.length; k++) expect(full[k]! - full[k - 1]!).toBeGreaterThanOrEqual(gap);
+      // 가장 오른쪽 경계는 늘 찍혀 있다
+      const right = xs.indexOf(Math.max(...xs));
+      expect(out[right]).toBe(SEAL_FULL);
     }
   });
 });

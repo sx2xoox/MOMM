@@ -11,7 +11,8 @@
 import { giveCard, restoreBuild } from '@/sim';
 import { Bosses, Enemies } from '@/sim/registry';
 import { FINAL_BOSS, pilotStep, Run } from '@/sim/run';
-import type { CardStack, InputFrame, MapNode, Player } from '@/sim/types';
+import type { InputFrame } from '@/input/types';
+import type { CardStack, MapNode, Player, RunPhase } from '@/sim/types';
 import { botInputs } from '../bot/bot';
 import { attachLedger, topOf } from './ledger';
 import { metaAt, runConfig, type MetaState } from './meta';
@@ -214,15 +215,17 @@ export function forcedFight(o: FightOpts): FightOut {
   for (const c of o.extraCards ?? []) giveCard(p, c);
   p.hp = p.maxHp;
   run.pickNode(node.id);
-  for (let guard = 0; guard < 100 && run.phase !== 'combat' && run.phase !== 'ended'; guard++) if (!pilotStep(run)) break;
-  if (run.phase !== 'combat') throw new Error(`[balance] 싸움이 열리지 않았다 (${run.phase})`);
+  // pickNode 뒤의 국면은 타입이 좁혀 둔 'map' 이 아니다
+  const phase = (): RunPhase => run.phase;
+  for (let guard = 0; guard < 100 && phase() !== 'combat' && phase() !== 'ended'; guard++) if (!pilotStep(run)) break;
+  if (phase() !== 'combat') throw new Error(`[balance] 싸움이 열리지 않았다 (${phase()})`);
   const ledger = attachLedger(run.world);
   const frames: Array<InputFrame | null> = [];
   const t0 = run.world.time;
   const taken0 = p.damageTaken;
   const crowd = run.world.enemies.length;
   let peak = crowd;
-  while (run.phase === 'combat' && run.world.time - t0 < o.maxSeconds) {
+  while (phase() === 'combat' && run.world.time - t0 < o.maxSeconds) {
     peak = Math.max(peak, run.world.enemies.length);
     botInputs(run.world, frames, o.mode === 'aim' ? 1 : o.care);
     if (o.mode === 'aim') aimAtBoss(run, frames[0]);
@@ -231,8 +234,8 @@ export function forcedFight(o: FightOpts): FightOut {
     if (o.mode === 'aim') p.hp = p.maxHp;
   }
   const time = run.world.time - t0;
-  const ended = run.phase === 'ended';
-  const won = ended ? (run.result?.won ?? false) : run.phase !== 'combat';
+  const ended = phase() === 'ended';
+  const won = ended ? (run.result?.won ?? false) : phase() !== 'combat';
   const top = topOf(ledger.hurt);
   return {
     won,

@@ -36,12 +36,15 @@ export function bossAct(id: string): number {
 
 const mean = (xs: number[]): number => (xs.length === 0 ? NaN : xs.reduce((a, b) => a + b, 0) / xs.length);
 
+/** 장부가 닭 id 대신 적는 말 (ledger.attackName) */
+export const WHO: Record<string, string> = { gone: '쓰러진 닭이 남긴 것', env: '터', body: '몸' };
+
 /** 우두머리 무늬 이름표: 'huindak:dive/bullet' → 'dive (탄)' */
 export function attackLabel(key: string): string {
   const [who, kind] = key.split('/');
   const KINDS: Record<string, string> = { touch: '몸', bullet: '탄', zone: '장판', strike: '내려침', dawn: '새벽' };
   const pat = who.includes(':') ? who.slice(who.indexOf(':') + 1) : who;
-  return `${pat} (${KINDS[kind] ?? kind})`;
+  return `${WHO[pat] ?? pat} (${KINDS[kind] ?? kind})`;
 }
 
 function topAttack(fs: FightOut[]): string {
