@@ -160,7 +160,7 @@ export class World implements WorldView {
   /** 닭이 주는 피해 배율 = spec.damageMul × mods.enemyDamage */
   threat = 1;
   hpMul = 1;
-  /** 그 경의 기본 체력 배율 (CombatSpec.baseHpMul). hpMul ÷ 이것 = 깊이 · 변덕 · 인원 몫 */
+  /** 고정 수치가 기준으로 삼는 체력 배율 (CombatSpec.baseHpMul) */
   baseHpMul = 1;
   /** 닭의 걸음 배율 = spec.speedMul × mods.enemySpeed */
   speedMul = 1;

@@ -153,16 +153,21 @@ describe('싸움 주문서', () => {
     expect(combatSpec(order({ depth: 17 })).depth).toBe(17);
   });
 
-  it('기본 체력 배율(baseHpMul)은 경 몫만 담는다: 패의 lv 는 깊이 · 인원 · 길목 몫만 따라 큰다', () => {
-    for (let act = 1; act <= 5; act++) {
-      // 깊이 0 · 혼자 · 길목 0: 닭이든 우두머리든 hpMul ÷ baseHpMul = 1 (경이 올라도 패가 부풀지 않는다)
+  it('고정 수치의 기준 배율(baseHpMul): 패의 lv 는 닭이 설계(ACT_HP)보다 질겨진 몫만큼 따라 큰다', () => {
+    const ratio = (s: ReturnType<typeof combatSpec>): number => s.hpMul / (s.baseHpMul ?? NaN);
+    // 초경 · 깊이 0 · 혼자 · 길목 0 이면 패의 수치 그대로
+    expect(ratio(combatSpec(order({ act: 1 })))).toBeCloseTo(1);
+    expect(ratio(combatSpec(order({ act: 1, kind: 'boss', objective: 'boss', bossId: 'b' })))).toBeCloseTo(1);
+    for (let act = 1; act <= 7; act++) {
+      // 길목 닭: 경 곡선이 설계보다 가파른 만큼 (ACT_HP 로 나눈 CHICKEN_HP 의 자람)
       const fight = combatSpec(order({ act }));
-      expect(fight.hpMul / (fight.baseHpMul ?? NaN)).toBeCloseTo(1);
+      expect(ratio(fight)).toBeCloseTo(chickenActHp(act) / chickenActHp(1) / actHpMul(act));
+      // 우두머리: BOSS_HP 의 경별 몫만큼
       const boss = combatSpec(order({ act, kind: 'boss', objective: 'boss', bossId: 'b' }));
-      expect(boss.hpMul / (boss.baseHpMul ?? NaN)).toBeCloseTo(1);
-      // 깊이·변덕과 인원은 그대로 남는다
+      expect(ratio(boss)).toBeCloseTo(bossActHp(act) / bossActHp(1));
+      // 깊이·변덕과 인원은 그 위에 그대로 남는다
       const hard = combatSpec(order({ act, players: 2, mods: { ...baseRunMods(), enemyHp: 1.5 } }));
-      expect(hard.hpMul / (hard.baseHpMul ?? NaN)).toBeGreaterThan(1.5);
+      expect(ratio(hard)).toBeCloseTo(ratio(fight) * 1.5 * (1 + 0.55));
     }
   });
 });

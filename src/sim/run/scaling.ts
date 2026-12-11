@@ -73,10 +73,20 @@ export function chickenActHp(act: number): number {
 
 /**
  * 그 경 싸움의 기본 체력 배율 (깊이 0 · 혼자 · 길목 번호 없이). 우두머리 싸움이면 ACT_HP · BOSS_HP, 아니면 CHICKEN_HP.
- * 패의 lv 처럼 ctx.hpMul 에서 깊이 · 인원 몫만 남길 때 이것으로 나눈다(cards.md §1).
  */
 export function actBaseHp(act: number, boss: boolean): number {
   return boss ? actHpMul(act) * bossActHp(act) : chickenActHp(act);
+}
+
+/**
+ * 패 · 재주의 고정 수치(lv)가 기준으로 삼는 체력 배율 (CombatSpec.baseHpMul).
+ * cards.md §1 의 셈은 닭 체력이 경마다 ACT_HP 만큼 자라고 고정 수치가 레벨(×1 → ×4.5)로 조금 뒤처져
+ * 따라간다고 본다. 그 싸움 종류의 초경 기본 배율 × ACT_HP 이 그 기준이다. 그래서 ctx.hpMul ÷ 이것은
+ * 깊이 · 변덕 · 인원 · 길목 몫과, 길목 닭 체력 곡선(CHICKEN_HP)이 ACT_HP 보다 가파른 몫을 함께 담는다:
+ * 닭이 설계보다 질겨진 만큼 고정 수치도 같이 커져, 늦은 경에서도 패가 닭 체력에 묻히지 않는다.
+ */
+export function flatBaseHp(act: number, boss: boolean): number {
+  return actBaseHp(1, boss) * actHpMul(act);
 }
 
 /** 그 경의 우두머리 몫 (BOSS_HP) */
@@ -126,7 +136,7 @@ export function combatSpec(o: FightOrder): CombatSpec {
     kind: o.kind,
     objective: o.objective,
     hpMul: boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players),
-    baseHpMul: actBaseHp(o.act, boss),
+    baseHpMul: flatBaseHp(o.act, boss),
     damageMul: actDamageMul(o.act) * (boss ? BOSS_DAMAGE : 1),
     speedMul: actSpeedMul(o.act),
     budget: flockBudget(o.act, o.nodeIndex, o.mods, o.players),

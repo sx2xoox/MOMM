@@ -13,8 +13,9 @@ export type { Spot } from '../_lib/common';
 
 /**
  * 패의 고정 수치를 밤손님 레벨과 깊이 · 인원에 맞춰 키운다(피해 · 보호막 · 회복 같은 "양").
- * x × (1 + 0.08 × (레벨 − 1)) × (ctx.hpMul ÷ ctx.baseHpMul). 경마다 닭이 얼마나 질긴지는 빼고
- * 깊이 · 변덕 · 인원 · 길목 몫만 따라 큰다. 레벨 1 · 깊이 0 · 혼자 · 길목 0 이면 x 그대로다.
+ * x × (1 + 0.08 × (레벨 − 1)) × (ctx.hpMul ÷ ctx.baseHpMul). 앞의 곱은 레벨을 따라 닭의 설계 체력(ACT_HP)보다
+ * 조금 뒤처져 자라고, 뒤의 곱은 닭이 설계보다 더 질겨진 몫(깊이 · 변덕 · 인원 · 가팔라진 경 곡선)을 따라간다.
+ * 초경 · 레벨 1 · 깊이 0 · 혼자 · 길목 0 이면 x 그대로다 (scaling.ts flatBaseHp).
  */
 export function lv(ctx: PlayerCtx, x: number): number {
   const base = ctx.baseHpMul > 0 ? ctx.baseHpMul : 1;

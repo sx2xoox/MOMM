@@ -677,7 +677,8 @@ const SIT_OVER_DY = 10;
 
 /**
  * 도로 앉기 (4.0초): 해알이 서고, 어미가 해알 자리까지 걸어가(2.0초 안) 해알 위에 날개를 내려 덮고 앉는다.
- * 어미의 발이 해알 밑동보다 조금 앞(아래)에 오게 앉아, 부푼 몸과 내린 날개가 해알을 덮는다(그리는 차례가 해알 뒤다)
+ * 어미의 발이 해알 밑동보다 조금 앞(아래)에 오게 앉아 부푼 몸이 해알 앞을 가리고(그리는 차례가 해알 뒤다),
+ * 떠 있던 해알은 어미 등 뒤로 천천히 잠겨 날개 밑에 든다. 그 뒤로는 날개 밑으로 새는 빛만 남는다
  */
 function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -699,6 +700,8 @@ function* death(ctx: BossCtx): Script {
     ctx.stop(b);
     // 날개 밑으로 빛이 든다: 0.6초부터 0.2초 간격으로 아주 작게 셋
     for (let k = 0; k < 3; k++) if (Math.abs(t - 0.6 - 0.2 * k) < ctx.dt / 2) ctx.fx('dust', b.x + (k - 1) * 40, b.y + 16, { s: 0.4, c: P.dawn });
+    // 어미가 내려앉으면 해알이 날개 밑으로 든다: 떠 있던 해알이 어미 등 뒤로 천천히 잠긴다(쓰러진 그림의 burrow)
+    if (Math.abs(t - 0.3) < ctx.dt / 2) for (const h of mates(ctx.world, 'haeal')) ctx.setAnim(h, 'burrow');
     // 흩어진 껍데기는 어미가 앉고 나면 땅에 잠긴다(엔진이 걷을 때 툭 사라지지 않게. 껍데기는 처치가 아니다)
     if (Math.abs(t - 0.8) < ctx.dt / 2) for (const s of mates(ctx.world, 'haekkeopdegi')) ctx.setAnim(s, 'burrow');
   });

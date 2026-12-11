@@ -47,7 +47,7 @@
 
 본문에서는 `ctx` 를 줄여 `lv(4)`, `ar(120)`, `mem.x` (= `ctx.mem.x`), `player` (= `ctx.player`), `world` (= `ctx.world`), `input` (= `ctx.player.input`) 로 적는다.
 
-- `lv(ctx, x)` = `x × (1 + 0.08 × (ctx.player.level − 1)) × (ctx.hpMul / ctx.baseHpMul)`. `ctx.baseHpMul` 은 그 경의 기본 체력 배율이다(`src/sim/run/scaling.ts` `actBaseHp`: 길목 닭은 CHICKEN_HP, 우두머리 싸움은 ACT_HP × BOSS_HP). 경마다 닭이 얼마나 질긴지는 거기서만 정하고, 패는 따로 표를 두지 않는다. 앞의 곱은 밤손님 레벨을 따라간다: 레벨 1 에서 ×1, 11(초경 끝) ×1.8, 20 ×2.5, 29 ×3.2, 45(오경 끝) ×4.5. 경 배율보다 조금 뒤처지게 잡았고 나머지는 피해 스탯이 메운다. 뒤의 곱은 깊이와 인원이 닭에 더 얹은 몫이다(깊이 0 · 혼자면 1). 깊이 20 에서도 패의 고정 피해가 닭 체력에 묻히지 않는다.
+- `lv(ctx, x)` = `x × (1 + 0.08 × (ctx.player.level − 1)) × (ctx.hpMul / ctx.baseHpMul)`. `ctx.baseHpMul` 은 `src/sim/run/scaling.ts` 의 `flatBaseHp` = 그 싸움 종류의 초경 기본 배율 × `ACT_HP`(`[1, 1.7, 2.7, 4.2, 6.4]`)다. 이 셈은 닭 체력이 경마다 `ACT_HP` 만큼 자란다고 보고 적었다. 실제 길목 닭 곡선(`CHICKEN_HP`)이 그보다 가파른 몫은 뒤의 곱이 따라가므로, 그 차이가 패를 묻지 않는다. 앞의 곱은 밤손님 레벨을 따라간다: 레벨 1 에서 ×1, 11(초경 끝) ×1.8, 20 ×2.5, 29 ×3.2, 45(오경 끝) ×4.5. 경 배율보다 조금 뒤처지게 잡았고 나머지는 피해 스탯이 메운다. 뒤의 곱은 깊이와 인원이 닭에 더 얹은 몫이다(깊이 0 · 혼자면 1). 깊이 20 에서도 패의 고정 피해가 닭 체력에 묻히지 않는다.
 - `ar(ctx, r)` = `r × ctx.stat('area')`.
 - `clamp(x, lo, hi)` = `min(hi, max(lo, x))`.
 - `hasStatus(e, id)` = `e.statuses[id] !== undefined && e.statuses[id].t > 0`.

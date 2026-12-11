@@ -652,6 +652,14 @@ export interface WingGeo {
   wid: number;
 }
 
+/** 가까운 날개의 테두리 점들(덧그림이 날개까지 덮을 때). wingNear 와 같은 모양이다 */
+export function wingOutline(wg: WingGeo, raise: number): number[] {
+  const a = wingAngle(wg, raise);
+  if (raise >= 0.3) return kit.place(WING_SPREAD, wg.x, wg.y, a, wg.len * (1 + 0.5 * raise), -wg.wid * 1.4);
+  const lenK = raise < 0 ? 1 + 0.1 * -raise : 1 + 0.5 * raise;
+  return kit.place(WING_FOLDED, wg.x, wg.y, a, wg.len * lenK, -wg.wid);
+}
+
 /** 날개를 든 만큼 돌아간 각도 */
 export function wingAngle(wg: { ang: number }, raise: number): number {
   return raise >= 0 ? wg.ang + raise * 1.75 : wg.ang + raise * 0.9;

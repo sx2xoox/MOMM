@@ -10,6 +10,7 @@
  *  불이 꺼지면 무쇠도 식는다: 몸의 불씨 결(charred)과 붉은 금 위로 재빛이 천천히 덮여 검게 가라앉는다.
  */
 import { bossLookMark } from '@/sim/boss';
+import { wingOutline } from '../chicken/parts';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import { kit as baseKit } from '../kit';
@@ -310,14 +311,14 @@ function coolness(f: BodyFrame): number {
   return COOL_MAX * smooth((f.t - 0.4) / 1.6);
 }
 
-/** 식은 무쇠: 몸 테두리 안을 재빛으로 옅게 덮는다(불씨 결 · 붉은 금 · 국물이 함께 어두워진다) */
+/** 식은 무쇠: 몸과 처진 날개 안을 재빛으로 옅게 덮는다(불씨 결 · 붉은 금 · 국물이 함께 어두워진다) */
 function cooled(g: G, k: DrawKit, f: BodyFrame, a: number): void {
   if (a <= 0.01) return;
-  const hull = hullPathOf(k, f);
   g.save();
   g.globalAlpha *= a;
   g.fillStyle = f.tone(P.ashDark);
-  g.fill(hull);
+  g.fill(hullPathOf(k, f));
+  if (f.bird) g.fill(k.blob(wingOutline(f.bird.wing, f.p.wing), 0.5));
   g.restore();
 }
 

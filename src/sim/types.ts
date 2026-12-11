@@ -870,8 +870,8 @@ export interface PlayerCtx {
   /** 지금 길목의 닭 체력 배율 (경·깊이·인원). 고정 피해를 닭의 체력에 맞춰 키울 때 읽는다 */
   readonly hpMul: number;
   /**
-   * 그 경의 기본 체력 배율 (깊이 0 · 혼자 · 길목 번호 없이). hpMul ÷ baseHpMul 이 깊이 · 변덕 · 인원 몫이다.
-   * 패의 lv 처럼 "경은 빼고 깊이만 따라 크는" 수치가 이것으로 나눈다
+   * 고정 수치가 기준으로 삼는 체력 배율 (scaling.ts flatBaseHp). hpMul ÷ baseHpMul 은 닭이 설계(cards.md §1)보다
+   * 더 질겨진 몫이다: 깊이 · 변덕 · 인원 · 길목, 그리고 경 곡선이 설계보다 가파른 몫. 패의 lv 가 이것으로 나눈다
    */
   readonly baseHpMul: number;
   /**
@@ -1870,8 +1870,8 @@ export interface CombatSpec {
   eliteId?: string;
   hpMul: number;
   /**
-   * 그 경의 기본 체력 배율 (깊이 0 · 혼자 · 길목 번호 없이; scaling.ts actBaseHp). PlayerCtx.baseHpMul 로 보인다.
-   * 생략하면 옛 경 배율(actHpMul)을 쓴다 — 시험용 싸움터가 그렇다
+   * 고정 수치가 기준으로 삼는 체력 배율 (scaling.ts flatBaseHp). PlayerCtx.baseHpMul 로 보인다.
+   * 생략하면 경 배율(actHpMul)을 쓴다 — 시험용 싸움터가 그렇다(hpMul 1 이 초경 닭 그대로)
    */
   baseHpMul?: number;
   damageMul: number;
