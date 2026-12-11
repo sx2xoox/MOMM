@@ -53,6 +53,7 @@ const NO_ESCORT: readonly string[] = ['eomi'];
 /**
  * 정예 마실(eliteRaid, 깊이 13): 여느 싸움(kind 'fight')에서 길목 번호가 이만큼 이상이면,
  * 목표 진행도가 처음 RAID_AT 을 넘는 때(버티기는 남은 시간 60%) 그 경의 정예 하나가 수식어 하나를 달고 무리를 끌고 온다.
+ * 체력은 사냥 표적처럼 MARK_HP 를 곱한다.
  */
 export const RAID_FROM_NODE = 2;
 export const RAID_AT = 0.4;

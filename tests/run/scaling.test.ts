@@ -19,6 +19,9 @@ import {
   chickenActHp,
   chickenHpMul,
   combatSpec,
+  CROWER_HP,
+  crowerActHp,
+  crowerHpMul,
   eggsFor,
   feathersFor,
   flockBudget,
@@ -106,13 +109,17 @@ describe('경마다 세진다', () => {
   it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
     expect(CHICKEN_HP).toEqual([4, 12, 38, 95, 380]);
     expect(CROWER_HP).toEqual([2, 2.5, 5, 12, 24]);
-    expect(ACT_DAMAGE).toEqual([1, 1.4, 2, 3, 4.2]);
+    expect(ACT_DAMAGE).toEqual([1, 1.4, 2, 3, 3.9]);
     expect(BOSS_HP).toEqual([2, 2, 2, 1.6, 1.8]);
     expect(bossActHp(7)).toBe(1.8);
     expect(BOSS_DAMAGE).toBe(1.3);
     // 길목 닭은 경마다 가파르게, 끝없는 밤은 오경 뒤로 ×1.5
     for (let act = 1; act < 5; act++) expect(chickenActHp(act + 1)).toBeGreaterThan(chickenActHp(act));
     expect(chickenActHp(6)).toBeCloseTo(CHICKEN_HP[4] * 1.5);
+    // 우는 닭의 상한: 경마다 자라되 길목 닭보다 낮고, 길목 · 깊이 · 인원 몫은 같이 탄다
+    for (let act = 1; act <= 6; act++) expect(crowerActHp(act)).toBeLessThan(chickenActHp(act));
+    for (let act = 1; act < 5; act++) expect(crowerActHp(act + 1)).toBeGreaterThan(crowerActHp(act));
+    expect(crowerHpMul(2, 4, { ...mods, enemyHp: 1.5 }, 2)).toBeCloseTo(CROWER_HP[1] * 1.2 * 1.5 * 1.55);
     // 패의 lv 가 나누는 기본 배율: 깊이 0 · 혼자면 주문서의 hpMul 과 같다 (길목 0)
     for (let act = 1; act <= 5; act++) {
       expect(actBaseHp(act, false)).toBeCloseTo(chickenHpMul(act, 0, mods, 1));

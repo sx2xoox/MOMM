@@ -111,9 +111,9 @@ export default defineEnemy({
       kind: 'shoot',
       cooldown: 3.6,
       range: [200, 520],
-      windup: 0.5,
+      windup: 0.7,
       recover: 0.3,
-      pattern: { shape: 'aimed', proj: 'eb.skewer', count: 3, spread: 0.24, speed: 400, damage: 9, repeat: 2, interval: 0.35 },
+      pattern: { shape: 'aimed', proj: 'eb.skewer', count: 3, spread: 0.24, speed: 340, damage: 9, repeat: 2, interval: 0.35 },
     },
     // 기름 끼얹기
     { kind: 'script', cooldown: 6, warmup: 2, range: [120, 480], windup: 0.6, recover: 0.4, run: splashOil },

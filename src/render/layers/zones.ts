@@ -156,56 +156,167 @@ export function isBandZone(z: Zone): boolean {
   return bandFrame(z, bf);
 }
 
-/** 띠의 테두리 · 빗금 색: 늘 더운 색 (흰 깃보라 띠라도 테두리는 닭의 색이다) */
-function bandEdge(z: Zone): Color {
-  return z.visual === 'wind' || z.visual === 'fire' || z.visual === 'poison' ? P.persimmon : P.vermilion;
+/**
+ * 띠의 테두리 · 빗금 색: 늘 감색 (흰 깃보라 띠라도 테두리는 닭의 색이다). 주홍은 붉은 흙바닥(계룡의 굴)에 묻히고,
+ * 누런 빛(dawn)은 주울 것의 치자색에 가깝다
+ */
+function bandEdge(_z: Zone): Color {
+  return P.persimmon;
+}
+
+/** 띠의 몸: 바닥을 누르는 먹과 그 위의 옅은 감색 (drawZones 는 겹친 띠를 한 길로 모아 한 번에 칠한다) */
+function bandBody(g: G, dark: boolean, k: number): void {
+  g.globalAlpha = (dark ? 0.3 : 0.16) * k;
+  g.fillStyle = P.black;
+  g.fill();
+  g.globalAlpha = (dark ? 0.08 : 0.1) * k;
+  g.fillStyle = P.persimmon;
+  g.fill();
+}
+
+/** 넓이 (월드 단위²) */
+function zoneArea(s: ZoneShape): number {
+  switch (s.kind) {
+    case 'circle':
+      return Math.PI * s.r * s.r;
+    case 'ring': {
+      const ri = Math.max(0, s.r - s.width);
+      return Math.PI * (s.r * s.r - ri * ri);
+    }
+    case 'rect':
+      return s.w * s.h;
+    case 'cone':
+      return 0.5 * s.r * s.r * s.arc;
+    case 'line':
+      return s.len * s.width + Math.PI * (s.width / 2) ** 2;
+  }
+}
+
+/** 화면을 넓게 덮는 닭의 장판(띠가 아닌 것)을 덜 칠하는 몫 0..1: 넓이 25만에서 시작해 90만(화면 하나쯤)에서 다 */
+export const FLOOD_FROM = 250_000;
+export const FLOOD_FULL = 900_000;
+function floodOf(z: Zone): number {
+  if (z.team !== 1) return 0;
+  return clamp01((zoneArea(z.shape) - FLOOD_FROM) / (FLOOD_FULL - FLOOD_FROM));
+}
+
+/** 번쩍임 세기: fill = 면을 덮는 몫, edge = 테두리 */
+const flashOut = { fill: 0, edge: 0 };
+/**
+ * 한 번 터지는 장판과 켜지는 순간(0.22초)만 면을 덮어 번쩍인다. 오래 남는 장판이 틱마다 다시 켜는 pulse 는 테두리만
+ * 조금 굵힌다(넓은 면이 0.5초마다 깜빡이지 않게. 피해 없는 자세의 먹 부채꼴도 틱은 돈다). 이어 받아 켜진 장은 번쩍이지 않는다
+ */
+function flashOf(z: Zone, flood: number): { fill: number; edge: number } {
+  const p = z.pulse;
+  if (p <= 0.02 || quiet.has(z.id)) {
+    flashOut.fill = 0;
+    flashOut.edge = 0;
+  } else if (z.duration <= 0 || z.age - z.delay < 0.22) {
+    flashOut.fill = p * (1 - 0.6 * flood);
+    flashOut.edge = p;
+  } else {
+    flashOut.fill = 0;
+    flashOut.edge = p * 0.35 * (1 - flood);
+  }
+  return flashOut;
 }
 
 // ── 이어 까는 전조 ───────────────────────────────────────────────────────────
 
 /**
- * 같은 자리에 같은 꼴로 이어 까는 장판(계룡의 조인 땅, 첫닭의 동쪽 볕처럼 1초마다 새 장을 까는 것)의 전조.
- * 앞 장이 켜진 채 그 자리를 덮고 있으므로 새로 알릴 것이 없다: 그리지도, 빛내지도 않는다(앞 장이 꺼지는 틱에 켜진다).
+ * 같은 자리에 같은 기운으로 이어 까는 장판(계룡의 조인 땅, 첫닭의 동쪽 볕처럼 1초마다 새 장을 까는 것).
+ *  - 새 장의 전조가 켜져 있는 앞 장 안에 다 들면(relay): 새로 알릴 것이 없다. 그리지도, 빛내지도 않는다.
+ *  - 일부만 들면(partial): 앞 장 밖으로 새로 드는 자리만 그린다(넓어지는 볕, 한 칸 더 조이는 띠).
+ *  - 새 장이 앞 장을 다 덮으면 앞 장은 끝에 옅어지지 않는다(held): 바꿔 끼는 순간 화면이 어두워졌다 밝아지지 않게.
+ *  - 이어 받아 켜진 장은 켜지는 순간 번쩍이지 않는다(quiet).
  * drawZones 가 프레임마다 다시 고른다
  */
 const relay = new Set<number>();
+const partial = new Map<number, Zone>();
+const held = new Set<number>();
+const quiet = new Set<number>();
+/** 지난 프레임까지 이어 받는 전조였던 장 (켜지는 순간을 알아보려고 남긴다) */
+let handed = new Set<number>();
+let handedNext = new Set<number>();
+const samp: number[] = [];
 
-function sameShape(a: ZoneShape, b: ZoneShape): boolean {
-  const near = (x: number, y: number): boolean => Math.abs(x - y) < 1;
-  switch (a.kind) {
-    case 'circle':
-      return b.kind === 'circle' && near(a.r, b.r);
-    case 'ring':
-      return b.kind === 'ring' && near(a.r, b.r) && near(a.width, b.width);
-    case 'rect':
-      return b.kind === 'rect' && near(a.w, b.w) && near(a.h, b.h);
-    case 'cone':
-      return b.kind === 'cone' && near(a.r, b.r) && Math.abs(a.arc - b.arc) < 0.01;
-    case 'line':
-      return b.kind === 'line' && near(a.len, b.len) && near(a.width, b.width);
-  }
+/** a 의 꼴(안쪽으로 2 만큼 들인 테두리 점과 가운데)이 b 의 꼴 안에 몇 개 드는가. [든 수, 모든 수] */
+const cover: [number, number] = [0, 0];
+function coverage(a: Zone, b: Zone): [number, number] {
+  const s = a.shape;
+  const R = zoneReach(s);
+  const loops = zoneOutline(s, Math.max(10, Math.min(60, R / 14)), samp);
+  let n = 0;
+  for (const c of loops) n += c;
+  const ca = Math.cos(a.angle);
+  const sa = Math.sin(a.angle);
+  const cb = Math.cos(b.angle);
+  const sb = Math.sin(b.angle);
+  let hit = 0;
+  const test = (lx: number, ly: number): void => {
+    const wx = a.x + lx * ca - ly * sa;
+    const wy = a.y + lx * sa + ly * ca;
+    const dx = wx - b.x;
+    const dy = wy - b.y;
+    if (zoneContains(b.shape, dx * cb + dy * sb, -dx * sb + dy * cb)) hit++;
+  };
+  for (let i = 0; i < n; i++) test(samp[i * 4]! - samp[i * 4 + 2]! * 2, samp[i * 4 + 1]! - samp[i * 4 + 3]! * 2);
+  const c = zoneCenter(s);
+  test(c.x, c.y);
+  cover[0] = hit;
+  cover[1] = n + 1;
+  return cover;
 }
 
 function markRelays(zones: readonly Zone[]): void {
   relay.clear();
+  partial.clear();
+  held.clear();
+  quiet.clear();
+  handedNext.clear();
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]!;
-    if (z.dead || z.age >= z.delay || z.duration <= 0) continue;
+    if (z.dead || z.duration <= 0) continue;
+    if (z.age >= z.delay) {
+      // 이어 받는 전조였던 장이 막 켜졌다
+      if (handed.has(z.id) && z.age - z.delay < 0.3) {
+        quiet.add(z.id);
+        handedNext.add(z.id);
+      }
+      continue;
+    }
     const left = z.delay - z.age;
+    const rz = zoneReach(z.shape);
+    let best: Zone | null = null;
+    let bestHit = 0;
+    let all = false;
     for (let j = 0; j < zones.length; j++) {
       const o = zones[j]!;
       if (o === z || o.dead || o.duration <= 0 || o.age < o.delay || o.team !== z.team || o.visual !== z.visual) continue;
-      if (Math.abs(o.x - z.x) > 1 || Math.abs(o.y - z.y) > 1 || Math.abs(o.angle - z.angle) > 0.01) continue;
+      if (Math.abs(o.angle - z.angle) > 0.01) continue;
       // 앞 장이 새 장이 켜질 때까지 버티는가
       if (o.delay + o.duration - o.age < left - 0.06) continue;
-      if (!sameShape(o.shape, z.shape)) continue;
-      relay.add(z.id);
-      break;
+      if (Math.hypot(o.x - z.x, o.y - z.y) > rz + zoneReach(o.shape)) continue;
+      const [hit, n] = coverage(z, o);
+      if (hit === 0 || hit <= bestHit) continue;
+      best = o;
+      bestHit = hit;
+      all = hit === n;
+      if (all) break;
     }
+    if (best === null) continue;
+    if (all) relay.add(z.id);
+    else partial.set(z.id, best);
+    handedNext.add(z.id);
+    const [back, m] = coverage(best, z);
+    if (back === m) held.add(best.id);
   }
+  const t = handed;
+  handed = handedNext;
+  handedNext = t;
 }
 
-/** 이어 까는 장판의 전조인가 (이번 프레임의 drawZones 가 고른 것) */
+/** 이어 까는 장판의 전조인가: 켜져 있는 앞 장 안에 다 들어 그리지 않는 것 (이번 프레임의 drawZones 가 고른 것) */
 export function isRelayTell(z: Zone): boolean {
   return relay.has(z.id);
 }
@@ -234,11 +345,13 @@ export function zoneGlow(z: Zone): ZoneGlow | null {
   const out = glowOut;
   out.warm = hostile;
   const band = bandFrame(z, bf);
+  const flood = band ? 0 : floodOf(z);
   if (z.age < z.delay) {
     if (!hostile || relay.has(z.id)) return null;
     const p = clamp01(z.age / Math.max(0.001, z.delay));
-    out.whole = band ? 0.08 : 0.2;
-    out.strength = band ? 0.08 + 0.16 * p : 0.16 + 0.3 * p;
+    // 띠의 전조는 여럿이 겹쳐 깔리므로(흰닭의 격자) 빛이 쌓여 바닥이 하얘지지 않게 낮게
+    out.whole = band ? 0.05 : 0.2 * (1 - 0.5 * flood);
+    out.strength = band ? 0.06 + 0.1 * p : (0.16 + 0.3 * p) * (1 - 0.5 * flood);
     out.fill = p;
     return out;
   }
@@ -246,14 +359,15 @@ export function zoneGlow(z: Zone): ZoneGlow | null {
   out.whole = 0;
   out.fill = 1;
   if (band) out.strength = 0.1 * lifeFade(z);
-  else if (hostile) out.strength = Math.max(0.34, 0.7 * k) * lifeFade(z);
+  else if (hostile) out.strength = Math.max(0.34, 0.7 * k) * lifeFade(z) * (1 - 0.6 * flood);
   else out.strength = 0.3 * k * lifeFade(z);
   return out.strength > 0.01 ? out : null;
 }
 
-/** 사라지기 직전에 옅어진다 */
+/** 사라지기 직전에 옅어진다 (다음 장이 다 덮고 이어 받는 장은 옅어지지 않는다) */
 function lifeFade(z: Zone): number {
   if (z.duration <= 0) return Math.max(0.25, z.pulse);
+  if (held.has(z.id)) return 1;
   const left = z.delay + z.duration - z.age;
   return clamp01(left / 0.3);
 }

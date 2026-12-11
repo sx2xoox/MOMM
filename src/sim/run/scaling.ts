@@ -16,7 +16,7 @@ const ENDLESS_HP_STEP = 1.5;
  * 경마다 닭이 주는 피해의 배율 (초경 = 1). 뒤 경일수록 가파르다: 살림을 갖춘 구성이 늦은 경을 그냥 걷지 않게.
  * (조율 전에는 경마다 +0.22 로 곧았다: 1 · 1.22 · 1.44 · 1.66 · 1.88)
  */
-export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2, 3, 4.2];
+export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2, 3, 3.9];
 const ENDLESS_DAMAGE_STEP = 1;
 const ACT_SPEED_STEP = 0.02;
 const SPEED_CAP = 1.25;
