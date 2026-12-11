@@ -8,6 +8,8 @@
  *  방장 → 손님: eatenBullets 가운데 방장의 밤손님이 ctx.clearBullets 로 지운 것 (받은 쪽은 applyEatenBullets)
  *  주인 → 모두(겉모습): shots · zones · fx
  *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
+ *  방장이 닭의 탄 · 장판을 한꺼번에 걷는 때(우두머리 쓰러짐, 싸움 닫힘)는 따로 싣지 않는다:
+ *  손님이 applyEnemyState · applyCombatState 에서 그 때를 보고 다음 틱 머리에 스스로 걷는다
  */
 import type { Anim } from '@/render/look';
 import type { Element, FxEvent, HitFrom, KillEvent, LText, PickupKind, SourceRef, StatusId, ZoneShape } from './types';

@@ -16,7 +16,7 @@ export default defineCard({
   hooks: {
     onHit(ctx, ev) {
       const t = ev.target;
-      if (ev.killed || t.dead || !t.leader || false) return;
+      if (ev.killed || t.dead || !t.leader || t.boss !== null) return;
       const k = (0.1 + 0.05 * ctx.level) * (t.elite ? 0.5 : 1);
       if (t.hp > t.maxHp * k) return;
       const pl = ctx.player;

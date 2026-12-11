@@ -20,7 +20,8 @@ describe('빠르기', () => {
     const { world, player } = makeTestWorld({ seed: 5, spec: { hpMul: 1e6, nodeIndex: 7 } });
     const p = player as SimPlayer;
     giveSkill(player, 'jwibulnori');
-    giveCard(player, 'bulttong');
+    // 타격마다 훅이 도는 패. 불똥은 화상 세기가 체력 배율(lv)을 따라가 1e6 배 닭도 태워 없애므로 쓰지 않는다
+    giveCard(player, 'bujikkaengi');
     giveCard(player, 'gwansol');
     world.maxEnemies = CHICKENS + 50;
     const ectx = enemyCtx(world);

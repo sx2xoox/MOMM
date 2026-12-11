@@ -67,8 +67,9 @@ export default defineEnemy({
   ],
   resist: { fire: 0.4, frost: 1.3 },
   onTick(e, ctx) {
-    // 서서 뿜는 동안의 몸짓: 불이 붙기 전에는 숨을 들이켜고(전조), 붙으면 뿜는다
+    // 서서 뿜는 동안의 몸짓: 불이 붙기 전에는 숨을 들이켜고(전조), 붙으면 뿜는다.
+    // 장판의 시계는 이 틱에 닭보다 나중에 간다: 이번 틱에 붙을 불이면 벌써 뿜는다
     const z = breath(e, ctx);
-    if (z !== null) ctx.setAnim(e, z.age < z.delay ? 'windup' : 'attack');
+    if (z !== null) ctx.setAnim(e, z.age + ctx.dt < z.delay ? 'windup' : 'attack');
   },
 });
