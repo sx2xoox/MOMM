@@ -128,7 +128,7 @@ export default defineBoss({
   speed: 84,
   radius: 44,
   touch: 14,
-  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '曉', edge: 'ember' },
+  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '새', edge: 'ember' },
   phases: [
     {
       until: 0.5,

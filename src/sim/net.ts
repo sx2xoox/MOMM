@@ -123,7 +123,10 @@ export interface NetStrike {
   status: NetStatus[] | null;
   attackerId: number;
   attacker: string | null;
-  /** 돌진·자폭처럼 몸이 무기인 판정: 이번 틱 그 닭의 몸통 박치기를 끈다(같은 몸에 두 번 맞지 않게) */
+  /**
+   * 돌진·자폭처럼 몸이 무기인 동안: 받는 쪽은 그 닭의 몸통 박치기를 잠시 끈다(같은 몸에 두 번 맞지 않게).
+   * r = 0 이면 판정 없는 알림일 뿐이다(자폭의 도화선 동안).
+   */
   touchOff?: boolean;
 }
 

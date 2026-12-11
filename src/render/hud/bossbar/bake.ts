@@ -16,7 +16,7 @@ import { alpha, mix, P } from '../../palette';
 import type { Geo } from './geo';
 import { MAX_TICKS } from './model';
 import type { Material } from './material';
-import { fbm, hash01, hash2, vnoise } from './noise';
+import { fbm, hash01, hash2, vnoise, vnoise2 } from './noise';
 
 type G2 = CanvasRenderingContext2D;
 
@@ -151,18 +151,21 @@ interface PaperOut {
   flash: Tex;
   lit: Tex;
   path: Path2D;
-  pad: number;
 }
 
 function bakePaper(G: Geo, M: Material, dpr: number, seed: number): PaperOut {
   const s = G.s;
   const px = 1 / dpr;
-  const pad = 4 * s;
-  const W = G.pw + pad * 2;
-  const H = G.ph + pad * 2;
+  // 그림 가장자리에서 종이까지 4u. 왼쪽 위는 기기 픽셀에 맞춘다 (그만큼 위·왼쪽 여백이 조금 다르다)
+  const x0 = Math.floor((G.px - 4 * s) * dpr) / dpr;
+  const y0 = Math.floor((G.py - 4 * s) * dpr) / dpr;
+  const padX = G.px - x0;
+  const padY = G.py - y0;
+  const W = Math.ceil((padX + G.pw + 4 * s) * dpr) / dpr;
+  const H = Math.ceil((padY + G.ph + 4 * s) * dpr) / dpr;
   const path = paperPath(G.pw, G.ph, s, seed);
   const [c, g] = canvas(W, H, dpr);
-  g.translate(pad, pad);
+  g.translate(padX, padY);
 
   // 종이가 겹친 만큼의 그림자
   g.save();
@@ -324,20 +327,20 @@ function bakePaper(G: Geo, M: Material, dpr: number, seed: number): PaperOut {
   }
   g.stroke();
 
-  const paper: Tex = { c, x: G.px - pad, y: G.py - pad, w: W, h: H };
+  const paper: Tex = { c, x: x0, y: y0, w: W, h: H };
 
   // 단계가 넘어갈 때 번쩍이는 하얀 종이 (같은 꼴)
   const [fc, fg] = canvas(W, H, dpr);
-  fg.translate(pad, pad);
+  fg.translate(padX, padY);
   fg.fillStyle = P.paperLit;
   fg.fill(path);
   const flash: Tex = { c: fc, x: paper.x, y: paper.y, w: W, h: H };
   const [lc, lg] = canvas(W, H, dpr);
-  lg.translate(pad, pad);
+  lg.translate(padX, padY);
   lg.fillStyle = P.dawn;
   lg.fill(path);
   const lit: Tex = { c: lc, x: paper.x, y: paper.y, w: W, h: H };
-  return { paper, flash, lit, path, pad };
+  return { paper, flash, lit, path };
 }
 
 /** 울음: 종이 뒤에서 번지는 새벽빛 (종이 꼴을 흐린 것) */
@@ -385,16 +388,20 @@ function strokeShape(G: Geo, seed: number): StrokeShape {
     const u = x / L;
     return H * 0.5 + H * 0.13 * (fbm(u * 2.1, seed + 1) - 0.5) - H * 0.06 * u + H * 0.025 * Math.sin(u * 3.3 + (seed % 7));
   };
+  // 굵기: 먹을 머금은 앞 15% 는 부풀었다가, 길게 조금씩 가늘어지고, 마른 꼬리는 확 가늘다.
+  // 그 위에 느린 물결(±1.5u 쯤)과 잔 물결 — 가만히 있을 때 획의 실루엣이 네모로 읽히지 않게
   const thick = (x: number): number => {
     const u = x / L;
     let k: number;
-    if (u < 0.12) k = 1.06 - 0.05 * (u / 0.12);
-    else if (u < 0.5) k = 1.01 - 0.05 * ((u - 0.12) / 0.38);
-    else if (u < 0.84) k = 0.96 - 0.06 * ((u - 0.5) / 0.34);
-    else if (u < 0.96) k = 0.9 - 0.11 * ((u - 0.84) / 0.12);
-    else k = 0.79 - 0.2 * clamp01((u - 0.96) / 0.04);
-    return k + 0.07 * (fbm(u * 6.3, seed + 3) - 0.5);
+    if (u < 0.15) k = 1.16 - 0.1 * smooth(0, 1, u / 0.15);
+    else if (u < 0.55) k = 1.06 - 0.08 * ((u - 0.15) / 0.4);
+    else if (u < 0.85) k = 0.98 - 0.12 * ((u - 0.55) / 0.3);
+    else if (u < 0.97) k = 0.86 - 0.2 * ((u - 0.85) / 0.12);
+    else k = 0.66 - 0.16 * clamp01((u - 0.97) / 0.03);
+    return k + 0.16 * (fbm(u * 2.4, seed + 4) - 0.5) + 0.07 * (fbm(u * 6.3, seed + 3) - 0.5);
   };
+  // 위아래 가장자리가 저마다 느리게 ±1px 쯤 오르내린다
+  const wander = (x: number, sd: number): number => H * 0.06 * (vnoise(x / (26 * s), sd) * 2 - 1);
   // 붓을 눌러 멈춘 배 (아래로), 붓끝이 들어온 어깨 (위로 살짝)
   const belly = (x: number): number => 0.14 * H * Math.exp(-Math.pow((x - 0.6 * H) / (0.55 * H), 2));
   const shoulder = (x: number): number => 0.06 * H * Math.exp(-Math.pow((x - 0.12 * H) / (0.3 * H), 2));
@@ -410,12 +417,12 @@ function strokeShape(G: Geo, seed: number): StrokeShape {
   const top = (x: number): number => {
     const c = clamp01((x - topStart) / (0.2 * H));
     const k = Math.sqrt(1 - (1 - c) * (1 - c));
-    return yc(x) - H * 0.5 * thick(x) * k - shoulder(x) + rough(x, seed + 11) + bite(x, seed + 13);
+    return yc(x) - H * 0.5 * thick(x) * k - shoulder(x) + rough(x, seed + 11) + wander(x, seed + 41) + bite(x, seed + 13);
   };
   const bot = (x: number): number => {
     const c = clamp01((x - botStart) / (0.95 * H));
     const k = Math.sqrt(1 - (1 - c) * (1 - c));
-    return yc(x) + H * 0.5 * thick(x) * k + belly(x) + rough(x, seed + 17) - bite(x, seed + 19);
+    return yc(x) + H * 0.5 * thick(x) * k + belly(x) + rough(x, seed + 17) + wander(x, seed + 43) - bite(x, seed + 19);
   };
 
   const path = new Path2D();
@@ -452,8 +459,16 @@ interface StrokeOut {
   profBot: Float32Array;
 }
 
-function strokeBox(G: Geo, sh: StrokeShape): { W: number; Hc: number; x: number; y: number } {
-  return { W: sh.padL + G.L + sh.padR, Hc: G.sh + sh.padY * 2, x: G.sx0 - sh.padL, y: G.sy - sh.padY };
+/**
+ * 획 그림의 자리. 왼쪽 위를 기기 픽셀에 맞춰 두어 1:1 로 찍히게 한다 (반 픽셀에 걸치면 나눠 찍은 조각의 이음매가 보인다).
+ * ox, oy = 그림 왼쪽 위에서 획 자리(sx0, sy)까지
+ */
+export function strokeBox(G: Geo, sh: { padL: number; padR: number; padY: number }, dpr: number): { W: number; Hc: number; x: number; y: number; ox: number; oy: number } {
+  const x = Math.floor((G.sx0 - sh.padL) * dpr) / dpr;
+  const y = Math.floor((G.sy - sh.padY) * dpr) / dpr;
+  const ox = G.sx0 - x;
+  const oy = G.sy - y;
+  return { W: Math.ceil((ox + G.L + sh.padR) * dpr) / dpr, Hc: Math.ceil((oy + G.sh + sh.padY) * dpr) / dpr, x, y, ox, oy };
 }
 
 /** 획 몸통 안의 한 줄 (v = 0 위 … 1 아래) 을 따라 긋는 길 */
@@ -470,7 +485,7 @@ function bakeStroke(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeSh
   const L = G.L;
   const s = G.s;
   const px = 1 / dpr;
-  const box = strokeBox(G, sh);
+  const box = strokeBox(G, sh, dpr);
   const W = box.W;
   const Hc = box.Hc;
   const place = (c: HTMLCanvasElement): Tex => ({ c, x: box.x, y: box.y, w: W, h: Hc });
@@ -480,7 +495,7 @@ function bakeStroke(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeSh
 
   // ── 본 획 ──
   const [c, g] = canvas(W, Hc, dpr);
-  g.translate(sh.padL, sh.padY);
+  g.translate(box.ox, box.oy);
   g.fillStyle = M.ink;
   g.fill(sh.path);
   g.save();
@@ -667,9 +682,9 @@ function bakeWet(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape
   const L = G.L;
   const s = G.s;
   const px = 1 / dpr;
-  const box = strokeBox(G, sh);
+  const box = strokeBox(G, sh, dpr);
   const [wc, wg] = canvas(box.W, box.Hc, dpr);
-  wg.translate(sh.padL, sh.padY);
+  wg.translate(box.ox, box.oy);
   wg.lineJoin = 'round';
   wg.lineCap = 'round';
   // 번짐: 획 둘레 0.3H 까지 옅게, 그 끝은 한지 섬유를 타고 가늘게 뻗는다
@@ -715,6 +730,8 @@ function bakeWet(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape
 }
 
 interface GhostOut {
+  /** 곧 떨어질 칸을 물들이는 빛깔 (타는 앞자락) */
+  front: string;
   ghost: Tex[];
   stain: Tex;
   dpr: number;
@@ -731,31 +748,32 @@ interface GhostOut {
 function bakeGhostCells(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape): GhostOut {
   const H = G.sh;
   const s = G.s;
-  const box = strokeBox(G, sh);
+  const box = strokeBox(G, sh, dpr);
   const W = box.W;
   const Hc = box.Hc;
 
   // 얼룩: 먹이 닿았던 꼴 전체 (마른 붓의 틈까지 그슬렸다)
   const [sc, sg] = canvas(W, Hc, dpr);
-  sg.translate(sh.padL, sh.padY);
+  sg.translate(box.ox, box.oy);
   sg.fillStyle = M.stain;
   sg.fill(sh.path);
   ghostGrain(sg, G, sh, seed, 0.35);
 
-  // 부서지는 칸: 칸마다 떨어지는 때를 정한다. 재료의 방향(아래로·위로)을 조금 따르고 나머지는 군데군데 몰린 잡음
-  const cell = Math.max(2, 2.5 * s);
+  // 부서지는 칸: 칸마다 떨어지는 때를 정한다. 재료의 방향(아래로·위로)을 조금 따르고, 나머지는 부드러운 2차원 잡음:
+  // 군데군데 구멍이 먼저 뚫리고 그 둘레로 번져 나간다 (칸마다 따로 뽑으면 낡은 화면의 네모 점처럼 흩어진다)
+  const cell = Math.max(2.5, 3 * s);
   const cols = Math.ceil(W / cell);
   const rows = Math.ceil(Hc / cell);
   const cellT = new Float32Array(cols * rows);
   const bias = M.crumbleBias;
   const L = G.L;
   for (let ci = 0; ci < cols; ci++) {
-    const x = (ci + 0.5) * cell - sh.padL;
+    const x = (ci + 0.5) * cell - box.ox;
     const xc = Math.max(0, Math.min(L, x));
     const t = sh.top(xc);
     const b = sh.bot(xc);
     for (let ri = 0; ri < rows; ri++) {
-      const y = (ri + 0.5) * cell - sh.padY;
+      const y = (ri + 0.5) * cell - box.oy;
       const inside = x > -0.2 * H && x < L + 1.3 * H && y > t - 0.6 * cell && y < b + 0.6 * cell;
       if (!inside) {
         cellT[ri * cols + ci] = 2;
@@ -763,12 +781,13 @@ function bakeGhostCells(G: Geo, M: Material, dpr: number, seed: number, sh: Stro
       }
       const v = clamp01((y - t) / Math.max(1e-3, b - t));
       const dir = M.crumbleDir > 0 ? v : M.crumbleDir < 0 ? 1 - v : 0.5;
-      const clump = vnoise(ci * 0.42 + ri * 5.3, seed + 160);
-      const n = 0.55 * hash2(ci * 977 + ri, seed + 161) + 0.45 * clump;
+      const big = vnoise2(x / (7 * s), y / (5 * s), seed + 160);
+      const fine = vnoise2(x / (2.6 * s), y / (2.6 * s), seed + 162);
+      const n = clamp01((0.6 * big + 0.28 * fine + 0.12 * hash2(ci * 977 + ri, seed + 161) - 0.5) * 1.7 + 0.5);
       cellT[ri * cols + ci] = 0.02 + 0.94 * clamp01(bias * dir + (1 - bias) * n);
     }
   }
-  return { ghost: [], stain: { c: sc, x: box.x, y: box.y, w: W, h: Hc }, dpr, seed, cell, cellX0: box.x, cellY0: box.y, cols, rows, cellT };
+  return { ghost: [], stain: { c: sc, x: box.x, y: box.y, w: W, h: Hc }, dpr, seed, cell, cellX0: box.x, cellY0: box.y, cols, rows, cellT, front: frontOf(M) };
 }
 
 function ghostGrain(cg: G2, G: Geo, sh: StrokeShape, seed: number, a: number): void {
@@ -805,12 +824,12 @@ function ghostBase(M: Material): { body: number; grainColor: string; grain: numb
 
 /** 탄 자리 2: 꼴 전체를 옅게 + 원래 획의 결(마른 붓 자국까지)을 짙게. 마른 끝에서도 덩어리가 되지 않는다 */
 function bakeGhostBody(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape, stroke: Tex): Tex {
-  const box = strokeBox(G, sh);
+  const box = strokeBox(G, sh, dpr);
   const W = box.W;
   const Hc = box.Hc;
   const base = ghostBase(M);
   const [gc, gg] = canvas(W, Hc, dpr);
-  gg.translate(sh.padL, sh.padY);
+  gg.translate(box.ox, box.oy);
   gg.globalAlpha = base.body;
   gg.fillStyle = M.ghost;
   gg.fill(sh.path);
@@ -847,11 +866,36 @@ function litCopy(t: Tex, color: string): Tex {
   return { c, x: t.x, y: t.y, w: t.w, h: t.h };
 }
 
-/** 부서지는 k 번째 그림: 앞 그림에서 그 사이에 떨어진 칸을 뺀다 (한 프레임에 몇 장씩 나눠 굽는다) */
+/** 타는 앞자락의 빛깔: 불씨는 달아오른 감빛, 나머지는 재료의 짙은 빛 (구멍 둘레가 그을린다) */
+function frontOf(M: Material): string {
+  return M.edge === 'ember' ? alpha(P.persimmon, 0.6) : alpha(M.ghostLo, 0.5);
+}
+
+/** 칸 i 의 다섯모 조각 (네모 칸이 그대로 보이지 않게 꼭짓점이 어긋났다. grow 만큼 부풀린다) */
+function cellPoly(g: G2, o: GhostOut, i: number, grow: number): void {
+  const { cell, cols, seed } = o;
+  const ci = i % cols;
+  const ri = (i - ci) / cols;
+  const cx = ci * cell + cell / 2 + (hash01(i * 13 + seed) - 0.5) * 0.35 * cell;
+  const cy = ri * cell + cell / 2 + (hash01(i * 17 + seed) - 0.5) * 0.35 * cell;
+  const a0 = hash01(i * 7 + seed) * 6.283;
+  for (let q = 0; q < 5; q++) {
+    const a = a0 + (q * 6.283) / 5 + (hash01(i * 31 + q * 5 + seed) - 0.5) * 0.9;
+    const r = cell * (0.62 + 0.4 * hash01(i * 23 + q * 3 + seed)) * grow;
+    if (q === 0) g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    else g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  g.closePath();
+}
+
+/**
+ * 부서지는 k 번째 그림: 앞 그림에서 그 사이에 떨어진 칸을 뺀다 (한 프레임에 몇 장씩 나눠 굽는다).
+ * 다음에 떨어질 칸은 미리 물들인다: 구멍 둘레로 타는 앞자락이 번져 나가는 것처럼 보인다
+ */
 function bakeGhostStage(o: GhostOut, k: number): Tex {
   const prevT = o.ghost[k - 1]!;
   const prev = prevT.c;
-  const { cell, cols, cellT, dpr, seed } = o;
+  const { cellT, dpr } = o;
   const [kc, kg] = canvas(prevT.w, prevT.h, dpr);
   kg.setTransform(1, 0, 0, 1, 0, 0);
   kg.drawImage(prev, 0, 0);
@@ -864,19 +908,18 @@ function bakeGhostStage(o: GhostOut, k: number): Tex {
   for (let i = 0; i < cellT.length; i++) {
     const T = cellT[i]!;
     if (T < lo || T >= hi) continue;
-    const ci = i % cols;
-    const ri = (i - ci) / cols;
-    // 네모 칸이 그대로 보이지 않게: 칸마다 꼭짓점이 어긋난 다섯모 조각으로 떼어 낸다 (이웃 조각과 조금씩 겹친다)
-    const cx = ci * cell + cell / 2 + (hash01(i * 13 + seed) - 0.5) * 0.35 * cell;
-    const cy = ri * cell + cell / 2 + (hash01(i * 17 + seed) - 0.5) * 0.35 * cell;
-    const a0 = hash01(i * 7 + seed) * 6.283;
-    for (let q = 0; q < 5; q++) {
-      const a = a0 + (q * 6.283) / 5 + (hash01(i * 31 + q * 5 + seed) - 0.5) * 0.9;
-      const r = cell * (0.62 + 0.4 * hash01(i * 23 + q * 3 + seed));
-      if (q === 0) kg.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-      else kg.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    }
-    kg.closePath();
+    cellPoly(kg, o, i, 1);
+  }
+  kg.fill();
+  // 앞 그림이 물들인 자리는 이제 떨어졌다. 남은 것 중 다음에 떨어질 칸을 물들인다 (남은 그림 위에만)
+  kg.globalCompositeOperation = 'source-atop';
+  kg.fillStyle = o.front;
+  kg.beginPath();
+  const nx = (k + 1) / GHOST_STAGES;
+  for (let i = 0; i < cellT.length; i++) {
+    const T = cellT[i]!;
+    if (T < hi || T >= nx) continue;
+    cellPoly(kg, o, i, 0.85);
   }
   kg.fill();
   return { c: kc, x: prevT.x, y: prevT.y, w: prevT.w, h: prevT.h };
@@ -1162,6 +1205,13 @@ function glyphDrawable(glyph: string, font: string): boolean {
   }
 }
 
+/** 인장에 새길 수 있는 글자인가: 한글 한 음절 (가 U+AC00 ~ 힣 U+D7A3). 아니면 닭발을 새긴다 */
+export function isSealSyllable(text: string): boolean {
+  if (text.length !== 1) return false;
+  const cp = text.charCodeAt(0);
+  return cp >= 0xac00 && cp <= 0xd7a3;
+}
+
 /** 글자를 그릴 수 없을 때 새기는 닭발 (세 발가락과 며느리발톱) */
 function carveFoot(g: G2, S: number, color: string): void {
   g.strokeStyle = color;
@@ -1183,6 +1233,21 @@ function carveFoot(g: G2, S: number, color: string): void {
   g.stroke();
 }
 
+/** 큰 인장의 테가 끊긴 자리 (위 · 오른쪽 · 아래 · 왼쪽) */
+const SEAL_CUTS = [
+  [0.67, 0.77],
+  [0, 0],
+  [0.6, 0.71],
+  [0, 0],
+] as const;
+/** 단계 인장의 테: 숫자 획의 양 끝이 닿을 옆구리는 비워 둔다 (모서리만 꺾쇠처럼 남는다). 한두 군데 더 닳았다 */
+const TICK_CUTS = [
+  [0.4, 0.52],
+  [0.3, 0.72],
+  [0.55, 0.64],
+  [0.26, 0.7],
+] as const;
+
 function bakeSeal(G: Geo, M: Material, dpr: number, glyph: string, font: string, seed: number): { seal: HTMLCanvasElement; box: number } {
   const S = G.sealSize;
   const box = S * 1.35;
@@ -1192,35 +1257,12 @@ function bakeSeal(G: Geo, M: Material, dpr: number, glyph: string, font: string,
   stampSquare(g, S, seed);
   g.fillStyle = M.seal;
   g.fill();
-  // 붉은 먹이 덜 묻고 더 묻은 자리
-  g.save();
-  g.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 9; i++) {
-    g.fillStyle = alpha(i % 3 === 0 ? P.paperLit : P.ink, 0.07 + 0.06 * hash2(i, seed + 11));
-    g.beginPath();
-    g.ellipse((hash2(i, seed + 12) - 0.5) * S, (hash2(i, seed + 13) - 0.5) * S, S * (0.1 + 0.2 * hash2(i, seed + 14)), S * (0.06 + 0.12 * hash2(i, seed + 15)), hash2(i, seed + 16) * 3, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
+  stampInk(g, S, seed);
   // 안쪽 테 (닳아서 두어 군데 끊겼다)
-  const inset = S * 0.1;
-  const h = S / 2 - inset;
-  g.strokeStyle = M.sealCut;
-  g.lineWidth = S * 0.05;
-  g.lineCap = 'butt';
-  g.beginPath();
-  g.moveTo(-h, -h);
-  g.lineTo(h * 0.35, -h);
-  g.moveTo(h * 0.55, -h);
-  g.lineTo(h, -h);
-  g.lineTo(h, h);
-  g.lineTo(-h * 0.2, h);
-  g.moveTo(-h * 0.42, h);
-  g.lineTo(-h, h);
-  g.lineTo(-h, -h);
-  g.stroke();
-  // 새긴 글자 (흰 글자: 파낸 자리). 글자를 그릴 글꼴이 없으면 닭발을 새긴다 (빈 네모가 찍히지 않게)
-  if (glyph !== '' && glyphDrawable(glyph, font)) {
+  stampFrame(g, S, M.sealCut, S * 0.05, S * 0.1, SEAL_CUTS);
+  // 새긴 글자 (흰 글자: 파낸 자리). 인장 글자는 한글 한 음절만 새긴다: 실어 보내는 글꼴에 한자가 없어서
+  // 한자는 컴퓨터마다 다른 글꼴로 찍히거나 빈 네모가 된다. 그런 글자와 그릴 글꼴이 없는 글자 대신 닭발을 새긴다 (어디서나 같은 꼴)
+  if (isSealSyllable(glyph) && glyphDrawable(glyph, font)) {
     const size = S * 0.62;
     g.font = `900 ${size}px ${font}`;
     g.textAlign = 'center';
@@ -1273,24 +1315,103 @@ export function halfPath(g: G2, crack: Float32Array, T: number, half: number): v
   g.closePath();
 }
 
-/** 一 二 三 亖: 붓으로 그은 가로획. 획의 너비는 인장의 0.72 쯤 (작은 인장에서도 숫자로 읽히게) */
-export const NUMERAL_W = 0.72;
-function numeralBars(g: G2, n: number, T: number, color: string, seed: number): void {
-  g.fillStyle = color;
-  const gap = T * (n === 1 ? 0 : n === 2 ? 0.3 : n === 3 ? 0.23 : 0.17);
-  const bh = T * (n >= 3 ? 0.105 : 0.135);
+/**
+ * 一 二 三 亖: 붓으로 그은 가로획 (인장에 흰 글자로 파낸다). 획마다 왼쪽 위에서 비스듬히 눌러 들어온 무거운 머리(기필),
+ * 오른쪽으로 조금 올라가며 가늘어지는 몸, 둥글게 거두는 꼬리. 아래 획일수록 길고 三 의 가운데 획이 가장 짧다.
+ * 인장 가운데를 (0,0) 으로 한 다각형을 out 에 [x0,y0,x1,y1,…] 로 하나씩 채운다 (T = 인장 크기).
+ * 시험이 이 다각형을 그대로 칠해 보고 1280 화면에서 12px 넘게 넓은지 잰다.
+ */
+export function numeralShape(n: number, T: number, seed: number, out: number[][]): void {
+  out.length = 0;
+  const lens = n === 1 ? [0.8] : n === 2 ? [0.66, 0.8] : n === 3 ? [0.66, 0.56, 0.8] : [0.62, 0.54, 0.6, 0.78];
+  const gap = T * (n === 1 ? 0 : n === 2 ? 0.3 : n === 3 ? 0.235 : 0.17);
+  const bh = T * (n === 1 ? 0.17 : n === 2 ? 0.15 : n === 3 ? 0.12 : 0.095);
+  const N = 12;
   for (let b = 0; b < n; b++) {
-    const y = (b - (n - 1) / 2) * gap;
-    // 아래 획이 조금 더 길다
-    const w = T * (NUMERAL_W - 0.06 + (b === n - 1 && n > 1 ? 0.06 : 0) + (hash2(b, seed) - 0.5) * 0.05);
-    g.beginPath();
-    g.moveTo(-w / 2, y - bh * 0.35);
-    g.quadraticCurveTo(0, y - bh * 0.75, w / 2, y - bh * 0.55);
-    g.lineTo(w / 2 + bh * 0.25, y + bh * 0.1);
-    g.quadraticCurveTo(0, y + bh * 0.55, -w / 2, y + bh * 0.6);
+    const w = T * (lens[b]! + (hash2(b, seed) - 0.5) * 0.04);
+    const yc = (b - (n - 1) / 2) * gap;
+    const xL = -w / 2 + T * (hash2(b, seed + 1) - 0.5) * 0.03;
+    const rise = bh * 0.35;
+    // 몸의 굵기 (머리 1.25 → 가운데 0.85 → 꼬리 0.6, 끝은 둥글게)
+    const th = (t: number): number => (t < 0.18 ? 1.25 - (0.4 * t) / 0.18 : t < 0.8 ? 0.85 - 0.12 * ((t - 0.18) / 0.62) : 0.73 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.8) / 0.2, 2))));
+    const pts: number[] = [];
+    // 기필: 왼쪽 위의 뾰족한 어깨에서 시작
+    pts.push(xL - 0.04 * w, yc - 0.78 * bh);
+    for (let k = 1; k <= N; k++) {
+      const t = k / N;
+      const x = xL + w * t;
+      const y = yc - rise * t;
+      pts.push(x, y - 0.5 * bh * th(t) - (t < 0.12 ? 0.18 * bh * (1 - t / 0.12) : 0));
+    }
+    for (let k = N - 1; k >= 1; k--) {
+      const t = k / N;
+      const x = xL + w * t;
+      const y = yc - rise * t;
+      pts.push(x, y + 0.5 * bh * th(t));
+    }
+    // 머리 아래: 눌러 들어온 자리가 비스듬히 잘렸다
+    pts.push(xL + 0.05 * w, yc + 0.62 * bh);
+    pts.push(xL - 0.02 * w, yc + 0.2 * bh);
+    out.push(pts);
+  }
+}
+const numeralPolys: number[][] = [];
+function numeralBars(g: G2, n: number, T: number, color: string, seed: number): void {
+  numeralShape(n, T, seed, numeralPolys);
+  g.fillStyle = color;
+  g.beginPath();
+  for (const p of numeralPolys) {
+    g.moveTo(p[0]!, p[1]!);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i]!, p[i + 1]!);
     g.closePath();
+  }
+  g.fill();
+}
+
+/** 붉은 먹이 덜 묻고 더 묻은 자리 (인장 크기 S) */
+function stampInk(g: G2, S: number, seed: number): void {
+  g.save();
+  g.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = alpha(i % 3 === 0 ? P.paperLit : P.ink, 0.07 + 0.06 * hash2(i, seed + 11));
+    g.beginPath();
+    g.ellipse((hash2(i, seed + 12) - 0.5) * S, (hash2(i, seed + 13) - 0.5) * S, S * (0.1 + 0.2 * hash2(i, seed + 14)), S * (0.06 + 0.12 * hash2(i, seed + 15)), hash2(i, seed + 16) * 3, 0, Math.PI * 2);
     g.fill();
   }
+  g.restore();
+}
+
+/**
+ * 인장의 안쪽 테. 닳아서 군데군데 끊겼다. sides = 끊긴 자리 (변마다 [시작, 끝] 0..1, 시계 방향으로 위·오른쪽·아래·왼쪽)
+ */
+function stampFrame(g: G2, S: number, color: string, lw: number, inset: number, cuts: readonly (readonly [number, number])[]): void {
+  const h = S / 2 - inset;
+  g.strokeStyle = color;
+  g.lineWidth = lw;
+  g.lineCap = 'butt';
+  g.beginPath();
+  const corner = [
+    [-h, -h, h, -h],
+    [h, -h, h, h],
+    [h, h, -h, h],
+    [-h, h, -h, -h],
+  ] as const;
+  for (let k = 0; k < 4; k++) {
+    const [x0, y0, x1, y1] = corner[k]!;
+    const [c0, c1] = cuts[k]!;
+    const at = (t: number): [number, number] => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+    let [ax, ay] = at(0);
+    if (c1 > c0) {
+      const [bx, by] = at(c0);
+      g.moveTo(ax, ay);
+      g.lineTo(bx, by);
+      [ax, ay] = at(c1);
+    }
+    const [ex, ey] = at(1);
+    g.moveTo(ax, ay);
+    g.lineTo(ex, ey);
+  }
+  g.stroke();
 }
 
 function bakeTicks(G: Geo, M: Material, dpr: number, seed: number): { ticks: HTMLCanvasElement[]; broken: HTMLCanvasElement[]; box: number } {
@@ -1306,6 +1427,9 @@ function bakeTicks(G: Geo, M: Material, dpr: number, seed: number): { ticks: HTM
     stampSquare(g, T, seed + i * 17);
     g.fillStyle = M.seal;
     g.fill();
+    // 큰 인장과 같은 손: 먹이 고르지 않게 묻고, 안쪽 테가 닳아 끊겼다
+    stampInk(g, T, seed + 230 + i);
+    stampFrame(g, T, M.sealCut, Math.max(0.55 / dpr, T * 0.045), T * 0.085, TICK_CUTS);
     numeralBars(g, i + 1, T, M.sealCut, seed + i);
     stampWear(g, T, seed + 220 + i, 8);
     ticks.push(c);
@@ -1454,33 +1578,49 @@ function bakeFeathers(M: Material, dpr: number, s: number): { list: HTMLCanvasEl
   return { list, len };
 }
 
-/** 그림자의 김: 길게 늘어진 갈고리 꼴 (날아가는 쪽으로 돌려서 찍는다) */
-function bakeWisp(color: string, dpr: number, s: number): { c: HTMLCanvasElement; w: number; h: number } {
-  const w = 14 * s;
-  const h = 7 * s;
+/**
+ * 그림자의 김: 뭉게뭉게 피어오르는 연기 한 덩이 (오르는 쪽으로 돌려서 찍는다). 머리(오른쪽) 뭉치가 짙고, 뒤로 갈수록 흐리다.
+ * 가는 줄로 그리면 풀잎이나 털처럼 읽힌다: 둥근 뭉치 셋에 짧게 말린 심 하나만 얹는다.
+ * 짙은 심에 흐린 테: 남은 밝은 획 위에서는 검은 김으로, 밤 바닥 위에서는 테로 읽힌다
+ */
+function bakeWisp(core: string, rim: string, dpr: number, s: number): { c: HTMLCanvasElement; w: number; h: number } {
+  const w = 16 * s;
+  const h = 11 * s;
   const [c, g] = canvas(w, h, dpr);
   const far = w + 40;
   g.translate(-far, 0);
-  g.shadowColor = color;
-  g.shadowBlur = h * 0.16 * dpr;
   g.shadowOffsetX = far * dpr;
-  g.strokeStyle = color;
-  g.lineCap = 'round';
-  g.lineWidth = h * 0.3;
+  const lobe = (x: number, y: number, r: number): void => {
+    g.moveTo(x + r, y);
+    g.arc(x, y, r, 0, Math.PI * 2);
+  };
+  g.shadowColor = rim;
+  g.shadowBlur = h * 0.22 * dpr;
+  g.fillStyle = rim;
+  g.globalAlpha = 0.6;
   g.beginPath();
-  // 머리(오른쪽)는 굵고 꼬리(왼쪽)는 말려 가늘어진다
-  g.moveTo(w * 0.86, h * 0.52);
-  g.bezierCurveTo(w * 0.6, h * 0.3, w * 0.42, h * 0.78, w * 0.22, h * 0.55);
-  g.stroke();
-  g.lineWidth = h * 0.16;
-  g.beginPath();
-  g.moveTo(w * 0.24, h * 0.56);
-  g.quadraticCurveTo(w * 0.06, h * 0.3, w * 0.16, h * 0.2);
-  g.stroke();
-  g.fillStyle = color;
-  g.beginPath();
-  g.ellipse(w * 0.8, h * 0.5, h * 0.24, h * 0.2, 0, 0, Math.PI * 2);
+  lobe(w * 0.3, h * 0.56, h * 0.17);
+  lobe(w * 0.5, h * 0.44, h * 0.22);
+  lobe(w * 0.72, h * 0.52, h * 0.26);
   g.fill();
+  g.shadowColor = core;
+  g.shadowBlur = h * 0.14 * dpr;
+  g.globalAlpha = 0.8;
+  g.fillStyle = core;
+  g.beginPath();
+  lobe(w * 0.74, h * 0.5, h * 0.15);
+  lobe(w * 0.56, h * 0.42, h * 0.1);
+  g.fill();
+  // 짧게 말린 심: 머리 뭉치에서 뒤로 한 번 감긴다
+  g.globalAlpha = 0.55;
+  g.strokeStyle = core;
+  g.lineCap = 'round';
+  g.lineWidth = h * 0.11;
+  g.beginPath();
+  g.moveTo(w * 0.7, h * 0.36);
+  g.bezierCurveTo(w * 0.52, h * 0.22, w * 0.4, h * 0.5, w * 0.5, h * 0.62);
+  g.bezierCurveTo(w * 0.56, h * 0.7, w * 0.64, h * 0.6, w * 0.6, h * 0.5);
+  g.stroke();
   return { c, w, h };
 }
 
@@ -1702,7 +1842,7 @@ export class Baker {
         const f = bakeFeathers(M, dpr, G.s);
         B.feathers = f.list;
         B.featherLen = f.len;
-        const w = bakeWisp(M.colors[0]!, dpr, G.s);
+        const w = bakeWisp(M.colors[0]!, M.colors[2]!, dpr, G.s);
         B.wisp = w.c;
         B.wispW = w.w;
         B.wispH = w.h;

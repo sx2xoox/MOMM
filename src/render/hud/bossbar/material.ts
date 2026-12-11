@@ -3,6 +3,7 @@
  * 색은 전부 palette 의 이름 있는 색에서 섞어 만든다. 닭의 것이므로 더운 쪽으로 기울인다 (DESIGN 6장 색의 뜻):
  *  - 서리는 밤손님의 찬 빛(ice·white)을 쓰지 않는다. 재·닭털 흰빛·종이 흰빛의 서리, 테두리는 짙은 돌판(ashDark)이다.
  *  - 금가루는 주울 것의 치자색(gardenia)을 쓰지 않는다. 황토(ochre)에 새벽빛을 올린 금박, 구김은 닭털 녹빛(henRust)이다.
+ * 잃은 자리(ghost)는 남은 획(ink)과 밝기가 GHOST_GAP 넘게 달라야 한다 — 맞은 만큼이 한눈에 읽히게.
  * 먹과 종이는 밝기 차이가 INK_GAP 보다 작으면 먹을 더 짙게(밝은 먹이면 더 밝게) 한다 — 체력이 빈 종이처럼 보이지 않게.
  */
 import type { BossBarSkin } from '@/sim/types';
@@ -93,6 +94,9 @@ function hex(c: string, fallback: string): string {
 
 export const SEAL_RED = mix(P.cinnabar, P.vermilion, 0.28);
 
+/** 잃은 자리와 남은 획의 밝기 차이가 적어도 이만큼 */
+export const GHOST_GAP = 0.12;
+
 /** 먹과 종이의 밝기 차이가 적어도 이만큼 */
 export const INK_GAP = 0.42;
 
@@ -172,14 +176,16 @@ export function materialOf(skin: BossBarSkin): Material {
       hold = 0.46;
       break;
     case 'ink':
-      ghost = inkLight ? mix(ink, paper, 0.35) : mix(ink, P.ink, 0.55);
-      ghostHi = inkLight ? mix(ink, paper, 0.55) : mix(ink, P.ink, 0.25);
-      ghostLo = inkLight ? mix(ink, paper, 0.15) : mix(ink, P.ink, 0.75);
+      // 잃은 자리는 물에 풀린 옅은 먹 (남은 짙은 획과 밝기가 확 달라야 얼마나 맞았는지 읽힌다).
+      // 고인 웅덩이와 흘러내리는 줄기는 짙은 먹 그대로
+      ghost = mix(ink, paper, 0.55);
+      ghostHi = mix(ink, paper, 0.78);
+      ghostLo = inkLight ? mix(ink, paper, 0.1) : mix(ink, P.ink, 0.35);
       char = wetRim;
       hot = wet;
       hot2 = mix(wet, P.ink, 0.4);
       stain = mix(paper, ink, 0.38);
-      p1 = ghost;
+      p1 = ghostLo;
       p2 = wet;
       p3 = mix(ink, P.ink, 0.7);
       crumbleDir = 1;
@@ -188,7 +194,8 @@ export function materialOf(skin: BossBarSkin): Material {
       hold = 0.58;
       break;
     case 'feather':
-      ghost = mix(ink, P.ink, 0.3);
+      // 뽑혀 나간 자리는 솜털빛 (남은 획보다 밝다), 그 위로 깃가지와 깃대
+      ghost = mix(ink, P.henWhite, 0.28);
       ghostHi = mix(ink, P.henWhite, 0.62);
       ghostLo = mix(ink, P.ink, 0.62);
       char = mix(ink, paper, 0.12);
@@ -228,9 +235,10 @@ export function materialOf(skin: BossBarSkin): Material {
       hot = dark ? mix(P.ash, P.ink, 0.2) : mix(P.inkSoft, P.ash, 0.2);
       hot2 = dark ? P.ash : P.ashDark;
       stain = dark ? mix(paper, P.ash, 0.3) : mix(paper, P.ink, 0.22);
-      p1 = dark ? mix(P.ash, P.ink, 0.25) : mix(P.ink, P.ash, 0.18);
+      // 김은 종이보다 짙은 검은 김(p1), 그 둘레의 흐린 테(p3) — 밝은 획 위에서도 밤 바닥 위에서도 읽힌다
+      p1 = dark ? P.black : P.inkSoft;
       p2 = dark ? mix(P.ash, P.paper, 0.2) : P.inkSoft;
-      p3 = dark ? P.ashDark : mix(P.ink, P.ash, 0.4);
+      p3 = dark ? mix(P.ashDark, P.ink, 0.35) : P.ashDark;
       crumbleDir = -1;
       crumbleBias = 0.6;
       crumbleDur = 0.42;

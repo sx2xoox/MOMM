@@ -284,6 +284,21 @@ export function dropOwnedMods(p: SimPlayer, owner: string): void {
   for (const id of p.stats.sourceIds()) if (id.startsWith(prefix)) p.stats.clearMods(id);
   const buffs = p.buffs;
   for (let i = buffs.length - 1; i >= 0; i--) if (buffs[i].id.startsWith(prefix)) buffs.splice(i, 1);
+  // 그 출처가 띄운 머리 위 눈금(ctx.gauge)도 함께 내린다
+  for (const key of Object.keys(p.gauges)) if (key.startsWith(prefix)) delete p.gauges[key];
+}
+
+/** 이 출처(`card:<id>` 꼴)를 지금 쥐고 있는가. 모르는 종류는 쥔 것으로 친다 */
+function holdsOwner(p: SimPlayer, owner: string): boolean {
+  const cut = owner.indexOf(':');
+  if (cut < 0) return true;
+  const kind = owner.slice(0, cut);
+  const id = owner.slice(cut + 1);
+  if (kind === 'card') return p.cards.some((c) => c.defId === id);
+  if (kind === 'skill') return p.skills.some((s) => s.defId === id);
+  if (kind === 'weapon') return p.weapon.defId === id;
+  if (kind === 'set') return p.sets.indexOf(id) >= 0;
+  return true;
 }
 
 /** 잠깐 드는 보정을 전부 푼다 (길목이 바뀔 때 — 시간도 0 부터 다시 센다) */
@@ -631,6 +646,10 @@ export function restoreBuild(
         inst.level = s.level;
         inst.awakened = s.awakened;
       }
+    }
+    // 이제 쥐지 않은 출처의 눈금은 내린다 (쥔 것의 눈금은 그대로 — 저장에서 되살린 값이 있으면 그것을 쓴다)
+    for (const key of Object.keys(p.gauges)) {
+      if (!holdsOwner(p, key.slice(0, Math.max(0, key.indexOf('#'))))) delete p.gauges[key];
     }
   } finally {
     restoring = false;

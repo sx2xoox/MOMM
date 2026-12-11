@@ -240,49 +240,59 @@ const LAST_PHASE = 1;
 /** 긁힌 흙 줄이 하나씩 느는 시각(초) */
 const SCRATCH_AT = [0, 0.3, 0.6] as const;
 
-/** 발 뒤로 긁힌 흙 줄. 세어 볼 수 있게 서로 떨어뜨려 부채꼴로 편다 */
+/** 흙빛: 리그가 흙무더기에 쓰는 색과 같은 집안 */
+const EARTH = baseKit.mix(P.henBrown, P.ink, 0.4);
+const EARTH_LIT = baseKit.mix(P.henBrown, P.ink, 0.12);
+
+/** 발 뒤로 긁힌 흙 줄. 세어 볼 수 있게 서로 떨어뜨려 부채꼴로 편다: 줄마다 파인 골과 끝에 밀려 쌓인 흙 */
 function scratches(g: G, k: DrawKit, f: BodyFrame): void {
   const t = f.t;
   const w = f.w;
-  const furrow = f.tone(P.ashDark);
-  const lip = f.tone(P.ash);
-  const clod = f.tone(P.paperShade);
+  const ink = f.tone(P.ink);
+  const earth = f.tone(EARTH);
+  const lit = f.tone(EARTH_LIT);
   for (let i = 0; i < SCRATCH_AT.length; i++) {
     const age = t - SCRATCH_AT[i]!;
     if (age < 0) continue;
-    // 긁는 순간 줄이 뒤로 쭉 그어진다(0.12초)
-    const grow = smooth(age / 0.12);
-    const y0 = -0.02 + i * 0.045;
-    const x0 = -0.08 - i * 0.03;
-    const len = (0.34 + i * 0.05) * grow;
-    const drop = 0.05 + i * 0.035;
-    const line = [x0, y0, x0 - len * 0.5, y0 + drop * 0.45, x0 - len, y0 + drop];
-    // 파인 골(어두운 흙)과 밀려난 두둑(밝은 흙)
-    k.stroke(g, line, 0.05, 0.012, { color: f.tone(P.ink), seed: f.seed + 40 + i, wobble: 0.3 });
-    k.stroke(g, line, 0.034, 0.008, { color: furrow, seed: f.seed + 40 + i, wobble: 0.3 });
-    const ridge = line.map((v, j) => (j % 2 ? v + 0.022 : v - 0.01));
-    k.stroke(g, ridge, 0.018, 0.004, { color: lip, seed: f.seed + 50 + i, wobble: 0.4 });
+    // 긁는 순간 줄이 뒤로 쭉 그어진다(0.1초)
+    const grow = smooth(age / 0.1);
+    const x0 = -0.2 - i * 0.03;
+    const y0 = -0.035 + i * 0.07;
+    const len = (0.36 + 0.03 * i) * grow;
+    const ex = x0 - len;
+    const ey = y0 + 0.03 + i * 0.025;
+    const mx = (x0 + ex) / 2;
+    const my = (y0 + ey) / 2 + 0.018;
+    // 밀려난 흙 두둑(밝은 흙, 먹 테두리) 위에 파인 골(먹)
+    const ridge = k.ribbon([x0, y0, mx, my, ex, ey], 0.075, 0.03, { profile: 'press', seed: f.seed + 40 + i, wobble: 0.25 });
+    k.group(g, [{ path: ridge, fill: lit, shade: earth, shadeDx: 0, shadeDy: -0.018 }], w * 0.8, ink);
+    k.stroke(g, [x0 - 0.01, y0 + 0.004, mx, my + 0.002, ex + 0.03, ey - 0.002], 0.03, 0.008, { color: ink, seed: f.seed + 44 + i, wobble: 0.3, profile: 'press' });
+    // 골 끝에 밀려 쌓인 흙
+    if (grow > 0.6) {
+      const heap = k.blob([ex - 0.06, ey + 0.016, ex - 0.04, ey - 0.03, ex + 0.0, ey - 0.042, ex + 0.035, ey - 0.018, ex + 0.04, ey + 0.016], 0.5);
+      k.group(g, [{ path: heap, fill: earth, shade: lit, shadeDx: 0.01, shadeDy: 0.02 }], w * 0.8, ink);
+    }
     // 긁힐 때 튄 흙덩이(0.35초 동안 뒤로 날아 떨어진다)
     if (age < 0.35) {
       const u = age / 0.35;
       for (let j = 0; j < 4; j++) {
         const h = k.hash2(i * 7 + j, f.seed);
-        const dx = -(0.14 + 0.26 * h + 0.2 * u) * (0.6 + 0.4 * u);
-        const dy = -0.22 * Math.sin(u * Math.PI) * (0.6 + 0.6 * h) + y0;
-        const r = (0.018 + 0.014 * h) * (1 - 0.5 * u);
-        k.group(g, [{ path: k.circle(x0 + dx, dy, r), fill: j % 2 ? clod : furrow }], w * 0.6, f.tone(P.ink));
+        const dx = -(0.1 + 0.22 * h) * (0.5 + 0.8 * u);
+        const dy = -0.26 * Math.sin(u * Math.PI) * (0.6 + 0.6 * h);
+        const r = (0.02 + 0.014 * h) * (1 - 0.4 * u);
+        k.group(g, [{ path: k.circle(x0 + dx, y0 + dy, r), fill: j % 2 ? lit : earth }], w * 0.6, ink);
       }
     }
   }
 }
 
-/** 벌린 부리 위로 솟는 빛줄 셋. 게이지가 1/3 찰 때마다 하나씩 다 자란다 */
+/** 벌린 부리 위로 솟는 빛줄 셋. 게이지가 1/3 찰 때마다 하나씩 다 자란다. 양 끝이 뾰족한 북 꼴 빛살 */
 function crowRays(g: G, k: DrawKit, f: BodyFrame): void {
   const h = f.a.head;
   const c = f.charge;
   // 부리 끝(머리 좌표)과 부리가 향하는 쪽
-  const [bx, by] = headPt(h, 1.55, -0.1);
-  const dir = h.rot - 0.25;
+  const [bx, by] = headPt(h, 1.5, -0.05);
+  const dir = h.rot - 0.35;
   const rim = f.tone(P.cinnabar);
   const body = f.tone(P.dawn);
   const core = f.tone(P.dawnHot);
@@ -290,10 +300,11 @@ function crowRays(g: G, k: DrawKit, f: BodyFrame): void {
   for (let i = 0; i < 3; i++) {
     const grow = smooth(c * 3 - i);
     if (grow <= 0.01) continue;
-    const ang = dir + (i - 1) * 0.42;
-    const len = (0.2 + 0.08 * (i === 1 ? 1 : 0)) * grow * flick + 0.04;
+    const order = [0, -1, 1][i]!;
+    const ang = dir + order * 0.62;
     const r0 = 0.07;
-    const wide = 0.04 * grow;
+    const len = (0.2 + (order === 0 ? 0.06 : 0)) * (0.35 + 0.65 * grow) * flick;
+    const wide = 0.04 * (0.5 + 0.5 * grow);
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const nx = -sa;
@@ -302,32 +313,33 @@ function crowRays(g: G, k: DrawKit, f: BodyFrame): void {
     const y0 = by + sa * r0;
     const x1 = bx + ca * (r0 + len);
     const y1 = by + sa * (r0 + len);
-    // 끝이 넓어지는 빛살: 부리 쪽은 뾰족하다
-    const wedge = k.poly([x0, y0, x1 + nx * wide, y1 + ny * wide, x1 + ca * 0.02, y1 + sa * 0.02, x1 - nx * wide, y1 - ny * wide]);
-    k.group(g, [{ path: wedge, fill: body }], f.w * 1.1, rim);
-    k.stroke(g, [x0 + ca * 0.02, y0 + sa * 0.02, x1 - ca * 0.01, y1 - sa * 0.01], wide * 0.5, wide * 0.15, { color: core, smooth: false, seed: f.seed + 70 + i, wobble: 0.1 });
+    const mx = lerp(x0, x1, 0.62);
+    const my = lerp(y0, y1, 0.62);
+    const spindle = k.poly([x0, y0, mx + nx * wide, my + ny * wide, x1, y1, mx - nx * wide, my - ny * wide]);
+    k.group(g, [{ path: spindle, fill: body }], f.w * 1.1, rim);
+    k.stroke(g, [lerp(x0, x1, 0.25), lerp(y0, y1, 0.25), lerp(x0, x1, 0.85), lerp(y0, y1, 0.85)], wide * 0.5, wide * 0.15, { color: core, smooth: false, seed: f.seed + 70 + i, wobble: 0.1, profile: 'swell' });
   }
 }
 
-/** 기절했을 때 머리 위에서 도는 빠진 깃 셋 */
+/** 기절했을 때 머리 위에서 도는 빠진 깃 셋. back = 머리 뒤로 돈 것만 */
 function lostFeathers(g: G, k: DrawKit, f: BodyFrame, back: boolean): void {
   const h = f.a.head;
-  const cx = h.x - 0.02;
-  const cy = h.y - h.r * 3.4;
+  const cx = h.x - 0.03;
+  const cy = h.y - h.r * 3.6;
   const spin = f.t * 3.4;
-  const fills = [f.tone(P.henRust), f.tone(P.henBlack), f.tone(P.henRust)];
+  const fills = [P.henRust, P.henBlack, P.henRust];
   for (let i = 0; i < 3; i++) {
     const a = spin + (i * TAU) / 3;
     const front = Math.sin(a) > 0;
     if (front === back) continue;
-    const x = cx + Math.cos(a) * 0.19;
-    const y = cy + Math.sin(a) * 0.05;
+    const x = cx + Math.cos(a) * 0.24;
+    const y = cy + Math.sin(a) * 0.07;
     const tumble = f.t * 5 + i * 2.1;
-    const len = 0.13 * (front ? 1 : 0.85);
-    const path = k.feather(x - Math.cos(tumble) * len * 0.5, y - Math.sin(tumble) * len * 0.3, len, len * 0.36, tumble, 0.4);
-    const fill = fills[i]!;
+    const len = 0.17 * (front ? 1 : 0.82);
+    const path = k.feather(x - Math.cos(tumble) * len * 0.5, y - Math.sin(tumble) * len * 0.3, len, len * 0.38, tumble, 0.4);
+    const fill = f.tone(fills[i]!);
     const edge = k.lum(fill) < 0.05 ? f.tone(P.ash) : f.tone(P.ink);
-    k.group(g, [{ path, fill }], f.w * 0.75, edge);
+    k.group(g, [{ path, fill, shade: f.tone(baseKit.darken(fills[i]!, 0.25)), shadeDx: 0, shadeDy: 0.02 }], f.w * 0.8, edge);
   }
 }
 
@@ -338,7 +350,8 @@ const COMB_SCALE_ROOSTER = 1.75;
 function tallComb(g: G, k: DrawKit, f: BodyFrame): void {
   const h = f.a.head;
   const hs: HeadGeo = { ...h, rot: h.rot * 0.85 };
-  const lift = f.p.comb * COMB_SCALE_ROOSTER * 1.42;
+  // 전조 때 볏이 서는 만큼은 따라가되, 탑처럼 솟지는 않게 누른다
+  const lift = Math.min(f.p.comb, 1.3) * COMB_SCALE_ROOSTER * 1.3;
   const local = CROWN.slice();
   for (let i = 0; i < local.length; i += 2) {
     const up = -0.5 - local[i + 1]!;
@@ -411,5 +424,5 @@ const rig: BossOverlayRig = {
 
 export default rig;
 
-/** 닭 몸 둘레(chickenBounds) 밖으로 더 쓰는 자리: 긁힌 흙 줄이 뒤로 길게 간다 */
-export const reach: OverlayReach = [0.75, 0.05, 0.1, 0.25];
+/** 동작마다의 몸 둘레(chickenBounds(look, anim)) 밖으로 더 쓰는 자리. 긁힌 흙 줄도 새벽 기운 안에 든다 */
+export const reach: OverlayReach = [0, 0, 0, 0];

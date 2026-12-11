@@ -11,9 +11,11 @@ import type { Element, EnemyShootSpec, HitSpec, ProjectileDef, ShootSpec, Team }
 import { ELEMENT_STAT } from './stats';
 import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer, SimProjectile, SimProp } from './internal';
-import { F_PRESCALED, F_RAW, hurtPlayer, playerHit } from './damage';
+import { damageEnemy, F_PRESCALED, F_RAW, hurtPlayer, playerHit } from './damage';
+import type { NetStatus } from './net';
 import { propAt } from './arena';
 import { dropFromProp } from './pickups';
+import { createEnemyZone } from './zones';
 import type { PlayerCtxImpl } from './ctx';
 import type { World } from './world';
 
@@ -306,29 +308,106 @@ export function expireProjectile(w: World, p: SimProjectile, callbacks: boolean)
   }
 }
 
-function damageProp(w: World, prop: SimProp, dmg: number): void {
+function damageProp(w: World, prop: SimProp, dmg: number, slot: number): void {
   if (!prop.destructible || prop.dead) return;
   prop.shake = 1;
   if (!w.isHost) {
     if (w.outbox.enabled) {
-      w.outbox.hits.push({ enemyId: prop.id, damage: dmg, element: 'phys', crit: false, kx: 0, ky: 0, statuses: null, slot: -1, source: ENV_SOURCE });
+      w.outbox.hits.push({ enemyId: prop.id, damage: dmg, element: 'phys', crit: false, kx: 0, ky: 0, statuses: null, slot, source: ENV_SOURCE });
     }
     return;
   }
-  hitProp(w, prop, dmg);
+  hitProp(w, prop, dmg, slot);
 }
 
-/** 부서지는 소품에 피해 (방장). 다 닳으면 부서지며 물건을 떨어뜨린다 */
-export function hitProp(w: World, prop: SimProp, dmg: number): void {
+/** 터지는 소품이 밤손님에게 주는 전조 시간 */
+export const PROP_BURST_WARN = 0.45;
+const PROP_BURST_PUSH = 160;
+const propStatus: NetStatus[] = [];
+
+/**
+ * 부서지는 소품에 피해 (방장). 다 닳으면 부서지며 물건을 떨어뜨리고, burst 면 터지고, onBreak 를 부른다.
+ * slot = 부순 밤손님(모르면 -1). 터져서 쓰러진 닭은 그 밤손님이 잡은 것으로 친다.
+ */
+export function hitProp(w: World, prop: SimProp, dmg: number, slot = -1): void {
   if (!prop.destructible || prop.dead) return;
   prop.shake = 1;
   prop.hp -= dmg;
   if (prop.hp > 0) return;
   prop.hp = 0;
   prop.dead = true;
+  w.breakables--;
   w.emitShared('propBreak', prop.x, prop.y, undefined, prop.r / 16, undefined, prop.id);
   if (w.outbox.enabled) w.outbox.propBreaks.push(prop.id);
   dropFromProp(w, prop);
+  const def = prop.def;
+  if (def.burst !== undefined) burstProp(w, prop, slot);
+  if (def.onBreak !== undefined) def.onBreak(prop, w.ectx);
+}
+
+/** 소품이 터진다: 닭은 곧바로, 밤손님은 전조 원 뒤에. 곁의 부서지는 소품도 함께 맞는다(연쇄) */
+function burstProp(w: World, prop: SimProp, slot: number): void {
+  const b = prop.def.burst!;
+  const x = prop.x;
+  const y = prop.y;
+  const r = b.radius;
+  w.emitShared('explode', x, y, undefined, r);
+  w.emitShared('shake', x, y, undefined, Math.min(0.6, r / 240));
+  // 밤손님: 0.45초 전조 원이 차오른 뒤 한 번 (길목 위협 배율은 createEnemyZone 이 곱한다)
+  if (b.playerDamage > 0) {
+    createEnemyZone(w, null, { x, y, shape: { kind: 'circle', r }, visual: 'telegraph', delay: PROP_BURST_WARN, duration: 0, damage: b.playerDamage }, true);
+  }
+  // 닭: 곧바로. 스탯은 붙지 않고 길목의 닭 체력 배율만 곱한다
+  const dmg = b.enemyDamage * w.hpMul;
+  const list = b.status;
+  let ns = 0;
+  if (list !== undefined) {
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (a.chance !== undefined && a.chance < 1 && !w.rng.chance(a.chance)) continue;
+      let o = propStatus[ns];
+      if (o === undefined) o = propStatus[ns] = { id: a.id, power: 0, duration: 0, stacks: 0 };
+      o.id = a.id;
+      o.power = a.power;
+      o.duration = a.duration;
+      o.stacks = a.stacks ?? 0;
+      ns++;
+    }
+  }
+  if (dmg > 0 || ns > 0) {
+    const src = { kind: 'env' as const, id: prop.defId };
+    const from = w.fromScratch;
+    const el = b.element ?? 'phys';
+    const enemies = w.acquireList();
+    const n = w.grid.query(x, y, r, enemies);
+    for (let i = 0; i < n; i++) {
+      const e = enemies[i];
+      if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy);
+      const kx = d > 1e-3 ? (dx / d) * PROP_BURST_PUSH : 0;
+      const ky = d > 1e-3 ? (dy / d) * PROP_BURST_PUSH : 0;
+      from.x = x;
+      from.y = y;
+      from.dir = d > 1e-3 ? Math.atan2(dy, dx) : 0;
+      damageEnemy(w, e, dmg, slot, src, el, false, kx, ky, ns > 0 ? propStatus : null, ns, false, from);
+    }
+    w.releaseList();
+  }
+  // 곁의 부서지는 소품 (기름통 옆 기름통)
+  if (b.enemyDamage > 0 && w.breakables > 0) {
+    const props = w.props;
+    for (let i = 0; i < props.length; i++) {
+      const o = props[i];
+      if (o === prop || !o.destructible || o.dead) continue;
+      const dx = o.x - x;
+      const dy = o.y - y;
+      const rr = r + o.r;
+      if (dx * dx + dy * dy <= rr * rr) hitProp(w, o, b.enemyDamage, slot);
+    }
+  }
+  if (b.zone !== undefined) createEnemyZone(w, null, { ...b.zone, x, y });
 }
 
 function nearestPlayer(w: World, x: number, y: number, range: number): SimPlayer | null {
@@ -566,11 +645,11 @@ function hitWalls(w: World, p: SimProjectile, rehit: number): void {
     if (p.team === 0 && p.auth && p.hitIds.indexOf(prop.id) < 0) {
       p.hitIds.push(prop.id);
       p.hitAt.push(p.age);
-      damageProp(w, prop, p.damage);
+      damageProp(w, prop, p.damage, p.ctx !== null ? p.ctx.player.slot : -1);
     }
     return;
   }
-  if (p.team === 0 && p.auth) damageProp(w, prop, p.damage);
+  if (p.team === 0 && p.auth) damageProp(w, prop, p.damage, p.ctx !== null ? p.ctx.player.slot : -1);
   let dx = p.x - prop.x;
   let dy = p.y - prop.y;
   if (prop.rect) {

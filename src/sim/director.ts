@@ -86,14 +86,21 @@ function eligible(w: World): SpawnEntry[] {
   return biome.spawns.filter((s) => (s.nodes === undefined || (node >= s.nodes[0] && node <= s.nodes[1])) && Enemies.has(s.enemy));
 }
 
+/** 무리 한 줄: 어떤 닭을 몇 마리. heir = 졸개 가운데 첫 마리를 서열 1(다음 대장감)에 세운다 */
+export interface FlockMember {
+  enemy: string;
+  count: number;
+  heir?: boolean;
+}
+
 /**
  * 예산 안에서 무리 하나를 짠다. 첫 항목이 대장이다.
  * 대장 감 하나(가장 비싼 것이 예산의 6할을 넘지 않게)와 졸개 한두 종류로 채운다.
  */
-export function composeFlock(w: World, budget: number, withLeader = true): Array<{ enemy: string; count: number }> {
+export function composeFlock(w: World, budget: number, withLeader = true): FlockMember[] {
   const rng = w.rng;
   const all = eligible(w);
-  const out: Array<{ enemy: string; count: number }> = [];
+  const out: FlockMember[] = [];
   if (all.length === 0) return out;
   let left = Math.max(1, budget);
   if (withLeader) {
@@ -125,8 +132,10 @@ export function composeFlock(w: World, budget: number, withLeader = true): Array
     const share = k === kinds - 1 ? left : left * rng.range(0.45, 0.7);
     const count = Math.min(room, Math.max(1, Math.floor(share / pick.cost)));
     const same = out.find((o) => o.enemy === pick.enemy);
-    if (same) same.count += count;
-    else out.push({ enemy: pick.enemy, count });
+    if (same) {
+      same.count += count;
+      if (pick.rank === 'heir') same.heir = true;
+    } else out.push(pick.rank === 'heir' ? { enemy: pick.enemy, count, heir: true } : { enemy: pick.enemy, count });
     left -= count * pick.cost;
     room -= count;
   }
@@ -195,7 +204,7 @@ export function findSpawnPoint(w: World, minDist = SPAWN_MIN_DIST, avoid?: Reado
  */
 export function spawnFlock(
   w: World,
-  members: ReadonlyArray<{ enemy: string; count: number }>,
+  members: ReadonlyArray<FlockMember>,
   cx: number,
   cy: number,
   tracked: boolean,
@@ -203,6 +212,7 @@ export function spawnFlock(
   if (members.length === 0) return null;
   const f = newFlock(w);
   let i = 0;
+  let heirAt = -1;
   const rng = w.rng;
   const turn = rng.angle();
   for (const m of members) {
@@ -213,6 +223,7 @@ export function spawnFlock(
       const e = spawnEnemy(w, m.enemy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, { spawnT: Math.min(1.4, 0.6 + i * 0.03) });
       if (e === null) break;
       joinFlock(f, e);
+      if (m.heir === true && heirAt < 0 && i > 0) heirAt = i;
       i++;
     }
   }
@@ -220,12 +231,29 @@ export function spawnFlock(
     w.flocks.pop();
     return null;
   }
+  if (heirAt > 1) raiseHeir(f, heirAt);
   const head = f.members[0];
   if (head.def.noLeader !== true) head.leader = true;
   if (tracked && w.director !== null) w.director.mine.add(f);
   // 무리와 서열이 정해졌으니 다른 기기에 보낼 편지를 고쳐 쓴다
   if (w.outbox.enabled) for (const m of f.members) announceSpawn(w, m);
   return f;
+}
+
+/** 무리의 at 번째 닭을 서열 1(대장 바로 아래)로 올린다. 자리도 맞바꿔 대장 곁에 선다 */
+function raiseHeir(f: Flock, at: number): void {
+  const ms = f.members;
+  const h = ms[at];
+  const o = ms[1];
+  const hx = h.x;
+  const hy = h.y;
+  h.x = h.px = o.x;
+  h.y = h.py = o.y;
+  o.x = o.px = hx;
+  o.y = o.py = hy;
+  ms.splice(at, 1);
+  ms.splice(1, 0, h);
+  for (let k = 0; k < ms.length; k++) ms[k].rank = k;
 }
 
 function sendFlock(w: World, budget: number, tracked: boolean): number {
@@ -360,8 +388,8 @@ function clear(w: World): void {
     if (e.dead || (e.bossRun !== null && e.bossRun.dying)) continue;
     // 울던 닭은 울음을 놓는다 (달아나는 닭 머리 위에 게이지가 남지 않게)
     if (e.crowing) endCrow(e);
-    if (e.spawnT > 0) {
-      // 아직 등장하는 중(알, 막 불려 온 닭): 이긴 뒤에 뒤늦게 나오지 않게 그 자리에서 걷는다
+    if (e.spawnT > 0 || e.hatchId !== null) {
+      // 아직 등장하는 중(막 불려 온 닭)이거나 깨지 않은 알: 이긴 뒤에 뒤늦게 나오지 않게 그 자리에서 걷는다
       vanishEnemy(w, e);
       continue;
     }

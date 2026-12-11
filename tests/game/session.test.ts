@@ -96,6 +96,11 @@ describe('판을 열고 지도에 선다', () => {
   it('새 판은 지도에서 시작하고, 지도·숫자 신호가 선다', () => {
     const s = start();
     expect(screen.value).toBe('run');
+    // 콘텐츠에 판 첫머리 이야기가 있으면 그것부터 뜬다. 다 읽으면 지도
+    for (let i = 0; i < 4 && S.story.value; i++) {
+      expect(S.phase.value).toBe('story');
+      expect(session.ackStory()).toBe(true);
+    }
     expect(S.phase.value).toBe('map');
     const m = S.map.value!;
     expect(m.act).toBe(1);
@@ -130,7 +135,8 @@ describe('한 경을 끝까지', () => {
     let hudInFight = 0;
     let lastHud = S.hudTick.value;
     const arena = { combat: 0, reward: 0, map: 0, other: 0 };
-    for (let i = 0; i < 60 * 60 * 40 && s.run.act === 1 && S.phase.value !== 'ended'; i++) {
+    // 둘째 경의 지도에 설 때까지 (경 첫머리 이야기가 있으면 그것도 읽는다)
+    for (let i = 0; i < 60 * 60 * 40 && !(s.run.act === 2 && S.phase.value === 'map') && S.phase.value !== 'ended'; i++) {
       seenPhases.add(S.phase.value!);
       // 싸움터는 싸움과 그 직후의 보상 고르기 동안만 그린다
       const ph = S.phase.value;

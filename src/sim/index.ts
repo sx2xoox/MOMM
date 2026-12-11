@@ -45,6 +45,10 @@ export type {
   NetStrike,
   NetZone,
 } from './net';
-export { MIN_WINDUP } from './enemies';
+export { MIN_WINDUP, SCRIPT_CAP } from './enemies';
+/** 기절 틈의 길이(초): 화면이 e.lockImmune / LOCK_IMMUNE 로 남은 몫을 그린다. 부축·되살아나기의 체력 몫 */
+export { LOCK_IMMUNE, REVIVE_SHARE } from './damage';
+export { ENTER_MAX, PATTERN_MAX } from './boss';
+export { PROP_BURST_WARN } from './projectiles';
 export { MIN_ENEMY_ZONE_DELAY } from './zones';
 export { PROMOTE_DELAY } from './flocks';

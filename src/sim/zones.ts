@@ -276,7 +276,7 @@ function applyToEnemies(w: World, z: SimZone, field: boolean): void {
     const props = w.props;
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
-      if (p.destructible && !p.dead && inZone(z, p.x, p.y, p.r)) hitProp(w, p, z.damage);
+      if (p.destructible && !p.dead && inZone(z, p.x, p.y, p.r)) hitProp(w, p, z.damage, pl.slot);
     }
   }
 }

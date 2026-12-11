@@ -267,7 +267,7 @@ describe('재주', () => {
 });
 
 describe('부축', () => {
-  it('쓰러진 동료 곁에 3초 서 있으면 30% 체력으로 일어난다', () => {
+  it('쓰러진 동료 곁에 3초 서 있으면 50% 체력으로 일어난다', () => {
     const { world, log } = simWorld({ players: 2 });
     const [a, b] = world.players;
     hurtPlayer(world, b, 9999, -1, null, b.x, b.y, null, true);
@@ -292,7 +292,7 @@ describe('부축', () => {
     const took = runTicks(world, 200, undefined, () => !b.downed);
     expect(took).toBeLessThan(180);
     expect(b.downed).toBe(false);
-    expect(b.hp).toBe(30);
+    expect(b.hp).toBe(50);
     expect(b.iframes).toBe(2);
     expect(countFx(world, 'revive')).toBe(1);
   });

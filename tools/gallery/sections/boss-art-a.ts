@@ -277,79 +277,68 @@ function night(s: Stage, light: boolean): void {
   g.fill();
 }
 
-/** 단계표(제 크기): 단계마다 가만히 · 공격 자세를 양쪽으로, 아래에 신호 동작들 */
-function mountSheet(host: HTMLElement, sheet: BossSheet, dpr: number, bounds: boolean): (t: number) => void {
-  const look = BOSS_LOOKS[sheet.id];
-  const rig = bossOverlays[sheet.id];
-  const z = look.size;
-  const cellW = Math.round(z * 1.85);
-  const rowH = Math.round(z * 1.75);
-  const cols = 4;
-  const sigCols = Math.max(sheet.signals.length, 1);
-  const w = Math.max(cols * cellW, Math.min(sigCols, 8) * cellW) + 20;
-  const sigRows = Math.ceil(sigCols / 8);
-  const h = sheet.phases * rowH + sigRows * rowH + 34;
-  const s = makeStage(host, w, h, dpr);
-  cap(s, `${sheet.name} · 제 크기`, 8, 4, 'head');
-  const heads = ['가만히 →', '가만히 ←', `${sheet.attack.label} →`, `${sheet.attack.label} ←`];
-  heads.forEach((label, i) => cap(s, label, i * cellW + cellW / 2, 22, 'dim center'));
-  for (let p = 0; p < sheet.phases; p++) cap(s, `단계 ${p}`, 6, 34 + p * rowH + 4, 'dim');
-  sheet.signals.forEach((sig, i) => {
-    const col = i % 8;
-    const row = Math.floor(i / 8);
-    cap(s, sig.label, col * cellW + cellW / 2, 34 + (sheet.phases + row) * rowH + 4, 'dim center');
+interface Cell {
+  shot: Shot;
+  facing: 1 | -1;
+  phase: number;
+  label?: string;
+}
+
+/** 칸 크기: 몸과 덧그림이 들어갈 만큼(기운의 햇살 끝은 옆 칸으로 조금 넘어가도 둔다) */
+function cellOf(look: ChickenLook, zoom: number): { w: number; up: number; down: number } {
+  const z = look.size * zoom;
+  const wide = look.body === 'fat' || look.body === 'egg' ? 1.75 : 2.05;
+  return { w: Math.ceil(z * wide), up: Math.ceil(z * 1.62) + 16, down: Math.ceil(z * 0.36) };
+}
+
+/** 칸을 줄지어 세운 판. rows = 줄마다 [이름, 칸들] */
+function mountGrid(host: HTMLElement, title: string, look: ChickenLook, rig: BossOverlayRig | undefined, rows: [string, Cell[]][], dpr: number, zoom: number, bounds: boolean): (t: number) => void {
+  const c = cellOf(look, zoom);
+  const cols = Math.max(...rows.map(([, cells]) => cells.length));
+  const rowH = c.up + c.down;
+  const s = makeStage(host, cols * c.w + 20, rows.length * rowH + 24, dpr);
+  cap(s, title, 8, 4, 'head');
+  rows.forEach(([name, cells], r) => {
+    cap(s, name, 8, 24 + r * rowH + 2, 'dim');
+    cells.forEach((cell, i) => {
+      if (cell.label) cap(s, cell.label, 20 + i * c.w + c.w / 2, 24 + r * rowH + 2, 'dim center');
+    });
   });
-  const idle: Shot = { label: '가만히', anim: 'idle' };
   return (t) => {
     night(s, false);
-    const { g } = s;
-    for (let p = 0; p < sheet.phases; p++) {
-      const feet = (34 + (p + 1) * rowH - z * 0.28) * dpr;
-      const shots: [Shot, 1 | -1][] = [
-        [idle, 1],
-        [idle, -1],
-        [sheet.attack, 1],
-        [sheet.attack, -1],
-      ];
-      shots.forEach(([shot, facing], i) => drawBoss(g, look, rig, shot, t, p, (i * cellW + cellW / 2) * dpr, feet, dpr, facing, bounds));
-    }
-    sheet.signals.forEach((sig, i) => {
-      const col = i % 8;
-      const row = Math.floor(i / 8);
-      const feet = (34 + (sheet.phases + row + 1) * rowH - z * 0.28) * dpr;
-      drawBoss(g, look, rig, sig, t, sig.phase ?? sheet.phases - 1, (col * cellW + cellW / 2) * dpr, feet, dpr, i % 2 ? -1 : 1, bounds);
+    rows.forEach(([, cells], r) => {
+      const feet = (24 + r * rowH + c.up) * dpr;
+      cells.forEach((cell, i) => drawBoss(s.g, look, rig, cell.shot, t, cell.phase, (20 + i * c.w + c.w / 2) * dpr, feet, zoom * dpr, cell.facing, bounds));
     });
   };
 }
 
-/** 세 배: 단계마다 가만히 · 공격 자세, 양쪽 */
-function mountBig(host: HTMLElement, sheet: BossSheet, dpr: number, bounds: boolean): (t: number) => void {
-  const look = BOSS_LOOKS[sheet.id];
-  const rig = bossOverlays[sheet.id];
-  const Z = 3;
-  const z = look.size * Z;
-  const cellW = Math.round(z * 1.5);
-  const rowH = Math.round(z * 1.6);
-  const w = 4 * cellW;
-  const h = sheet.phases * rowH + 30;
-  const s = makeStage(host, w, h, dpr);
-  cap(s, `${sheet.name} · 세 배`, 8, 4, 'head');
-  for (let p = 0; p < sheet.phases; p++) cap(s, `단계 ${p}`, 8, 30 + p * rowH + 4, 'dim');
+/** 단계마다 가만히 · 공격 자세를 양쪽으로 */
+function phaseRows(sheet: BossSheet): [string, Cell[]][] {
   const idle: Shot = { label: '가만히', anim: 'idle' };
-  return (t) => {
-    night(s, false);
-    const { g } = s;
-    for (let p = 0; p < sheet.phases; p++) {
-      const feet = (30 + (p + 1) * rowH - z * 0.25) * dpr;
-      const shots: [Shot, 1 | -1][] = [
-        [idle, 1],
-        [sheet.attack, -1],
-        [idle, -1],
-        [sheet.attack, 1],
-      ];
-      shots.forEach(([shot, facing], i) => drawBoss(g, look, rig, shot, t, p, (i * cellW + cellW / 2) * dpr, feet, Z * dpr, facing, bounds));
-    }
-  };
+  const rows: [string, Cell[]][] = [];
+  for (let p = 0; p < sheet.phases; p++) {
+    rows.push([
+      `단계 ${p}`,
+      [
+        { shot: idle, facing: 1, phase: p, label: p === 0 ? '가만히 →' : undefined },
+        { shot: idle, facing: -1, phase: p, label: p === 0 ? '가만히 ←' : undefined },
+        { shot: sheet.attack, facing: 1, phase: p, label: p === 0 ? `${sheet.attack.label} →` : undefined },
+        { shot: sheet.attack, facing: -1, phase: p, label: p === 0 ? `${sheet.attack.label} ←` : undefined },
+      ],
+    ]);
+  }
+  return rows;
+}
+
+/** 덧그림이 신호로 쓰는 동작들 */
+function signalRows(sheet: BossSheet, perRow: number): [string, Cell[]][] {
+  const rows: [string, Cell[]][] = [];
+  sheet.signals.forEach((sig, i) => {
+    if (i % perRow === 0) rows.push(['신호', []]);
+    rows[rows.length - 1]![1].push({ shot: sig, facing: i % 2 ? -1 : 1, phase: sig.phase ?? sheet.phases - 1, label: sig.label });
+  });
+  return rows;
 }
 
 interface Extra {
@@ -424,10 +413,16 @@ export const section: GallerySection = {
     const phaseQ = env.query.has('phase') ? Number(env.query.get('phase')) : null;
     const bank = createSpriteBank(env.dpr);
     const painters: ((t: number) => void)[] = [];
+    const zoom = env.query.has('zoom') ? Number(env.query.get('zoom')) : 1;
     for (const sheet of SHEETS) {
       if (only && only !== sheet.id) continue;
-      if (!view || view === 'sheet') painters.push(mountSheet(host, sheet, env.dpr, bounds));
-      if (!view || view === 'big') painters.push(mountBig(host, sheet, env.dpr, bounds));
+      const look = BOSS_LOOKS[sheet.id];
+      const rig = bossOverlays[sheet.id];
+      if (!view || view === 'sheet') {
+        const rows = [...phaseRows(sheet), ...signalRows(sheet, zoom > 1.5 ? 4 : 8)];
+        painters.push(mountGrid(host, `${sheet.name} · ${zoom === 1 ? '제 크기' : `${zoom} 배`}`, look, rig, rows, env.dpr, zoom, bounds));
+      }
+      if (!view || view === 'big') painters.push(mountGrid(host, `${sheet.name} · 세 배`, look, rig, phaseRows(sheet), env.dpr, 3, bounds));
       if (!view || view === 'crowd') painters.push(mountCrowd(host, sheet, env.dpr, bank, phaseQ));
     }
     return (t) => {

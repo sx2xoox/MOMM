@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { P } from '@/render/palette';
-import { NUMERAL_W } from '@/render/hud/bossbar/bake';
+import { isSealSyllable, numeralShape, strokeBox } from '@/render/hud/bossbar/bake';
 import { emptyGeo, layoutGeo } from '@/render/hud/bossbar/geo';
-import { C, materialOf } from '@/render/hud/bossbar/material';
+import { C, GHOST_GAP, lumOf, materialOf } from '@/render/hud/bossbar/material';
 import { K, Parts } from '@/render/hud/bossbar/parts';
 import { SKINS } from '../../tools/bossbar-demo/boss';
 
@@ -107,21 +107,112 @@ describe('bossbar material: 서리와 금박의 빛깔', () => {
   });
 });
 
+/** 다각형들(짝홀 규칙)을 1px 칸에 4×4 로 찍어 칸마다 덮인 몫을 센다. 칸 (i, j) 의 가운데 = (x0 + i + 0.5, y0 + j + 0.5) */
+function coverage(polys: number[][], x0: number, y0: number, W: number, H: number): Float32Array {
+  const cov = new Float32Array(W * H);
+  const inside = (x: number, y: number): boolean => {
+    let c = false;
+    for (const p of polys) {
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const xi = p[i]!;
+        const yi = p[i + 1]!;
+        const xj = p[j]!;
+        const yj = p[j + 1]!;
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+    }
+    return c;
+  };
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      let n = 0;
+      for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) if (inside(x0 + i + (sx + 0.5) / 4, y0 + j + (sy + 0.5) / 4)) n++;
+      cov[j * W + i] = n / 16;
+    }
+  }
+  return cov;
+}
+
 describe('bossbar geo: 단계 숫자', () => {
-  it('1280 화면의 칸(60u)에서 숫자 획 묶음이 12px 넘게 넓다', () => {
+  it('1280 화면(60u)에서 칠해 본 숫자 획(一 二 三)이 12px 넘게 넓고, 획끼리 붙지 않는다', () => {
     for (const [w, h] of [
       [589, 60],
       [860, 90],
     ] as const) {
       const G = emptyGeo();
       layoutGeo(G, { x: 0, y: 0, w, h });
-      expect(G.tickSize).toBeGreaterThanOrEqual(17);
-      expect(G.tickSize * NUMERAL_W).toBeGreaterThanOrEqual(12);
+      const T = G.tickSize;
+      expect(T).toBeGreaterThanOrEqual(17);
+      const polys: number[][] = [];
+      for (let n = 1; n <= 3; n++) {
+        numeralShape(n, T, 4000 + n, polys);
+        expect(polys).toHaveLength(n);
+        const R = Math.ceil(T / 2) + 1;
+        const N = R * 2;
+        const cov = coverage(polys, -R, -R, N, N);
+        // 반 넘게 덮인 칸이 있는 열의 폭 (닳아 흐린 끝은 세지 않는다)
+        let lo = N;
+        let hi = -1;
+        for (let i = 0; i < N; i++) {
+          let m = 0;
+          for (let j = 0; j < N; j++) m = Math.max(m, cov[j * N + i]!);
+          if (m >= 0.5) {
+            lo = Math.min(lo, i);
+            hi = Math.max(hi, i);
+          }
+        }
+        expect(hi - lo + 1).toBeGreaterThanOrEqual(12);
+        // 획이 인장 안에 든다 (테 안쪽)
+        expect(hi - lo + 1).toBeLessThanOrEqual(Math.ceil(T * 0.86));
+        // 가운데 열을 위에서 아래로: 획이 n 개로 갈린다 (사이에 비어 있는 칸이 있다)
+        let runs = 0;
+        let on = false;
+        const mid = Math.round(N / 2);
+        for (let j = 0; j < N; j++) {
+          const c = cov[j * N + mid]! >= 0.5;
+          if (c && !on) runs++;
+          on = c;
+        }
+        expect(runs).toBe(n);
+      }
+    }
+  });
+});
+
+describe('bossbar material: 잃은 자리', () => {
+  it('시연장의 여섯 가장자리 모두, 잃은 자리가 남은 획과 밝기로 또렷이 갈린다', () => {
+    for (const k of SKINS) {
+      const M = materialOf(k.skin);
+      expect(Math.abs(lumOf(M.ghost) - lumOf(M.ink)), k.skin.edge).toBeGreaterThan(GHOST_GAP);
+    }
+  });
+});
+
+describe('bossbar bake: 획 그림의 자리', () => {
+  it('획 그림의 왼쪽 위가 기기 픽셀에 맞고, 획 자리는 그림 안에 든다', () => {
+    const G = emptyGeo();
+    for (const [w, h] of [[589, 60], [860, 90], [480.5, 47.3]] as const) {
+      layoutGeo(G, { x: 346.25, y: 16.5, w, h });
+      for (const dpr of [1, 1.25, 1.5, 2]) {
+        const sh = { padL: 0.7 * G.sh, padR: 1.35 * G.sh, padY: 0.55 * G.sh };
+        const b = strokeBox(G, sh, dpr);
+        for (const v of [b.x, b.y, b.W, b.Hc]) expect(Math.abs(v * dpr - Math.round(v * dpr))).toBeLessThan(1e-6);
+        expect(b.x + b.ox).toBeCloseTo(G.sx0, 9);
+        expect(b.y + b.oy).toBeCloseTo(G.sy, 9);
+        expect(b.ox).toBeGreaterThanOrEqual(sh.padL - 1e-9);
+        expect(b.W).toBeGreaterThanOrEqual(b.ox + G.L + sh.padR - 1e-9);
+        expect(b.Hc).toBeGreaterThanOrEqual(b.oy + G.sh + sh.padY - 1e-9);
+      }
     }
   });
 });
 
 describe('bossbar 인장 글자', () => {
+  it('한글 한 음절만 새긴다 (한자·두 글자·빈 글은 어느 컴퓨터에서나 닭발)', () => {
+    for (const ok of ['새', '닭', '가', '힣']) expect(isSealSyllable(ok)).toBe(true);
+    for (const no of ['曉', '鷄', '令', 'ㄱ', '새벽', '', 'A']) expect(isSealSyllable(no)).toBe(false);
+  });
+
   const manifest = JSON.parse(readFileSync(path.resolve(__dirname, '../../public/fonts/manifest.json'), 'utf8')) as {
     chars: string;
     faces: { file: string; missing: string }[];

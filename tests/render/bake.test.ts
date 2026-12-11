@@ -190,8 +190,8 @@ describe('그림이 차지하는 자리', () => {
 });
 
 describe('목록', () => {
-  it('탄 22가지 · 장신구 24가지 · 기운 7가지가 빠짐없이 있다', () => {
-    expect(new Set(BULLET_SHAPES).size).toBe(22);
+  it('탄 23가지 · 장신구 24가지 · 기운 7가지가 빠짐없이 있다', () => {
+    expect(new Set(BULLET_SHAPES).size).toBe(23);
     expect(new Set(EXTRA_KINDS).size).toBe(24);
     expect(new Set(AURA_KINDS).size).toBe(7);
   });

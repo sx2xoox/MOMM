@@ -325,23 +325,62 @@ describe('공격 기본형', () => {
     expect(e.dead).toBe(true);
   });
 
-  it('lay: 알을 낳고, hatch 초 뒤에 깨어난다', () => {
+  it('lay: 맞힐 수 있는 알을 낳고, 버티면 hatch 초 뒤에 깨어난다', () => {
     const { world } = simWorld();
     const e = spawnTestEnemy(world, 't.layer', 500, 300);
     untilWindup(world, e);
-    runTicks(world, 30);
+    runTicks(world, 40);
     const egg = world.enemies.find((o) => sim(o).summonerId === e.id)!;
     expect(egg.defId).toBe('t.chick');
-    expect(egg.spawnT).toBeGreaterThan(0.8);
-    // 깨기 전에는 맞지 않는다
-    playerCtx(world.players[0]).hit(egg, { damage: 99 });
-    expect(egg.hp).toBe(5);
-    runTicks(world, 60);
+    expect(sim(egg).hatchId).toBe('t.chick');
+    expect(egg.def.look.body).toBe('egg');
+    expect(egg.def.touch).toBe(0);
+    // 알은 금방 맞을 수 있게 된다 (예전처럼 깨기까지 숨어 있지 않다)
     expect(egg.spawnT).toBe(0);
-    holdStill(egg);
-    runTicks(world, 500);
-    const brood = world.enemies.filter((o) => sim(o).summonerId === e.id);
-    expect(brood.length).toBe(2);
+    expect(egg.maxHp).toBeCloseTo(5 * 0.3);
+    expect(sim(egg).hatchT).toBeGreaterThan(0.4);
+    runTicks(world, 200, undefined, () => egg.dead);
+    expect(egg.dead).toBe(true);
+    const chick = world.enemies.find((o) => !o.dead && sim(o).summonerId === e.id && sim(o).hatchId === null)!;
+    expect(chick).toBeDefined();
+    expect(chick.def.look.body).not.toBe('egg');
+    expect(chick.maxHp).toBe(5);
+    // 깨어날 때는 처치가 아니다: 보상·처치 연출 없이 껍질만 흩어진다
+    expect(countFx(world, 'shell')).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lay: 알을 깨면 보상 없이 껍질만 남고, 처치 기록에 egg 표시가 붙는다', () => {
+    const { world, log } = simWorld();
+    const e = spawnTestEnemy(world, 't.layer', 500, 300);
+    untilWindup(world, e);
+    runTicks(world, 40);
+    const egg = world.enemies.find((o) => sim(o).summonerId === e.id)!;
+    const kills = countFx(world, 'kill');
+    const pickups = world.pickups.length;
+    playerCtx(world.players[0]).hit(egg, { damage: 99 });
+    runTicks(world, 1);
+    expect(egg.dead).toBe(true);
+    expect(countFx(world, 'kill')).toBe(kills);
+    expect(countFx(world, 'shell')).toBe(1);
+    expect(world.pickups.length).toBe(pickups);
+    const ev = log.kills.find((k) => k.enemyId === egg.id)!;
+    expect(ev.egg).toBe(true);
+    // 깨진 알에서는 닭이 나오지 않는다
+    runTicks(world, 120);
+    expect(world.enemies.filter((o) => !o.dead && sim(o).summonerId === e.id && sim(o).hatchId === null).length).toBe(0);
+  });
+
+  it('lay: 기절한 알은 깨어나는 시계가 멈춘다', () => {
+    const { world } = simWorld();
+    const e = spawnTestEnemy(world, 't.layer', 500, 300);
+    untilWindup(world, e);
+    runTicks(world, 40);
+    holdStill(e);
+    const egg = sim(world.enemies.find((o) => sim(o).summonerId === e.id)!);
+    const t0 = egg.hatchT;
+    applyStatus(world, egg, 'stun', 1, 0.5, 0, -1);
+    runTicks(world, 20);
+    expect(egg.hatchT).toBeCloseTo(t0, 5);
   });
 
   it('burst: 달라붙어 터지고 제 몸도 사라진다', () => {

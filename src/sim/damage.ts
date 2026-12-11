@@ -433,14 +433,10 @@ export function applyStatus(
   const immune = e.def.immune;
   if (immune !== undefined && immune.indexOf(id) >= 0) return;
   const boss = e.boss !== null;
-  // 기절 틈: 우두머리·정예는 기절·빙결이 한 번 들면 그것이 풀릴 때까지 늘지 않고, 풀린 뒤 2초는 새로 받지 않는다
-  if ((id === 'stun' || id === 'freeze') && lockable(e)) {
-    if (e.lockImmune > 0) {
-      resisted(w, e);
-      return;
-    }
-    const held = e.statuses[id];
-    if (held !== undefined && held.t > 0) return;
+  // 기절 틈: 우두머리·정예는 기절·빙결이 풀린 뒤 2초 동안 새 기절·빙결을 받지 않는다 (피해·둔화·넉백은 든다)
+  if ((id === 'stun' || id === 'freeze') && e.lockImmune > 0 && lockable(e)) {
+    resisted(w, e);
+    return;
   }
   let s = e.statuses[id];
   if (s === undefined) s = e.statuses[id] = { t: 0, power: 0, stacks: 0, by: -1 };

@@ -11,12 +11,14 @@ import { EMPTY_INPUT } from '@/input/types';
 import type { InputFrame } from '@/input/types';
 import type { CombatSpec, Enemy, EnemyCtx, KillEvent, PickupKind, Player, PlayerCtx, Projectile, SpawnOpts } from './types';
 import { DT } from './types';
+import { ST_EXEC, ST_RECOVER, ST_WINDUP } from './internal';
 import type { SimEnemy, SimPlayer } from './internal';
 import type { Run } from './run';
 import { damageEnemy, drainKills, SRC_ENV } from './damage';
 import { spawnEnemy } from './enemies';
 import { spawnFlock } from './director';
 import { baseRunMods } from './mods';
+import { Events } from './registry';
 import { World } from './world';
 import type { WorldHooks } from './world';
 
@@ -191,6 +193,15 @@ export function holdStill(e: Enemy): void {
   s.baseSpeed = 0;
   s.attacks = null;
   s.cds.length = 0;
+  if (s.state === ST_WINDUP || s.state === ST_EXEC) {
+    // 하던 공격도 내려놓는다 (공격 목록을 비운 채 실행 단계에 남아 있지 않게)
+    if (s.teleZone !== null) s.teleZone.dead = true;
+    s.teleZone = null;
+    s.script = null;
+    s.airborne = false;
+    s.state = ST_RECOVER;
+    s.stateT = 0;
+  }
 }
 
 /**
@@ -248,6 +259,30 @@ export function openEventNode(run: Run): string | null {
   run.pickNode(node.id);
   const offer = run.offer;
   return offer !== null && offer.kind === 'event' ? offer.eventId : null;
+}
+
+/**
+ * 시험: 사건 id 를 골라 연다. openEventNode 와 같지만 판이 고르는 대신 이 사건이 나온다.
+ * 지금 경에 나올 수 없는 사건(acts 밖, 고를 것 없음)이면 던진다. 지도(run.phase === 'map')에서만 부른다.
+ * 판에는 사건을 골라 여는 문이 없어서, 다른 사건을 잠깐 "이미 나온 것"으로 적어 두고 연 뒤 되돌린다.
+ */
+export function openEvent(run: Run, id: string): void {
+  Events.get(id);
+  const seen = (run as unknown as { seenEvents?: unknown }).seenEvents;
+  if (!(seen instanceof Set)) throw new Error('[testkit] 판의 seenEvents 를 찾지 못했다 (Run 의 속이 바뀌었다)');
+  const set = seen as Set<string>;
+  const before = [...set];
+  set.clear();
+  for (const other of Events.ids()) if (other !== id) set.add(other);
+  let got: string | null;
+  try {
+    got = openEventNode(run);
+  } finally {
+    set.clear();
+    for (const k of before) set.add(k);
+  }
+  if (got !== id) throw new Error(`[testkit] 사건 ${id} 를 열지 못했다 (이 경에는 나오지 않는 사건이다): ${got ?? '보따리'}`);
+  set.add(id);
 }
 
 /** 쌓여 있는 연출 가운데 kind 가 몇 번 나왔는가 (world.fx 는 시험에서 비우지 않는 한 4096개까지 남는다) */

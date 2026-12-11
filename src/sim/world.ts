@@ -551,7 +551,7 @@ export class World implements WorldView {
       if (e === undefined) {
         // 닭이 아니면 부서지는 소품일 수 있다
         const prop = this.props.find((p) => p.id === h.enemyId);
-        if (prop) hitProp(this, prop, h.damage);
+        if (prop) hitProp(this, prop, h.damage, h.slot);
         continue;
       }
       const x = e.x;
@@ -832,6 +832,7 @@ export class World implements WorldView {
         // 돌진·자폭 중인 닭: 판정은 이 strike 가 맡는다. 몸통 박치기는 다음 알림(4틱 뒤)까지 쉰다
         const e = this.enemyById.get(s.attackerId);
         if (e !== undefined && e.touchCd < TOUCH_OFF_HOLD) e.touchCd = TOUCH_OFF_HOLD;
+        if (s.r <= 0) continue;
       }
       strikePlayers(this, s.x, s.y, s.r, s.damage, s.status, s.attackerId, s.attacker, 0);
     }

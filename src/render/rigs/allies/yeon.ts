@@ -70,14 +70,14 @@ const rig: AllyRig = {
     g.translate(c.x, c.y);
     g.rotate(c.rot);
 
-    // 꼬리 둘: 아래 두 귀에서 늘어지고, 달리면 뒤로 눕는다
+    // 꼬리 둘: 아래 두 귀에서 뒤로 비스듬히 나부낀다(땅까지 늘어지면 다리로 읽힌다). 달리면 더 눕는다
     for (let side = -1; side <= 1; side += 2) {
       const pts: number[] = [];
-      const lean = lerp(0.2, 1.4, run) + dive * 0.6;
+      const lean = lerp(0.9, 1.3, run) + dive * 0.4;
       for (let i = 0; i <= 4; i++) {
         const u = i / 4;
-        const wave = Math.sin(t * (4 + 6 * run) - u * 4 + side) * (1 + 1.6 * u) * (0.6 + run);
-        pts.push(side * HW * 0.82 - u * 6 * lean + wave * 0.4, HH - 0.5 + u * (12 - 4 * run) + wave * 0.5);
+        const wave = Math.sin(t * (4 + 6 * run) - u * 4 + side) * (0.8 + 1.4 * u) * (0.6 + run);
+        pts.push(side * HW * 0.82 - u * 12 * lean + wave * 0.2, HH - 0.5 + u * (4.5 - 2 * run) + wave * 0.7);
       }
       kit.group(g, [{ path: kit.ribbon(pts, 1.7, 0.7), fill: side < 0 ? P.jade : P.celadon }], W * 0.7);
     }

@@ -90,14 +90,23 @@ export function moonBright(ctx: PlayerCtx, w: number): boolean {
 /**
  * 보름이 되는 틱에 한 번 true (길목 시간 12 · 36 · 60 …, 공산명월이면 12 · 24 · 36 …).
  * 처음 부를 때는 적어 두기만 하고 false 다. 출처마다 mem 이 따로라 패마다 한 번씩 받는다.
- * 기억은 ctx.mem._fm. 길목이 바뀌면 mem 이 비고 달도 그믐으로 돌아간다.
+ * 기억은 ctx.mem._fm(공산명월이면 _fmg). 길목이 바뀌면 mem 이 비고 달도 그믐으로 돌아간다.
  */
 export function fullMoon(ctx: PlayerCtx): boolean {
   const t = moonT(ctx);
-  const k = fullBright(ctx) ? Math.floor(t / 12) : Math.floor((t + 12) / MOON);
-  const mem = ctx.mem as { _fm?: number };
+  const mem = ctx.mem as { _fm?: number; _fmg?: number };
+  // 공산명월을 쥐고 놓을 때 셈이 바뀐다. 셈마다 따로 적어서 바뀐 틱에 거짓 보름이 오지 않게 한다
+  if (fullBright(ctx)) {
+    const k = Math.floor(t / 12);
+    const was = mem._fmg;
+    mem._fmg = k;
+    delete mem._fm;
+    return was !== undefined && k !== was;
+  }
+  const k = Math.floor((t + 12) / MOON);
   const was = mem._fm;
   mem._fm = k;
+  delete mem._fmg;
   return was !== undefined && k !== was;
 }
 

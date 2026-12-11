@@ -23,7 +23,7 @@ function* seeds(ctx: BossCtx): Script {
 }
 
 function* rush(ctx: BossCtx): Script {
-  // width 는 몸 지름(84) + speed / 30 이상으로 준다. 좁으면 몸(touch 12)이 한 틱 먼저 닿고, 그 뒤의 무적에 돌진(16)이 묻힌다
+  // width 는 돌진 판정의 폭이다(기본 몸 지름 84). 돌진하는 동안 몸(touch 12)은 닿지 않고 돌진(16)만 든다
   yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16, width: 104 });
   yield 0.6;
 }
@@ -63,7 +63,7 @@ export default defineBoss({
   speed: 70,
   radius: 42,
   touch: 12,
-  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '令', edge: 'ink' },
+  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '장', edge: 'ink' },
   phases: [
     {
       until: 0.5,

@@ -20,7 +20,7 @@ npm test
 npm run build
 ```
 
-목록 파일은 없다. `src/content/index.ts` 가 폴더 아래 `.ts` 를 전부 읽는다. 이름이 `_` 로 시작하는 파일(`enemies/_flock.ts` 같은 도우미)은 읽지 않으니, 쓰는 쪽에서 직접 `import` 한다. 여러 종류가 함께 쓰는 도우미는 `src/content/_lib/` 에 있다(이 폴더의 파일은 읽히기는 하지만 아무것도 등록하지 않는다). 폴더 이름은 등록과 상관없지만 아래 약속을 따른다.
+목록 파일은 없다. `src/content/index.ts` 가 폴더 아래 `.ts` 를 전부 읽는다. 이름이 `_` 로 시작하는 파일과 폴더(`enemies/_flock.ts`, `_lib/` 같은 도우미)는 읽지 않으니, 쓰는 쪽에서 직접 `import` 한다. 도우미 목록은 3.19. 폴더 이름은 등록과 상관없지만 아래 약속을 따른다.
 
 | 종류 | 폴더 | 부르는 것 | 이 문서 |
 |---|---|---|---|
@@ -50,7 +50,7 @@ npm run build
 
 ## 2. 검사가 보는 것
 
-`tests/content/rules.test.ts` 가 등록된 콘텐츠 전부를 훑는다. 틀린 것을 한꺼번에 모아 보여 주고, 한 줄에 하나씩 `[종류 id] 무엇이 어떻게 틀렸는가` 꼴로 적는다. 함수 안의 글과 id 는 소스 글자를 직접 읽어 `[파일:줄] …` 로 적는다.
+`tests/content/rules.test.ts` 가 등록된 콘텐츠 전부를 훑는다. 검사 본체는 `src/content/_lib/gate.ts` 의 `checkContent` 이고, `rules.test.ts` 는 그것을 `src/content` 전부에 돌려 절(탄 · 연장 · 재주 · 패 · 족보 · 아군 · 밤손님 · 닭 · 수식어 · 우두머리 · 소품 · 경 · 사건 · 이야기 · 굴 · 도안 · 소스)마다 시험 하나씩 낸다. 그림 · 소리 · 연출 · 글꼴처럼 콘텐츠가 import 할 수 없는 이름은 `tests/content/_gate.ts` 의 `gateEnv()` 가 모아 넘긴다. 틀린 것을 한꺼번에 모아 보여 주고, 한 줄에 하나씩 `[종류 id] 무엇이 어떻게 틀렸는가` 꼴로 적는다. 함수 안의 글과 id 는 소스 글자를 직접 읽어 `[파일:줄] …` 로 적는다.
 
 ```text
 [수식어 bad] name 가 9자다 (최대 5자): "너무 긴 이름이다"
@@ -76,17 +76,22 @@ npm run build
 **쓰지 않는 말**: 버프 · 디버프 · 스택 · 쿨타임 · 쿨다운 · HP · 강력한 · 압도적 · 궁극 · 전설의 · 당신 · 놀라운 · 진정한 · 경험하세요 · 지금 바로 · 스킬 · 아이템 · 시너지 · 경험치 · 엘리트 · 뮤테이터 · 스테이지 · 크리티컬 · 포션 · 캐릭터 · 레벨 · 골드 · 코인 · 호스트 · 클라이언트 · 게임 오버. 이모지, 줄표(—), 말줄임표(… · ...)도 안 된다. 느낌표는 정의 하나에 한 번까지. 용어와 말투는 `docs/DESIGN.md` 3·4장을 따른다.
 
 **꼴**
-- 연장 · 재주: `levels` 는 2~5단계 설명 4줄. `awaken.requires` 는 있는 패. 연장은 `rate > 0` 이고, `rateAt` 이 있으면 `rateAt(1, false) === rate`. `mode: 'charge'` 면 `chargeTime`. 재주는 `cooldown > 0` 이면 `cast`, `0` 이면 `update`.
+- 연장 · 재주: `levels` 는 2~5단계 설명 4줄. `awaken.requires` 는 있는 패이고, 고르기에 나오지 않는 패(`special`)는 열쇠가 될 수 없다. 연장은 `rate > 0` 이고, `rateAt` 이 있으면 `rateAt(1, false) === rate`. `mode: 'charge'` 면 `chargeTime`(`chargeTimeAt` 이 있으면 단계 · 각성마다 0 보다 크고 `chargeTimeAt(1, false) === chargeTime`). 연장의 `held` 는 `src/render/rigs/weapons/` 에 있는 이름, `sound` 를 적었으면 등록된 소리. 재주는 `cooldown > 0` 이면 `cast`, `0` 이면 `update`.
+- 밤손님 `rig` 은 `rigs/creatures/`, 아군 `rig` 은 `rigs/allies/`, 소품 `rig` 은 `rigs/props/` 에 있는 이름. 밤손님 `titles` 를 적으면 칭호 3줄(14자).
 - 패는 `mods` 나 `hooks` 가 있어야 한다. 족보의 `need.cards` 는 2장 이상, `need.count` 는 2 이상의 정수.
 - `unlock` 은 있는 업적이어야 한다(업적이 하나라도 등록된 뒤부터 본다).
 - 닭: 공격마다 `windup >= 0.35`, `range` 는 `[최소, 최대]`, 가리킨 탄·닭이 있어야 하고, `mass > 0`.
-- 우두머리: `until` 은 단계마다 줄고 [0, 1) 안, 마지막은 0. 한 단계 안의 무늬 id 는 겹치지 않는다. 어느 거리(0~1000)에 서 있어도 쓸 무늬가 하나는 있다. `rest` 는 `[최소, 최대]`, `bar.seal` 은 한 글자.
-- 경: 가리킨 소품·닭·우두머리가 있어야 하고, 첫 길목(nodes 0)에 졸개로 나올 닭이 있고, `elites` 는 tier `elite`, `bosses` 는 비지 않고, 싸움터는 600 이상, `jangdan` 은 0~4.
-- 이야기 `when` 은 `intro` · `act:N` · `dawn:N` · `win:N` · `boss:<id>` · `char:<id>`. 도감 · 업적의 조건은 `{ counter, gte > 0 }`. 변덕 `depth` 는 1~20, `whim` 은 `bounty` 가 있어야 한다. 살림은 `mods` 나 `perk`, 그리고 `cost(n) > 0`.
+- 우두머리: `until` 은 단계마다 줄고 [0, 1) 안, 마지막은 0. 한 단계 안의 무늬 id 는 겹치지 않는다. 어느 거리(0~1000)에 서 있어도 쓸 무늬가 하나는 있다. `rest` 는 `[최소, 최대]`. `bar.seal` 은 한글 한 음절(가~힣)이고 표제 글꼴(`public/fonts/manifest.json`)에 든 글자다. 한자는 글꼴에 없다. `overlay` 를 적었으면 `rigs/bosses/` 에 있는 이름.
+- 소품: `burst` 와 `onBreak` 는 부서지는 소품(`hp`)에만 둔다. `burst` 의 반지름은 0 보다 크다.
+- 경: 가리킨 소품·닭·우두머리가 있어야 하고, 첫 길목(nodes 0)에 졸개로 나올 닭이 있고, `elites` 는 tier `elite`, `bosses` 는 비지 않고, 싸움터는 600 이상, `jangdan` 은 0~4. `spawns[].rank` 는 `'heir'` 만.
+- 사건: 싸움 결과의 `enemy` 는 있는 닭, 내기의 `winAfter` · `loseAfter` 는 40자, `choices[].needs` 는 `'card'` 만.
+- 이야기 `when` 은 `intro` · `act:N` · `dawn:N` · `win:N` · `boss:<id>` · `char:<id>`. 도감 · 업적의 조건은 `{ counter, gte > 0 }` 이고, `counter` 는 누가 적는 이름이어야 한다: 6장 표의 이름(`gate.ts` 의 `COUNTERS`), 앞붙이 갈래(`kill:` · `boss:` · `char:` · `win:` · `set:` · `weapon:` · `lore:` · `lostTo:` · `max:mastery:`) 뒤에 있는 id, 또는 콘텐츠 소스가 `ctx.count('…')` 로 올리는 이름. 아직 들어오지 않은 콘텐츠를 가리키면 그것이 들어올 때까지 실패한다.
+- 변덕 `depth` 는 1~20, `whim` 은 `bounty` 가 있어야 한다. `apply` 가 쓰는 `flags.<이름>` 은 `RUN_FLAGS` 에 있는 이름(검사가 `apply` 를 실제로 돌려 쓰는 이름을 모은다). 살림은 `mods` 나 `perk`, 그리고 `cost(n) > 0`. `perk` 는 `PERKS` 의 이름 또는 `이름:<양의 정수>`.
 - 도안(`icon.motif`)은 그려 둔 이름이어야 한다. 없는 이름은 물음표로 그려진다.
-- 소스 글자: 함수 안의 `ko:` 글, `proj:` · `enemy:` · `.spawn('…')` · `.summon('…')` · `affixes: [...]` 가 가리키는 id, 그리고 `Math.random` · `Date.now`.
+- 소스 글자: 함수 안의 `ko:` 글, `proj:` · `enemy:` · `.spawn('…')` · `.summon('…')` · `affixes: [...]` 가 가리키는 id, `ctx.fx('sfx', x, y, { str: '…' })` 의 소리 이름, `ctx.fx('<kind>', …)` 의 연출 이름(`CORE_FX` 나 `src/render/fx` 에 등록된 것), 그리고 `Math.random` · `Date.now`.
+- import: 콘텐츠 파일은 상대 경로 · `@/content/…` · `@/sim…` · `@/core…` · `@/render/palette` 와 `import type` 의 `@/render/look` 만 부른다. 화면 · 소리 · 저장 쪽은 부르지 않는다.
 
-리그(`rig` · `held` · `overlay`)는 검사하지 않는다. 그림은 콘텐츠보다 늦게 붙어도 된다(5장).
+리그(`rig` · `held` · `overlay`)는 그 폴더(5장)에 파일이 있어야 지난다. 그림이 늦게 붙는 콘텐츠는 그림과 함께 들어온다.
 
 ### 2.1 시험 전용 콘텐츠
 
@@ -99,21 +104,16 @@ import.meta.glob('./_guide/**/*.ts', { eager: true });
 
 - `import '@/content'` 를 함께 두지 않으면 그 폴더의 것만 등록된다. 그러면 `makeTestWorld` 의 기본 밤손님(`jokjebi`)과 기본 무대(`chogyeong`)도 없으니, 밤손님 하나와 경 하나를 같이 만들어 `charId` · `spec.biomeId` 로 넘긴다(3장의 `guideWorld`).
 - 한 시험 파일에 게임 콘텐츠와 함께 싣으면, 판이 경 · 수식어 · 사건을 고를 때 시험용 것도 후보가 된다(셋 다 등록된 것 전부에서 고른다). 판(`Run`)을 돌리는 시험은 시험 전용 폴더만 싣는다.
-- 검사(`rules.test.ts`)는 `src/content` 를 싣고 그것만 본다. 시험 전용 폴더에도 돌려 보려면, 저장소 밖 작업 폴더에 그 폴더를 등록하고 검사 파일을 불러오는 시험 하나와 설정 하나를 두고 `npx vitest run --config <작업 폴더>/vitest.config.mjs` 로 돌린다. 게임 콘텐츠와 함께 검사되고, 함수 안의 글과 id 를 읽는 소스 검사는 여전히 `src/content` 만 본다.
+- 검사(`rules.test.ts`)는 `src/content` 를 싣고 그것만 본다. 시험 전용 폴더를 검사하려면 그 시험 파일에서 `checkContent(볼 것, 바깥 이름, 가리킬 수 있는 것)` 를 직접 부른다. 셋째 인자를 빼면 등록된 것 전부와 볼 것을 가리킬 수 있는 것으로 친다. 소스 검사는 `sources` 로 넘긴 글만 읽는다. `tests/content/gate.test.ts` 가 이 문서의 예시(`_guide` · `_follow`)를 그렇게 검사한다.
 
 ```text
-<작업 폴더>/gate.test.ts
-  import.meta.glob('/tests/content/_<이름>/**/*.ts', { eager: true });
-  import '/tests/content/rules.test.ts';
-
-<작업 폴더>/vitest.config.mjs
-  export default {
-    root: '<저장소>',
-    resolve: { alias: { '@': '<저장소>/src' } },
-    server: { fs: { allow: ['<저장소>', '<작업 폴더>'] } },
-    test: { dir: '<작업 폴더>', include: ['**/gate.test.ts'], environment: 'node' },
-  };
+import.meta.glob('./_<이름>/**/*.ts', { eager: true });
+const SOURCES = import.meta.glob('./_<이름>/**/*.ts', { query: '?raw', import: 'default', eager: true });
+const report = checkContent(registeredContent(), gateEnv({ sources: SOURCES }));
+expect(allProblems(report)).toEqual([]);
 ```
+
+- `checkContent` 는 `src/content/_lib/gate.ts`, `gateEnv` 는 `tests/content/_gate.ts` 에 있다. 시험 콘텐츠가 아직 그리지 않은 리그 이름을 쓰면 `gateEnv({ rigs: {} })` 로 리그 검사만 끈다(빠진 폴더는 보지 않는다). 특전 · 깃발 · 카운터를 시험용으로 더 받으려면 `perks` · `flags` · `counters` 를 넘긴다.
 
 ## 3. 종류별
 
@@ -131,6 +131,7 @@ import.meta.glob('./_guide/**/*.ts', { eager: true });
 | `countFx(world, kind)` | 그 연출이 몇 번 났는가 |
 | `chargeShot(world, player, 초, aim)` | 모아 쏘는 연장으로 한 발 쏜다(3.2) |
 | `openEventNode(run)` | 판의 다음 길목을 사건으로 바꿔 들어간다(3.14) |
+| `openEvent(run, id)` | 판의 다음 길목을 그 사건으로 연다. 지금 경에 나올 수 없는 사건이면 던진다 |
 | `giveCard` · `giveSkill` · `upgradeWeapon` · `upgradeSkill` · `awakenWeapon` · `awakenSkill` · `swapWeapon` · `removeCard` · `removeSkill` | 구성을 바꾼다(`@/sim` 의 것을 다시 내보냈다) |
 
 엔진에는 시작 지연이 있다. 길목에 들어선 뒤 연장은 0.25초, 재주는 0.7초 + 칸마다 0.35초 뒤에 처음 나간다. 한 틱만 돌려서는 아무것도 보이지 않으니 `until` 로 기다린다.
@@ -303,7 +304,7 @@ export default defineWeapon({
 });
 ```
 
-**필드**: `element` · `icon` · `held`(손에 든 그림) · `rate`(1단계의 초당 발사 수) · `mode`(`'auto'` | `'charge'`) · `chargeTime` · `levels` · `awaken` · `unlock` · `fire` · `update`(매 틱, 광선·회전 연장) · `rateAt` · `hooks` · `sound`.
+**필드**: `element` · `icon` · `held`(손에 든 그림) · `rate`(1단계의 초당 발사 수) · `mode`(`'auto'` | `'charge'`) · `chargeTime` · `chargeTimeAt` · `levels` · `awaken` · `unlock` · `fire` · `update`(매 틱, 광선·회전 연장) · `rateAt` · `hooks` · `sound`.
 
 **놀라는 것**
 - 쿨다운은 `1 / ((rateAt?.(단계, 각성) ?? rate) × fireRate 스탯)`. `rate` 는 고르기 화면에 보이는 값이라 `rateAt(1, false)` 와 같아야 한다.
@@ -338,7 +339,7 @@ import { defineWeapon } from '@/sim/registry';
 
 /**
  * 각궁. 누르고 있으면 시위를 당기고, 떼면 쏜다. 모아 쏘는 연장의 기본형.
- * fire 안에서 ctx.player.weapon.charge 가 당긴 정도다(0.15~1). chargeTime 은 단계로 바꿀 수 없어서 단계의 맛은 fire 와 rateAt 에 둔다.
+ * fire 안에서 ctx.player.weapon.charge 가 당긴 정도다(0.15~1). 단계의 맛은 fire 와 rateAt 에 둔다(모으는 시간을 단계로 바꾸려면 chargeTimeAt).
  */
 export default defineWeapon({
   id: 'gakgung',
@@ -398,9 +399,9 @@ export default defineProjectile({
 });
 ```
 
-- 누르고 있는 동안 `player.weapon.charge` 가 틱마다 `1/60 ÷ chargeTime` 씩 차서 1 에서 멈춘다. 떼는 틱에 `fire` 가 한 번 불리고(0.15 아래면 0.15 로 올려 쏜다), 그 뒤 `charge` 는 0 이다.
+- 누르고 있는 동안 `player.weapon.charge` 가 틱마다 `1/60 ÷ 모으는 시간` 씩 차서 1 에서 멈춘다. 모으는 시간은 `chargeTimeAt(단계, 각성)` 이 있으면 그 값, 없으면 `chargeTime`. 떼는 틱에 `fire` 가 한 번 불리고(0.15 아래면 0.15 로 올려 쏜다), 그 뒤 `charge` 는 0 이다.
 - 모이는 것은 `weapon.cd` 가 0 이하일 때뿐이다. 길목 첫 0.25초와 쏜 뒤의 `1 / rate` 초에는 눌러도 모이지 않고, 그동안 눌렀다 떼면 아무것도 나가지 않는다. `rate` 를 크게 잡을수록 쉬는 틈이 짧다(`rate: 1.2` 면 0.83초나 쉰다). `fireRate` 스탯은 이 쉬는 틈만 줄이고 `chargeTime` 은 줄이지 않는다.
-- `chargeTime` 은 숫자 하나다. 단계나 각성으로 바꾸지 못한다. 단계의 맛은 `fire` 의 수와 `rateAt` 으로 낸다.
+- 모으는 시간을 단계 · 각성으로 바꾸려면 `chargeTimeAt(level, awakened)` 을 적는다(`chargeTimeAt(1, false)` 는 `chargeTime` 과 같게). 쏜 뒤 쉬는 틈은 그대로 `1 / (rate × fireRate)` 다.
 - 다 모은 채 쥐고 있어도 저절로 나가지 않는다. 떼야 나간다.
 
 **확인**: `chargeShot(world, player, 초)` 가 쏠 수 있을 때까지 손을 떼고 기다렸다가, 그만큼 누르고, 한 틱 떼서 쏜다. 새로 나간 탄을 돌려준다.
@@ -486,10 +487,10 @@ export default defineSkill({
 **놀라는 것**
 - 싸움 중이고, 겨눌 닭이 싸움터 어딘가에 있고, 목표를 아직 이루지 않았을 때만 나간다. 닭이 없으면 쿨다운이 0 에서 기다린다. 닭이 있기만 하면 사거리 밖이어도 `cast` 는 불린다.
 - 재사용(`cooldown / (1 + skillHaste)`)은 `cast` 를 부르기 **전에** 걸린다. 그래서 `cast` 안의 `ctx.refund` 가 듣는다. 아무것도 못 했으면 직접 돌려준다.
-- `ctx.refund(초, id)` 는 그 id 의 재주만 돌려준다. id 를 생략하면 **모든** 재주와 고유 재주를 돌려준다. 제 것만 돌려받으려면 `ctx.refund(초, ctx.source.id)`. 고유 재주 하나만 돌려주는 길은 없다.
+- `ctx.refund(초, id)` 는 그 id 의 재주만 돌려준다. id 를 생략하면 **모든** 재주와 고유 재주를 돌려준다. 제 것만 돌려받으려면 `ctx.refundSelf(초)`: 재주의 손잡이면 그 재주의, 고유 재주의 손잡이면 고유 재주의 재사용 대기를 줄인다(패 · 족보 · 연장의 손잡이에서는 아무것도 하지 않는다).
 - 새로 얻은 재주는 0.8초 안에 나간다. 길목에 들어서면 칸마다 0.7초 + 0.35초씩 늦게 시작한다.
 - `cooldown: 0` 이면 `cast` 는 불리지 않고 `update` 만 매 틱 돈다(늘 켜진 재주).
-- `ctx.hitCircle` · `hitCone` · `hitLine` 은 area 스탯을 모른다. 반지름에 `ctx.stat('area')` 를 직접 곱한다. `ctx.zone` 은 엔진이 area · duration 을 곱한다(`raw: true` 면 안 곱한다).
+- `ctx.hitCircle` · `hitCone` · `hitLine` 은 area 스탯을 모른다. 반지름에 `ctx.stat('area')` 를 직접 곱한다. `ctx.zone` 은 엔진이 area · duration 을 곱한다(`raw: true` 면 안 곱한다). 엔진이 범위 피해에 area 를 곱지 않는 것은 일부러다: 이미 쓴 연장 · 재주가 다 직접 곱하고 있어서, 엔진이 곱하면 두 번 곱해진다. 그리는 원과 맞는 원이 같도록 한 번 구한 반지름을 둘 다에 쓴다.
 - 재주가 낸 피해에는 재주 위력(skillPower)이 붙는다.
 
 **확인**
@@ -548,6 +549,9 @@ expect(player.activeCd).toBeGreaterThan(7);
 - `ctx.setMods(key, mods)` 는 판 끝까지 남고 저장에 실리며, 출처(패·족보·재주·연장)를 내려놓으면 걷힌다. `ctx.buff(key, mods, s)` 는 s초 동안만 들고 길목이 바뀌면 풀린다.
 - `modifyHit` 은 `raw: true` 인 타격에는 돌지 않는다. `ctx.applyStatus` 에는 돈다(피해는 0).
 - 패의 `ctx.level` 은 겹친 장수다.
+- `ctx.addDash(n = 1)` 는 몸날리기를 n 번 채운다(최대를 넘지 않고, 다 차면 다시 차는 시계를 비운다).
+- `ctx.gauge(key, { value, max, style })` 는 밤손님 머리 위에 이 출처의 눈금을 띄운다(`style`: `'pips'` 기본 · `'bar'`). 값은 0..max 로 잘린다. `ctx.gauge(key, null)` 로 내린다. 출처를 내려놓으면 함께 내려간다. 저장에는 실리지 않으니 값은 `ctx.mem` · `ctx.counter` 에 두고, 바뀔 때와 `onNodeEnter` 에서 다시 띄운다. 그리는 것은 화면의 몫이다.
+- `ctx.count(key, n = 1)` 은 업적 · 도감이 읽는 판의 통계 카운터에 더한다(`ctx.counter` 는 이 출처만의 것). key 는 제 이름을 넣어 겹치지 않게 한다.
 
 ### 3.5 패
 
@@ -695,7 +699,8 @@ export default defineCharacter({
 
 **놀라는 것**
 - 고유 재주는 누르고 있는 동안 재사용이 돌 때마다 다시 나간다. 재사용은 `cooldown / (1 + skillHaste)`.
-- `base` 는 `BASE_STATS`(`src/sim/types.ts`)를 덮는다. 회피 횟수 · 거리 · 무적은 `dash` 에 적고, `dashCharges` 스탯은 거기에 더해진다.
+- `base` 는 `BASE_STATS`(`src/sim/types.ts`)를 덮는다. 회피 횟수 · 거리 · 무적은 `dash` 에 적고, `dashCharges` 스탯은 거기에 더해진다. 합이 0 이하면 몸날리기를 못 한다(칸이 0 이면 화면도 몸날리기 칸을 감춘다).
+- 쓰러진 동료를 일으키는 부축과 `revives` 스탯의 되살아나기는 최대 체력의 50% 로 정해져 있다. 회복 배율(`healing`)을 곱하지 않는다. 쓰러진 채 길목을 마쳤으면 다음 길목에서 30% 로 일어선다.
 - 밤손님은 화면에 늘 보이는 것이라 `rig` 이 없으면 바로 티가 난다(5장).
 
 **확인**
@@ -808,18 +813,18 @@ export default defineEnemy({
 });
 ```
 
-**필드**: `blurb` · `lore` · `tier`(`fodder` · `grunt` · `heavy` · `elite`) · `look` · `hp` · `speed` · `radius` · `mass` · `touch`(0 이면 몸은 무해) · `xp` · `move` · `attacks` · `flying` · `resist` · `immune` · `noLeader` · `onSpawn` · `onDeath` · `onHurt` · `onTick` · `guard`.
+**필드**: `blurb` · `lore` · `tier`(`fodder` · `grunt` · `heavy` · `elite`) · `look` · `hp` · `speed` · `radius` · `mass` · `touch`(0 이면 몸은 무해) · `xp` · `move` · `attacks` · `flying` · `resist` · `immune` · `noLeader` · `quietDeath` · `headNumber` · `onSpawn` · `onDeath` · `onHurt` · `onTick` · `guard`.
 
 **공격**(`attacks`): 엔진이 전조·판정·연출을 맡는다. 공통 칸은 `cooldown` · `windup` · `range` · `recover` · `weight` · `warmup`.
 
 | kind | 하는 일 | 바닥 전조 | `range` 를 안 적으면 |
 |---|---|---|---|
 | `shoot` | 탄막 무늬(`pattern`) | 없음(`windup` 몸짓만) | 640 안 |
-| `charge` | 돌진. 벽에 박히면 0.6초 기절 | 선 | 70 넘고 `dist × 0.9` 안 |
+| `charge` | 돌진. 벽에 박히면 0.6초 기절. `width` 로 판정 폭(기본 몸 지름) | 선(그 폭) | 70 넘고 `dist × 0.9` 안 |
 | `leap` | 뛰어올라 내려찍기 | 떨어질 자리의 원 | 80 넘고 `maxDist`(320) 안 |
 | `slam` | 제자리 충격 | 원 | `radius × 0.8` 안 |
 | `burst` | 다가와 `fuse` 초 뒤 자폭 | 원 | `radius × 0.7` 안 |
-| `summon` · `lay` | 닭을 부른다 · `enemy` 를 등장 상태로 내려놓는다(아래) | 없음 | 언제나. 다만 부른 수 + `count` 가 `max`(8) 이하 · 낳은 수가 `max`(4) 아래 |
+| `summon` · `lay` | 닭을 부른다 · 맞혀 깰 수 있는 알을 낳는다(아래) | 없음 | 언제나. 다만 부른 수 + `count` 가 `max`(8) 이하 · 낳은 수(알 포함)가 `max`(4) 아래 |
 | `crow` | 울음을 모은다 | 자라는 고리 | 언제나 |
 | `zone` | 장판 | 장판의 `delay`(0.45초 이상) | 언제나 |
 | `script` | 직접 쓴다 | 직접 깐다 | 언제나 |
@@ -830,9 +835,11 @@ export default defineEnemy({
 - `onTick` 은 닭이 공격과 걸음을 정한 뒤, 움직이기 전에 돈다. 등장 중·도망 중·기절·빙결 중에는 돌지 않는다. 닭 쪽 코드는 방장에서만 돈다(`guard` 만 손님에서도 돌아서, `e`·`by`·`world` 만 읽고 부작용이 없어야 한다).
 - 체력은 `hp × 길목의 체력 배율`, 피해(몸·공격·탄)는 × 위협 배율이다. 숫자는 초경 기준으로 적는다(4장).
 - 무리: 대장닭이 쓰러지면 졸개가 0.8초 기절하고 흩어지고, 1.6초 뒤 다음 서열이 대장이 된다(체력 ×1.5 로 채우고, 몸 ×1.12, 수식어 하나 이상). `noLeader` 인 닭은 건너뛴다. 혼자 남은 닭은 대장이 되지 않는다. 서열을 읽는 도우미는 `src/content/enemies/_flock.ts`.
-- **돌진과 몸.** 지금 엔진에서는 `touch > 0` 인 닭이 `speed` 240 을 넘게 돌진하면(돌진은 대개 넘는다), 몸이 한 틱 먼저 닿아 `touch` 만큼 들어가고 그 뒤 0.6초 무적에 돌진의 `damage` 가 묻힌다(돌진 판정은 움직이기 전 자리에서 몸 반지름 + 4 로, 몸 판정은 움직인 뒤 자리에서 한다). 닭의 `charge` 에는 폭을 넓힐 칸이 없으니 돌진하는 닭은 `touch: 0` 으로 둔다. 우두머리의 `ctx.charge` 는 `width` 를 몸 지름 + `speed / 30` 이상으로 주면 돌진이 먼저 닿는다(3.11). `leap` 은 내려앉는 틱에 판정이 먼저라 괜찮다.
-- **`lay` 에는 알이 없다.** `enemy` 로 적은 닭이 낳은 닭의 뒤쪽에 바로 서는데, `max(0.6, hatch)` 초 동안 등장 상태다. 그동안은 맞지 않고(`ctx.hit` 이 아무것도 하지 않는다), `nearestEnemy` 같은 겨누기에도 잡히지 않고, 몸도 닿지 않고, 그 닭의 `'spawn'` 몸짓으로 그려진다. 쏘아 깨뜨리는 알이나 지뢰는 지금 만들 수 없다. `hatch` 는 "늦게 나오는 졸개"로 쓴다.
-- **정면 방패.** `guard` 가 읽을 수 있는 앞은 `e.facing`(왼쪽 −1 · 오른쪽 1)뿐이고, 닭은 틱마다 `facing` 을 표적 쪽으로 돌린다(기절 · 빙결 중에는 그대로 멈춘다). 혼자 할 때 표적은 쏘는 밤손님 자신이라 "`by` 가 `facing` 쪽에 있으면 막는다"는 방패는 어디서 쏘든 막는다. 탄이 날아온 방향은 `guard` 에 오지 않는다. 뚫을 길은 기절 · 빙결로 세워 두고 돌아가는 것과, 막기를 거치지 않는 상태이상 피해뿐이다. 그러니 막는 때를 따로 둔다(전조 · 공격 중에만 막는다면 `e.anim` 으로 가른다). 위아래를 가리는 방패는 지금 만들 수 없다.
+- **돌진과 몸.** 돌진(`charge`)과 자폭(`burst`)이 도는 동안은 그 닭의 몸통 박치기(`touch`)가 쉰다. 몸이 곧 그 공격의 판정이라, 몸이 먼저 닿아 무적 시간에 공격이 묻히지 않는다. 돌진 판정의 반지름은 `width / 2 + 4`(기본 `width` 는 몸 지름)이고, 바닥의 전조 선도 그 폭으로 그려진다. 우두머리의 `ctx.charge` 도 같다(3.11).
+- **`lay` 는 알을 낳는다.** 낳은 닭의 뒤쪽에 알(`'egg'` 몸)이 놓인다. 알은 0.2초 뒤부터 맞고, 체력은 `eggHp`(기본 나올 닭 체력의 30%) × 길목 체력 배율이다. 움직이지 않고 몸도 닿지 않는다. `hatch` 초(0.6초 이상)를 버티면 깨지기 0.5초 전부터 `'windup'` 몸짓으로 흔들리다가 그 자리에서 `enemy` 가 나온다. 기절 · 빙결 중에는 깨어나는 시계가 멈춘다. 깨진 알은 낟알도 엽전도 떨구지 않고 처치 연출 대신 `'shell'` 이 난다. 처치 기록(`KillEvent`)에는 `egg: true` 가 붙는다(알의 `defId` 는 나올 닭의 id 다). 길목을 이기면 남은 알은 걷힌다.
+- **조용한 쓰러짐.** `quietDeath: true` 면 쓰러질 때 엔진이 `'kill'` · `'killBig'` 연출을 내지 않는다(자폭 뒤, 우두머리가 쓰러지며 함께 쓰러뜨릴 때도). 스스로 연출을 내는 닭(`onDeath` 의 `ctx.fx`)에 쓴다.
+- **머리 위 숫자.** `headNumber: '<key>'` 면 화면이 `e.data[key]` 를 머리 위에 작은 숫자로 그린다(내림, 0 이하면 안 그린다). 손님 기기에도 그 값만 실려 간다. 숫자를 읽는 규칙은 엔진에 없다 — 보여 주기만 한다.
+- **정면 방패.** `guard` 의 여섯째 인자 `from` 은 피해가 온 자리와 방향이다: `{ x, y, dir }`(`dir` 은 피해가 날아간 방향, 라디안). 탄이면 탄의 자리와 진행 방향, `hitLine` 은 뻗기 시작한 자리와 각도, `hitCircle` · `hitCone` · 장판은 그 한가운데와 한가운데 → 닭, `ctx.hit` 은 밤손님 → 닭. 뒤에서 맞았는가는 `Math.cos(from.dir) * e.facing > 0` 처럼 `from.dir` 과 `e.facing` 을 견줘 가른다(앞에서 날아오는 탄은 닭 쪽을 향하니 `cos(dir) * facing < 0`). 상태이상 피해에는 `from` 이 없고 막기도 돌지 않는다. `e.facing` 은 왼쪽 −1 · 오른쪽 1 뿐이라 위아래를 가리는 방패는 지금도 만들 수 없다.
 - **닭의 기억.** `EnemyCtx` 에는 `mem` · `every` 가 없다. 닭마다의 숫자는 `e.data` 에 두고(닭의 것과 수식어의 것이 한 칸을 같이 쓰니 key 에 제 이름을 넣는다), 주기 효과는 `enemyEvery`(`src/content/_lib/clock.ts`)로 낸다. `PlayerCtx.every` 와 같이 처음 부를 때는 `false` 다.
 
 **확인**: 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다.
@@ -876,7 +883,7 @@ export default defineAffix({
 
 **놀라는 것**
 - 등록된 수식어는 전부 후보다. `minDepth`(판 전체에서 지나온 길목 수)로만 늦춘다.
-- 붙는 차례는 `hpMul` → `speedMul` → `damageMul` → `scaleMul` → `onSpawn`. `guard` 는 닭의 것 뒤에 붙은 순서대로 돈다.
+- 붙는 차례는 `hpMul` → `speedMul` → `damageMul` → `scaleMul` → `onSpawn`. `guard` 는 우두머리의 것(`BossDef.guard`) → 닭의 것 → 수식어가 붙은 순서대로 돌고, 앞에서 0 이 되면 뒤는 돌지 않는다. 모두 같은 `from` 을 받는다.
 - 주기 효과(1초마다 둘레를 낫게 한다 같은 것)는 `onTick` 에서 `enemyEvery(e, ctx, '<수식어 id>', 초)` 로 낸다. 닭의 것과 같은 `e.data` 를 쓰니 key 에 수식어 id 를 넣는다.
 
 **확인**
@@ -936,7 +943,7 @@ function* seeds(ctx: BossCtx): Script {
 }
 
 function* rush(ctx: BossCtx): Script {
-  // width 는 몸 지름(84) + speed / 30 이상으로 준다. 좁으면 몸(touch 12)이 한 틱 먼저 닿고, 그 뒤의 무적에 돌진(16)이 묻힌다
+  // width 는 돌진 판정의 폭이다(기본 몸 지름 84). 돌진하는 동안 몸(touch 12)은 닿지 않고 돌진(16)만 든다
   yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16, width: 104 });
   yield 0.6;
 }
@@ -976,7 +983,7 @@ export default defineBoss({
   speed: 70,
   radius: 42,
   touch: 12,
-  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '令', edge: 'ink' },
+  bar: { paper: P.paperAged, ink: P.cinnabar, seal: '장', edge: 'ink' },
   phases: [
     {
       until: 0.5,
@@ -1007,18 +1014,20 @@ export default defineBoss({
 });
 ```
 
-**필드**: `title` · `act`(0 이면 숨은 우두머리) · `look` · `overlay` · `hp` · `speed` · `radius` · `touch` · `bar`(체력 띠: 종이 · 먹 · 도장 한 글자 · 가장자리) · `phases` · `intro` · `outro` · `blurb` · `lore` · `resist` · `death` · `unlock` · `theme`(음악 변주 0~3).
+**필드**: `title` · `act`(0 이면 숨은 우두머리) · `look` · `overlay` · `hp` · `speed` · `radius` · `touch` · `bar`(체력 띠: 종이 · 먹 · 도장 한 글자 · 가장자리) · `phases` · `intro` · `outro` · `blurb` · `lore` · `resist` · `guard` · `death` · `unlock` · `theme`(음악 변주 0~3).
 
 **단계**: `until`(이 체력 비율 아래로 가면 다음 단계) · `enter`(들어설 때 한 번) · `patterns` · `rest`(무늬 사이 쉬는 시간) · `move` · `speedMul`. **무늬**: `id` · `weight` · `cooldown` · `range` · `run`.
 
 **놀라는 것**
 - 등장 2.2초 동안은 맞지 않는다. 첫 단계에 `enter` 가 있으면 그것도 맞지 않는 채로 돈다. 기절은 0.35초로 줄고, 밀려나지 않는다. 기절·빙결이 무늬를 끊지도 않는다.
+- **기절 틈.** 우두머리와 정예는 기절 · 빙결이 풀린 뒤 2초(`e.lockImmune`) 동안 새 기절 · 빙결을 받지 않는다. 그동안 걸면 작은 `'resist'` 연출만 나고(0.3초에 한 번), 냉기는 얼음이 되지 못한 채 서리로 남는다. 피해 · 둔화 · 넉백은 그대로 든다. 기절로 묶는 패 · 재주는 이 틈을 셈에 넣는다.
+- `guard(b, damage, by, element, world, from)` 은 직접 맞은 피해에만, 닭 · 수식어의 막기보다 먼저 돈다(3.9 의 정면 방패와 같은 규칙: 손님 기기에서도 돌아서 읽기만 한다).
 - 한 방에 단계를 건너뛰지 못한다. 체력은 다음 경계(`until × 최대 체력`)에서 멈추고, 우두머리의 다음 틱에 단계가 바뀐다. 바뀔 때 돌던 무늬·울음·그 우두머리의 장판이 다 걷히고 `bossPhase` 연출이 난다. 그 뒤 `enter` 가 맞지 않는 채로 돌거나, 없으면 1초 멈춘다.
 - `enter` 는 단계가 바뀐 틱에는 아직 한 줄도 돌지 않는다(제너레이터는 다음 틱부터 돈다). 그래서 `bark` 같은 첫 줄의 일은 한 틱 뒤에 보인다.
-- `ctx.charge` 의 판정 폭은 `width / 2 + 4`(기본 `width` 는 몸 지름)이고, 몸이 움직이기 전 자리에서 본다. `touch` 가 있는 우두머리는 `width` 를 몸 지름 + `speed / 30` 이상으로 준다. 좁으면 몸이 한 틱 먼저 닿아 `touch` 만 들어가고 돌진의 `damage` 는 무적에 묻힌다(3.9). 전조의 선도 그 폭으로 그려진다.
+- `ctx.charge` 의 판정 폭은 `width / 2 + 4`(기본 `width` 는 몸 지름)이고, 몸이 움직이기 전 자리에서 본다. 돌진하는 동안은 몸통 박치기(`touch`)가 쉰다(3.9). 전조의 선도 그 폭으로 그려진다.
 - 무늬는 재사용 · 거리 · 가중치로 고르고, 바로 앞의 무늬는 되도록 다시 고르지 않는다.
-- 무늬는 제너레이터다. `yield 초` 로 기다리고, `yield* ctx.charge(…)` · `ctx.leap` · `ctx.crow` · `ctx.patternAndWait` · `ctx.moveTo` 로 끝날 때까지 기다린다. `charge` 는 선 전조(0.35초 이상), `leap` 은 떨어질 자리 원(공중 0.45초 이상)을 알아서 깐다. `crow` 는 모으는 동안 최대 체력의 5%(`cut`)를 맞으면 끊기고, 끊기면 1.4초 비틀거린다.
-- `enter` 와 무늬는 끝나야 한다. 끝나지 않는 `enter` 는 우두머리를 영영 맞지 않게 둔다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다.
+- 무늬는 제너레이터다. `yield 초` 로 기다리고, `yield* ctx.charge(…)` · `ctx.leap` · `ctx.crow` · `ctx.patternAndWait` · `ctx.moveTo` 로 끝날 때까지 기다린다. `charge` 는 선 전조(0.35초 이상), `leap` 은 떨어질 자리 원(공중 0.45초 이상)을 알아서 깐다. `crow` 는 모으는 동안 최대 체력의 5%(`cut`)를 맞으면 끊기고, 끊기면 1.4초 비틀거린다. 끊기면 통계 `crowCuts` 와 `bossCrowCuts` 가 함께 오르고, 끝까지 울면 그 우두머리의 울음 셈(`world.bossCrowsDone`, 싸움마다 0 부터)이 오른다.
+- `enter` 와 무늬는 끝나야 한다. 엔진은 끝나지 않는 `enter` 를 15초, 무늬를 30초에서 끊고(개발판에서는 콘솔에 알린다) 다음으로 넘어간다. 던지는 `enter` · 무늬 · `death` 도 개발판에서 알리고 끝난 것으로 친다 — 싸움은 멈추지 않지만 그 무늬는 빠진 것이니 고친다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다.
 - 어느 경에 나오는지는 경의 `bosses` 가 정한다. `act` 는 그 목록이 빌 때 쓰인다.
 
 **확인**
@@ -1083,9 +1092,10 @@ export default defineProp({
 });
 ```
 
-**필드**: `rig` · `r`(원) 또는 `rect`(사각) · `solid`(길과 탄을 막는다) · `hp`(있으면 부서진다) · `drop`(부서질 때 굴리는 것).
+**필드**: `rig` · `r`(원) 또는 `rect`(사각) · `solid`(길과 탄을 막는다) · `hp`(있으면 부서진다) · `drop`(부서질 때 굴리는 것) · `burst`(부서지면 터진다) · `onBreak`(부서진 뒤 한 번, 방장에서).
 
-**놀라는 것**: 소품은 밤손님의 탄에만 부서진다(`ctx.hitCircle` 같은 범위 피해는 소품을 치지 않는다). 닭의 탄은 막기만 한다. `density` 는 백만 px² 당 개수다. 우두머리 싸움에서는 40%만 놓인다. 밤손님이 서는 자리 둘레 280, 우두머리 싸움이면 우두머리 자리 둘레 300 은 비워 둔다.
+**놀라는 것**: 소품은 밤손님의 탄과 장판(`ctx.zone`)에 부서진다(`ctx.hitCircle` 같은 범위 피해는 소품을 치지 않는다). 닭의 탄은 막기만 한다.
+`burst: { radius, enemyDamage, playerDamage, element?, status?, zone? }` 면 부서질 때 터진다: 둘레의 닭은 곧바로 `enemyDamage` × 길목 체력 배율을 맞고(스탯 없음, 밀려난다, 막기는 돈다), 밤손님은 0.45초 전조 원이 찬 뒤 `playerDamage` × 위협 배율을 맞는다. 둘레의 부서지는 소품도 `enemyDamage` 를 맞아 이어 터질 수 있다. `zone` 이 있으면 그 자리에 닭의 장판을 남긴다(`x` · `y` 는 무시). 터져서 쓰러진 닭은 소품을 부순 밤손님이 잡은 것으로 친다(출처 `{ kind: 'env', id: <소품 id> }`). `onBreak(prop, ctx)` 는 떨어뜨리기와 터짐 뒤에 돈다 — 그래서 이어 터진 통의 `onBreak` 가 먼저 불린다. `density` 는 백만 px² 당 개수다. 우두머리 싸움에서는 40%만 놓인다. 밤손님이 서는 자리 둘레 280, 우두머리 싸움이면 우두머리 자리 둘레 300 은 비워 둔다.
 
 ### 3.13 경
 
@@ -1115,11 +1125,12 @@ export default defineBiome({
 });
 ```
 
-**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4).
+**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role` · `rank`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4).
 
 **놀라는 것**
 - 판은 그 경에 맞는 무대 가운데 하나를 고른다. 맞는 것이 없으면 가장 가까운 경의 무대를 쓴다.
 - 무리 하나는 예산(4장)을 `cost` 로 나눠 짠다: 대장 하나(`role: 'minion'` 이 아니고 `noLeader` 가 아닌 것) + 졸개. `nodes` 는 그 경 안의 몇 번째 길목부터 몇 번째까지.
+- `rank: 'heir'` 인 줄의 닭이 졸개로 뽑히면 그 첫 마리가 서열 1(대장 바로 아래, 대장 곁)에 선다. 대장이 쓰러지면 그 닭이 대장을 물려받는다.
 - `elites` 가 비면 그 경에는 사냥 길목이 없다.
 
 **확인**
@@ -1373,6 +1384,83 @@ expect(gains.unlocks).toEqual(['gosumdochi']);
 expect(gains.feathers).toBe(30);
 expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 ```
+
+### 3.19 도우미
+
+여러 파일이 같이 쓰는 작은 함수들. 이름이 `_` 로 시작해 등록되지 않으니 쓰는 파일에서 `import` 한다(`import { lv, roll } from './_lib';`). 어느 것도 엔티티를 직접 고치지 않고 `ctx` 의 메서드와 `ctx.mem` · `e.data` 만 쓴다. 돌아가는 예는 `tests/content/helpers.test.ts` 에 함수마다 있다.
+
+**모두**(`src/content/_lib/common.ts`. `cards` · `weapons` · `skills` 의 `_lib` 가 다시 내보낸다)
+
+| 함수 | 하는 일 |
+|---|---|
+| `ar(ctx, r)` | 반지름에 `area` 스탯을 곱한다. `hitCircle` · `enemiesIn` 에 쓴다(`zone` 에는 쓰지 않는다) |
+| `hasStatus(e, id)` · `crowing(e)` · `massOf(e)` | 상태이상이 걸렸나 · 울음을 모으는 중인가 · 정의의 무게 |
+| `gate(ctx, key, id, 초)` | 닭 하나마다 따로 도는 재사용. 그 닭에게 초 안에 다시 부르면 `false` |
+| `alive(ctx, id)` | id 로 적어 둔 닭을 다시 찾는다. 쓰러졌으면 `null`. 틱을 넘겨 닭을 기억할 때는 객체 대신 id 를 적는다 |
+| `later(ctx, 초, fn)` · `due(ctx)` | 예약과 실행. 예약을 쓰면 `update`(또는 `onTick`) 첫 줄에서 `due(ctx)` 를 부른다. 길목이 바뀌면 예약도 사라진다 |
+| `dashBack(ctx, 초, n = 1)` | 몸날리기 칸을 n 채운다. 이 출처에서 초에 한 번까지. 칸이 가득이면 `false` 이고 시계도 쓰지 않는다 |
+| `enemyEvery(e, ctx, key, 초)` | (`_lib/clock.ts`) 닭 하나의 주기 시계. 처음 부르면 `false` |
+
+**패**(`src/content/cards/_lib.ts`)
+
+| 함수 | 하는 일 |
+|---|---|
+| `lv(ctx, x)` | 고정 양(피해 · 보호막 · 회복)을 레벨 · 깊이 · 인원에 맞춰 키운다. 레벨 1 · 초경 · 혼자면 `x` 그대로 |
+| `holds(player, cardId)` | 그 패를 한 장이라도 쥐었나 |
+| `roll(ctx, p)` | 패가 굴리는 확률은 전부 이것으로. 쌍륙을 쥐면 두 번 굴린다 |
+| `again(ctx, e, id, 세기, 길이, 겹?)` | 이미 계산된 세기로 상태이상을 다시 건다(스탯을 두 번 곱하지 않게 미리 나눈다) |
+| `flock(ctx, ev)` | 방금 대장을 잃은 무리의 산 닭들(40마리까지, 새 배열) |
+| `moonPhase(ctx)` · `moonBright(ctx, w)` · `fullMoon(ctx)` | 달 차오름 0..1 · 보름 앞뒤 w 초 안인가 · 보름이 되는 틱에 한 번 `true`(처음 부르면 `false`, 공산명월이면 12초마다) |
+| `moonVoice(ctx)` · `MOON_VOICE` | 「보름.」을 말할 차례가 이 출처인가. 쥔 달 기운 가운데 차례가 가장 앞인 것만 `true` |
+
+**연장**(`src/content/weapons/_lib.ts`. 위의 `lv` · `holds` · `roll` · `flock` 도 다시 내보낸다)
+
+| 함수 | 하는 일 |
+|---|---|
+| `bonus(ctx, e, x, element)` | 덧붙는 피해. 다시 곱하지 않고(`raw`) 손잡이도 부르지 않는다(`noProc`) |
+| `aimAt(ctx, 최소, 최대)` | 겨눈 자리 `{ x, y, d }`. 거리를 최소와 `최대 × range` 사이로 자른다 |
+| `heldFor(ctx)` · `stillFor(ctx)` | 쏘기를 누르고 있은 초 · 서 있은 초. 한 틱에 여러 번 불러도 한 번만 센다 |
+| `mine(ctx, projId)` | 이 밤손님이 쏜, 아직 날고 있는 그 탄들(새 배열. 0.1초에 한 번을 넘겨 부르지 않는다) |
+| `capped(ctx, key, n)` | 1초 안에 n 번까지 `true`. 연쇄 효과의 상한 |
+
+**재주**(`src/content/skills/_lib.ts`. 달 셋도 다시 내보낸다)
+
+| 함수 | 하는 일 |
+|---|---|
+| `lead(e, t)` | t 초 뒤 그 닭이 있을 자리 |
+| `biggest(ctx, x, y, r, filter?)` · `densest(ctx, 사거리, r, skip?)` | 원 안에서 최대 체력이 가장 큰 닭 · 사거리 안 가까운 8마리 가운데 제 둘레 `ar(r)` 에 닭이 가장 많은 닭 |
+| `flockMates(ctx, flockId, x, y, r)` | 원 안의 그 무리 닭(24마리까지) |
+| `mine(ctx, allyId)` · `moving(ctx)` | 이 밤손님의 그 아군들 · 밤손님이 걷고 있나 |
+| `soon(ctx, 초, cooldown?)` | 이번 재사용을 초로 줄인다. `cooldown` 을 주면 그 값과 `skillHaste` 로 셈하고, 안 주면 남은 대기를 읽는다 |
+| `again(ctx)` | 재사용을 통째로 돌려받는다(곧 다시 나간다) |
+
+**우두머리**(`src/content/bosses/_kit.ts`)
+
+| 함수 | 하는 일 |
+|---|---|
+| `daze(ctx, 초, bark?)` | 틈. 멈춰 서서 `'stun'` 몸짓으로 초 동안 비틀거린다. `yield* daze(…)` |
+| `ahead(pick, patterns)` · `reserve(id)` · `first(ctx, key?)` | 첫 무늬 · 우선 무늬. 엔진이 무늬를 고를 때마다 `pick(ctx)` 를 먼저 묻고, 스크립트를 내면 그것을 돌린다. 첫 무늬의 자리는 `reserve(id)` 로 둔다. `first` 는 이 단계에서 처음 부를 때만 `true` |
+| `hold(ctx, 초, each?)` · `step(gen, each)` | 기다리는 동안 틱마다 `each()` · 엔진 도우미(`ctx.crow` 같은 것)를 한 틱씩 돌리며 `each()` |
+| `relay(ctx, key, 주기, lay)` · `relayReset(ctx, key)` | 이어 깔기. 처음 부르면 곧바로, 그 뒤 주기마다 `lay()` |
+| `mound(ctx, x, y, 빠르기[, e])` | 흙무덤 걸음(`'burrow'` 몸짓으로 그쪽으로). 곁닭에게는 `EnemyCtx` 와 `e` 를 준다 |
+| `stuck(x0, y0, b, 거리)` · `mates(world, defId)` · `bossOf(world)` | `ctx.charge` 뒤에 불러 `거리 − 40` 도 못 달렸으면 박힌 것 · 그 id 의 산 닭들 · 지금 우두머리(없으면 `null`) |
+| `trail(b)` · `trailAt(b, d)` | 지나온 자취를 적고, 뒤로 d 만큼의 자리를 읽는다(꼬리 · 뒤따르는 곁닭) |
+| `ray(world, sx, sy, 각, r0, 길이, 가림)` | 볕살이 가림(원 · 네모)이나 벽에 끊기는 길이 |
+| `perches(world)` | 홰 다섯 자리. 소품 · 벽에서 80 떨어진 빈자리로 옮겨 준다 |
+
+- `ahead` 가 끼어들면 엔진이 고른 무늬는 돌지 않았어도 그 무늬의 `cooldown` 이 걸린다. 고른 무늬는 `cooldown` 뒤에 다시 나온다.
+- 엔진은 방금 쓴 무늬를 거푸 고르지 않는다. 무늬가 하나뿐인 단계에서는 `reserve` 자리가 한 번 끼어든다(곧바로 끝난다).
+- 도우미가 `b.data` 에 적는 칸은 `kit_` 로 시작한다. `data` 에는 숫자만 담긴다.
+
+**서열**(`src/content/enemies/_flock.ts`)
+
+| 함수 | 하는 일 |
+|---|---|
+| `leaderOf(e, world)` | 그 닭의 무리 대장(없으면 `null`) |
+| `flockWatch(e, ctx)` | 0.2초마다 무리 소식: `'led'`(대장이 그대로 있다) · `'lost'`(방금 사라졌다) · `'none'`(계속 없다) · `'crowned'`(새 대장이 섰다). 처음 부르면 `'led'` 나 `'none'` |
+| `sinceLost(e, ctx)` | 대장을 잃은 지 몇 초(잃은 적 없으면 `Infinity`) |
+| `flockmates(e, world, r)` | 반지름 안의 같은 무리 닭 |
+| `free(e)` | 지금 걸음을 덮어써도 되는가. 걷거나 서 있다(전조 · 공격 · 울음 · 등장 · 기절 · 빙결 중이면 `false`) |
 
 ## 4. 수가 자라는 법
 

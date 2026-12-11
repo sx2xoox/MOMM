@@ -2,7 +2,7 @@
  * 한 판을 진짜 브라우저로, 진짜 덧판을 눌러 가며 민다 (개발 서버가 떠 있어야 한다).
  *
  *   node tests/e2e/smoke.cjs [주소] [갈무리 폴더] [초]
- *   기본: http://localhost:5210 · <임시 폴더>/cheotdak-smoke · 300   (SMOKE_SPEED=<n> 빨리 감기, 기본 4)
+ *   기본: http://localhost:5210 · <임시 폴더>/cheotdak-smoke · 600   (SMOKE_SPEED=<n> 빨리 감기, 기본 4)
  *
  * 제목 "시작" → 굴 "출발"을 누르고, 싸움 밖의 일은 전부 덧판을 눌러서 한다(drive.cjs): 이야기(아무 키),
  * 첫 판 안내(알았다), 지도(숫자 키 · 길목 누름), 단계 올림(다시 뽑기 · 치우기 · 숫자 키 · 누름), 보상(넘긴다 → 엽전),
@@ -30,7 +30,7 @@ const { play, giveUp, results } = require('./drive.cjs');
 
 const BASE = (process.argv[2] || 'http://localhost:5210').replace(/\/$/, '');
 const OUT = process.argv[3] || path.join(os.tmpdir(), 'cheotdak-smoke');
-const SECONDS = Number(process.argv[4]) || 300;
+const SECONDS = Number(process.argv[4]) || 600;
 const SPEED = Number(process.env.SMOKE_SPEED) || 4;
 
 const problems = [];

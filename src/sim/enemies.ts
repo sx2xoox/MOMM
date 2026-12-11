@@ -837,7 +837,7 @@ function exec(w: World, e: SimEnemy): void {
       e.wantX = Math.cos(e.atkAngle) * a.speed;
       e.wantY = Math.sin(e.atkAngle) * a.speed;
       // 돌진하는 동안 몸통 박치기는 쉰다: 몸이 곧 돌진의 판정이다(먼저 닿아 무적 시간을 주고 돌진을 삼키지 않게)
-      bodyIsWeapon(e);
+      bodyIsWeapon(w, e, false);
       const hr = (a.width ?? e.radius * 2) / 2 + 4;
       e.atkHit |= strike(w, e, e.x, e.y, hr, a.damage, null, e.atkHit, (w.tick & 3) === 0 || e.animT <= DT * 1.5, true);
       break;
@@ -857,7 +857,7 @@ function exec(w: World, e: SimEnemy): void {
       break;
     }
     case 'burst': {
-      bodyIsWeapon(e);
+      bodyIsWeapon(w, e, true);
       if (e.hasAim) {
         const dx = e.aimX - e.x;
         const dy = e.aimY - e.y;
@@ -903,9 +903,15 @@ function exec(w: World, e: SimEnemy): void {
   if (e.stateT <= 0) finishAttack(e);
 }
 
-/** 이번 틱 이 닭의 몸통 박치기를 끈다 (touchPlayers 는 닭이 움직인 뒤에 돈다) */
-function bodyIsWeapon(e: SimEnemy): void {
+/**
+ * 이번 틱 이 닭의 몸통 박치기를 끈다 (touchPlayers 는 닭이 움직인 뒤에 돈다).
+ * notify 면 손님 기기에도 판정 없는 알림(r = 0, touchOff)을 4틱마다 보낸다 — 돌진은 판정 알림이 그 몫을 한다.
+ */
+function bodyIsWeapon(w: World, e: SimEnemy, notify: boolean): void {
   if (e.touchCd < 2 * DT) e.touchCd = 2 * DT;
+  if (notify && w.outbox.enabled && ((w.tick & 3) === 0 || e.animT <= DT * 1.5)) {
+    w.outbox.strikes.push({ x: e.x, y: e.y, r: 0, damage: 0, status: null, attackerId: e.id, attacker: e.defId, touchOff: true });
+  }
 }
 
 function think(w: World, e: SimEnemy): void {

@@ -17,12 +17,16 @@ import { endCrow, makeEnemy, presetMove, setAnim, stepScript, announceSpawn } fr
 import { cancelAllPatterns, cancelPatterns } from './patterns';
 import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
+import { devWarn } from './dev';
 import type { World } from './world';
 
 const INTRO_TIME = 2.2;
 const BOSS_XP = 120;
 /** 손수 짠 쓰러지는 연출이 이보다 길어지면 끊는다 (끝나지 않는 스크립트가 싸움을 붙잡지 못하게) */
 const DEATH_MAX = 8;
+/** 단계 진입 연출(enter)·무늬 하나가 이보다 길어지면 끊고 이어 간다 (개발판에서는 알린다) */
+export const ENTER_MAX = 15;
+export const PATTERN_MAX = 30;
 
 const M_INTRO = 0;
 const M_ENTER = 1;
@@ -54,6 +58,10 @@ export interface BossRun {
   done: boolean;
   deathSlot: number;
   deathSrc: SourceRef;
+  /** 지금 스크립트(enter·무늬)가 돈 시간. 감시용 */
+  scriptT: number;
+  /** 이 우두머리가 울음을 끝까지 운 횟수 */
+  crowsDone: number;
 }
 
 const derived = new WeakMap<BossDef, EnemyDef>();
@@ -122,6 +130,8 @@ export function spawnBoss(w: World, bossId: string, x: number, y: number): SimEn
     done: false,
     deathSlot: -1,
     deathSrc: SRC_ENV,
+    scriptT: 0,
+    crowsDone: 0,
   };
   w.combat.bossId = e.id;
   w.emitShared('bossIntro', x, y, undefined, def.look.size / 30, undefined, e.id, undefined, def.id);
@@ -131,6 +141,37 @@ export function spawnBoss(w: World, bossId: string, x: number, y: number): SimEn
 
 function* pause(seconds: number): Script {
   yield seconds;
+}
+
+/** 콘텐츠의 스크립트를 연다. 여는 데서 던지면 개발판에서 알리고 없는 것으로 친다 */
+function openScript(run: BossRun, what: string, make: () => Script): void {
+  run.scriptWait = 0;
+  run.scriptT = 0;
+  try {
+    run.script = make();
+  } catch (err) {
+    devWarn(`boss-${what}:${run.def.id}`, `[우두머리] ${run.def.id} 의 ${what} 이(가) 던졌다. 건너뛰고 이어 간다`, err);
+    run.script = null;
+  }
+}
+
+/** 스크립트를 한 틱 돌린다. 던지거나 max 초를 넘기면 개발판에서 알리고 끝난 것으로 친다 */
+function stepGuarded(run: BossRun, what: string, max: number): boolean {
+  let more: boolean;
+  try {
+    more = stepScript(run);
+  } catch (err) {
+    devWarn(`boss-${what}:${run.def.id}`, `[우두머리] ${run.def.id} 의 ${what} 이(가) 던졌다. 건너뛰고 이어 간다`, err);
+    more = false;
+  }
+  if (more) {
+    run.scriptT += DT;
+    if (run.scriptT <= max) return true;
+    devWarn(`boss-${what}-cap:${run.def.id}`, `[우두머리] ${run.def.id} 의 ${what} 이(가) ${max}초 넘게 끝나지 않아 끊었다`);
+  }
+  run.script = null;
+  run.scriptWait = 0;
+  return false;
 }
 
 function enterPhase(w: World, e: SimEnemy, phase: number, first: boolean): void {
@@ -156,8 +197,7 @@ function enterPhase(w: World, e: SimEnemy, phase: number, first: boolean): void 
   const enter = phases[phase].enter;
   if (enter !== undefined) {
     b.invuln = true;
-    run.script = enter(run.ctx);
-    run.scriptWait = 0;
+    openScript(run, 'enter', () => enter(run.ctx));
     run.mode = M_ENTER;
   } else if (first) {
     b.invuln = false;
@@ -168,6 +208,7 @@ function enterPhase(w: World, e: SimEnemy, phase: number, first: boolean): void 
     setAnim(e, 'stun');
     run.script = pause(1);
     run.scriptWait = 0;
+    run.scriptT = 0;
     run.mode = M_ENTER;
   }
 }
@@ -256,7 +297,7 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
   }
   if (run.dying) {
     run.deathT += DT;
-    if (!stepScript(run) || run.deathT >= DEATH_MAX) {
+    if (!stepGuarded(run, 'death', DEATH_MAX) || run.deathT >= DEATH_MAX) {
       run.script = null;
       run.done = true;
       const slot = run.deathSlot;
@@ -288,7 +329,7 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
 
   switch (run.mode) {
     case M_ENTER:
-      if (!stepScript(run)) {
+      if (!stepGuarded(run, 'enter', ENTER_MAX)) {
         b.invuln = false;
         run.mode = M_REST;
         run.restT = 0.6;
@@ -307,14 +348,14 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
           break;
         }
         run.current = k;
-        run.script = ph.patterns[k].run(run.ctx);
-        run.scriptWait = 0;
+        const pat = ph.patterns[k];
+        openScript(run, `pattern ${pat.id}`, () => pat.run(run.ctx));
         run.mode = M_PATTERN;
       }
       break;
     }
     case M_PATTERN:
-      if (!stepScript(run)) {
+      if (!stepGuarded(run, 'pattern', PATTERN_MAX)) {
         const ph = phases[b.phase];
         const k = run.current;
         if (k >= 0 && k < ph.patterns.length) run.cds[k] = ph.patterns[k].cooldown ?? 0;
@@ -356,6 +397,7 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
   w.emitShared('bossDeath', e.x, e.y, undefined, run.def.look.size / 30, undefined, e.id, undefined, run.def.id);
   setAnim(e, 'stun');
   const custom = run.def.death;
-  run.script = custom !== undefined ? custom(run.ctx) : pause(1.5);
+  if (custom !== undefined) openScript(run, 'death', () => custom(run.ctx));
+  else run.script = pause(1.5);
   run.scriptWait = 0;
 }

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { BossBarState } from '@/render/hud/bossSlot';
-import { emptyGeo, layoutGeo } from '@/render/hud/bossbar/geo';
+import { emptyGeo, GLYPH, layoutGeo } from '@/render/hud/bossbar/geo';
 import { C, COLOR_SLOTS, materialOf } from '@/render/hud/bossbar/material';
 import {
   BarModel,
@@ -272,12 +272,19 @@ describe('bossbar geo · material', () => {
       expect(G.py + G.ph).toBeLessThanOrEqual(r.y + r.h);
       expect(G.tickY + G.tickSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 1e-6);
       expect(G.sealX + G.sealSize * 0.5).toBeLessThanOrEqual(r.x + r.w);
-      if (!G.titleInline) expect(G.titleY - 0.44 * G.titleSize).toBeGreaterThanOrEqual(r.y - 2);
       // 넓은 화면의 칸(60u)에서는 호칭이 이름 위에 있다 (호칭은 12px 아래로 줄지 않아서 아주 작은 배율에서는 옆으로 간다)
       if (Math.abs(h - 60 * u) < 1e-6 && u >= 0.95) expect(G.titleInline).toBe(false);
       expect(G.titleSize).toBeGreaterThanOrEqual(12);
       expect(G.tickSize).toBeGreaterThanOrEqual(11);
-      expect(G.nameY + 0.5 * G.nameSize).toBeLessThanOrEqual(G.py + 1e-6);
+      // 이름은 종이 윗자락에 걸쳐도 되지만 획을 덮지 않는다 (재어 둔 글자 아랫선이 획 윗선 위)
+      expect(G.nameY + GLYPH.displayDown * G.nameSize).toBeLessThanOrEqual(G.sy + 1e-6);
+      if (!G.titleInline) {
+        // 호칭의 받침과 그 테두리가 이름 글자에 닿지 않는다 (이름 테두리의 바깥 8할까지만 걸친다)
+        const titleBottom = G.titleY + GLYPH.readDown * G.titleSize + G.titleOut;
+        expect(titleBottom).toBeLessThanOrEqual(G.nameY - GLYPH.displayUp * G.nameSize - 0.2 * G.nameOut + 1e-6);
+        // 호칭 윗선(테두리까지)은 칸 위로 4.5u 안
+        expect(G.titleY - GLYPH.readUp * G.titleSize - G.titleOut).toBeGreaterThanOrEqual(r.y - 4.5 * G.s - 1e-6);
+      }
       expect(G.barkY + G.barkSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 18 * u);
       expect(G.sx1 - G.sx0).toBeGreaterThan(r.w * 0.7);
     }

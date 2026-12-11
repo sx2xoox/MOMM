@@ -76,6 +76,8 @@ export interface GameRendererOptions {
    * null 을 주면 끼우지 않는다.
    */
   bossBar?: BossBarLayer | null;
+  /** 각성 칸의 잠긴 열쇠 표시: 이 패가 아직 잠겼는가 (생략하면 잠긴 것이 없다) */
+  locked?: (kind: 'card', id: string) => boolean;
 }
 
 export interface GameRenderer {
@@ -194,6 +196,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement, opts: GameRenderer
     showTimer: () => settings().showTimer === true,
     activeKey: opts.activeKey,
     labels: opts.labels,
+    locked: opts.locked,
   });
 
   let bossBar: BossBarLayer | null = null;

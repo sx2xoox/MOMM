@@ -14,7 +14,7 @@ import { Stats } from './stats';
 import { clampToArena, pushOutOfProps } from './arena';
 import { clearBuffs, dispatch, initBuild, tickBuffs } from './build';
 import type { PlayerBuild } from './build';
-import { tickPlayerStatuses } from './damage';
+import { REVIVE_SHARE, tickPlayerStatuses } from './damage';
 import type { World } from './world';
 
 /** 다 붙는 데 0.08초, 서는 데 0.06초 */
@@ -24,7 +24,8 @@ const STOP_TIME = 0.06;
 export const MIN_CHARGE = 0.15;
 const REVIVE_RANGE = 60;
 const REVIVE_TIME = 3;
-const REVIVE_HP = 0.3;
+/** 쓰러진 채 싸움이 끝난 밤손님이 다음 길목에서 일어설 때의 체력 몫 (부축·되살아나기와는 다른 규칙) */
+const STAND_UP_HP = 0.3;
 const MAX_SLOW = 0.8;
 
 export interface PlayerInit {
@@ -133,7 +134,8 @@ export function syncStats(p: SimPlayer): void {
     if (gain > 0 && p.alive && !p.downed) p.hp += gain;
     if (p.hp > max) p.hp = max;
   }
-  p.dashMax = Math.max(1, p.charDef.dash.charges + Math.round(st.get('dashCharges')));
+  // 0 이하면 몸날리기를 못 한다 (묶인 발목). 화면은 dashMax === 0 이면 몸날리기 칸을 감춘다
+  p.dashMax = Math.max(0, p.charDef.dash.charges + Math.round(st.get('dashCharges')));
   if (p.dashCharges > p.dashMax) p.dashCharges = p.dashMax;
   p.pickupR = st.get('pickupRadius');
 }
@@ -148,7 +150,7 @@ export function resetForCombat(w: World, p: SimPlayer, x: number, y: number, see
   p.vx = 0;
   p.vy = 0;
   p.alive = true;
-  if (p.downed || p.hp <= 0) p.hp = Math.max(1, Math.round(p.maxHp * REVIVE_HP));
+  if (p.downed || p.hp <= 0) p.hp = Math.max(1, Math.round(p.maxHp * STAND_UP_HP));
   p.downed = false;
   p.revive = 0;
   p.iframes = 1;
@@ -221,7 +223,8 @@ function updateWeapon(w: World, p: SimPlayer, holding: boolean): void {
   if (def.mode === 'charge') {
     if (wp.cd > 0) wp.cd -= DT;
     if (holding && wp.cd <= 0) {
-      wp.charge = Math.min(1, wp.charge + DT / Math.max(0.05, def.chargeTime ?? 1));
+      const ct = def.chargeTimeAt !== undefined ? def.chargeTimeAt(wp.level, wp.awakened) : (def.chargeTime ?? 1);
+      wp.charge = Math.min(1, wp.charge + DT / Math.max(0.05, ct));
     } else if (!holding && p.wasFiring && wp.charge > 0) {
       if (wp.charge < MIN_CHARGE) wp.charge = MIN_CHARGE;
       fire(w, p);
@@ -285,7 +288,8 @@ function tryRevive(w: World, p: SimPlayer): void {
     if (p.revive >= 1) {
       p.downed = false;
       p.revive = 0;
-      p.hp = Math.max(1, Math.round(p.maxHp * REVIVE_HP));
+      // 부축: 정해진 몫(50%)으로 일으킨다. 회복 배율(healing)을 곱하지 않는다 — 굶는 밤에도 일어선다
+      p.hp = Math.max(1, Math.round(p.maxHp * REVIVE_SHARE));
       p.iframes = 2;
       w.emitShared('revive', p.x, p.y, undefined, undefined, undefined, p.slot);
     }

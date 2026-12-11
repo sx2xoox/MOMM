@@ -22,7 +22,7 @@ const PROPS = [
   'jangdok', 'jipdeomi', 'ultari', 'moitong', 'sure', 'bawi', 'geuruteogi', 'pojangmacha', 'deungrong', 'gireumtong',
   'dungji', 'aldeomi', 'seoksun', 'jajak', 'ppuri', 'hwaro', 'jangseungdol', 'sotdae', 'hwaetdae',
 ];
-const ALLIES = ['heosuabi', 'jangseung', 'wisp', 'geurimja', 'paengi', 'saekki', 'banditbul', 'dukkeobi_saekki'];
+const ALLIES = ['heosuabi', 'jangseung', 'wisp', 'geurimja', 'paengi', 'saekki', 'banditbul', 'dukkeobi_saekki', 'chumkkun', 'dongchae', 'yeon', 'gulleongsoe', 'sajatal'];
 
 // ── 가짜 캔버스 ──────────────────────────────────────────────────────────────
 

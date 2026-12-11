@@ -22,6 +22,7 @@ import type { Color, IconSpec } from '../look';
 import { alpha as rgba, mix, P } from '../palette';
 import { paintFeather } from '../particles';
 import { layoutHud, type HudLayout, type Rect } from './layout';
+import { createHudMarks, dashSlots, type MarkEnv } from './marks';
 import { clockText, intText, TextPainter, type FontRole, type FontSet, type TextStyle } from './text';
 
 /** 판의 진행 (낟알과 단계). 게임 쪽 RunState 에서 꺼내 준다 */
@@ -78,6 +79,8 @@ export interface HudConfig {
   activeKey?: () => string;
   labels?: Partial<HudLabels>;
   bossBar?: BossBarSlot | null;
+  /** 모음집에서 아직 잠긴 것인가. 다 키운 연장·재주의 각성 열쇠 패가 잠겨 있으면 칸에 자물쇠를 건다. 생략하면 잠긴 것이 없다 */
+  locked?: (kind: 'card', id: string) => boolean;
 }
 
 export interface Hud {
@@ -251,6 +254,9 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   const tilePop = new Float32Array(6);
   const arrows: Arrow[] = [];
   for (let i = 0; i < 10; i++) arrows.push({ x: 0, y: 0, kind: 0, p: 0, d2: 0 });
+  // 작은 표식들 (marks.ts)
+  const marks = createHudMarks({ locked: cfg.locked });
+  const markEnv: MarkEnv = { u: 1, D: 1, dt: 0, clock: 0, painter, clearTop: 0 };
 
   function style(role: FontRole, size: number, weight: number, color: Color, outline?: Color): TextStyle {
     const px = Math.round(Math.max(size * lay.u, MIN_TEXT) * D);
@@ -925,12 +931,19 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       }
       g.setTransform(D, 0, 0, D, 0, 0);
       g.imageSmoothingEnabled = true;
+      markEnv.u = lay.u;
+      markEnv.D = D;
+      markEnv.dt = dt;
+      markEnv.clock = clock;
+      markEnv.clearTop = boss ? lay.bossBar.y + lay.bossBar.h : 0;
+      marks.world(g, world, cam, alpha, markEnv);
       drawArrows(g, world, alpha);
       const run = cfg.run?.() ?? null;
       if (run) drawXp(g, run, dt);
       drawHealth(g, p, dt);
-      drawDash(g, p);
+      if (dashSlots(p) > 0) drawDash(g, p);
       drawTiles(g, p, dt);
+      marks.panel(g, p, world, lay, markEnv);
       drawCoins(g, p, dt);
       drawObjective(g, world);
       drawTimer(g, world);
@@ -961,6 +974,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
     },
     reset() {
       bossBar?.reset?.();
+      marks.reset();
       fresh = true;
       levelSeen = -1;
       tileCd.fill(0);

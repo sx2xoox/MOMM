@@ -268,7 +268,7 @@ export class PlayerCtxImpl implements PlayerCtx {
       if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
       const rr = width / 2 + e.radius;
       if (distToSegment2(e.x, e.y, x, y, ex, ey) > rr * rr) continue;
-      playerHit(w, pl, this.source, e, spec, e.x - c, e.y - s, 0, noProc);
+      playerHit(w, pl, this.source, e, spec, e.x - c, e.y - s, 0, noProc, x, y, angle);
       hits++;
     }
     w.releaseList();
@@ -655,11 +655,13 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
     let first = true;
     while (left > 0) {
       if (!first && e.bumped) break;
-      first = false;
       e.wantX = dx * opts.speed;
       e.wantY = dy * opts.speed;
       left -= opts.speed * DT;
-      hit |= strike(w, e, e.x, e.y, width / 2 + 4, opts.damage, null, hit, (w.tick & 3) === 0);
+      // 돌진하는 동안 몸통 박치기는 쉰다: 돌진의 판정이 그 몫이다 (먼저 닿아 무적 시간이 돌진을 삼키지 않게)
+      if (e.touchCd < 2 * DT) e.touchCd = 2 * DT;
+      hit |= strike(w, e, e.x, e.y, width / 2 + 4, opts.damage, null, hit, first || (w.tick & 3) === 0, true);
+      first = false;
       yield 0;
     }
     w.emitShared('dust', e.x, e.y, undefined, 2);
@@ -715,6 +717,7 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
         w.combat.dawn = 0;
         w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
         w.hooks.counter('crowCuts', 1);
+        w.hooks.counter('bossCrowCuts', 1);
         w.reportCrowCut(run.lastSlot, e.x, e.y);
         setAnim(e, 'stun');
         yield CUT_STAGGER;
@@ -727,6 +730,8 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
       yield 0;
     }
     crowRelease(w, e);
+    run.crowsDone++;
+    w.bossCrowsDone++;
     w.combat.dawn = 0;
     w.emitShared('flash', e.x, e.y, undefined, 0.6, undefined, undefined, P.dawn);
     setAnim(e, 'attack');

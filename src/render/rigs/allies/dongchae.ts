@@ -100,8 +100,9 @@ const rig: AllyRig = {
     g.rotate(lean);
     const flutter = Math.sin(t * (6 + 6 * run)) * (0.7 + 0.8 * run);
     // 깃대와 깃발
-    kit.cased(g, [3.4, -4.6, 3.8, -18.6], 0.7, WOOD, 0.45);
-    const flag = kit.blob([3.8, -18.4, 3.8 - 6.4, -17.6 + flutter * 0.6, 3.8 - 9, -15.4 + flutter, 3.8 - 6, -14.2 + flutter * 0.5, 3.8, -13.6], 0.4);
+    kit.cased(g, [3.4, -4.6, 3.9, -26.8], 0.7, WOOD, 0.45);
+    // 세모 깃: 장대 끝에서 뒤로 나부낀다 (머리와 떨어지게 높이 단다)
+    const flag = kit.blob([3.9, -26.4, -1.4, -25.4 + flutter * 0.5, -6.8, -23.6 + flutter, -1.6, -21.4 + flutter * 0.6, 3.9, -19.8], 0.35);
     kit.group(g, [{ path: flag, fill: P.jade, shade: '#3c9a82', shadeDx: 0, shadeDy: -1 }], W * 0.8);
     // 몸
     const lb = tube(kit, [-0.8, -0.4, -0.2, -4.6, 0.6, -8.2], (u) => lerp(2.4, 2.1, u), 3);

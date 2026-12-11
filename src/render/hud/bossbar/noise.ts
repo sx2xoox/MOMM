@@ -29,6 +29,23 @@ export function vnoise(x: number, seed: number): number {
   return a + (b - a) * t;
 }
 
+/** 2차원 값 잡음 (부드럽게 이어진다) → [0, 1) */
+export function vnoise2(x: number, y: number, seed: number): number {
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const fx = x - i;
+  const fy = y - j;
+  const tx = fx * fx * (3 - 2 * fx);
+  const ty = fy * fy * (3 - 2 * fy);
+  const a = hash2(i, hash2(j, seed) * 4294967296);
+  const b = hash2(i + 1, hash2(j, seed) * 4294967296);
+  const c = hash2(i, hash2(j + 1, seed) * 4294967296);
+  const d = hash2(i + 1, hash2(j + 1, seed) * 4294967296);
+  const top = a + (b - a) * tx;
+  const bot = c + (d - c) * tx;
+  return top + (bot - top) * ty;
+}
+
 /** 두 겹 잡음 → 대략 [0, 1) */
 export function fbm(x: number, seed: number): number {
   return vnoise(x, seed) * 0.66 + vnoise(x * 2.7 + 17.3, seed + 101) * 0.34;

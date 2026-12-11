@@ -164,25 +164,27 @@ export class Parts {
           break;
         }
         case K.FEATHER:
-          vy += 20 * s * dt;
-          vy *= 1 - 2.6 * dt;
-          vx *= 1 - 2 * dt;
+          // 위로 떠오르는 힘이 조금 남는다 (종이 위에 내려앉지 않고 빠져나간다)
+          vy -= 12 * s * dt;
+          vy *= 1 - 1.6 * dt;
+          vx *= 1 - 1.2 * dt;
           this.x[i]! += Math.sin(life * 3.2 + this.a[i]!) * 15 * s * dt;
           this.rot[i] = this.b[i]! + Math.sin(life * 4 + this.a[i]!) * 0.55;
           break;
         case K.LEAF:
-          vy += 64 * s * dt;
-          vy *= 1 - 2.4 * dt;
+          // 금박은 가볍지만 종이 위에 떠 있지 않는다: 팔랑이며 종이 아래로 떨어져 나간다
+          vy += 150 * s * dt;
+          vy *= 1 - 2 * dt;
           vx *= 1 - 1.8 * dt;
           this.x[i]! += Math.sin(life * 4.4 + this.a[i]!) * 17 * s * dt;
           this.rot[i]! += this.vr[i]! * dt;
           break;
         case K.WISP:
-          vy -= 28 * s * dt;
+          vy -= 30 * s * dt;
           vx *= 1 - 1.5 * dt;
           vy *= 1 - 0.8 * dt;
-          this.size[i]! += 4.5 * s * dt;
-          this.x[i]! += Math.sin(life * 3 + this.a[i]!) * 8 * s * dt;
+          this.size[i]! += 5 * s * dt;
+          this.x[i]! += Math.sin(life * 2.4 + this.a[i]!) * 7 * s * dt;
           break;
         case K.DROP:
           vy += 820 * s * dt;
@@ -307,7 +309,7 @@ export class Parts {
     if (this.n === 0) return;
     const n = this.n;
     const s = this.s;
-    // 재·조각: 납작한 마름모. 사라질 때는 작아진다
+    // 재·조각: 납작한 마름모가 떨어지며 뒤집힌다 (말린 종잇조각처럼 폭이 줄었다 는다). 사라질 때는 작아진다
     for (let slot = 0; slot < colors.length; slot++) {
       let any = false;
       for (let i = 0; i < n; i++) {
@@ -318,6 +320,7 @@ export class Parts {
         const r = this.rot[i]!;
         const cx = Math.cos(r) * z;
         const sy = Math.sin(r) * z;
+        const flip = 0.35 + 0.85 * Math.abs(Math.cos(this.life[i]! * 6.5 + this.a[i]!));
         if (!any) {
           g.beginPath();
           any = true;
@@ -325,9 +328,9 @@ export class Parts {
         const x = this.x[i]!;
         const y = this.y[i]!;
         g.moveTo(x + cx, y + sy);
-        g.lineTo(x - sy * 0.45, y + cx * 0.45);
+        g.lineTo(x - sy * 0.5 * flip, y + cx * 0.5 * flip);
         g.lineTo(x - cx, y - sy);
-        g.lineTo(x + sy * 0.35, y - cx * 0.35);
+        g.lineTo(x + sy * 0.38 * flip, y - cx * 0.38 * flip);
         g.closePath();
       }
       if (any) {
@@ -371,7 +374,7 @@ export class Parts {
         const bucket = f > 0.985 ? 2 : f > 0 ? 0 : 1;
         if (bucket !== pass) continue;
         const t = this.life[i]! / this.max[i]!;
-        const z = this.size[i]! * (t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25) * (bucket === 2 ? 1.2 : 1);
+        const z = this.size[i]! * (t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4) * (bucket === 2 ? 1.2 : 1);
         if (z < 0.08) continue;
         const w = z * Math.max(0.1, Math.abs(f));
         const h = z * 0.42;
@@ -476,22 +479,22 @@ export class Parts {
         const img = B.feathers[this.col[i]! % B.feathers.length]!;
         // 그림은 깃 길이의 1.15 배 네모
         const z = this.size[i]! * 1.15;
-        g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+        g.globalAlpha = t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55;
         g.translate(this.x[i]!, this.y[i]!);
         g.rotate(this.rot[i]!);
         g.drawImage(img, -z / 2, -z / 2, z, z);
         g.rotate(-this.rot[i]!);
         g.translate(-this.x[i]!, -this.y[i]!);
       } else {
-        // 김: 날아가는 쪽으로 길게 늘어나고, 말리며, 흩어지며 옅어진다
+        // 김: 오르는 쪽으로 조금만 늘어나고, 부풀며 흔들리고, 흩어지며 옅어진다 (길게 늘이면 풀잎처럼 보인다)
         const vx = this.vx[i]!;
         const vy = this.vy[i]!;
         const sp = Math.sqrt(vx * vx + vy * vy);
-        const ang = Math.atan2(vy, vx) + Math.sin(this.life[i]! * 5 + this.a[i]!) * 0.5 * (0.4 + t);
+        const ang = Math.atan2(vy, vx) + Math.sin(this.life[i]! * 3.2 + this.a[i]!) * 0.45 * (0.4 + t);
         const z = this.size[i]!;
-        const len = z * (1.6 + Math.min(1.4, sp / (30 * s))) * (1 + 0.5 * t);
-        const wid = z * (0.7 + 0.5 * t);
-        g.globalAlpha = (t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85) * 0.8;
+        const len = z * (1.35 + 0.35 * Math.min(1, sp / (40 * s))) * (1 + 0.5 * t);
+        const wid = z * (0.95 + 0.75 * t);
+        g.globalAlpha = (t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85) * 0.9;
         g.translate(this.x[i]!, this.y[i]!);
         g.rotate(ang);
         g.drawImage(B.wisp, -len * 0.8, -wid / 2, len, wid);

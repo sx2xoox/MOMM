@@ -260,7 +260,7 @@ describe('7. 우두머리: 홰장군', () => {
     expect(boss.boss!.invuln).toBe(false);
     expect(world.enemies.filter((e) => e.defId === 'follow-mokcheongdak').length).toBe(1);
     expect(world.enemies.filter((e) => e.defId === 'follow-byeongari').length).toBe(4);
-    expect(Bosses.get('follow-hwaejanggun').bar).toEqual({ paper: '#d6c59c', ink: '#e2472b', seal: '鷄', edge: 'ember' });
+    expect(Bosses.get('follow-hwaejanggun').bar).toEqual({ paper: '#d6c59c', ink: '#e2472b', seal: '홰', edge: 'ember' });
   });
 });
 

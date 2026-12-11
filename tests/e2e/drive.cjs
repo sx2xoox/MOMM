@@ -451,9 +451,25 @@ async function giveUp(page, { shot, fail }, name = 'pause') {
 }
 
 /** 결과: 세는 중에 한 장, 아무 키로 끝까지, 한 장. 그리고 '다시' 또는 '굴로' */
+/** 결과 위에 판이 끝난 뒤의 이야기('n번째 새벽' 같은)가 떠 있으면 "건너뛴다"를 눌러 덮는다. 덮었으면 true */
+async function closeEndStory(page, shot, name) {
+  let closed = false;
+  for (let i = 0; i < 10 && (await page.locator('.rstory').count()) > 0; i++) {
+    if (!closed && shot && name) await shot(`${name}-story`);
+    closed = true;
+    const skip = page.locator('.rstory__skip');
+    if (await skip.count()) await skip.first().click();
+    else await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+  }
+  return closed;
+}
+
 async function results(page, { shot }, then, name = 'results') {
   await page.locator('.rres').waitFor({ timeout: 8000 });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(600);
+  await closeEndStory(page, shot, name);
+  await page.waitForTimeout(300);
   if (shot && name) await shot(`${name}-count`);
   await page.keyboard.press('Space');
   await page.waitForTimeout(700);
@@ -468,4 +484,4 @@ async function results(page, { shot }, then, name = 'results') {
   }
 }
 
-module.exports = { look, play, giveUp, results, planNode, READY_MS };
+module.exports = { look, play, giveUp, results, closeEndStory, planNode, READY_MS };

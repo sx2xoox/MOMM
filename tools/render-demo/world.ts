@@ -320,6 +320,7 @@ export class DemoWorld implements WorldView {
     const n = Math.max(1, Math.min(CHARS.length, this.cfg.players));
     for (let slot = 0; slot < n; slot++) {
       this.players.push({
+        gauges: {},
         id: this.nextId++,
         x: 0,
         y: 0,
@@ -423,6 +424,7 @@ export class DemoWorld implements WorldView {
 
   private makeEnemy(def: EnemyDef): Enemy {
     return {
+      lockImmune: 0,
       id: this.nextId++,
       x: 0,
       y: 0,

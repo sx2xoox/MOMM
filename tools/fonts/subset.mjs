@@ -5,9 +5,9 @@
  * 콘텐츠(이름·설명·이야기)를 더한 뒤에는 한 번 다시 돌린다. 같은 입력이면 같은 파일이 나온다.
  * 글꼴에 없는 글자(한자 등)는 건너뛰고 목록으로 알려 준다 — 화면에서는 글꼴 스택의 다음 글꼴로 보인다.
  *
- * 우두머리 인장(BossDef.bar.seal)은 한글 한 음절(가~힣)이고 표제 글꼴(Hahmlet)에 있어야 한다.
- * 받아 둔 글꼴 어디에도 한자가 없어서, 한자 인장은 어느 컴퓨터에서나 같은 꼴로 새겨지지 않는다
- * (체력바는 그릴 수 없는 글자 대신 닭발을 새긴다). 어긋난 인장은 여기서 경고로 알려 준다.
+ * 우두머리 인장(BossDef.bar.seal, 체력바의 빈 생김새 bossSlot.ts 도)은 한글 한 음절(가~힣)이고 표제 글꼴(Hahmlet)에 있어야 한다.
+ * 받아 둔 글꼴 어디에도 한자가 없어서 한자 인장은 컴퓨터마다 다른 꼴로 찍힌다. 그래서 체력바는 한글 한 음절이 아닌 인장에는
+ * 어디서나 닭발을 새긴다. 어긋난 인장은 여기서 경고로 알려 준다.
  */
 import { createRequire } from 'node:module';
 import { readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
@@ -71,14 +71,16 @@ export function isHangulSyllable(text) {
 }
 
 /**
- * src/content 의 우두머리 인장 글자를 살핀다. displayHas = 표제 글꼴이 가진 코드포인트.
- * 돌려주는 것: 어긋난 인장마다 한 줄 ("파일: '글자' — 까닭").
+ * 우두머리 인장 글자를 살핀다: src/content 전부와 체력바의 빈 생김새(src/render/hud/bossSlot.ts).
+ * displayHas = 표제 글꼴이 가진 코드포인트. 돌려주는 것: 어긋난 인장마다 한 줄 ("파일: '글자' — 까닭").
  */
 export async function checkSeals(displayHas, root = ROOT) {
   const dir = path.join(root, 'src/content');
-  if (!existsSync(dir)) return [];
+  const files = existsSync(dir) ? (await walk(dir, [])).sort() : [];
+  const slot = path.join(root, 'src/render/hud/bossSlot.ts');
+  if (existsSync(slot)) files.push(slot);
   const out = [];
-  for (const f of (await walk(dir, [])).sort()) {
+  for (const f of files) {
     const text = await readFile(f, 'utf8');
     for (const m of text.matchAll(/\bseal\s*:\s*(['"`])(.*?)\1/g)) {
       const glyph = m[2];
@@ -159,7 +161,7 @@ async function main() {
   console.log(changed ? `글꼴 파일 ${changed}개를 새로 썼다.` : '바뀐 것이 없다.');
   const seals = await checkSeals(displayHas);
   if (seals.length) {
-    console.warn(`경고: 우두머리 인장 ${seals.length}개가 규칙(표제 글꼴에 있는 한글 한 음절)에 맞지 않는다. 체력바에는 닭발이 새겨진다.`);
+    console.warn(`경고: 우두머리 인장 ${seals.length}개가 규칙(표제 글꼴에 있는 한글 한 음절)에 맞지 않는다. 체력바에는 닭발이 새겨진다 (한자는 어느 컴퓨터에서나).`);
     for (const line of seals) console.warn(`  ${line}`);
   }
 }

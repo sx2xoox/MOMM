@@ -2,7 +2,7 @@ import { defineWeapon } from '@/sim/registry';
 
 /**
  * 각궁. 누르고 있으면 시위를 당기고, 떼면 쏜다. 모아 쏘는 연장의 기본형.
- * fire 안에서 ctx.player.weapon.charge 가 당긴 정도다(0.15~1). chargeTime 은 단계로 바꿀 수 없어서 단계의 맛은 fire 와 rateAt 에 둔다.
+ * fire 안에서 ctx.player.weapon.charge 가 당긴 정도다(0.15~1). 단계의 맛은 fire 와 rateAt 에 둔다(모으는 시간을 단계로 바꾸려면 chargeTimeAt).
  */
 export default defineWeapon({
   id: 'guide-gakgung',
