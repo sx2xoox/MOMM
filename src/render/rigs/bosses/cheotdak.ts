@@ -5,13 +5,14 @@
  * 울음만이 이 닭의 그림이다: 게이지가 차는 만큼 등 뒤 땅금 아래에서 붉은 해가 떠오르고, 부리 위로 빛줄 셋이 솟고,
  * 몸의 동쪽 가장자리가 새벽빛으로 물든다. 게이지 0 에서는 아무것도 없다(헛첫닭과 리그로 가르지 않는다. 빛줄이 가른다).
  *
- *  under  울 때(crow) 떠오르는 붉은 해. 박차기 전조(windup) 때 발톱으로 세 번 긁은 자국(0 / 0.3 / 0.6초).
+ *  under  울 때(crow) 떠오르는 붉은 해. 박차기(돌진) 전조 때만 발톱으로 세 번 긁은 자국(0 / 0.3 / 0.6초).
  *         주저앉을 때(stun) 먼 날개를 퍼덕인다.
  *  over   울 때 빛줄 셋과 동쪽 가장자리의 새벽빛. 주저앉을 때 가까운 날개를 퍼덕이고, 빠진 깃이 떨어지고, 먼지가 인다.
  *  단계 1 꼬리깃 하나가 빠져 덜렁인다.
  *  단계 2 볏 끝이 해졌다(찢긴 금과 늘어진 조각).
  *  단계 3 물려받은 닭: 몸빛이 한 톤 밝고(henRust 쪽) 다리에 붉은 끈을 맸다. 이 단계의 spawn 만은 단계 2 모습이다.
  */
+import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import { kit as baseKit } from '../kit';
@@ -331,7 +332,7 @@ const rig: BossOverlayRig = {
     const f = bodyFrame(look, pose);
     const anim = f.p.anim;
     if (anim === 'crow') onGround(g, f, () => sun(g, k, f));
-    else if (anim === 'windup') onGround(g, f, () => clawMarks(g, k, f));
+    else if (anim === 'windup' && bossLookMark(look) === 'charge') onGround(g, f, () => clawMarks(g, k, f));
     else if (anim === 'stun') onBody(g, f, () => flapWing(g, k, f, true));
   },
   over(g, look, pose, k, phase) {

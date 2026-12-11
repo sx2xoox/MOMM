@@ -1,7 +1,8 @@
 /**
  * 새벽잡이 덧그림 — 초경의 장닭(docs/plan/bosses.md 2장).
  *
- *  under  전조(windup) 동안 발 뒤로 긁힌 흙 줄이 0 / 0.3 / 0.6초에 하나씩 는다. 셋을 세면 돌진이 온다.
+ *  under  돌진의 전조(windup, 엔진이 붙인 표시 'charge') 동안 발 뒤로 긁힌 흙 줄이 0 / 0.3 / 0.6초에 하나씩 는다.
+ *         셋을 세면 돌진이 온다. 날개를 드는 windup(깃 뿌리기 · 날개치기)에는 긁지 않는다.
  *  over   울 때(charge > 0) 벌린 부리 위로 빛줄 셋이 게이지만큼 솟는다. 기절(stun) 때 머리 위에 빠진 깃 셋이 돈다.
  *         단계 1 부터 볏이 한 뼘 더 서고, 며느리발톱에 붉은 끈이 묶인다.
  *
@@ -10,6 +11,7 @@
  * (chicken/bird.ts · chicken/pose.ts 의 순수 함수)으로 자리를 다시 푼다. 같은 폴더의 다른 덧그림이 여기서 가져다 쓴다.
  */
 import type { ChickenBody, ChickenLook, ChickenPose } from '../../look';
+import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import { BIRD_SPECS, birdAnchors, isBird, solveBird } from '../chicken/bird';
@@ -413,22 +415,25 @@ function spurTies(g: G, k: DrawKit, f: BodyFrame): void {
 }
 
 const rig: BossOverlayRig = {
-  under(g, look, pose, k, phase) {
-    if (pose.anim !== 'windup') return;
+  under(g, look, pose, k) {
+    // 긁기는 돌진의 전조에만(날개를 드는 windup 에는 없다)
+    if (pose.anim !== 'windup' || bossLookMark(look) !== 'charge') return;
     const f = bodyFrame(look, pose);
     onGround(g, f, () => scratches(g, k, f));
   },
   over(g, look, pose, k, phase) {
     const f = bodyFrame(look, pose);
     const ph = phaseOf(phase, LAST_PHASE);
+    // 쓰러져 누운 몸 위로는 어지럼의 깃이 돌지 않는다
+    const dazed = pose.anim === 'stun' && bossLookMark(look) !== 'down';
     onBody(g, f, () => {
-      if (pose.anim === 'stun') lostFeathers(g, k, f, true);
+      if (dazed) lostFeathers(g, k, f, true);
       if (ph >= 1 && pose.anim !== 'burrow') {
         tallComb(g, k, f);
         spurTies(g, k, f);
       }
       if (f.charge > 0 && pose.anim === 'crow') crowRays(g, k, f);
-      if (pose.anim === 'stun') lostFeathers(g, k, f, false);
+      if (dazed) lostFeathers(g, k, f, false);
     });
   },
 };
