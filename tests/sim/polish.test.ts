@@ -10,7 +10,8 @@ import { defineBoss, defineCard, defineEnemy, defineProjectile, defineSkill, Wea
 import { PATTERN_MAX, spawnBoss } from '@/sim/boss';
 import { layEgg } from '@/sim/enemies';
 import { applyStatus, BY_SELF, hurtPlayer } from '@/sim/damage';
-import { dawnBreaks } from '@/sim/director';
+import { dawnBreaks, ESCORT_FIRST } from '@/sim/director';
+import { chickenHpMul } from '@/sim/run/scaling';
 import { baseRunMods } from '@/sim/mods';
 import { countFx, enemyCtx, giveCard, giveSkill, holdStill, spawnTestFlock, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
 import { DT } from '@/sim/types';
@@ -679,6 +680,19 @@ describe('10. 엔진 다듬기 목록 (알 · 소품)', () => {
     runTicks(world, 60, {}, () => log.wiped);
     expect(log.wiped).toBe(true);
     expect(log.killedBy).toBe('gireumtong');
+  });
+
+  it('우두머리 호위의 체력은 그 경의 길목 3 닭 체력 배율이다(우두머리 싸움의 배율이 아니다)', () => {
+    const mods = baseRunMods();
+    mods.flags.bossEscort = true;
+    const { world, player } = makeTestWorld({ idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'pe.boss', act: 2, hpMul: 7, mods } });
+    (player as SimPlayer).iframes = 1e9;
+    runTicks(world, Math.round(ESCORT_FIRST / DT) + 2);
+    const members = [...world.director!.escorts].flatMap((f) => f.members).filter((e) => !e.leader && !e.elite && e.promotions === 0);
+    expect(members.length).toBeGreaterThan(0);
+    const want = chickenHpMul(2, 3, mods, 1);
+    expect(want).not.toBeCloseTo(7, 1);
+    for (const e of members) expect(e.maxHp / e.def.hp).toBeCloseTo(want, 6);
   });
 });
 
