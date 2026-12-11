@@ -443,6 +443,11 @@ export class Run implements RunState {
   private nodeFrom = -1;
   private nodeAt = -1;
   private fightsFrom = 0;
+  /**
+   * 지금 열린 고르기를 마치면 길목을 떠난다 (싸움 뒤의 보상 · 장터 · 쉼터 · 보따리).
+   * 방장이 나갈 때 handoff 가 이 길목을 다시 세우지 않고 남은 고르기부터 이어 가게 한다
+   */
+  private leavesAfter = false;
   /** 판을 스스로 그만뒀다 (함께하기에서는 끝이 아니라 방을 떠난 것이다) */
   private quitting = false;
 
@@ -749,6 +754,7 @@ export class Run implements RunState {
     this.combatBoss = kind === 'boss' ? (bossId ?? null) : null;
     this.combatBosses = this.combatBoss !== null ? [this.combatBoss] : [];
     this.hurtAtStart = this.damageTaken();
+    this.leavesAfter = false;
     this.world.beginCombat(spec);
     this.bossEntity = this.world.combat.bossId;
     this.setPhase('combat');
@@ -807,6 +813,7 @@ export class Run implements RunState {
       return;
     }
     const blind = this.mods.flags.blindCards === true;
+    this.leavesAfter = true;
     this.openOffers(
       'offer',
       (seat, p) => {
@@ -896,6 +903,7 @@ export class Run implements RunState {
     this.map.at = node.id;
     node.visited = true;
     this.pendingFight = null;
+    this.leavesAfter = node.kind === 'shop' || node.kind === 'rest';
     switch (node.kind) {
       case 'fight':
         this.startCombat('fight', node.objective ?? 'purge');
@@ -929,6 +937,7 @@ export class Run implements RunState {
 
   private openChest(): void {
     this.bump('chests', 1);
+    this.leavesAfter = true;
     this.openOffers('offer', (seat, p) => [this.chestOffer(seat, p)], () => this.leaveNode());
   }
 
@@ -974,6 +983,7 @@ export class Run implements RunState {
   /** 길목을 떠난다: 지나온 수를 세고, 경의 끝이면 다음 경으로(또는 판을 끝낸다) */
   private leaveNode(): void {
     const node = this.node;
+    this.leavesAfter = false;
     this.passNode();
     if (node !== null && node.next.length === 0) {
       // 숨은 우두머리 길목은 끝 우두머리가 쓰러질 때 이미 경을 넘은 셈이다

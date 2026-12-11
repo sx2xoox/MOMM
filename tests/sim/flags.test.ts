@@ -10,6 +10,7 @@ import { BOSS_CROW, BOSS_CROW_EVERY } from '@/sim/boss';
 import { CROW_SHAVE, CROW_SHAVE_STUBBORN } from '@/sim/damage';
 import { composeFlock, ESCORT_EVERY, ESCORT_FIRST, RAID_AT, spawnFlock } from '@/sim/director';
 import { DAWN_LINGER } from '@/sim/enemies';
+import { MIN_ENEMY_ZONE_DELAY } from '@/sim/zones';
 import { PROMOTE_DELAY, QUICK_PROMOTE_DELAY } from '@/sim/flocks';
 import { SB_STUN } from '@/sim/internal';
 import type { SimEnemy, SimPlayer, SimZone } from '@/sim/internal';
@@ -93,7 +94,7 @@ describe('끈질긴 울음 (crowStubborn)', () => {
 });
 
 describe('새벽 그을음 (dawnLingers)', () => {
-  it('다 운 자리에 원 110 · 0.4초 전조 · 4초 · 초당 8 의 불길이 남는다', () => {
+  it('다 운 자리에 원 110 · 0.45초 전조(닭의 장판 하한) · 4초 · 초당 8 의 불길이 남는다', () => {
     const { world, player, crier } = crowing(['dawnLingers']);
     // 거짓 새벽의 고리는 다치지 않게 해 두고, 남는 불길만 잰다
     crier.crowDamage = 0;
@@ -104,7 +105,8 @@ describe('새벽 그을음 (dawnLingers)', () => {
     expect(z.shape).toEqual({ kind: 'circle', r: DAWN_LINGER.radius });
     expect(DAWN_LINGER.radius).toBe(110);
     expect(z.color).toBe(P.dawn);
-    expect(z.delay).toBeCloseTo(0.4);
+    expect(z.delay).toBeGreaterThanOrEqual(MIN_ENEMY_ZONE_DELAY);
+    expect(DAWN_LINGER.delay).toBeGreaterThanOrEqual(MIN_ENEMY_ZONE_DELAY);
     expect(z.duration).toBeCloseTo(4, 1);
     expect(z.x).toBe(crier.x);
     expect(z.y).toBe(crier.y);
@@ -115,10 +117,10 @@ describe('새벽 그을음 (dawnLingers)', () => {
     p.y = p.py = z.y;
     p.iframes = 0;
     const hp0 = player.hp;
-    // 전조(0.4초) 동안은 아무 일도 없다
-    runTicks(world, ticks(0.35));
+    // 전조(0.45초) 동안은 아무 일도 없다
+    runTicks(world, ticks(0.4));
     expect(player.hp).toBe(hp0);
-    // 0.4 · 1.4 · 2.4 초에 한 번씩 8
+    // 0.45 · 1.45 · 2.45 초에 한 번씩 8
     runTicks(world, ticks(2.1));
     expect(hp0 - player.hp).toBeCloseTo(3 * 8);
     runTicks(world, ticks(2.1));

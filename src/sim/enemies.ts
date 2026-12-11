@@ -43,10 +43,10 @@ const EGG_HP_SHARE = 0.3;
 export const SCRIPT_CAP = 30;
 /**
  * 새벽 그을음(dawnLingers, 깊이 12): 울음이 끝까지 울린 자리에 남는 닭의 장판.
- * 원 110(우두머리 160) · 4초 · 초당 피해 8(싸움의 피해 배율을 곱한다) · 처음 0.4초는 피해 없는 전조. 맞는 쪽 kind 는 'zone'.
+ * 원 110(우두머리 160) · 4초 · 초당 피해 8(싸움의 피해 배율을 곱한다) · 처음 0.45초는 피해 없는 전조(닭의 장판 하한). 맞는 쪽 kind 는 'zone'.
  * 피해는 1초에 한 번 8 이다 — 맞은 뒤 무적(0.6초)보다 간격이 길어야 초당 8 이 그대로 든다.
  */
-export const DAWN_LINGER = Object.freeze({ radius: 110, bossRadius: 160, duration: 4, damage: 8, tick: 1, delay: 0.4 });
+export const DAWN_LINGER = Object.freeze({ radius: 110, bossRadius: 160, duration: 4, damage: 8, tick: 1, delay: 0.45 });
 
 export function setAnim(e: SimEnemy, anim: Anim): void {
   if (e.anim !== anim) {
@@ -662,7 +662,7 @@ export function crowRelease(w: World, e: SimEnemy): void {
         visual: 'fire',
         color: P.dawn,
         delay: L.delay,
-        // 끝 경계(0.4 + 4초)에 다섯째 틱이 끼지 않게 한 틱 먼저 거둔다: 4초에 꼭 네 번
+        // 끝 경계(0.45 + 4초)에 다섯째 틱이 끼지 않게 한 틱 먼저 거둔다: 4초에 꼭 네 번
         duration: L.duration - DT,
         tick: L.tick,
         damage: L.damage * L.tick,
