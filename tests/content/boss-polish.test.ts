@@ -11,7 +11,8 @@ import { beginBossDeath, bossLookMark } from '@/sim/boss';
 import type { SimEnemy, SimZone } from '@/sim/internal';
 import { Bosses } from '@/sim/registry';
 import { countFx, makeTestWorld, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
-import type { Anim, BossCtx, BossDef, Enemy, Player } from '@/sim/types';
+import type { Anim } from '@/render/look';
+import type { BossCtx, BossDef, Enemy, Player } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
 

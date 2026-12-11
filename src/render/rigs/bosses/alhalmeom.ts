@@ -10,7 +10,7 @@
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import type { HeadGeo } from '../chicken/rc';
-import type { DrawKit, Part } from '../kit';
+import type { DrawKit } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
 import { TAU, bodyFrame, headPathOf, headPt, headPts, hullPathOf, onBody, onGround, outside, phaseOf, smooth } from './saebyeokjabi';
 
@@ -147,29 +147,23 @@ function kerchief(g: G, k: DrawKit, f: BodyFrame, loose: boolean): void {
   const h: HeadGeo = loose ? { ...h0, rot: h0.rot - 0.6, x: h0.x - h0.r * 0.14 } : h0;
   const capLocal = [0.66, -0.36, 0.62, -0.92, 0.12, -1.3, -0.56, -1.22, -1.06, -0.74, -1.16, -0.06, -0.72, -0.12, -0.2, -0.36];
   const cap = k.blob(headPts(h, capLocal), 0.5);
-  // 뒤통수 매듭과 두 자락
+  // 뒤통수 매듭. 매어 둔 수건은 매듭뿐이다(목도리 자락이 이미 목 뒤로 흐른다).
+  // 단계 1 부터 풀린 자락 하나가 어깨까지 늘어진다(제 크기에서 단계가 바뀐 것이 이것으로 보인다)
   const [kx, ky] = headPt(h, -1.12, -0.42);
-  const tails: Part[] = [];
-  for (let s = 0; s < 2; s++) {
-    // 풀린 쪽 자락은 어깨까지 늘어진다(제 크기에서 단계가 바뀐 것이 이것으로 보인다)
-    const long = loose && s === 0 ? 2.4 : 1;
+  if (loose) {
     const line: number[] = [];
     for (let j = 0; j <= 5; j++) {
       const u = j / 5;
-      const wave = Math.sin(u * 4 - f.t * (3 + 5 * moving) + s * 1.9) * 0.014 * u * (0.5 + moving);
-      line.push(kx - (0.05 + 0.04 * s) * u * long * (0.5 + 0.6 * moving) - 0.02 * u, ky + (0.07 + 0.03 * s) * u * long + wave);
+      const wave = Math.sin(u * 4 - f.t * (3 + 5 * moving)) * 0.014 * u * (0.5 + moving);
+      line.push(kx - 0.05 * u * 2.4 * (0.5 + 0.6 * moving) - 0.02 * u, ky + 0.07 * u * 2.4 + wave);
     }
-    tails.push({ path: k.ribbon(line, long > 1 ? 0.06 : 0.05, long > 1 ? 0.04 : 0.034, { profile: 'even', seed: f.seed + 370 + s, wobble: 0.1 }), fill: s ? shade : cloth });
+    k.group(g, [{ path: k.ribbon(line, 0.06, 0.04, { profile: 'even', seed: f.seed + 370, wobble: 0.1 }), fill: cloth }], f.w * 0.9, ink);
   }
-  k.group(g, tails, f.w * 0.9, ink);
   k.group(g, [{ path: cap, fill: cloth, shade, shadeDx: -0.014, shadeDy: -0.02 }], f.w * 0.95, ink);
   // 수건 단을 따라 붉은 줄
   k.clipped(g, cap, () => {
     k.stroke(g, headPts(h, [0.7, -0.5, 0.08, -0.6, -0.6, -0.36, -1.1, -0.2]), f.w * 1.6, f.w * 1.6, { color: stripe, seed: f.seed + 372, profile: 'even' });
   });
-  // 접힌 주름 둘
-  k.stroke(g, headPts(h, [0.2, -1.12, -0.2, -0.78]), f.w * 0.7, f.w * 0.2, { color: shade, seed: f.seed + 373 });
-  k.stroke(g, headPts(h, [-0.5, -1.1, -0.7, -0.7]), f.w * 0.7, f.w * 0.2, { color: shade, seed: f.seed + 374 });
   k.group(g, [{ path: k.blob(k.ring(kx, ky, 0.034, 0.028, 7, 0.4), 0.5), fill: cloth }], f.w * 0.85, ink);
 }
 
