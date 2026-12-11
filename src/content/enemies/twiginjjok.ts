@@ -145,8 +145,7 @@ function shakeOil(e: Enemy, ctx: EnemyCtx): void {
     const r = ctx.rng.range(o.near, o.far);
     const tx = e.x + Math.cos(a) * r;
     const ty = e.y + Math.sin(a) * r;
-    ctx.zone(e, { x: tx, y: ty, shape: { kind: 'circle', r: o.mark }, visual: 'telegraph', delay: o.air, duration: 0, damage: 0 });
-    ctx.shoot(e, { proj: 'eb.oil', angle: a, speed: r / o.air, damage: o.damage, tx, ty });
+    ctx.shoot(e, { proj: 'eb.oil', angle: a, speed: r / o.air, damage: o.damage, tx, ty, tell: o.mark });
   }
   ctx.fx('ember', e.x, e.y - 20, { n: 6, c: P.persimmon });
 }

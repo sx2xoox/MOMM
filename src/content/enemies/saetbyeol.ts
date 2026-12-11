@@ -17,10 +17,9 @@ function* starfall(e: Enemy, ctx: EnemyCtx): Script {
   const hh = ctx.world.arena.h / 2 - MARGIN;
   const tx = Math.max(-hw, Math.min(hw, t.x + t.vx * LEAD));
   const ty = Math.max(-hh, Math.min(hh, t.y + t.vy * LEAD));
-  ctx.zone(e, { x: tx, y: ty, shape: { kind: 'circle', r: MARK }, visual: 'telegraph', delay: FALL, duration: 0, damage: 0 });
   const dx = tx - e.x;
   const dy = ty - e.y;
-  ctx.shoot(e, { proj: 'eb.oil', angle: Math.atan2(dy, dx), speed: Math.hypot(dx, dy) / FALL, damage: 10, tx, ty });
+  ctx.shoot(e, { proj: 'eb.oil', angle: Math.atan2(dy, dx), speed: Math.hypot(dx, dy) / FALL, damage: 10, tx, ty, tell: MARK });
   ctx.fx('ember', e.x, e.y, { n: 3, c: P.dawn });
 }
 

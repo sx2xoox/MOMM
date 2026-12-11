@@ -187,6 +187,7 @@ export interface SimEnemy extends Enemy {
   resistT: number;
   /** 스크립트 공격(kind 'script')이 돈 시간. 너무 길면 끊는다 */
   scriptT: number;
+  dotT: number;
   /** EnemyCtx.holdAnim: 이 시간 동안은 걷기·서기 대신 animHold 를 보인다 */
   animHold: Anim;
   animHoldT: number;
@@ -264,6 +265,15 @@ export interface SimZone extends Zone {
   gauge: number;
   /** 게이지를 한 번이라도 읽었는가 (손님: 첫 스냅숏이 오기 전에 고리를 걷지 않는다) */
   gaugeSeen: boolean;
+  /** 닭이 던진 탄의 낙하 전조(lobTell): 우두머리의 단계가 바뀌어도 걷지 않는다 — 날아가는 탄은 그래도 떨어진다 */
+  lobTell: boolean;
+  /**
+   * 터진 소품이 남긴 닭의 장판(burst.zone.enemyDamage): 닭도 틱마다 이만큼 맞는다(길목의 닭 체력 배율을 곱한 값).
+   * 방장에서만 친다. 쓰러진 닭은 envSlot 의 밤손님(소품을 부순 이)이 잡은 것으로 친다
+   */
+  envDamage: number;
+  envSlot: number;
+  envSource: SourceRef | null;
 }
 
 export interface SimPickup extends Pickup {

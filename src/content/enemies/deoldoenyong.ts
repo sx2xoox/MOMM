@@ -71,5 +71,7 @@ export default defineEnemy({
     // 장판의 시계는 이 틱에 닭보다 나중에 간다: 이번 틱에 붙을 불이면 벌써 뿜는다
     const z = breath(e, ctx);
     if (z !== null) ctx.setAnim(e, z.age + ctx.dt < z.delay ? 'windup' : 'attack');
+    // 불의 각도는 굳어 있다: 등 뒤로 돈 밤손님을 몸이 따라 돌지 않고 불 쪽을 본다
+    if (z !== null) ctx.lockFacing(e, 2 * ctx.dt, Math.cos(z.angle) >= 0 ? 1 : -1);
   },
 });

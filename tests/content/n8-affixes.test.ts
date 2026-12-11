@@ -728,7 +728,10 @@ describe('실전: 참고 닭 · 참고 연장과 함께', () => {
     runTicks(world, 90);
     const d1 = called.map((m) => Math.hypot(m.x - player.x, m.y - player.y));
     expect(d1.filter((d, i) => !called[i]!.dead && d < d0[i]! - 30).length).toBeGreaterThanOrEqual(3);
-    // 대장을 새총으로 쏘아 잡는다: 불려 온 것까지 무리가 다 굳는다
+    // 대장을 새총으로 쏘아 잡는다: 불려 온 것까지 무리가 다 굳는다.
+    // 바싹 붙은 날달걀도 총구 안쪽에서 맞으니(엔진), 쓰러지지 않게 두고 돌이 꿰뚫어 대장에게 닿게 한다
+    for (const m of called) (m as SimEnemy).hp = (m as SimEnemy).maxHp = 1e6;
+    player.stats.setMods('test', [{ stat: 'pierce', add: 9 }]);
     const stunned = (m: Enemy): boolean => ((m as SimEnemy).statuses.stun?.t ?? 0) > 0;
     let seen = 0;
     runTicks(

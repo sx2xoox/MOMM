@@ -14,7 +14,7 @@ import type { Camera } from '../camera';
 import { LAYER, type RenderLayer } from '../fx/api';
 import type { ChickenLook, ChickenPose, CreaturePose } from '../look';
 import { P } from '../palette';
-import type { AllyRig, CreatureRig, PropRig } from '../rigs/api';
+import type { AllyRig, CreatureRig, PropRig, SpriteFrame } from '../rigs/api';
 import { fallbackAlly, fallbackCreature, fallbackHeld, fallbackProp, warnMissing } from './fallback';
 import { creatureRigName, FOOT, heldRigName, Kind, propRigName, type Shared } from './shared';
 import { freeze, idPhase, imgH, imgW, makeCanvas, release, type Sprite } from './util';
@@ -23,6 +23,8 @@ type G = CanvasRenderingContext2D;
 
 /** 큰 닭은 굽지 않고 바로 그린다 */
 const LIVE_SIZE = 96;
+/** 화상·독의 틱에 큰 닭을 비추는 옅은 번쩍임의 세기 (맞은 번쩍임은 1) */
+const DOT_FLASH = 0.3;
 const GHOST_LIFE = 0.24;
 const GHOST_GAP = 0.034;
 
@@ -362,6 +364,17 @@ export function createEntityLayers(sh: Shared): EntityLayers {
     return b;
   }
 
+  /** 큰 닭의 한 장을 제 배율로 찍는다. 왼쪽을 보는데 뒤집어 그려 둔 장이 아니면 변환으로 뒤집는다 */
+  function drawCel(g: G, f: SpriteFrame, X: number, Y: number, s: number, facing: 1 | -1): void {
+    if (facing > 0 || f.flipped === true) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(f.img, X - Math.round(f.ax * s), Y - Math.round(f.ay * s));
+    } else {
+      g.setTransform(-1, 0, 0, 1, X + Math.round(f.ax * s), Y - Math.round(f.ay * s));
+      g.drawImage(f.img, 0, 0);
+    }
+  }
+
   function drawEnemy(g: G, e: Enemy, x: number, fy: number, cam: Camera): void {
     const s = cam.scale;
     let look = e.def.look;
@@ -414,7 +427,9 @@ export function createEntityLayers(sh: Shared): EntityLayers {
       pose.anim = e.anim;
       pose.t = e.animT;
       pose.facing = e.facing;
-      pose.flash = clamp01(e.flashT / 0.1);
+      // 화상·독의 틱(dotT)은 맞은 번쩍임이 아니다: 큰 닭에만 아주 옅게 비춘다(작은 닭은 숫자만 뜬다)
+      const dot = e.flashT <= 0 && (e.dotT ?? 0) > 0 ? DOT_FLASH : 0;
+      pose.flash = e.flashT > 0 ? clamp01(e.flashT / 0.1) : dot;
       pose.charge = e.crow;
       const overlayName = e.boss ? Bosses.find(e.boss.defId)?.overlay : undefined;
       const overlay = overlayName ? sh.rigs.bossOverlays[overlayName] : undefined;
@@ -427,12 +442,14 @@ export function createEntityLayers(sh: Shared): EntityLayers {
         // 제 배율이 아닐 때(커졌다 작아지는 우두머리)는 늘린 그림이 뭉개지므로 리그로 바로 그린다
         g.setTransform(k * e.facing, 0, 0, k, X, Y);
         sh.rigs.drawChicken(g, look, pose);
-      } else if (e.facing > 0 || f.flipped === true) {
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        g.drawImage(f.img, X - Math.round(f.ax * s), Y - Math.round(f.ay * s));
       } else {
-        g.setTransform(-1, 0, 0, 1, X + Math.round(f.ax * s), Y - Math.round(f.ay * s));
-        g.drawImage(f.img, 0, 0);
+        drawCel(g, f, X, Y, s, e.facing);
+        if (dot > 0) {
+          const a = g.globalAlpha;
+          g.globalAlpha = a * dot;
+          drawCel(g, sh.bank.chicken(look, e.anim, e.animT, true, e.facing), X, Y, s, e.facing);
+          g.globalAlpha = a;
+        }
       }
       if (overlay?.over) {
         g.setTransform(k * e.facing, 0, 0, k, X, Y);

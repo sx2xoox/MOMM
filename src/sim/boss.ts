@@ -219,7 +219,7 @@ function enterPhase(w: World, e: SimEnemy, phase: number, first: boolean): void 
       endCrow(e);
       w.combat.dawn = 0;
     }
-    for (const z of w.zones) if (z.team === 1 && (z.anchor === e || z.ownerId === e.id)) z.dead = true;
+    for (const z of w.zones) if (z.team === 1 && !z.lobTell && (z.anchor === e || z.ownerId === e.id)) z.dead = true;
     e.airborne = false;
     w.emitShared('bossPhase', e.x, e.y, phase, undefined, undefined, e.id);
   }

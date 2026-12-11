@@ -307,13 +307,15 @@ export function spawnEnemyShot(w: World, e: SimEnemy | null, s: EnemyShootSpec, 
     }
     const tell = s.tell ?? def.lobTell ?? 0;
     if (tell > 0) {
-      // 주인 없이 깐다: 쏜 닭이 쓰러지거나 우두머리의 단계가 바뀌어도, 날아가는 탄은 떨어지므로 전조도 남는다
-      p.tell = createEnemyZone(
+      // 쏜 닭이 쓰러지거나 우두머리의 단계가 바뀌어도 날아가는 탄은 떨어진다: 전조도 남긴다(lobTell)
+      const z = createEnemyZone(
         w,
-        null,
+        e,
         { x: p.tx, y: p.ty, shape: { kind: 'circle', r: tell }, visual: 'telegraph', delay: p.airtime, duration: 0, damage: 0 },
         true,
       );
+      z.lobTell = true;
+      p.tell = z;
     }
   }
   if (w.outbox.enabled) w.outbox.enemyShots.push(netShot(p));

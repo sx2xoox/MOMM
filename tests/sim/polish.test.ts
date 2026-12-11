@@ -5,7 +5,8 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { SimEnemy } from '@/sim/internal';
-import { defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
+import { defineBoss, defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
+import { spawnBoss } from '@/sim/boss';
 import { enemyCtx, holdStill, input, killAll, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim';
@@ -244,5 +245,86 @@ describe('2. 닭 쪽 손잡이', () => {
     const left = tells(world);
     expect(left.length).toBe(1);
     expect(left[0]!.x).toBe(300);
+  });
+});
+
+defineBoss({
+  id: 'pe.boss',
+  name: T('시험 우두머리'),
+  title: T('시험의 문지기'),
+  act: 1,
+  look: { ...PE_LOOK, size: 120 },
+  hp: 1000,
+  speed: 60,
+  radius: 40,
+  touch: 0,
+  bar: { paper: '#eee', ink: '#a00', seal: '시', edge: 'ink' },
+  phases: [
+    {
+      until: 0.5,
+      patterns: [
+        {
+          id: 'toss',
+          *run(ctx) {
+            const b = ctx.boss;
+            ctx.zone(b, { x: b.x, y: b.y + 200, shape: { kind: 'circle', r: 30 }, visual: 'telegraph', delay: 3, duration: 0, damage: 5 });
+            ctx.shoot(b, { proj: 'pe.lob.plain', angle: 0, speed: 0, damage: 5, tx: b.x + 200, ty: b.y, tell: 44, airtime: 2 });
+            yield 5;
+          },
+        },
+      ],
+      rest: [0.1, 0.1],
+      move: { kind: 'static' },
+    },
+    { until: 0, patterns: [{ id: 'idle', *run() { yield 1; } }], rest: [0.2, 0.3], move: { kind: 'static' } },
+  ],
+  intro: [T('시험이 시작된다.')],
+  blurb: T('시험용 우두머리다.'),
+});
+
+describe('2. 던진 탄의 낙하 전조와 우두머리의 단계', () => {
+  it('단계가 바뀌면 우두머리의 장판은 걷히지만, 날아가는 탄의 낙하 전조는 남는다', () => {
+    const { world } = makeTestWorld();
+    const b = spawnBoss(world, 'pe.boss', 0, -200);
+    runTicks(world, 180, {}, () => tells(world).length >= 2);
+    const lob = tells(world).find((z) => (z.shape as { r: number }).r === 44)!;
+    const own = tells(world).find((z) => (z.shape as { r: number }).r === 30)!;
+    expect(lob.ownerId).toBe(b.id);
+    b.hp = b.maxHp * 0.4;
+    runTicks(world, 2);
+    expect(b.boss!.phase).toBe(1);
+    expect(own.dead).toBe(true);
+    expect(lob.dead).toBe(false);
+  });
+});
+
+describe('3. 화상·독의 틱은 맞은 번쩍임을 켜지 않는다', () => {
+  it('화상 틱: 체력은 줄고 flashT 는 0 그대로, 옅은 dotT 만 켜진다. 직접 맞으면 flashT 가 켜진다', () => {
+    const { world, player } = makeTestWorld();
+    const e = spawnTestEnemy(world, 'pe.crier', 200, 0) as SimEnemy;
+    holdStill(e);
+    const ctx = playerCtx(player);
+    ctx.applyStatus(e, { id: 'burn', power: 10, duration: 3 });
+    ctx.applyStatus(spawnTestEnemy(world, 'pe.crier', 260, 0), { id: 'poison', power: 10, duration: 3 });
+    const hp0 = e.hp;
+    let ticked = 0;
+    let flashed = 0;
+    for (let i = 0; i < 60; i++) {
+      const before = e.hp;
+      runTicks(world, 1);
+      if (e.hp < before) {
+        ticked++;
+        if (e.flashT > 0) flashed++;
+        expect(e.dotT).toBeGreaterThan(0);
+      }
+    }
+    expect(e.hp).toBeLessThan(hp0);
+    expect(ticked).toBeGreaterThanOrEqual(3);
+    expect(flashed).toBe(0);
+    const poisoned = world.enemies.find((o) => o !== e && o.defId === 'pe.crier')!;
+    expect(poisoned.hp).toBeLessThan(poisoned.maxHp);
+    expect(poisoned.flashT).toBe(0);
+    ctx.hit(e, { damage: 1 });
+    expect(e.flashT).toBeGreaterThan(0);
   });
 });

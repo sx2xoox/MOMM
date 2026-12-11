@@ -9,8 +9,22 @@ import { describe, expect, it } from 'vitest';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import type { SimPlayer } from '@/sim/internal';
-import { Allies, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
-import { enemyCtx, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, upgradeSkill } from '@/sim/testkit';
+import { Allies, defineCard, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
+import {
+  awakenSkill,
+  enemyCtx,
+  giveCard,
+  giveSkill,
+  holdStill,
+  makeTestWorld,
+  playerCtx,
+  removeSkill,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+  upgradeSkill,
+} from '@/sim/testkit';
+import { botInputs } from '../../tools/bot/bot';
 import type { Ally, Enemy, Player, PlayerCtx, SkillInstance } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
@@ -56,6 +70,22 @@ defineEnemy({
   tier: 'grunt',
   hp: 100,
   attacks: [{ kind: 'crow', cooldown: 30, windup: 0.4, charge: 8, radius: 200, damage: 20 }],
+});
+
+/** 출처(연장 · 재주)마다 들어간 피해를 센다. 진짜 싸움 시험에서만 쥐는 패다(달 기운이라 바람 · 복 족보에 끼지 않는다) */
+const dealt: Record<string, number> = {};
+defineCard({
+  id: 's4t.meter',
+  name: T('셈판'),
+  desc: T('출처마다 피해를 센다.'),
+  suit: 'moon',
+  rank: 'pi',
+  icon: ICON,
+  hooks: {
+    onHit(_ctx, ev) {
+      dealt[ev.source.id] = (dealt[ev.source.id] ?? 0) + ev.damage;
+    },
+  },
 });
 
 // ── 도우미 ──────────────────────────────────────────────────────────────────
@@ -952,5 +982,216 @@ describe('씨름', () => {
     runTicks(world, ticks(0.4));
     enemyCtx(world).hurtPlayersIn(other, player.x, player.y, 80, 3);
     expect(stunT(other)).toBe(0);
+  });
+});
+
+// ── 진짜 싸움: 연출가가 내보내는 닭 떼 · 봇 · 기준 연장(새총)과 기준 재주(쥐불놀이) ─────────────
+interface Brawl {
+  /** 출처마다 넣은 피해 · 쓰러뜨린 수 · 재주가 준 엽전 */
+  dealt: Record<string, number>;
+  kills: Record<string, number>;
+  coins: Record<string, number>;
+  seen: Set<string>;
+  says: string[];
+  /** 제기가 이어 찬 가장 큰 수 */
+  kick: number;
+  digest: string;
+}
+
+function brawl(skills: Array<[string, string]>, seconds: number, seed = 11): Brawl {
+  for (const k of Object.keys(dealt)) delete dealt[k];
+  // 족제비: 새총과 쥐불놀이를 그대로 든다
+  const { world, player, log } = makeTestWorld({ seed, idle: false, props: true, spec: { objective: 'survive', budget: 40, hpMul: 1.5 } });
+  expect(player.skills.map((s) => s.defId)).toContain('jwibulnori');
+  for (const [id, key] of skills) {
+    expect(giveSkill(player, id)).toBe(true);
+    for (let i = 1; i < 5; i++) upgradeSkill(player, id);
+    giveCard(player, key);
+    expect(awakenSkill(player, id)).toBe(true);
+  }
+  giveCard(player, 's4t.meter');
+  const out: Brawl = { dealt, kills: {}, coins: {}, seen: new Set(), says: [], kick: 0, digest: '' };
+  // 재주가 준 엽전만 센다(닭이 떨군 엽전과 패의 엽전은 빼고)
+  const b = sim(player).build;
+  b.skillDefs.forEach((d, i) => {
+    const c = b.skillCtx[i]!;
+    const pay = c.addCoins.bind(c);
+    (c as { addCoins: (n: number) => void }).addCoins = (n) => {
+      out.coins[d.id] = (out.coins[d.id] ?? 0) + n;
+      pay(n);
+    };
+  });
+  const frames: Array<InputFrame | null> = [];
+  for (let i = 0; i < ticks(seconds); i++) {
+    botInputs(world, frames, 1);
+    world.step(frames);
+    // 쓰러지지 않게 체력만 채운다(무적은 주지 않는다: 맞는 훅이 돌아야 한다)
+    if (player.hp < player.maxHp * 0.5) player.hp = player.maxHp;
+    for (const p of world.projectiles) if (!p.dead && p.team === 0) out.seen.add(p.defId);
+    for (const a of world.allies) if (!a.dead) out.seen.add(`ally:${a.defId}`);
+    for (const f of world.fx) {
+      if (f.kind !== 'text' || f.str === undefined) continue;
+      if (/^[0-9]+$/.test(f.str)) out.kick = Math.max(out.kick, Number(f.str));
+      else out.says.push(f.str);
+    }
+    world.fx.length = 0;
+    for (const e of world.enemies) expect(Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.hp)).toBe(true);
+  }
+  for (const k of log.kills) {
+    const id = k.source.kind === 'skill' ? k.source.id : k.source.kind;
+    out.kills[id] = (out.kills[id] ?? 0) + 1;
+  }
+  out.digest = [world.tick, log.kills.length, Math.round(player.x), Math.round(player.y), Math.round(dealt.yeonnalligi ?? 0), Math.round(dealt.yutnori ?? 0)].join('/');
+  return out;
+}
+
+describe('진짜 싸움에서', () => {
+  it('바람 셋(비기)이 새총 · 쥐불놀이와 함께 닭 떼를 친다: 연줄이 베고, 연을 날려 보내고, 자치기가 쳐 보낸다', () => {
+    const a = brawl(
+      [
+        ['yeonnalligi', 'yeonjul'],
+        ['geune', 'sinbaram'],
+        ['jachigi', 'saeudeung'],
+      ],
+      40,
+    );
+    for (const id of ['yeonnalligi', 'jachigi', 'jwibulnori', 'saechong']) expect(a.dealt[id] ?? 0, id).toBeGreaterThan(0);
+    for (const id of ['yeonnalligi', 'jachigi']) expect(a.kills[id] ?? 0, id).toBeGreaterThan(0);
+    expect(a.seen.has('ally:yeon')).toBe(true);
+    expect(a.seen.has('p.yeon')).toBe(true);
+    expect(a.seen.has('p.firecan')).toBe(true);
+    expect(a.says).toContain('액막이.');
+    expect(a.says.some((s) => /^[0-9]+자\.$/.test(s))).toBe(true);
+    // 같은 씨앗이면 같은 판이다
+    const again = brawl(
+      [
+        ['yeonnalligi', 'yeonjul'],
+        ['geune', 'sinbaram'],
+        ['jachigi', 'saeudeung'],
+      ],
+      40,
+    );
+    expect(again.digest).toBe(a.digest);
+  });
+
+  it('복 셋(비기)이 새총 · 쥐불놀이와 함께 닭 떼를 친다: 윷이 터지고, 제기가 건너다니고, 씨름이 메친다. 엽전이 나온다', () => {
+    const a = brawl(
+      [
+        ['yutnori', 'pandon'],
+        ['jegichagi', 'tikkeul'],
+        ['ssireum', 'pungbibaksan'],
+      ],
+      40,
+      5,
+    );
+    for (const id of ['yutnori', 'jegichagi', 'ssireum', 'saechong']) expect(a.dealt[id] ?? 0, id).toBeGreaterThan(0);
+    for (const id of ['yutnori', 'jegichagi', 'ssireum']) expect(a.kills[id] ?? 0, id).toBeGreaterThan(0);
+    expect(a.seen.has('p.yut') && a.seen.has('p.jegi')).toBe(true);
+    expect(a.says.filter((s) => ['도.', '개.', '걸.', '윷.', '모.', '빽도.'].includes(s)).length).toBeGreaterThan(5);
+    // 제기가 닭 머리를 셋 넘게 건너다녔다
+    expect(a.kick).toBeGreaterThan(3);
+    expect((a.coins.yutnori ?? 0) + (a.coins.jegichagi ?? 0) + (a.coins.ssireum ?? 0)).toBeGreaterThan(0);
+    expect(
+      brawl(
+        [
+          ['yutnori', 'pandon'],
+          ['jegichagi', 'tikkeul'],
+          ['ssireum', 'pungbibaksan'],
+        ],
+        40,
+        5,
+      ).digest,
+    ).toBe(a.digest);
+  });
+
+  it('그네뛰기: 다가오는 암탉 떼 사이로 구를 때마다 가는 그네와 오는 그네가 그 길의 닭을 친다', () => {
+    // 1단계: 방울 · 쌍그네 없이 그네만. 시험 밤손님은 쏘지 않으니 닭이 잃은 체력은 전부 그네의 것이다
+    // (회피 훅 안에서 낸 피해는 onHit 을 부르지 않아 셈판으로는 못 센다)
+    const { world, player } = skillWorld();
+    learn(player, 'geune');
+    player.iframes = 1e9;
+    const flock = spawnTestFlock(world, [{ enemy: 'amtak', count: 5 }], 220, 0);
+    // 세 번 구르는 동안 버티게 체력을 늘린다
+    for (const e of flock) e.hp = e.maxHp *= 10;
+    const hurt = (): number => flock.reduce((n, e) => n + lost(e), 0);
+    let both = 0;
+    for (let n = 0; n < 3; n++) {
+      // 떼가 곁에 오기를 기다렸다가 가장 가까운 닭 쪽으로, 그 속을 지나 구른다
+      runTicks(world, ticks(4), {}, () => player.dashCharges > 0 && flock.some((e) => Math.hypot(e.x - player.x, e.y - player.y) < 70));
+      const t = playerCtx(player).nearestEnemy(player.x, player.y, 120)!;
+      const d = Math.hypot(t.x - player.x, t.y - player.y);
+      const h0 = hurt();
+      runTicks(world, 1, { dash: true, mx: (t.x - player.x) / d, my: (t.y - player.y) / d });
+      runTicks(world, ticks(0.35));
+      const go = hurt() - h0;
+      runTicks(world, ticks(0.85));
+      const back = hurt() - h0 - go;
+      // 가는 그네는 맞힌 닭마다 8
+      expect(go, `${n}`).toBeGreaterThanOrEqual(8 - 1e-6);
+      expect(go % 8, `${n}`).toBeCloseTo(0, 6);
+      if (back > 0) both++;
+    }
+    // 오는 그네도 (닭이 아직 길 위에 있으면) 친다
+    expect(both).toBeGreaterThanOrEqual(2);
+    expect(flock.filter((e) => e.hp < e.maxHp).length).toBeGreaterThan(2);
+  });
+
+  it('씨름 「되치기」: 진짜 암탉이 쪼면 그 닭을 그 자리에서 메친다', () => {
+    for (const k of Object.keys(dealt)) delete dealt[k];
+    const { world, player } = makeTestWorld({ charId: 's4t.char', seed: 3 });
+    runTicks(world, 30);
+    const s = learn(player, 'ssireum', 5, true);
+    giveCard(player, 's4t.meter');
+    // 무리 없이 셋(대장닭을 메친 4단계의 넋 놓기가 끼지 않게)
+    const flock = [0, 1, 2].map((i) => spawnTestEnemy(world, 'amtak', 150 + 30 * i, -40 + 40 * i));
+    player.iframes = 0;
+    // 재사용으로는 나가지 않게 막아 두고, 맞을 때만 본다
+    let hurt = false;
+    runTicks(world, ticks(8), {}, () => {
+      s.cd = 99;
+      hurt = player.hp < player.maxHp;
+      return hurt;
+    });
+    expect(hurt).toBe(true);
+    // 맞은 그 틱에 곁의 닭 하나를 잡았다(0.9초 기절)
+    const held = flock.filter((e) => stunT(e) > 0.8);
+    expect(held.length).toBe(1);
+    const x0 = held[0]!.x;
+    const y0 = held[0]!.y;
+    runTicks(world, ticks(0.5), {}, () => {
+      s.cd = 99;
+      return false;
+    });
+    expect(Math.hypot(held[0]!.x - x0, held[0]!.y - y0)).toBeGreaterThan(80);
+    expect(dealt.ssireum ?? 0).toBeGreaterThan(0);
+  });
+
+  it('연날리기 3단계: 진짜 울음닭이 울면 연이 그 머리 위로 날아가 쪼아 울음을 끊는다(연장 없이)', () => {
+    for (const k of Object.keys(dealt)) delete dealt[k];
+    const { world, player, log } = makeTestWorld({ charId: 's4t.char', seed: 5 });
+    runTicks(world, 30);
+    learn(player, 'yeonnalligi', 3);
+    giveCard(player, 's4t.meter');
+    player.iframes = 1e9;
+    const crier = spawnTestEnemy(world, 'ureumdak', 340, 0);
+    let chased = false;
+    runTicks(world, ticks(15), {}, () => {
+      chased ||= longKite(world).data.c === crier.id;
+      return crier.dead;
+    });
+    expect(chased).toBe(true);
+    expect(crier.dead).toBe(true);
+    expect(log.counters.crowCuts ?? 0).toBe(1);
+    expect(dealt.yeonnalligi).toBeGreaterThanOrEqual(crier.maxHp);
+  });
+
+  it('연날리기를 내려놓으면 연도 내린다', () => {
+    const { world, player } = skillWorld();
+    learn(player, 'yeonnalligi', 4);
+    runTicks(world, ticks(0.3));
+    expect(kites(world).length).toBe(2);
+    removeSkill(player, 'yeonnalligi');
+    runTicks(world, 2);
+    expect(kites(world).length).toBe(0);
   });
 });

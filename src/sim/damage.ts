@@ -79,6 +79,8 @@ export const STATUS_BIT: Record<StatusId, number> = {
 };
 /** 화상은 0.25초, 중독은 0.5초마다 한 번 깎는다 (틱 수) */
 const BURN_TICKS = 15;
+/** 지속 피해 틱 뒤의 옅은 표시 시간 (Enemy.dotT) */
+const DOT_FLASH = 0.12;
 const POISON_TICKS = 30;
 const STATUS_ORDER: StatusId[] = ['burn', 'poison', 'chill', 'freeze', 'shock', 'curse', 'stun', 'slow'];
 
@@ -350,7 +352,9 @@ export function damageEnemy(
     }
     if (applied > e.hp) applied = e.hp;
     e.hp -= applied;
-    e.flashT = 0.12;
+    // 화상·독의 틱은 번쩍이지 않는다(옅은 표시만): 불붙은 무리 전체가 쉴 새 없이 깜빡이지 않게
+    if (src === SRC_BURN || src === SRC_POISON) e.dotT = DOT_FLASH;
+    else e.flashT = 0.12;
     if (slot >= 0) e.lastHitSlot = slot;
     if (e.crowing) {
       // 우는 동안은 0 까지 깎지 않는다: crow > 0 이 "울고 있다"는 표시다 (게이지 표시, 끊기 판정)

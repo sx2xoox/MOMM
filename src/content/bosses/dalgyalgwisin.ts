@@ -543,7 +543,8 @@ function lead(ctx: BossCtx): BossPattern | null {
     const d = ctx.boss.data;
     const k = d.dg_np0 ?? 0;
     d.dg_np0 = k + 1;
-    if (k === 1) return HIDE_P;
+    // 첫 무늬로 맞는 것이 없어 숨바꼭질이 먼저 나왔으면 두 번 잇지 않는다
+    if (k === 1 && (d[DG.sid] ?? 0) === 0) return HIDE_P;
     if (k === 0) {
       const dist = ctx.distToTarget(ctx.boss);
       const ok = OPENERS.filter((p) => p.range === undefined || (dist >= p.range[0] && dist <= p.range[1]));

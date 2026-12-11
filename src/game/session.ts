@@ -193,6 +193,11 @@ export class RunSession {
     return run.phase === 'offer' && run.offer?.kind === 'reward';
   }
 
+  /** 함께하기의 판인가 (탭이 가려져도 틱을 잇는다: 이 기기가 서면 동무의 판이 선다) */
+  get isCoop(): boolean {
+    return this.coop;
+  }
+
   /** 시뮬레이션을 세울 때: 싸움이 아니거나, 멈춤·우두머리 쪽지·고장 */
   held(): boolean {
     return this.closed || this.crashed || this.run.phase !== 'combat' || (S.paused.peek() && !this.coop) || S.bossIntro.peek() !== null;

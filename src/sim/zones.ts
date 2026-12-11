@@ -78,6 +78,7 @@ function make(w: World, team: 0 | 1, ownerId: number, auth: boolean, spec: ZoneS
     attacker: null,
     gauge: 0,
     gaugeSeen: false,
+    lobTell: false,
   };
   w.zones.push(z);
   return z;

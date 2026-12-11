@@ -9,7 +9,8 @@ export const OIL_FIRE = Object.freeze({ radius: 56, delay: 0.45, duration: 3.5, 
 /**
  * 기름방울. 던져서 떨어진다(0.85초). 날아가는 동안은 맞지 않는다.
  * 떨어진 자리 둘레를 치고, 그 자리에 불이 3.5초 남는다(불도 0.45초 전조 뒤에 붙는다).
- * 던지는 쪽은 ctx.shoot 에 tx, ty 를 주고, 그 자리에 전조 원(delay 0.85)을 깐다. damage 가 떨어질 때의 피해다.
+ * 던지는 쪽은 ctx.shoot 에 tx, ty 와 tell(전조 원의 반지름)을 준다: 엔진이 그 자리에 0.85초 동안 차오르는 원을 깐다.
+ * damage 가 떨어질 때의 피해다.
  */
 export default defineProjectile({
   id: 'eb.oil',

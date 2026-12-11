@@ -90,6 +90,7 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
     spawnT,
     crow: 0,
     flashT: 0,
+    dotT: 0,
     lockImmune: 0,
     scale: 1,
     flying: def.flying === true,
@@ -1121,6 +1122,7 @@ export function updateEnemies(w: World): void {
     e.py = e.y;
     e.animT += DT;
     if (e.flashT > 0) e.flashT -= DT;
+    if (e.dotT > 0) e.dotT -= DT;
     if (e.touchCd > 0) e.touchCd -= DT;
     if (e.animHoldT > 0) e.animHoldT -= DT;
     if (e.faceLockT > 0) e.faceLockT -= DT;
@@ -1191,6 +1193,7 @@ export function updateReplicaEnemies(w: World): void {
     if (e.dead) continue;
     e.animT += DT;
     if (e.flashT > 0) e.flashT -= DT;
+    if (e.dotT > 0) e.dotT -= DT;
     if (e.touchCd > 0) e.touchCd -= DT;
     if (e.spawnT > 0) e.spawnT = Math.max(0, e.spawnT - DT);
   }

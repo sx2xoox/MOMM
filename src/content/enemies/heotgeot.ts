@@ -285,7 +285,9 @@ export default defineEnemy({
   // 흙무덤으로 섞이거나 솟는 동안은 진짜도 무적이다. 헛것만 닳으면 가려지므로 똑같이 막는다(동작으로 정해 손님 기기도 같다)
   guard: (e, damage) => (e.anim === 'burrow' || e.anim === 'spawn' ? 0 : damage),
   onTick(e, ctx) {
-    if (e.data.dg_ready !== 1) return;
+    // 헛 공격의 굳는 틈부터 걸음과 동작을 쥔다. 그래야 갓 솟은 헛것이 힘 모으는 꼴(가짜 전조)로 서 있지 않는다.
+    // 그 전에는 엔진이 매 틱 서 있는 꼴로 되돌리므로 손대지 않는다
+    if (e.data.dg_ready !== 1 && e.anim !== 'windup' && e.anim !== 'burrow') return;
     const b = gwisinOf(ctx.world);
     const news = flockWatch(e, ctx);
     if (b === null || b.hp <= 0) {

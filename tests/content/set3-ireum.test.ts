@@ -566,6 +566,23 @@ describe('SET3 이름 족보: 초단', () => {
     expect(off.statuses.slow?.t ?? 0).toBeLessThanOrEqual(0);
   });
 
+  it('걸어서 달아나면 뒤쫓는 닭이 풀을 밟아 처진다: 두 장만 쥔 판보다 덜 따라온다', () => {
+    /** 오른쪽으로 4초 걷다 서는 동안 뒤쫓는 암탉 셋이 온 거리의 평균 */
+    const chase = (set: boolean): number => {
+      const { world, player } = setWorld();
+      if (set) standUp(player, 'chodan');
+      else for (const c of ['gwansol', 'ssuktteum']) giveCard(player, c);
+      const hens = [-90, -130, -170].map((x, i) => spawnTestEnemy(world, 'amtak', x, (i - 1) * 30, { hpMul: 50 }));
+      runTicks(world, ticks(4), { mx: 1 });
+      runTicks(world, ticks(1.5));
+      return hens.reduce((n, e, i) => n + (e.x - [-90, -130, -170][i]!), 0) / hens.length;
+    };
+    const free = chase(false);
+    const held = chase(true);
+    expect(free).toBeGreaterThan(200);
+    expect(held).toBeLessThan(free - 30);
+  });
+
   it('목표를 이룬 길목마다 최대 체력 +2 와 회복 2. 판 내내 쌓이고, 족보가 깨졌다 다시 서도 이어 센다', () => {
     const { world, player, log } = setWorld({ idle: false, spec: { objective: 'purge', budget: 6 } });
     standUp(player, 'chodan');
@@ -1014,34 +1031,41 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
     expect(dawns).toBe(0);
   });
 
-  it('새벽 장사: 삼광과 고도리를 쥐고 울음 끊기 길목에서 손을 놓는다. 다 운 울음마다 그 자리에서 달빛이 닭을 치고, 새는 우는 닭을 먼저 쫀다', () => {
-    // 닭이 질겨서(체력 ×6) 새와 쥐불놀이만으로는 울음을 다 끊지 못한다
-    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14, hpMul: 6 } });
+  it('새벽 장사: 삼광과 총통만 쥐고 울음 끊기 길목에서 손을 놓는다. 다 운 울음마다 그 자리에서 달빛이 닭을 치고, 무리의 대장은 내려앉자마자 12% 를 잃는다', () => {
+    // 치지 않는 시험 손님이라 닭이 잃는 체력은 두 족보가 낸 것뿐이다
+    const { world, player } = makeTestWorld({ charId: 'set3t.char', idle: false, seed: 5, spec: { objective: 'silence', budget: 14 } });
     sim(player).iframes = 1e9;
     standUp(player, 'samgwang');
-    standUp(player, 'godori');
+    standUp(player, 'chongtong');
     const dawns: Array<{ x: number; y: number; tick: number }> = [];
     const moons: Array<{ x: number; y: number; tick: number }> = [];
-    let birds = 0;
-    let atCrier = 0;
+    const led = new Map<number, number>();
+    const beams: number[] = [];
+    const hp = new Map<number, number>();
+    let struck = 0;
     for (let i = 0; i < ticks(30) && !world.combat.cleared; i++) {
-      const criers = world.enemies.filter((e) => !e.dead && e.spawnT <= 0 && e.crow > 0 && Math.hypot(e.x - player.x, e.y - player.y) < 600).map((e) => ({ x: e.x, y: e.y }));
+      hp.clear();
+      for (const e of world.enemies) hp.set(e.id, e.hp);
       world.fx.length = 0;
       world.step([input()]);
       for (const z of world.zones) if (z.team === 1 && z.visual === 'dawn' && z.age <= DT) dawns.push({ x: z.x, y: z.y, tick: world.tick });
       for (const f of world.fx) {
         if (f.kind === 'ring' && f.c === P.moon && f.s === 900) moons.push({ x: f.x, y: f.y, tick: world.tick });
-        if (f.kind === 'slash' && (f.c === P.gardenia || f.c === P.shade) && criers.length > 0) {
-          birds++;
-          // 새의 획은 노린 닭 바로 위에 난다
-          if (criers.some((e) => Math.hypot(e.x - f.x, e.y - 40 - f.y) < 8)) atCrier++;
-        }
+        if (f.kind !== 'beam' || f.n !== 10) continue;
+        beams.push(world.tick);
+        // 빛줄기를 맞은 대장은 그 틱에 최대 체력의 12% 를 잃었다
+        const e = world.enemies.find((o) => o.leader && Math.hypot(o.x - f.x, o.y - f.y) < 8)!;
+        expect(e).toBeDefined();
+        expect(hp.get(e.id)! - e.hp).toBeGreaterThanOrEqual(e.maxHp * 0.12 - 1e-6);
+        struck++;
       }
+      for (const e of world.enemies) if (e.leader && !e.dead && e.spawnT <= 0 && !led.has(e.id)) led.set(e.id, world.tick);
     }
-    expect(dawns.length).toBeGreaterThanOrEqual(1);
+    expect(dawns.length).toBeGreaterThanOrEqual(2);
     for (const d of dawns) expect(moons.some((m) => m.tick >= d.tick && m.tick <= d.tick + ticks(0.15) && Math.hypot(m.x - d.x, m.y - d.y) < 1)).toBe(true);
-    expect(birds).toBeGreaterThanOrEqual(1);
-    expect(atCrier).toBe(birds);
+    expect(led.size).toBeGreaterThanOrEqual(2);
+    expect(struck).toBe(led.size);
+    for (const t of led.values()) expect(beams.some((b) => b >= t && b <= t + ticks(0.25))).toBe(true);
   });
 
   it('멍텅구리는 단계 올림에 다섯째 재주를 내놓는다. 골라 든 진짜 재주가 싸움에서 돈다', () => {

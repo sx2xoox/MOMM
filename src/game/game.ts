@@ -19,11 +19,11 @@ import { createGameRenderer, type GameRenderer, type HudRun } from '@/render/ind
 import { P } from '@/render/palette';
 import { Cards } from '@/sim/registry';
 import { QUICK_NIGHT_PACE } from '@/sim/run';
-import type { WorldView } from '@/sim/types';
+import { DT, type WorldView } from '@/sim/types';
 import { keyName } from '@/ui/components/KeyCap';
 import { toast as showToast } from '@/ui/components/Toast';
 import { installHandlers, screen } from './bridge';
-import { FixedLoop } from './loop';
+import { FixedLoop, MAX_STEPS } from './loop';
 import { closeRun, configureSessions, currentSession, openRun, provideKeyLabel, resumeRun, session, type RunSession, type SessionView } from './session';
 import * as S from './state';
 
@@ -220,14 +220,46 @@ export function startGame(env: GameEnv): Game {
     }),
   );
 
-  // 탭이 가려지면 재운다. 싸우던 중이면 돌아왔을 때 멈춤 창이 떠 있다
+  // 탭이 가려지면 재운다. 싸우던 중이면 돌아왔을 때 멈춤 창이 떠 있다.
+  // 함께하기는 재우지 않는다: 이 기기가 서면 방장이면 동무의 닭이, 손님이면 제 밤손님이 선다. 가려진 탭의 타이머는
+  // 드물게(1초에 한 번쯤) 깨므로, 깰 때마다 흐른 시간만큼(HIDDEN_CATCHUP 초까지) 몰아서 민다
+  let hiddenTimer: ReturnType<typeof setInterval> | null = null;
+  let hiddenAt = 0;
+  const stopHidden = (): void => {
+    if (hiddenTimer !== null) clearInterval(hiddenTimer);
+    hiddenTimer = null;
+  };
+  const tickHidden = (): void => {
+    if (currentSession()?.isCoop !== true) {
+      stopHidden();
+      return;
+    }
+    const now = performance.now();
+    let left = Math.min(HIDDEN_CATCHUP, (now - hiddenAt) / 1000);
+    hiddenAt = now;
+    while (left > 1e-6) {
+      const d = Math.min(left, MAX_STEPS * DT);
+      if (loop.advance(d) < 0) {
+        stopHidden();
+        return;
+      }
+      left -= d;
+    }
+  };
   const onVisibility = (): void => {
     if (document.visibilityState === 'hidden') {
       const s = currentSession();
-      if (s && s.run.phase === 'combat') s.pause();
       loop.stop();
       audio.suspend();
+      if (s?.isCoop === true) {
+        stopHidden();
+        hiddenAt = performance.now();
+        hiddenTimer = setInterval(tickHidden, 100);
+        return;
+      }
+      if (s && s.run.phase === 'combat') s.pause();
     } else {
+      stopHidden();
       audio.resume();
       if (currentSession()) {
         loop.resetTime();
@@ -236,7 +268,7 @@ export function startGame(env: GameEnv): Game {
     }
   };
   document.addEventListener('visibilitychange', onVisibility);
-  offs.push(() => document.removeEventListener('visibilitychange', onVisibility));
+  offs.push(() => document.removeEventListener('visibilitychange', onVisibility), stopHidden);
 
   // 창이 초점을 잃으면(다른 창을 눌렀다) 싸우던 중이면 멈춘다. 화면은 보이므로 루프는 그대로 돈다
   const onBlur = (): void => {
@@ -290,6 +322,8 @@ export function startGame(env: GameEnv): Game {
 }
 
 /** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
+/** 함께하기에서 탭이 가려진 동안, 타이머가 한 번 깰 때 몰아서 미는 시간의 한도 (초) */
+const HIDDEN_CATCHUP = 2;
 const INTRO_EASE_BACK = 0.7;
 /** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위): 위는 우두머리 체력바(아래 끝이 65px 쯤), 아래는 HUD 줄, 옆은 조금 */
 const INTRO_PAD_TOP = 80;

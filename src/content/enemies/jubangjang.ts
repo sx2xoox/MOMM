@@ -36,10 +36,9 @@ function* splashOil(e: Enemy, ctx: EnemyCtx): Script {
   const drops = [A, { x: A.x + bx, y: A.y + by }, { x: A.x + Math.cos(c) * 110, y: A.y + Math.sin(c) * 110 }];
   for (let i = 0; i < drops.length; i++) {
     const p = drops[i]!;
-    ctx.zone(e, { x: p.x, y: p.y, shape: { kind: 'circle', r: 56 }, visual: 'telegraph', delay: OIL_AIR, duration: 0, damage: 0 });
     const a = Math.atan2(p.y - e.y, p.x - e.x);
     const dist = Math.hypot(p.x - e.x, p.y - e.y);
-    ctx.shoot(e, { proj: 'eb.oil', angle: a, speed: Math.max(60, dist / OIL_AIR), damage: 8, tx: p.x, ty: p.y });
+    ctx.shoot(e, { proj: 'eb.oil', angle: a, speed: Math.max(60, dist / OIL_AIR), damage: 8, tx: p.x, ty: p.y, tell: 56 });
     if (i < drops.length - 1) yield 0.2;
   }
 }
