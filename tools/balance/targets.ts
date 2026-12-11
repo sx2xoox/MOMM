@@ -14,10 +14,11 @@ import type { Target } from './table';
 export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Target; note?: string; cond?: string }> = {
   saechong: { lv1: { value: 22.4 }, lv5: { value: 49.9 } },
   hwal: { lv1: { value: 25.0 }, lv5: { value: 54.2 } },
-  ttakchong: { lv1: { value: 28.8 }, lv5: { value: 62.4 }, note: '설계 값은 붙을 때 덤(+25%) 없이' },
+  // 딱총 · 방울의 5단계는 설계 값에 붙을 때 · 서서 울릴 때 덤(+25%)을 얹어 견준다. 저울의 과녁은 그 자리에 있다
+  ttakchong: { lv1: { value: 28.8 }, lv5: { value: 78.0 }, note: '5단계는 설계 62.4 에 붙을 때 덤 +25%' },
   hwaseung: { lv1: { value: 26.9 }, lv5: { value: 50.0 } },
   buchae: { lv1: { value: 19.2 }, lv5: { value: 43.5 } },
-  bangul: { lv1: { value: 19.8 }, lv5: { value: 43.1 }, note: '설계 값은 서서 울리기 덤(+25%) 없이' },
+  bangul: { lv1: { value: 19.8 }, lv5: { value: 53.9 }, note: '5단계는 설계 43.1 에 서서 울리기 덤 +25%' },
   yeopjeon: { lv1: { value: 25.2 }, lv5: { value: 57.3 } },
   solip: { lv1: { value: 26 }, lv5: { value: 53 } },
   dokkaebibul: { lv1: { value: 22.8 }, lv5: { value: 43.0 } },
@@ -31,7 +32,8 @@ export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Tar
   tteokme: { lv1: { value: 22.5 }, lv5: { range: [41, 53] }, ratio: { range: [1.8, 2.4] } },
   nat: { lv1: { value: 22.0 }, lv5: { value: 49.2 } },
   geomungo: { lv1: { value: 22.0 }, lv5: { value: 53.5 } },
-  dadeumi: { lv1: { value: 21.6 }, lv5: { value: 45.4 } },
+  // arsenal §8: 5단계 36.4, 5÷1 1.7(기절로 묶는 값은 따로라 범위 아래에 둔다)
+  dadeumi: { lv1: { value: 21.6 }, lv5: { value: 36.4 }, ratio: { value: 1.7 } },
   // 말뚝은 벽에 박을 때 값이 난다. 저울의 싸움터에는 벽이 멀어 아래쪽 끝(16 · 22)에 가깝게 나온다
   malttuk: { lv1: { range: [16, 35] }, lv5: { range: [22, 51] }, ratio: { range: [1.4, 1.5] }, note: '벽 없는 값' },
   kkwaenggwari: { lv1: { value: 20.8 }, lv5: { value: 46.1 } },
@@ -46,26 +48,27 @@ export const WEAPON_AWAKEN_MUL = 1.7;
 
 /**
  * docs/plan/skills.md §16: 1단계 [닭 셋, 한 마리]. 5단계는 그 세 배, 비기는 거기에 일곱 할 더.
- * 투호의 한 마리 값은 독이 쌓이기 전(5)이다. 피해 말고 주는 것은 note.
+ * 피해 말고 주는 것은 note.
  */
 export const SKILL_PLAN: Record<string, { three: number; one: number; note: string }> = {
   jwibulnori: { three: 10, one: 4, note: '화상' },
   bulkkonnori: { three: 10, one: 5, note: '화상, 멀리 닿음' },
   gossaum: { three: 9, one: 2.5, note: '닭을 한데 모음' },
   paengichigi: { three: 9, one: 8, note: '서리' },
-  sseolmae: { three: 3, one: 3, note: '둔화 30%, 빨라짐 20%' },
+  sseolmae: { three: 7, one: 3, note: '둔화 30%, 빨라짐 20%' },
   gonu: { three: 9, one: 3.5, note: '붙들기, 서리' },
   ttakjichigi: { three: 4, one: 1.2, note: '기절 1.1초, 받는 피해 +25%' },
   neolttwigi: { three: 6, one: 3, note: '무적 0.4초, 기절 0.9초' },
   gulleongsoe: { three: 8, one: 8, note: '감전, 길 열기' },
   gonggi: { three: 8, one: 3, note: '독 구름' },
-  tuho: { three: 5, one: 5, note: '한 마리에 독 스무 겹' },
+  // 투호 한 마리는 독이 쌓이며 5 → 19 로 오른다(독 세기 0.8). 저울의 30초 평균은 그 가운데쯤이다
+  tuho: { three: 5, one: 12, note: '한 마리에 독 스무 겹, 5 → 19' },
   malttukbakgi: { three: 9, one: 5, note: '둔화 45%, 기절 1.2초' },
   sumbakkokjil: { three: 1, one: 0, note: '닭이 딴 데 본다, 치명타 +20%' },
   talchum: { three: 4, one: 1.5, note: '저주 25%, 보호막 8' },
-  biseokchigi: { three: 6, one: 4, note: '체력 20% 건너뛰기' },
+  biseokchigi: { three: 4, one: 4, note: '체력 20% 건너뛰기' },
   ganggangsullae: { three: 10, one: 4, note: '탄 다섯에 하나를 막음' },
-  juldarigi: { three: 6, one: 1, note: '무리를 끌어와 2초 눕힘' },
+  juldarigi: { three: 3, one: 1, note: '무리를 끌어와 2초 눕힘' },
   chajeon: { three: 6, one: 4, note: '대장닭 기절 1초' },
   yeonnalligi: { three: 8, one: 5, note: '달리면 나는 피해' },
   geune: { three: 8, one: 4, note: '회피 뒤 빨라짐' },

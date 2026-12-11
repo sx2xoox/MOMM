@@ -42,15 +42,15 @@ function coreOf(look: ChickenLook): Core {
 }
 
 /**
- * 땅에 묻힌 만큼 기운이 옅어진다(sink 0.35 에서 다 꺼진다). 기운은 몸과 함께 땅금에서 잘리므로,
- * 그대로 두면 파고들거나 솟는 동안 넓은 기운이 땅금에서 곧게 잘린 판으로 보인다
+ * 땅에 묻힌 만큼 기운이 옅어진다: 주저앉는 정도(sink 0.08 까지)는 그대로, 파고들수록 옅어져 0.25 에서 다 꺼진다.
+ * 몸 뒤의 기운은 땅금에서 잘리지 않으므로(rigs/chicken.ts), 땅속으로 들어간 몸 둘레에 기운만 떠 있지 않게 한다
  */
-const AURA_SINK = 0.35;
+const AURA_SINK: readonly [number, number] = [0.08, 0.25];
 
 function sinkAlpha(rc: Rc): number {
   const s = rc.pose.sink;
-  if (!(s > 0.002)) return 1;
-  const u = Math.min(1, s / AURA_SINK);
+  if (!(s > AURA_SINK[0])) return 1;
+  const u = Math.min(1, (s - AURA_SINK[0]) / (AURA_SINK[1] - AURA_SINK[0]));
   return 1 - u * u * (3 - 2 * u);
 }
 

@@ -154,6 +154,8 @@ defineFx(
     let x = ev.x;
     let y = ev.y;
     const egg = eggBody(fx, id);
+    // 어미는 쓰러지지 않고 해알 위에 도로 앉는다: 깃이 터지고 먹이 튀는 마무리 대신 솜털이 내려앉는 조용한 끝
+    const calm = ev.str === 'eomi';
     fx.ring(x, y, R * 3, P.paper, { hard: true, life: 0.4, width: 8 });
 
     // 몸이 걷히는 순간을 지켜보다가 그 자리에 자국을 남긴다
@@ -179,8 +181,10 @@ defineFx(
       });
     }
     fx.flash(P.white, 0.3, 0.22);
-    fx.freeze(0.1);
-    fx.shake(0.6);
+    if (!calm) {
+      fx.freeze(0.1);
+      fx.shake(0.6);
+    }
 
     // 버티다 무너진다: 몸 여기저기서 깃과 먹이 터져 나온다. 갈수록 잦아진다
     let wait = 0;
@@ -199,6 +203,10 @@ defineFx(
       const d = R * f.rng.range(0.2, 0.9);
       const px = x + Math.cos(a) * d;
       const py = y + Math.sin(a) * d * 0.7;
+      if (calm) {
+        if (beat % 2 === 0) feathers(f, px, py - R * 0.3, f.count(2, 1), P.henCream, 1.1, 0.9);
+        return;
+      }
       if (egg !== null) {
         f.burst('shell', px, py - R * 0.4, f.count(4, 2), SHELL_BITS, f.rng.next() < 0.6 ? egg : P.paperShade);
       } else {
@@ -213,6 +221,12 @@ defineFx(
     });
 
     fx.after(1.32, (f) => {
+      if (calm) {
+        f.ring(x, y, R * 6, P.paper, { dry: true, life: 0.85, width: 5 });
+        feathers(f, x, y - R * 0.4, f.count(8, 4), P.henCream, 1.4, 1.2);
+        f.light(x, y, R * 7, P.paperLit, 0.7, 0.8);
+        return;
+      }
       f.ring(x, y, R * 6, P.vermilion, { hard: true, life: 0.55, width: 14, from: R * 0.5 });
       f.ring(x, y, R * 8.6, P.paper, { dry: true, life: 0.85, width: 5, delay: 0.08 });
       f.ring(x, y, R * 3.4, P.white, { life: 0.3, width: 6 });

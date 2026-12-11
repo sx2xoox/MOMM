@@ -56,18 +56,27 @@ export function drawChicken(g: G, look: ChickenLook, pose: ChickenPose): void {
 
   // 땅에 묻힌 만큼 아래로 내리고 땅금에서 자른다
   const sunk = p.sink > 0.002;
+  const place = (): void => {
+    if (sunk) g.translate(0, p.sink * 1.12);
+    g.translate(0, p.rootY);
+    if (p.rot !== 0) g.rotate(p.rot);
+    if (p.sx !== 1 || p.sy !== 1) g.scale(p.sx, p.sy);
+  };
+  // 몸 뒤의 기운은 땅금에서 자르지 않는다(넓은 기운이 곧은 금에서 잘린 판으로 보인다). 묻힌 만큼은 기운 쪽이 옅게 한다
+  if (look.aura) {
+    g.save();
+    place();
+    auraBack(rc);
+    g.restore();
+  }
   g.save();
   if (sunk) {
     g.beginPath();
     g.rect(-6, -6, 12, 6.004);
     g.clip();
-    g.translate(0, p.sink * 1.12);
   }
-  g.translate(0, p.rootY);
-  if (p.rot !== 0) g.rotate(p.rot);
-  if (p.sx !== 1 || p.sy !== 1) g.scale(p.sx, p.sy);
+  place();
 
-  auraBack(rc);
   const extras = (layer: ExtraLayer, a: Anchors): void => paintExtras(rc, layer, a);
   const anchors = isBird(r.body) ? drawBird(rc, extras) : drawOdd(rc, extras);
   if (p.alert > 0.05) alertMarks(rc, anchors);

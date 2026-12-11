@@ -115,6 +115,7 @@ function netZone(z: SimZone): NetZone {
     sweep: z.sweep,
     attacker: z.attacker,
     gauge: z.gauge > 0 ? z.gauge : undefined,
+    outlive: outliving.has(z) || undefined,
   };
 }
 

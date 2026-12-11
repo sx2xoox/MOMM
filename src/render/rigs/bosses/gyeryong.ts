@@ -134,7 +134,8 @@ function mane(g: G, k: DrawKit, f: BodyFrame, s: Serp): void {
   const t = f.t;
   // 곧추섬: 울음 게이지만큼, 불 모을 때 조금
   const rise = anim === 'crow' ? 0.25 + 0.75 * smooth(f.charge) : anim === 'windup' ? 0.3 : 0;
-  const droop = anim === 'stun' ? 1 : 0;
+  // 쓰러져 가라앉는 동안(down 의 burrow)도 늘어진 채다
+  const droop = anim === 'stun' || (anim === 'burrow' && downed(f)) ? 1 : 0;
   const strike = anim === 'attack' ? 1 : 0;
   const speed = anim === 'walk' ? 7 : anim === 'attack' ? 10 : 4.2;
   const parts: Part[] = [];
@@ -175,7 +176,8 @@ function whiskers(g: G, k: DrawKit, f: BodyFrame, s: Serp): void {
   const anim = f.p.anim;
   const h = s.head;
   const t = f.t;
-  const droop = anim === 'stun' ? 1 : 0;
+  // 쓰러져 가라앉는 동안(down 의 burrow)도 늘어진 채다
+  const droop = anim === 'stun' || (anim === 'burrow' && downed(f)) ? 1 : 0;
   const stream = anim === 'attack' ? 1 : 0;
   const speed = anim === 'walk' ? 6 : anim === 'attack' ? 9 : 3.6;
   const parts: Part[] = [];
@@ -296,7 +298,7 @@ function tongue(g: G, k: DrawKit, f: BodyFrame, s: Serp): void {
 /** 단계 1: 목 뒤에 세모 비늘이 일어선다 */
 function neckScales(g: G, k: DrawKit, f: BodyFrame, s: Serp): void {
   const parts: Part[] = [];
-  const stand = f.p.anim === 'crow' ? 1.2 + 0.3 * f.charge : f.p.anim === 'stun' ? 0.6 : 1;
+  const stand = f.p.anim === 'crow' ? 1.2 + 0.3 * f.charge : f.p.anim === 'stun' || (f.p.anim === 'burrow' && downed(f)) ? 0.6 : 1;
   const n = 6;
   for (let i = 0; i < n; i++) {
     const u = 0.08 + (i / (n - 1)) * 0.84;
@@ -339,7 +341,7 @@ const rig: BossOverlayRig = {
     onBody(g, f, () => {
       if (ph >= 1) neckScales(g, k, f, s);
       if (anim === 'windup') throatGlow(g, k, f, s);
-      if (anim === 'stun') tongue(g, k, f, s);
+      if (anim === 'stun' || (anim === 'burrow' && downed(f))) tongue(g, k, f, s);
       // 가까운 뿔: 볏 뒤 뒤통수에서 뒤로 눕는다
       horn(g, k, f, s.head, -0.8, -0.56, 1, ph >= 2, 0, -0.62);
       whiskers(g, k, f, s);
