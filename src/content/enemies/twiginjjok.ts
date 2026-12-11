@@ -63,9 +63,11 @@ export const CLASH_DAZE = 1.8;
 const GUARD_REACH = 110;
 /** 이보다 묵은 돌진 명령은 버린다 */
 const STALE = 1.0;
+/** 얼었다 풀린 뒤 다시 까는 돌진 전조의 가장 짧은 길이 */
+const REWIND = 0.45;
 const OIL = Object.freeze({ windup: 0.6, count: 6, near: 120, far: 220, mark: 50, air: 0.85, damage: 10 });
 
-// e.data 칸: tw_m 상태 · tw_t 상태가 끝나는 때 · tw_a 돌진 각 · tw_len 거리 · tw_x0/y0 떠난 자리 · tw_px/py 지난 틱 자리 · tw_n 달린 틱
+// e.data 칸: tw_m 상태 · tw_t 상태가 끝나는 때 · tw_a 돌진 각 · tw_len 거리 · tw_x0/y0 떠난 자리 · tw_px/py 지난 틱 자리 · tw_n 달린 틱 · tw_seen 지난 onTick 때
 // tw_rs / tw_cs 읽은 명령 번호 · tw_next 다음 사냥 기술 · tw_alt 번갈이 · tw_lx/ly/lt 길 · tw_k1/k2 금
 const M_FREE = 0;
 const M_WIND = 1;
@@ -269,6 +271,17 @@ export default defineEnemy({
   },
   onTick(e, ctx) {
     const d = e.data;
+    // 얼어 있던 동안에는 onTick 이 돌지 않는다. 풀리면 그동안 꺼진 전조를 다시 깔고 남은 준비를 마저 하고,
+    // 달리던 돌진은 거기서 끝낸다(멈춰 선 것을 벽에 박힌 것으로 읽지 않게)
+    const seen = d.tw_seen ?? ctx.time;
+    d.tw_seen = ctx.time;
+    if (ctx.time - seen > ctx.dt * 1.5) {
+      if (d.tw_m === M_WIND) windRam(e, ctx, d.tw_a ?? 0, d.tw_len ?? RAM.len, Math.max((d.tw_t ?? 0) - seen, REWIND));
+      else if (d.tw_m === M_RUN) {
+        ctx.setAnim(e, 'idle');
+        mode(e, M_FREE, 0);
+      }
+    }
     const b = banbanOf(ctx);
     if (b !== null) {
       const cs = b.data[BB.clash] ?? 0;

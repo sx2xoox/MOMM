@@ -422,9 +422,13 @@ function config(seed: string): RunConfig {
   };
 }
 
-/** 경의 끝 길목을 쉼터로 바꿔 지나간다: 싸우지 않고 그 경까지 간다 (src/game/dev.ts 의 jumpAct 와 같은 길) */
+/**
+ * 경의 끝 길목을 쉼터로 바꿔 지나간다: 싸우지 않고 그 경까지 간다 (src/game/dev.ts 의 jumpAct 와 같은 길).
+ * 쉼터에서는 단련하지 않고 쉰다: 연장이 1단계로 남아야 오경에서도 weaponUp 이 연장을 올린다.
+ */
 function jumpAct(run: Run, act: number): void {
   for (let guard = 0; guard < 400 && run.act < act && run.phase !== 'ended'; guard++) {
+    const o = run.offer;
     if (run.phase === 'map') {
       const nodes = run.map.nodes;
       const last = nodes.find((n) => n.kind === 'boss' && n.next.length === 0) ?? nodes[nodes.length - 1]!;
@@ -432,6 +436,8 @@ function jumpAct(run: Run, act: number): void {
       const parent = nodes.find((n) => n.next.includes(last.id));
       if (parent) run.map.at = parent.id;
       run.pickNode(last.id);
+    } else if (o !== null && o.kind === 'rest') {
+      if (!run.restChoose('heal')) run.leaveOffer();
     } else pilotStep(run);
   }
 }
