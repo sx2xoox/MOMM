@@ -56,9 +56,9 @@ const QUILL = Object.freeze({ reach: 560, layers: [60, -110] as const, step: 20,
 const GUST = Object.freeze({ reach: 600, speed: 120, damage: 10, life: 7, gap: 0.8 });
 /**
  * 깃 세우기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 숨지 않고
- * 되받는다. 깃을 곤두세우고(raise 초) 표적 쪽으로 깃살 줄을 rows 번 친다(너비 width. 빈 칸은 표적 옆 first 에서 줄마다 shift 씩 옮겨 간다)
+ * 되받는다. 깃을 곤두세우고(raise 초) 표적 쪽으로 솜깃 뭉치 벽을 rows 번(단계별) 턴다. 벽은 count 뭉치에 gap 칸이 빈다
  */
-const RUFFLE = Object.freeze({ rate: 0.015, since: 2, rows: 3, raise: 0.6, width: 420, first: 50, shift: 60 });
+const RUFFLE = Object.freeze({ rate: 0.02, since: 2, raise: 0.6, count: 9, gap: 2, speed: 150, damage: 5, every: 0.6, rows: [2, 3, 3] as const });
 
 // b.data 칸: 띠 두 벌(hd_a 지금/다음, hd_b 앞의 것) 마다 phi · off · h · two · on · until
 // hd_hidden 숨어 있다 · hd_alt 단계 2 의 길 방향 번갈이 · hd_cd:<단계>:<무늬> 재사용 · hd_gust 바람이 저절로 바뀐 횟수
@@ -350,7 +350,7 @@ function* gitbora(ctx: BossCtx): Script {
 
 /**
  * 길 쓸기: 표적이 선 길을 고르고, 표적에서 길을 따라 700 떨어진 길 한가운데로 나온다(2.4배, 1.6초 안) →
- * 길 방향으로 돌진(전조 0.8초 · 600 · 1300 · 피해 18 · 폭 150) → 미끄러져 선 자리에서 틈 1.0초 → 숨기.
+ * 길 방향으로 돌진(전조 0.8초 · 600 · 1300 · 피해 12 · 폭 150) → 미끄러져 선 자리에서 틈 1.0초 → 숨기.
  */
 function* gilsseulgi(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -407,9 +407,11 @@ function quillRow(ctx: BossCtx, angle: number, half: number, open: number): void
   const b = ctx.boss;
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
+  const n = Math.floor((2 * half) / QUILL.step + 1e-6);
   for (const ahead of QUILL.layers) {
-    for (let side = -half; side <= half + 1e-6; side += QUILL.step) {
-      if (Math.abs(side - open) < QUILL.gap / 2) continue;
+    for (let k = 0; k <= n; k++) {
+      const side = -half + k * QUILL.step;
+      if (Math.abs(side - open) < QUILL.gap / 2 - 1e-6) continue;
       const x = b.x + ux * ahead - uy * side;
       const y = b.y + uy * ahead + ux * side;
       ctx.shoot(b, { proj: 'eb.quill', x, y, angle, speed: 10, damage: QUILL.damage, life: 3.2 });
@@ -418,26 +420,32 @@ function quillRow(ctx: BossCtx, angle: number, half: number, open: number): void
   ctx.fx('sfx', b.x, b.y, { str: 'swish' });
 }
 
+/** 깃 세우기의 벽 수(단계별) */
+function ruffleRows(ctx: BossCtx): number {
+  return RUFFLE.rows[Math.min(ctx.phase, RUFFLE.rows.length - 1)]!;
+}
+
 /**
  * 깃 세우기(서두른 손에 되받기): 「깃을 함부로 뽑는구나.」 → 선 자리에서 깃을 곤두세운다(windup 0.6초, 깃이 인다) →
- * 표적 쪽으로 깃살 줄 셋(너비 420). 첫 줄의 빈 칸은 표적 옆 50 에 두고, 줄마다 같은 쪽으로 60 씩 더 옮긴다 → 숨기
+ * 솜깃 뭉치 벽을 두 번(단계 1–2: 세 번) 턴다. 벽마다 표적을 다시 겨누고 빈 칸을 새로 고른다 → 숨기
  */
 function* gitseugi(ctx: BossCtx): Script {
   const b = ctx.boss;
   unhide(ctx);
   ctx.stop(b);
   ctx.bark(PLUCKED);
-  const t = ctx.target(b);
-  const angle = t !== null ? Math.atan2(t.y - b.y, t.x - b.x) : 0;
   ctx.setAnim(b, 'windup');
   yield* hold(ctx, RUFFLE.raise, (k) => {
     if (beat(k, 0.2)) ctx.fx('feathers', b.x, b.y - 50, { n: 6, c: P.white });
   });
-  const dir = ctx.rng.chance(0.5) ? 1 : -1;
-  for (let row = 0; row < RUFFLE.rows; row++) {
-    if (row > 0) yield* hold(ctx, QUILL.rowGap);
+  const rows = ruffleRows(ctx);
+  for (let row = 0; row < rows; row++) {
+    if (row > 0) yield* hold(ctx, RUFFLE.every);
     ctx.setAnim(b, 'attack');
-    quillRow(ctx, angle, RUFFLE.width / 2, dir * (RUFFLE.first + RUFFLE.shift * row));
+    const a = ctx.aim(b);
+    ctx.pattern(b, { shape: 'wall', proj: 'eb.down', angle: a, count: RUFFLE.count, gap: RUFFLE.gap, speed: RUFFLE.speed, damage: RUFFLE.damage });
+    ctx.fx('feathers', b.x + Math.cos(a) * 60, b.y + Math.sin(a) * 60 - 30, { n: 8, a, c: P.white });
+    ctx.fx('sfx', b.x, b.y, { str: 'swish' });
   }
   ctx.setAnim(b, 'idle');
   yield* hold(ctx, QUILL.settle);
@@ -533,18 +541,18 @@ interface Move {
 
 const GITBORA: Move = { p: { id: 'gitbora', weight: 0.01, cooldown: 0, run: gitbora }, body: () => BAND_TELL };
 const GIL: Move = {
-  p: { id: 'gilsseulgi', weight: 3, cooldown: 5, run: gilsseulgi },
+  p: { id: 'gilsseulgi', weight: 2, cooldown: 5, run: gilsseulgi },
   body: () => 1.6 + SWEEP.windup + SWEEP.dist / SWEEP.speed + SWEEP.gap,
 };
 const GITSAL: Move = {
-  p: { id: 'gitsal', weight: 3, cooldown: 4, run: gitsal },
+  p: { id: 'gitsal', weight: 5, cooldown: 4, run: gitsal },
   body: (c) => 1.4 + 0.15 + 0.5 + (QUILL.rows[Math.min(c.phase, QUILL.rows.length - 1)]! - 1) * QUILL.rowGap + QUILL.settle,
 };
 const HOEORI: Move = {
   p: { id: 'hoeori', weight: 2, cooldown: 9, run: hoeori },
   body: (c) => 1.2 + 0.7 + (1 + Math.min(2, c.phase)) * GUST.gap + 0.4,
 };
-const SEUGI: Move = { p: { id: 'gitseugi', weight: 0.01, cooldown: 0, run: gitseugi }, body: () => RUFFLE.raise + (RUFFLE.rows - 1) * QUILL.rowGap + QUILL.settle };
+const SEUGI: Move = { p: { id: 'gitseugi', weight: 0.01, cooldown: 0, run: gitseugi }, body: (c) => RUFFLE.raise + (ruffleRows(c) - 1) * RUFFLE.every + QUILL.settle };
 const NUN: Move = { p: { id: 'nunureum', weight: 1, cooldown: 20, range: [0, 620], run: nunureum }, body: (c) => (c.phase >= 2 ? 4.8 : 6.0) + 0.7 };
 const YEOP: Move = {
   p: { id: 'yeopgaji', weight: 1, cooldown: 16, run: yeopgaji },

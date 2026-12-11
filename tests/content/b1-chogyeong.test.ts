@@ -30,6 +30,7 @@ import type { World } from '@/sim/world';
 import { botInputs } from '../../tools/bot/bot';
 import { BOSS_LOOKS } from '../../tools/gallery/sections/boss-art-a';
 import { gateEnv } from './_gate';
+import { FAN } from '@/content/bosses/saebyeokjabi';
 
 const BOSS_IDS = ['saebyeokjabi', 'alhalmeom'];
 const ENEMY_IDS = ['pumeunal', 'majial', 'wangnan'];
@@ -735,10 +736,13 @@ describe('새벽잡이: 검토', () => {
     }
   });
 
-  it('깃 뿌리기: 단계 1 은 일곱씩 세 부채', () => {
+  it('깃 뿌리기: 단계 1 은 아홉씩 네 부채(조율 4차)', () => {
     const { world, player, boss } = bossWorld('saebyeokjabi');
     toPhase(world, player, boss, 1);
     boss.data.kit_first = 1;
+    // 단계를 건너뛰며 깎인 체력을 서두른 손으로 읽지 않게 시계를 지금에 맞춘다
+    boss.data.sb_rh = boss.hp;
+    boss.data.sb_rt = world.time;
     boss.x = 0;
     boss.y = -300;
     player.x = 0;
@@ -749,7 +753,9 @@ describe('새벽잡이: 검토', () => {
       for (const p of shots(world, 'eb.feather')) ids.add(p.id);
       return false;
     });
-    expect(ids.size).toBe(21);
+    expect(FAN.late).toBe(9);
+    expect(FAN.lateRepeat).toBe(4);
+    expect(ids.size).toBe(FAN.late * FAN.lateRepeat);
   });
 
   it('암탉 부르기 · 첫울음: 졸개가 넉넉하면 부르지 않는다(넷 · 여덟)', () => {

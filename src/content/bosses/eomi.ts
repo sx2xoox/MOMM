@@ -36,6 +36,11 @@ export const DROP = Object.freeze({ r: 60, delay: 1.2, damage: 14, spawnT: 0.3, 
 /** 해돋이 */
 export const SUNRISE = Object.freeze({ charge: 7.0, damage: 20, radius: 260, cut: 0.03, rays: 32, width: 150, delay: 1.2, rayDamage: 30, maxLen: 1700 });
 /** 볕살 돌리기 · 구르는 해의 볕살 */
+/**
+ * 날개(조율 4차): 날개 쓸기의 피해(18 → 12. 한 번에 체력 4분의 3 이 날아가던 것을 덜었다)와 날개 털기의 고리 수(단계별).
+ * 무는 몫은 뒷단계의 고리 겹으로 옮겼다
+ */
+export const WING = Object.freeze({ damage: 12, rings: [2, 2, 3, 4] as const });
 export const SWEEP = Object.freeze({ w: 0.5, wRoll: 0.4, every: 0.15, width: 110, delay: 0.9, damage: 12, time: 6 });
 /** 쉬는 동안 해알에서 이만큼 밖으로 나가지 않는다 */
 const LEASH = 520;
@@ -409,16 +414,16 @@ function* kkeopdegibi(ctx: BossCtx): Script {
   yield* rest(ctx);
 }
 
-/** 3. 날개 쓸기: 왼날개 cone → 0.4초 뒤 오른날개 */
+/** 3. 날개 쓸기: 왼날개 cone → 0.4초 뒤 오른날개(피해 WING.damage) */
 function* nalgaesseulgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   const a = ctx.aim(b);
   ctx.setAnim(b, 'attack');
-  ctx.zone(b, { x: b.x, y: b.y, angle: a - 0.6, shape: { kind: 'cone', r: 360, arc: 1.5 }, visual: 'slam', color: P.henRust, delay: 0.7, duration: 0, damage: 18 });
+  ctx.zone(b, { x: b.x, y: b.y, angle: a - 0.6, shape: { kind: 'cone', r: 360, arc: 1.5 }, visual: 'slam', color: P.henRust, delay: 0.7, duration: 0, damage: WING.damage });
   yield* wait(ctx, 0.4);
   const a2 = ctx.aim(b);
-  ctx.zone(b, { x: b.x, y: b.y, angle: a2 + 0.6, shape: { kind: 'cone', r: 360, arc: 1.5 }, visual: 'slam', color: P.henRust, delay: 0.5, duration: 0, damage: 18 });
+  ctx.zone(b, { x: b.x, y: b.y, angle: a2 + 0.6, shape: { kind: 'cone', r: 360, arc: 1.5 }, visual: 'slam', color: P.henRust, delay: 0.5, duration: 0, damage: WING.damage });
   yield* wait(ctx, 0.3);
   ctx.fx('feathers', b.x + Math.cos(a - 0.6) * 140, b.y + Math.sin(a - 0.6) * 140, { n: 8, a: a - 0.6, c: P.henRust });
   yield* wait(ctx, 0.2);
@@ -497,7 +502,7 @@ function* moijjokgi(ctx: BossCtx): Script {
   yield* rest(ctx);
 }
 
-/** 7. 날개 털기: windup 0.8 → 깃 고리 24 → 0.5초 뒤 반 칸 돌린 24 */
+/** 7. 날개 털기: windup 0.8 → 깃 고리 24 → 0.5초 뒤 반 칸 돌린 24 (단계 2 부터 0.5초 뒤 한 겹 더, 단계 3 은 두 겹 더) */
 function* nalgaeteolgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
@@ -510,6 +515,12 @@ function* nalgaeteolgi(ctx: BossCtx): Script {
   yield* wait(ctx, 0.5);
   ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170, damage: 8, angle: a + Math.PI / 24 });
   ctx.fx('sfx', b.x, b.y, { str: 'swish' });
+  for (let k = 2; k < WING.rings[Math.min(ctx.phase, WING.rings.length - 1)]!; k++) {
+    // 단계 2 부터: 고리가 한 겹 더, 반의반 칸 돌려 조금 빠르게(조율 4차)
+    yield* wait(ctx, 0.5);
+    ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170 + 20 * (k - 1), damage: 8, angle: a + (k * Math.PI) / 48 });
+    ctx.fx('feathers', b.x, b.y - 40, { n: 8, s: 1.1, c: P.henBrown });
+  }
   yield* wait(ctx, 0.4);
   yield* rest(ctx);
 }

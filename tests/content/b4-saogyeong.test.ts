@@ -8,7 +8,7 @@ import '@/content';
 import { allProblems, checkContent, registeredContent } from '@/content/_lib/gate';
 import type { ContentSet } from '@/content/_lib/gate';
 import { BAND, BITE, CROSS, D, FIRE, LOOP, WHIP, WRAP, iMax, loopAt, loopOf, nearestS, segments, tailOf } from '@/content/bosses/gyeryong';
-import { DRAW, ONE, SCARS, SCAR_LINE, STANCE, THREE, THRUST, stanceZone } from '@/content/bosses/ogol';
+import { DRAW, HASTE, LATE, ONE, SCARS, SCAR_LINE, STANCE, THREE, THRUST, WALL, stanceZone } from '@/content/bosses/ogol';
 import { CUT, MH, seatAt } from '@/content/enemies/munhasaeng';
 import { BODY, TT, pathAt, segDist } from '@/content/enemies/ttari';
 import { P } from '@/render/palette';
@@ -185,9 +185,11 @@ describe('B4 사경 · 오경 우두머리: 문지기', () => {
     expect(gy.phases.map((p) => p.speedMul ?? 1)).toEqual([1, 1.15, 1.25]);
     // 무늬 목록: 단계 0 은 넷(다섯), 뒤로 갈수록 는다
     const ids = (d: BossDef, k: number): string[] => d.phases[k]!.patterns.map((p) => p.id).sort();
-    expect(ids(ogol, 0)).toEqual(['batachigi', 'hankal', 'neujeunkal', 'sekal']);
-    expect(ids(ogol, 1)).toEqual(['baldo', 'batachigi', 'geomgi', 'hankal', 'neujeunkal', 'sekal']);
-    expect(ids(ogol, 2)).toEqual(['baldo', 'batachigi', 'geomgi', 'hankal', 'neujeunkal', 'sekal']);
+    // 되받기(doebatgi, 조율 4차)는 표에 자리만 둔다(가중치 0.01): 서두른 손일 때만 나온다
+    expect(ids(ogol, 0)).toEqual(['batachigi', 'doebatgi', 'hankal', 'neujeunkal', 'sekal']);
+    expect(ids(ogol, 1)).toEqual(['baldo', 'batachigi', 'doebatgi', 'geomgi', 'hankal', 'neujeunkal', 'sekal']);
+    expect(ids(ogol, 2)).toEqual(['baldo', 'batachigi', 'doebatgi', 'geomgi', 'hankal', 'neujeunkal', 'sekal']);
+    for (const ph of ogol.phases) expect(ph.patterns.find((p) => p.id === 'doebatgi')).toMatchObject({ weight: 0.01 });
     expect(ogol.phases[2]!.patterns.find((p) => p.id === 'batachigi')).toMatchObject({ weight: 3, cooldown: 4 });
     expect(ogol.phases[0]!.patterns.find((p) => p.id === 'batachigi')).toMatchObject({ weight: 2, cooldown: 6, range: [0, 1100] });
     const five = ['binulbi', 'bulppumgi', 'dulle', 'garojireugi', 'kkorichaejjik', 'yongureum'];
@@ -285,7 +287,7 @@ describe('오골: 한 칼씩 길게 보여 주고 벤다', () => {
     expect(own(world, boss, 'ink', 'line')).toHaveLength(0);
   });
 
-  it('늦은 칼: 주홍 선(0.9초) → spark 와 함께 표적의 지금 자리로 선이 다시 놓인다(0.8초) → 벤다 → 틈 0.9초', () => {
+  it('늦은 칼: 주홍 선(0.9초) → spark 와 함께 표적의 지금 자리로 선이 다시 놓인다(1.0초) → 벤다 → 틈 0.9초', () => {
     const { world, player, boss } = bossWorld('ogol', 4, 4);
     const p1 = inside(world, boss.x + 300, boss.y);
     pin(player, p1.x, p1.y);
@@ -303,7 +305,10 @@ describe('오골: 한 칼씩 길게 보여 주고 벤다', () => {
     expect(n * DT).toBeCloseTo(0.9, 1);
     expect(countFx(world, 'spark')).toBeGreaterThan(sparks);
     const again = own(world, boss, 'telegraph', 'line').find((z) => z.color === null)!;
-    expect(again.delay).toBeCloseTo(0.8, 5);
+    // 다시 놓인 선의 전조(조율 4차: 0.8 → 1.0, 단계 2 는 0.7 → 0.85. 길어지기만 했다)
+    expect(LATE.windup).toBeGreaterThanOrEqual(0.8);
+    expect(LATE.windup2).toBeGreaterThanOrEqual(0.7);
+    expect(again.delay).toBeCloseTo(LATE.windup, 5);
     expect(near(again.angle, Math.atan2(p2.y - boss.y, p2.x - boss.x), 0.05)).toBe(true);
     hold(world, player, p2.x, p2.y, sec(2), () => boss.anim === 'stun');
     expect(boss.anim).toBe('stun');
@@ -499,6 +504,9 @@ describe('오골: 단계 1 — 문하생 서열 · 발도 · 검기', () => {
       const seen = new Set<number>();
       const p = inside(world, boss.x + 500, boss.y + 100);
       pin(player, p.x, p.y);
+      // 단계를 건너뛰며 깎인 체력을 서두른 손으로 읽지 않게 시계를 지금에 맞춘다
+      boss.data.og_rh = boss.hp;
+      boss.data.og_rt = world.time;
       force(boss, 'geomgi');
       hold(world, player, p.x, p.y, sec(3), () => {
         for (const s of shots(world, 'eb.crescent')) seen.add(s.id);
@@ -509,6 +517,46 @@ describe('오골: 단계 1 — 문하생 서열 · 발도 · 검기', () => {
     expect(count()).toBe(2);
     toPhase(world, boss, 2);
     expect(count()).toBe(3);
+  });
+
+  it('서두른 손(조율 4차): 무늬 사이에 1초에 최대 체력의 2% 넘게 깎이면 「서둘렀다.」 → 칼을 들었다가(0.5초) 칼바람 벽(아홉 자리에 하나 빈다)', () => {
+    const { world, player, boss } = bossWorld('ogol', 4, 17);
+    const p = inside(world, boss.x + 420, boss.y);
+    pin(player, p.x, p.y);
+    expect(HASTE.rate).toBe(0.02);
+    expect(WALL.raise).toBeGreaterThanOrEqual(0.4);
+    // 지난번 고를 때보다 3초 사이에 체력의 9% 가 깎였다
+    boss.data.og_rh = boss.hp + boss.maxHp * 0.09;
+    boss.data.og_rt = world.time - 3;
+    force(boss, 'hankal');
+    const seen = new Set<number>();
+    let raised = false;
+    let first = Infinity;
+    hold(world, player, p.x, p.y, sec(2.5), () => {
+      if (boss.anim === 'windup') raised = true;
+      for (const s of shots(world, 'eb.crescent')) {
+        if (!seen.has(s.id)) first = Math.min(first, world.time);
+        seen.add(s.id);
+      }
+      return false;
+    });
+    expect(boss.boss!.bark?.ko).toBe('서둘렀다.');
+    expect(raised).toBe(true);
+    // 벽 둘(단계 0): 한 벽에 아홉 자리 가운데 하나가 빈다
+    expect(seen.size).toBe(HASTE.walls[0] * (WALL.count - WALL.gap));
+    // 같은 걸 천천히 깎으면(3초에 3%) 하던 차례대로 간다
+    const w2 = bossWorld('ogol', 4, 17);
+    const p2 = inside(w2.world, w2.boss.x + 420, w2.boss.y);
+    pin(w2.player, p2.x, p2.y);
+    w2.boss.data.og_rh = w2.boss.hp + w2.boss.maxHp * 0.03;
+    w2.boss.data.og_rt = w2.world.time - 3;
+    force(w2.boss, 'hankal');
+    const seen2 = new Set<number>();
+    hold(w2.world, w2.player, p2.x, p2.y, sec(2.5), () => {
+      for (const s of shots(w2.world, 'eb.crescent')) seen2.add(s.id);
+      return false;
+    });
+    expect(seen2.size).toBe(0);
   });
 });
 

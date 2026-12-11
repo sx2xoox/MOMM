@@ -17,6 +17,7 @@ import { enemyCtx, input, makeTestWorld, playerCtx, removeSkill, runTicks, spawn
 import type { BossCtx, BossDef, Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
+import { HUINDAK } from '@/content/bosses/huindak';
 import { BOSS_LOOKS as LOOKS_A } from '../../tools/gallery/sections/boss-art-a';
 import { BOSS_LOOKS as LOOKS_B } from '../../tools/gallery/sections/boss-art-b';
 import { gateEnv } from './_gate';
@@ -940,14 +941,38 @@ describe('흰닭: 깃보라 띠', () => {
     expect(boss.anim).toBe('stun');
   });
 
-  it('깃살: 세 줄, 줄마다 살깃 넷을 길 너비에 걸쳐 놓고 한 칸을 비운다', () => {
+  it('깃살(조율 4차): 세 줄, 줄마다 살깃을 20 간격으로 두 겹 세워 길과 띠 가장자리를 막고 빈 칸(64) 하나만 둔다', () => {
     const { world, player, boss, px, py } = windy(13);
     hold(world, player, px, py, sec(6), () => boss.data.hd_hidden === 1);
     force(boss, 'gitsal');
     hold(world, player, px, py, sec(2.2), () => shots(world, 'eb.quill').length > 0);
-    expect(shots(world, 'eb.quill').length).toBe(4);
-    hold(world, player, px, py, sec(1.2));
-    expect(shots(world, 'eb.quill').length).toBe(12);
+    const row = shots(world, 'eb.quill');
+    const per = row.length;
+    // 두 겹이 같은 수다
+    expect(per % 2).toBe(0);
+    const a = row[0]!.angle;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    const along = (q: Projectile): number => q.x * ux + q.y * uy;
+    const across = (q: Projectile): number => -q.x * uy + q.y * ux;
+    const front = Math.max(...row.map(along));
+    const layer = row.filter((q) => Math.abs(along(q) - front) < 1).map(across).sort((x, y) => x - y);
+    expect(layer.length).toBe(per / 2);
+    const gaps = layer.slice(1).map((v, i) => v - layer[i]!);
+    // 살깃 사이는 20(맞는 둘레 6 + 밤손님 5 의 두 배보다 좁다): 빈 칸 하나 말고는 지날 틈이 없다
+    expect(gaps.filter((g) => g > 2 * (6 + 5)).length).toBe(1);
+    for (const g of gaps) if (g <= 22) expect(g).toBeCloseTo(HUINDAK.quill.step, 3);
+    expect(Math.max(...gaps)).toBeGreaterThanOrEqual(HUINDAK.quill.gap);
+    // 길 너비(300)와 양쪽 띠 80 까지 막는다
+    expect(layer[layer.length - 1]! - layer[0]!).toBeGreaterThanOrEqual(300 + 2 * HUINDAK.quill.spill - HUINDAK.quill.step);
+    const seen = new Set(row.map((q) => q.id));
+    hold(world, player, px, py, sec(1.2), () => {
+      for (const q of shots(world, 'eb.quill')) seen.add(q.id);
+      return false;
+    });
+    // 줄 셋(싸움터 끝이나 소품에 걸린 살깃은 나오자마자 지워질 수 있다)
+    expect(seen.size).toBeGreaterThan(2 * per + per / 2);
+    expect(seen.size).toBeLessThanOrEqual(3 * per);
     for (const q of shots(world, 'eb.quill')) expect(q.damage).toBeGreaterThan(0);
   });
 

@@ -43,12 +43,12 @@ export const WAVE = Object.freeze({ windup: 0.9, again: 0.45, speed: 420, damage
  * 칼바람 벽(조율 4차). 초승달이 나란히 선 벽(한 자리가 빈다)이 표적 쪽으로 간다. 그림 너비 130 이 겹쳐 하나의 벽으로 보이고,
  * 맞는 폭이 넓어(반지름 40) 구르기로는 지나가지 못한다: 빈자리로 들어가거나 끝을 돌아 나간다. 칼을 들었다가(raise, 전조) 낸다.
  */
-export const WALL = Object.freeze({ count: 7, gap: 1, speed: 300, damage: 4, raise: 0.5 });
+export const WALL = Object.freeze({ count: 9, gap: 1, speed: 300, damage: 5, raise: 0.5 });
 /**
  * 서두른 손(조율 4차): 무늬를 고를 때, 앞 무늬를 고른 뒤(since 초 넘게 지났으면) 1초에 최대 체력의 rate 넘게 깎였으면
- * 하던 차례 대신 되받는다: 「서둘렀다.」 + 칼바람 벽 walls 개. 몰아치는 손일수록 자주 받는다(먼저 벤 쪽을 벤다)
+ * 하던 차례 대신 되받는다: 「서둘렀다.」 + 칼바람 벽 walls 개(단계별). 몰아치는 손일수록 자주 받는다(먼저 벤 쪽을 벤다)
  */
-export const HASTE = Object.freeze({ rate: 0.02, since: 1.5, walls: 2 });
+export const HASTE = Object.freeze({ rate: 0.02, since: 1.5, walls: [2, 3, 3] as const });
 /** 단계 2: 벤 자리 */
 export const SCAR_LINE = Object.freeze({ duration: 2.5, tick: 0.5, damage: 4 });
 
@@ -135,7 +135,8 @@ function* hasteAnswer(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   ctx.bark(RUSHED);
-  for (let i = 0; i < HASTE.walls; i++) yield* answer(ctx);
+  const n = HASTE.walls[Math.min(ctx.phase, HASTE.walls.length - 1)]!;
+  for (let i = 0; i < n; i++) yield* answer(ctx);
   yield* hold(ctx, 0.6, () => ctx.stop(b));
   ctx.setAnim(b, 'idle');
 }

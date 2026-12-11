@@ -274,7 +274,7 @@ function* gungmulppurigi(ctx: BossCtx): Script {
 
 /**
  * 국물 끼얹기(서두른 손에 되받기): 「뜨거운 맛 좀 봐라.」 → 뚜껑잡이가 뒤로 숨고, 표적을 보고 국자로 국물을 뜬다(windup 0.7초,
- * 솥에서 김이 오른다) → 끓는 방울 벽을 두 번(단계 1: 세 번) 끼얹는다. 벽마다 표적을 다시 겨누고 빈 칸을 새로 고른다
+ * 솥에서 김이 오른다) → 끓는 방울 벽을 세 번(단계 1: 네 번) 끼얹는다. 벽마다 표적을 다시 겨누고 빈 칸을 새로 고른다
  */
 function* kkieonjgi(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -468,12 +468,12 @@ function* pickup(ctx: BossCtx): Script {
 /** 김 한 벌: 세 갈래(단계 1: 네 갈래, 조율 4차) */
 function jets(ctx: BossCtx, a: number): void {
   const b = ctx.boss;
-  const n = branches(ctx);
-  for (let k = 0; k < n; k++) {
+  const st = steamOf(ctx);
+  for (let k = 0; k < st.n; k++) {
     ctx.zone(b, {
       x: b.x,
       y: b.y,
-      angle: a + (k * Math.PI * 2) / n,
+      angle: a + k * st.step,
       shape: { kind: 'cone', r: 380, arc: 0.5 },
       visual: 'wind',
       color: P.white,
@@ -485,12 +485,17 @@ function jets(ctx: BossCtx, a: number): void {
   }
 }
 
-/** 김 갈래 수: 단계 0 셋, 단계 1 넷(조율 4차: 뒷단계에서 설 자리가 좁아진다) */
-function branches(ctx: BossCtx): number {
-  return ctx.phase >= 1 ? 4 : 3;
+/** 김 한 벌의 갈래: 단계 0 은 셋(2.094 rad 간격, 둘째 벌은 1.05 rad 돌린다), 단계 1 은 넷(조율 4차: 뒷단계에서 설 자리가 좁아진다) */
+const STEAM = [
+  { n: 3, step: 2.094, turn: 1.05 },
+  { n: 4, step: Math.PI / 2, turn: Math.PI / 4 },
+] as const;
+
+function steamOf(ctx: BossCtx): (typeof STEAM)[number] {
+  return STEAM[ctx.phase >= 1 ? 1 : 0];
 }
 
-/** 김 뿜기(뚜껑이 없을 때만): 김 한 벌 → 갈래 사이 반 칸만큼 돌려 한 번 더. 갈래 사이에 선다 */
+/** 김 뿜기(뚜껑이 없을 때만): 김 한 벌 → 갈래 사이 반 칸만큼(단계 0: 1.05 rad) 돌려 한 번 더. 갈래 사이에 선다 */
 function* kimppumgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
@@ -503,13 +508,13 @@ function* kimppumgi(ctx: BossCtx): Script {
     if (!second && t >= 1.2 - 1e-6) {
       // 첫 벌이 뿜는 동안 둘째 벌의 전조가 갈래 사이에 깔린다
       second = true;
-      jets(ctx, a + Math.PI / branches(ctx));
+      jets(ctx, a + steamOf(ctx).turn);
     }
     if (t >= 0.8 && beat(t, 0.3)) {
-      const n = branches(ctx);
-      const k = t < 2.0 ? a : a + Math.PI / n;
-      for (let j = 0; j < n; j++) {
-        const g = k + (j * Math.PI * 2) / n;
+      const st = steamOf(ctx);
+      const k = t < 2.0 ? a : a + st.turn;
+      for (let j = 0; j < st.n; j++) {
+        const g = k + j * st.step;
         ctx.fx('dust', b.x + Math.cos(g) * (b.radius + 20), b.y + Math.sin(g) * (b.radius + 20), { a: g, s: 1.2, c: P.white });
       }
     }

@@ -44,7 +44,8 @@ export const CHICKEN_HP: readonly number[] = [4, 12, 38, 110, 480];
  * 우는 닭(울음을 가진 닭. 정예는 빼고)의 경 체력 배율 상한. 울음 규칙(DESIGN.md 「울음」)을 지키는 곡선이다:
  * 그 경의 공정한 구성이 우는 닭 하나에 몰아 쏘면 울음이 다 차는 시간의 절반쯤에 잡혀 끊겨야 한다.
  * 그래서 무리를 쓸어 내는 힘을 따르는 CHICKEN_HP 가 아니라, 공정한 구성이 한 마리에 넣는 피해(저울로 잰 경마다의 몰아 쏘기)를 따른다.
- * 길목 · 깊이 · 인원 몫은 다른 닭과 같이 탄다(crowerHpMul). 싸움의 배율이 이보다 낮으면(우두머리 싸움) 그 배율을 쓴다.
+ * 길목 · 깊이 걸음(질긴 살) · 인원 몫은 다른 닭과 같이 탄다(crowerHpMul). 깊이 자체의 몫(아래 DEPTH_*)은 타지 않는다.
+ * 싸움의 배율이 이보다 낮으면(우두머리 싸움) 그 배율을 쓴다.
  */
 export const CROWER_HP: readonly number[] = [1.6, 2.5, 5, 12, 24];
 /**
@@ -67,11 +68,11 @@ export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.15, 1.05, 0.8];
  * - 패 · 재주의 고정 수치(lv)도 이 몫을 따라 크지 않는다(baseHpMul 에 같이 곱한다). 따라 크면 늦은 경 피해의 60–78% 를 내는 패가
  *   몫을 거의 다 지웠다(깊이 15 에 닭 체력 ×3.25 를 얹어도 130시간의 사경 · 오경에서 진 판이 없었다).
  */
-export const DEPTH_HP_STEP = 0;
-export const DEPTH_BOSS_STEP = 0;
-export const DEPTH_DAMAGE_STEP = 0;
+export const DEPTH_HP_STEP = 0.08;
+export const DEPTH_BOSS_STEP = 0.08;
+export const DEPTH_DAMAGE_STEP = 0.04;
 /** 경마다 깊이 몫을 타는 몫 (초경 · 이경 · 삼경 · 사경 · 오경. 끝없는 밤은 오경 값) */
-export const DEPTH_ACT_SHARE: readonly number[] = [0, 0.3, 0.7, 1, 1];
+export const DEPTH_ACT_SHARE: readonly number[] = [0, 0.3, 0.6, 1, 1];
 /** 깊이의 위끝 (깊이 20 너머는 없다. 끝없는 밤도 고른 깊이를 그대로 쓴다) */
 const DEPTH_TOP = 20;
 
@@ -84,12 +85,23 @@ function depthSteps(depth: number, act: number): number {
 
 /** 깊이 몫: 길목 닭의 체력 (우두머리 싸움이 아닌 싸움의 hpMul) */
 export function depthHpMul(depth: number, act: number): number {
-  return 1 + DEPTH_HP_STEP * depthSteps(depth, act);
+  return Math.pow(1 + DEPTH_HP_STEP, depthSteps(depth, act));
 }
 
 /** 깊이 몫: 우두머리 싸움의 체력 (우두머리 · 곁닭) */
 export function depthBossHpMul(depth: number, act: number): number {
-  return 1 + DEPTH_BOSS_STEP * depthSteps(depth, act);
+  return Math.pow(1 + DEPTH_BOSS_STEP, depthSteps(depth, act));
+}
+
+/**
+ * 그 싸움의 주문서에 든 체력의 깊이 몫 (baseHpMul ÷ 깊이 0 의 기준 배율 flatBaseHp). 주문서가 기준 배율을 적지 않았으면(시험용 싸움터) 1.
+ * 정예(사냥 표적 · 마실 정예)는 이 몫을 덜어 낸다(director.ts): 한 마리가 경 배율 × 깊이 17 × MARK_HP · RAID_HP × 수식어를 이미 타서,
+ * 깊이 몫까지 타면 깊이 20 의 사경 마실 정예(금궤지기 + 커다란, 284만)가 홀로 700초를 버텼다(오래 돌리기 시험의 한도 480초).
+ */
+export function specDepthHp(spec: CombatSpec): number {
+  if (spec.baseHpMul === undefined) return 1;
+  const flat = flatBaseHp(spec.act, spec.kind === 'boss');
+  return flat > 0 ? Math.max(1, spec.baseHpMul / flat) : 1;
 }
 
 /** 깊이 몫: 닭 · 우두머리가 주는 피해 */

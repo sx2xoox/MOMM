@@ -26,6 +26,7 @@ const TIDY: LText = { ko: '옷 좀 똑바로 입어라.' };
 const NO_LEFTOVERS: LText = { ko: '남기지 마라.' };
 const LOOK_AHEAD: LText = { ko: '앞 좀 보고 다녀라.' };
 const TOGETHER: LText = { ko: '같이 울자.' };
+const HURRY: LText = { ko: '급하기는.' };
 
 /** 튀긴 쪽이 막는 자리까지(우두머리에서) */
 const GUARD_REACH = 110;
@@ -36,10 +37,11 @@ const BRUSH_LATE = 2.6;
 /** 가위치기 */
 const SCISSORS = Object.freeze({ beyond: 300, windup: 1.0, speed: 600, damage: 14, width: 60, near: 60, open: 0.5 });
 /**
- * 양념 털기(조율 4차): 솔을 단지에 담갔다가(dip 초, 솔끝에서 양념이 듣는다) 표적 쪽으로 양념 방울 벽을 rows 번(단계별) 턴다.
+ * 양념 털기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 하던 차례 대신
+ * 되받는다: 솔을 단지에 담갔다가(dip 초, 솔끝에서 양념이 듣는다) 표적 쪽으로 양념 방울 벽을 rows 번(단계별) 턴다.
  * 벽은 방울 count 개에 gap 칸이 빈다(방울 사이로는 못 지난다). 줄마다 표적을 다시 본다
  */
-const FLICK = Object.freeze({ rate: 0.016, since: 2, dip: 0.6, count: 9, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [2, 3, 3] as const, rest: 0.5 });
+export const FLICK = Object.freeze({ rate: 0.016, since: 2, dip: 0.6, count: 9, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [2, 3, 3] as const, rest: 0.5 });
 
 // b.data 칸(BB 밖): bb_done 솔질을 마친 벗음 번호 · bb_commit 1 이면 다시 입히기가 끼어들지 않는다(돌진 중)
 
@@ -329,12 +331,13 @@ function* butjil(ctx: BossCtx): Script {
 }
 
 /**
- * 양념 털기: 표적을 보고 솔을 단지에 담근다(windup 0.6초, 솔끝에서 양념이 듣는다) → 양념 방울 벽을 두 번(단계 1–2: 세 번)
+ * 양념 털기(서두른 손에 되받기): 「급하기는.」 → 표적을 보고 솔을 단지에 담근다(windup 0.6초, 솔끝에서 양념이 듣는다) → 양념 방울 벽을 두 번(단계 1–2: 세 번)
  * 턴다. 벽마다 표적을 다시 겨누고 빈 칸 자리를 새로 고른다. 한 번 비킨 자리를 다음 벽이 다시 덮는다: 빈 칸을 보고 간다.
  */
 function* yangnyeomteolgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
+  ctx.bark(HURRY);
   const T = targetSpot(ctx);
   yield* face(ctx, T.x, T.y);
   ctx.setAnim(b, 'windup');

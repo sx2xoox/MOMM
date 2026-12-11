@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { GA, SHELL_R, SLOT_ARC, SLOTS, phiOf, shellOf, spin, spotOf, sprout } from '../enemies/gyeotal';
-import { daze, first, hold, sinkAway, step } from './_kit';
+import { daze, first, hold, rushed, sinkAway, step } from './_kit';
 
 /**
  * 무정란 — 삼경의 우두머리, 아무도 품지 않은 알 (docs/plan/bosses.md 7장). 틈 내기다.
@@ -24,9 +24,18 @@ const CRACKS: LText = { ko: '금이 간다.' };
 const TURNS: LText = { ko: '껍질이 돈다.' };
 const RINGS: LText = { ko: '속이 울린다.' };
 const SETS: LText = { ko: '다시 굳는다.' };
+const SPILLS: LText = { ko: '속이 넘친다.' };
 
 /** 열린 칸이 다시 굳기까지(단계별, 단계 2 는 굳지 않는다) */
 const RESEAL = [16, 12, Infinity] as const;
+/**
+ * 속 넘침(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 하던 차례 대신
+ * 되받는다: 표적에 가장 가까운 열린 칸에 전조 부채(tell 초)를 보이고, 그 칸 앞(ahead)에서 노른자 방울 줄을 rows 번(단계별)
+ * 내보낸다. 줄은 방울 count 개 · 간격 step 에 gap 칸이 빈다. 줄마다 표적을 다시 겨눈다
+ */
+/** 껍질 털기의 땅 울림 피해(조율 4차: 12 → 9. 전조를 늦게 읽는 손이 주로 맞던 것을 덜고 무는 몫은 속 넘침으로 옮겼다) */
+const TREMOR = 9;
+export const SPILL = Object.freeze({ rate: 0.02, since: 2, tell: 0.7, ahead: 150, count: 9, step: 38, gap: 2, speed: 150, damage: 7, every: 0.6, rows: [2, 2, 3] as const });
 /** 다시 굳는 전조 원 */
 const SEAL = Object.freeze({ r: 44, delay: 1.5, damage: 8, spawnT: 0.5 });
 /** 무늬 끝에 쉬는 시간(단계별) */
@@ -285,7 +294,7 @@ function* teumsaessogi(ctx: BossCtx): Script {
   yield* rest(ctx);
 }
 
-/** 빈 바람: 밤손님에게 가까운 열린 칸 둘까지, 칸 한가운데로 바람 줄(900 × 64). 틈 앞에 설 수 없게 한다 */
+/** 빈 바람: 밤손님에게 가까운 열린 칸 둘까지, 칸 한가운데로 바람 줄(900 × 64, 0.2초마다 4 · 조율 4차에 5 → 4). 틈 앞에 설 수 없게 한다 */
 function* binbaram(ctx: BossCtx): Script {
   const b = ctx.boss;
   const slots = openSlots(ctx);
@@ -312,7 +321,7 @@ function* binbaram(ctx: BossCtx): Script {
         delay: 0.9,
         duration,
         tick: 0.2,
-        damage: 5,
+        damage: 4,
         slow: 0.3,
       });
     }
@@ -341,10 +350,57 @@ function* kkeopjilteolgi(ctx: BossCtx): Script {
     }
   }
   ctx.fx('sfx', b.x, b.y, { str: 'buk_dung' });
-  ctx.zone(b, { x: b.x, y: b.y, shape: { kind: 'ring', r: 300, width: 60 }, visual: 'slam', delay: 0.8, duration: 0, damage: 12 });
+  ctx.zone(b, { x: b.x, y: b.y, shape: { kind: 'ring', r: 300, width: 60 }, visual: 'slam', delay: 0.8, duration: 0, damage: TREMOR });
   yield* wait(ctx, 0.5);
-  ctx.zone(b, { x: b.x, y: b.y, shape: { kind: 'ring', r: 420, width: 60 }, visual: 'slam', delay: 0.8, duration: 0, damage: 12 });
+  ctx.zone(b, { x: b.x, y: b.y, shape: { kind: 'ring', r: 420, width: 60 }, visual: 'slam', delay: 0.8, duration: 0, damage: TREMOR });
   yield* wait(ctx, 0.8);
+  yield* rest(ctx);
+}
+
+/** 열린 칸 i 앞(SPILL.ahead)에서 angle 쪽으로 노른자 방울 한 줄. 빈 칸 자리는 줄마다 고른다 */
+function yolkRow(ctx: BossCtx, i: number): void {
+  const b = ctx.boss;
+  const c = aimIn(ctx, i);
+  const t = ctx.target(b);
+  const ox = b.x + Math.cos(c) * SPILL.ahead;
+  const oy = b.y + Math.sin(c) * SPILL.ahead;
+  const a = t !== null ? Math.atan2(t.y - oy, t.x - ox) : c;
+  const px = -Math.sin(a);
+  const py = Math.cos(a);
+  const skip = ctx.rng.int(0, SPILL.count - SPILL.gap);
+  for (let k = 0; k < SPILL.count; k++) {
+    if (k >= skip && k < skip + SPILL.gap) continue;
+    const d = (k - (SPILL.count - 1) / 2) * SPILL.step;
+    ctx.shoot(b, { proj: 'eb.yolk', x: ox + px * d, y: oy + py * d, angle: a, speed: SPILL.speed, damage: SPILL.damage });
+  }
+  ctx.fx('ink', ox, oy, { s: 1.2, n: 6, c: P.persimmon });
+  ctx.fx('sfx', b.x, b.y, { str: 'hit_soft' });
+}
+
+/**
+ * 속 넘침(서두른 손에 되받기): 「속이 넘친다.」 → 표적에 가장 가까운 열린 칸에 전조 부채(0.7초, 금이 벌어진다) →
+ * 그 칸 앞에서 노른자 방울 줄을 두 번(단계 2: 세 번) 내보낸다. 칸이 그새 굳으면 그친다. 열린 칸이 없으면 쉬기만 한다
+ */
+function* sokneomchim(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  const slots = openSlots(ctx);
+  if (slots.length > 0) {
+    const t = ctx.target(b);
+    const ta = t !== null ? Math.atan2(t.y - b.y, t.x - b.x) : 0;
+    const i = slots.slice().sort((x, y) => Math.abs(wrap(slotAngle(ctx, x) - ta)) - Math.abs(wrap(slotAngle(ctx, y) - ta)))[0]!;
+    ctx.bark(SPILLS);
+    ctx.setAnim(b, 'windup');
+    ctx.zone(b, { x: b.x, y: b.y, angle: aimIn(ctx, i), shape: { kind: 'cone', r: 520, arc: 0.6 }, visual: 'telegraph', delay: SPILL.tell, duration: 0, damage: 0 });
+    yield* wait(ctx, SPILL.tell);
+    ctx.setAnim(b, 'attack');
+    const rows = SPILL.rows[Math.min(ctx.phase, SPILL.rows.length - 1)]!;
+    for (let r = 0; r < rows; r++) {
+      if (r > 0) yield* wait(ctx, SPILL.every);
+      if (!openSlots(ctx).includes(i)) break;
+      yolkRow(ctx, i);
+    }
+    yield* wait(ctx, 0.3);
+  }
   yield* rest(ctx);
 }
 
@@ -588,6 +644,8 @@ const BELL1: Move = { p: { id: 'binullim', weight: 1, cooldown: 20, range: [0, 7
 const BELL2: Move = { p: { id: 'binullim', weight: 1, cooldown: 15, range: [0, 760], run: binullim } };
 const HUINJA: Move = { p: { id: 'huinja', weight: 2, cooldown: 7, run: huinja }, ok: (n) => n >= 1 };
 const SSODA: Move = { p: { id: 'ssodajigi', weight: 2, cooldown: 12, run: ssodajigi }, ok: (n) => n >= 2 };
+/** 속 넘침: 표에 두지 않고 서두른 손일 때만 고른다(열린 칸이 있어야 한다) */
+const NEOM: Move = { p: { id: 'sokneomchim', weight: 0.01, cooldown: 0, run: sokneomchim }, ok: (n) => n >= 1 };
 
 function cdKey(ctx: BossCtx, id: string): string {
   return `mj_cd:${ctx.phase}:${id}`;
@@ -613,8 +671,10 @@ function table(moves: Move[], lead?: Move): BossPattern[] {
     *run(ctx: BossCtx): Script {
       shellTick(ctx);
       const n = openSlots(ctx).length;
+      const hasty = rushed(ctx, 'mj', SPILL.rate, SPILL.since);
       let pick: Move | null = null;
       if (lead !== undefined && first(ctx)) pick = lead;
+      else if (hasty && n > 0) pick = NEOM;
       else if (usable(ctx, m, n)) pick = m;
       else {
         const items: Move[] = [];

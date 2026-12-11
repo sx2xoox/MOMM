@@ -4,6 +4,7 @@
  *  - 호위처럼 다른 길목 몫(hpScale)으로 세운 무리: 우는 닭은 거기서도 상한에서 멈춘다(scaleFor).
  *  - 사냥 표적 · 정예 마실의 체력 몫(MARK_HP · RAID_HP)이 경마다 다르게 붙는다.
  *  - 섬멸 길목의 무리 수(경마다), 울음 끊기 길목의 첫 울음(초경은 늦고 벌어진다).
+ *  - 깊이 몫(조율 4차): 주문서의 baseHpMul 에 든 몫을 정예(표적 · 마실)는 덜어 낸다.
  */
 import { describe, expect, it } from 'vitest';
 import { MARK_HP, RAID_AT, RAID_HP, markHp, spawnFlock } from '@/sim/director';
@@ -11,7 +12,7 @@ import { spawnEnemy } from '@/sim/enemies';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { baseRunMods } from '@/sim/mods';
 import { Affixes, Enemies } from '@/sim/registry';
-import { CROWER_HP, crowerHpMul } from '@/sim/run/scaling';
+import { combatSpec, CROWER_HP, crowerHpMul, depthHpMul, flatBaseHp, specDepthHp } from '@/sim/run/scaling';
 import { runTicks } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { Enemy, RunMods } from '@/sim/types';
@@ -84,6 +85,39 @@ describe('정예의 체력 몫 (MARK_HP · RAID_HP)', () => {
       seen.push(raid!.maxHp / affixHp(raid!));
     }
     expect(seen[1]).toBeGreaterThan(seen[0]);
+  });
+});
+
+describe('정예는 깊이 몫을 타지 않는다 (specDepthHp)', () => {
+  it('주문서의 깊이 몫은 baseHpMul ÷ flatBaseHp 이고, 기준 배율이 없는 시험용 싸움터는 1 이다', () => {
+    const order = { seed: 'k', serial: 0, biomeId: 'any', nodeIndex: 3, nodeId: 1, objective: 'hunt' as const, kind: 'hunt' as const, mods: baseRunMods(), players: 1, depth: 0 };
+    for (const act of [1, 3, 5]) {
+      expect(specDepthHp(combatSpec({ ...order, act }))).toBeCloseTo(1, 12);
+      expect(specDepthHp(combatSpec({ ...order, act, difficulty: 20 }))).toBeCloseTo(depthHpMul(20, act), 12);
+    }
+    expect(specDepthHp(combatSpec({ ...order, act: 4, difficulty: 20 }))).toBeGreaterThan(1.5);
+    expect(specDepthHp({ ...combatSpec({ ...order, act: 4 }), baseHpMul: undefined })).toBe(1);
+  });
+
+  it('사냥 표적 · 마실 정예는 그 몫으로 나눈다: 깊이 20 의 정예는 깊이 0 의 정예와 체력이 같다', () => {
+    const deep = depthHpMul(20, 4);
+    const base = flatBaseHp(4, false);
+    for (const share of [1, deep]) {
+      const { world, player } = simWorld({ idle: false, spec: { objective: 'hunt', kind: 'hunt', act: 4, budget: 6, hpMul: 10 * share, baseHpMul: base * share } });
+      (player as SimPlayer).iframes = 1e9;
+      const mark = world.enemies[0];
+      expect(mark.maxHp).toBeCloseTo(hpOf('t.elite') * 10 * affixHp(mark) * MARK_HP[3]);
+      // 무리의 다른 닭은 몫을 다 탄다
+      const other = world.enemies.find((e) => e !== mark && !e.elite && e.affixes.length === 0);
+      if (other !== undefined) expect(other.maxHp).toBeCloseTo(Enemies.get(other.defId).hp * 10 * share);
+    }
+    for (const share of [1, deep]) {
+      const { world, player } = simWorld({ idle: false, spec: { objective: 'survive', kind: 'fight', act: 4, nodeIndex: 2, hpMul: 10 * share, baseHpMul: base * share, mods: raidMods() } });
+      (player as SimPlayer).iframes = 1e9;
+      runTicks(world, ticks(world.director!.surviveT * RAID_AT) + 2);
+      const raid = world.enemies.find((e) => e.defId === 't.elite')!;
+      expect(raid.maxHp).toBeCloseTo(hpOf('t.elite') * 10 * affixHp(raid) * RAID_HP[3]);
+    }
   });
 });
 

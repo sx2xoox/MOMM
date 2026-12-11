@@ -17,7 +17,7 @@ import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
 import { spawnBoss } from './boss';
 import { hasFlag } from './mods';
-import { chickenHpMul, flockBudget } from './run/scaling';
+import { chickenHpMul, flockBudget, specDepthHp } from './run/scaling';
 import type { World } from './world';
 
 const SPAWN_MIN_DIST = 420;
@@ -452,8 +452,10 @@ function sendRaid(w: World, spec: CombatSpec): void {
   const head = f.members[0];
   head.elite = true;
   head.leader = true;
-  head.maxHp *= markHp(spec.act, true);
-  head.hp *= markHp(spec.act, true);
+  // 정예는 깊이 몫을 타지 않는다 (scaling.ts specDepthHp)
+  const raidHp = markHp(spec.act, true) / specDepthHp(spec);
+  head.maxHp *= raidHp;
+  head.hp *= raidHp;
   addRandomAffixes(w, head, 1);
   announceSpawn(w, head);
 }
@@ -568,8 +570,10 @@ function placeMark(w: World, spec: CombatSpec): void {
   const mark = f.members[0];
   mark.elite = true;
   mark.leader = true;
-  mark.maxHp *= markHp(spec.act);
-  mark.hp *= markHp(spec.act);
+  // 정예는 깊이 몫을 타지 않는다 (scaling.ts specDepthHp)
+  const markCut = markHp(spec.act) / specDepthHp(spec);
+  mark.maxHp *= markCut;
+  mark.hp *= markCut;
   addRandomAffixes(w, mark, 2);
   announceSpawn(w, mark);
   d.markId = mark.id;
