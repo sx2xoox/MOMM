@@ -25,6 +25,13 @@ export function fireStyles(weaponId: string): FireStyle[] {
   return [{ kind: 'hold' }, { kind: 'pulse', on: 2.5, off: 0.2 }, { kind: 'pulse', on: 1.2, off: 0.3 }];
 }
 
+/** 참았다 쏘는 버릇(부엉이)까지 보는 후보: 위의 것에 1.6초 쉬고 한 발 */
+export function patientStyles(weaponId: string): FireStyle[] {
+  const def = Weapons.get(weaponId);
+  if (def.mode === 'charge') return [{ kind: 'charge' }, { kind: 'charge', rest: 1.6 }];
+  return [...fireStyles(weaponId), { kind: 'pulse', on: 0.1, off: 1.6 }];
+}
+
 export interface WeaponCell {
   dps: number;
   range: number;

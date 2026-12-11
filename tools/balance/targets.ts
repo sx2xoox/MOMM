@@ -126,3 +126,6 @@ export const CURVE: CurvePoint[] = [
   { hours: 130, depth: 15, win: [0.1, 0.6], winPlus2: [0, 0.25], note: '제 깊이를 가끔, +2 는 드물게' },
   { hours: 200, depth: 20, win: [0.03, 0.4], winPlus2: [0.03, 0.4], note: '깊이 20 은 어렵지만 된다' },
 ];
+
+/** docs/plan/meta.md §0: 이긴 판, 깊이 0 이 55분쯤 */
+export const RUN_WIN_MINUTES = 55;

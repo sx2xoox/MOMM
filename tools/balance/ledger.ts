@@ -15,10 +15,16 @@ import type { Enemy, HurtEvent, WorldView } from '@/sim/types';
 export interface Ledger {
   /** 'weapon:saechong' · 'skill:jwibulnori' · 'card:…' · 'set:…' · 'char:…' · 'ally:…' · 'status:dot' · 'env:…' → 피해 */
   dealt: Map<string, number>;
+  /** 출처 → 맞힌 수 */
+  hits: Map<string, number>;
   /** 과녁에 들어간 피해의 합 */
   total: number;
   /** 과녁 번호 → 받은 피해 */
   perTarget: Map<number, number>;
+  /** 한 번에 들어간 가장 큰 피해 */
+  maxHit: number;
+  /** 과녁의 체력에 잘린 타격 수(한 번에 체력보다 크게 들어간 것. 엔진은 남은 체력까지만 넘겨준다) */
+  clamped: number;
   /** 받은 피해: '<닭 id>' 또는 '<우두머리 id>:<무늬 id>' + '/' + 종류 → 피해 */
   hurt: Map<string, number>;
   hurtTotal: number;
@@ -27,7 +33,7 @@ export interface Ledger {
 const books = new WeakMap<object, Ledger>();
 
 export function newLedger(): Ledger {
-  return { dealt: new Map(), total: 0, perTarget: new Map(), hurt: new Map(), hurtTotal: 0 };
+  return { dealt: new Map(), hits: new Map(), total: 0, perTarget: new Map(), maxHit: 0, clamped: 0, hurt: new Map(), hurtTotal: 0 };
 }
 
 /** 이 세계에 장부를 단다(있으면 새로 갈아 끼운다) */
@@ -53,7 +59,10 @@ export function recordHit(view: WorldView, e: Enemy, damage: number): void {
   const src = spec?.source;
   const key = src !== undefined ? `${src.kind}:${src.id}` : 'status:dot';
   add(l.dealt, key, damage);
+  add(l.hits, key, 1);
   l.total += damage;
+  if (damage > l.maxHit) l.maxHit = damage;
+  if (damage >= e.maxHp - 1e-6) l.clamped++;
   l.perTarget.set(e.id, (l.perTarget.get(e.id) ?? 0) + damage);
 }
 

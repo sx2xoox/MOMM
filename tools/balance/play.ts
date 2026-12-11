@@ -8,7 +8,7 @@
  *    길목 하나를 바꿔 끼워(우두머리 · 사냥 · 싸움) 찍어 둔 구성으로 들어간다.
  *    봇이 싸우거나(mode 'bot'), 맞아도 쓰러지지 않는 봇이 우두머리를 정확히 겨눠 쏜다(mode 'aim', 잡는 데 드는 시간).
  */
-import { restoreBuild } from '@/sim';
+import { giveCard, restoreBuild } from '@/sim';
 import { Bosses, Enemies } from '@/sim/registry';
 import { FINAL_BOSS, pilotStep, Run } from '@/sim/run';
 import type { CardStack, InputFrame, MapNode, Player } from '@/sim/types';
@@ -113,7 +113,7 @@ export function playRun(o: RunOpts): RunOut {
 
 // ── 억지로 세운 싸움 ─────────────────────────────────────────────────────────
 
-export type FightKind = { boss: string } | { elite: string } | { purge: true };
+export type FightKind = { boss: string } | { elite: string } | { purge: true } | { silence: true };
 
 export interface FightOpts {
   seed: string;
@@ -125,6 +125,8 @@ export interface FightOpts {
   care: number;
   mode: 'bot' | 'aim';
   maxSeconds: number;
+  /** 구성 위에 더 쥐여 줄 패 */
+  extraCards?: string[];
 }
 
 export interface FightOut {
@@ -137,6 +139,8 @@ export interface FightOut {
   top: { key: string; share: number } | null;
   /** 싸움을 연 때 싸움터의 닭 수 (우두머리 · 정예 · 졸개) */
   crowd: number;
+  /** 싸움 동안 싸움터에 닭이 가장 많았을 때 */
+  peak: number;
 }
 
 /** 그 경까지 건너뛴다. 앞 경의 끝 길목을 쉼터로 바꿔 지나간다(dev.ts jumpAct 와 같다) */
@@ -175,7 +179,7 @@ function placeNode(run: Run, kind: FightKind): MapNode {
       target.eliteId = kind.elite;
     } else {
       target.kind = 'fight';
-      target.objective = 'purge';
+      target.objective = 'silence' in kind ? 'silence' : 'purge';
     }
   }
   const parent = map.nodes.find((n) => n.next.includes(target.id));
@@ -207,6 +211,7 @@ export function forcedFight(o: FightOpts): FightOut {
   const node = placeNode(run, o.kind);
   if (o.build !== null) dress(run, o.build);
   const p = run.world.players[0] as Player;
+  for (const c of o.extraCards ?? []) giveCard(p, c);
   p.hp = p.maxHp;
   run.pickNode(node.id);
   for (let guard = 0; guard < 100 && run.phase !== 'combat' && run.phase !== 'ended'; guard++) if (!pilotStep(run)) break;
@@ -216,7 +221,9 @@ export function forcedFight(o: FightOpts): FightOut {
   const t0 = run.world.time;
   const taken0 = p.damageTaken;
   const crowd = run.world.enemies.length;
+  let peak = crowd;
   while (run.phase === 'combat' && run.world.time - t0 < o.maxSeconds) {
+    peak = Math.max(peak, run.world.enemies.length);
     botInputs(run.world, frames, o.mode === 'aim' ? 1 : o.care);
     if (o.mode === 'aim') aimAtBoss(run, frames[0]);
     run.step(frames);
@@ -234,6 +241,7 @@ export function forcedFight(o: FightOpts): FightOut {
     hpLost: (p.damageTaken - taken0) / p.maxHp,
     top: top === null ? null : { key: top[0], share: ledger.hurtTotal > 0 ? top[1] / ledger.hurtTotal : 0 },
     crowd,
+    peak,
   };
 }
 

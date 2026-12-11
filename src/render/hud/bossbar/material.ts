@@ -4,10 +4,12 @@
  *  - 서리는 밤손님의 찬 빛(ice·white)을 쓰지 않는다. 재·닭털 흰빛·종이 흰빛의 서리, 테두리는 짙은 돌판(ashDark)이다.
  *  - 금가루는 주울 것의 치자색(gardenia)을 쓰지 않는다. 황토(ochre)에 새벽빛을 올린 금박, 구김은 닭털 녹빛(henRust)이다.
  * 잃은 자리(ghost)는 남은 획(ink)과 밝기가 GHOST_GAP 넘게 달라야 한다 — 맞은 만큼이 한눈에 읽히게.
- * 먹과 종이는 밝기 차이가 INK_GAP 보다 작으면 먹을 더 짙게(밝은 먹이면 더 밝게) 한다 — 체력이 빈 종이처럼 보이지 않게.
+ * 먹과 종이는 밝기 차이가 INK_GAP 보다 작으면 먼저 종이를 먹에서 떼어 놓고(밝은 먹 뒤의 종이는 어둡게), 그래도 모자라면 먹을 민다
+ * (balance) — 체력이 빈 종이처럼 보이지 않게, 그러면서 먹의 빛깔(감빛·금빛)은 하얗게 바래지 않게.
  */
 import type { BossBarSkin } from '@/sim/types';
 import { alpha, mix, P } from '../../palette';
+import type { Dress } from './dress';
 
 export type EdgeKind = BossBarSkin['edge'];
 
@@ -70,6 +72,14 @@ export interface Material {
   sealBroken: string;
   /** 접힘의 그림자 */
   foldShade: string;
+  /** 쓰러질 때 번지는 앞: 그을린 띠 · 앞의 속 · 가장 밝은 심 (불이 아닌 가장자리는 저마다의 빛깔) */
+  deathChar: string;
+  deathCore: string;
+  deathHot: string;
+  /** 쓰러질 때의 앞이 빛나는가 (불씨·금박·새벽) */
+  deathGlow: boolean;
+  /** 앞보다 먼저 종이를 누렇게 그을리는 번짐 (없으면 null: 불이 아닌 가장자리) */
+  deathScorch: string | null;
   /** 부서지는 방향: 1 아래로 · -1 위로 · 0 제자리에서 */
   crumbleDir: number;
   /** 부서지는 앞이 방향을 얼마나 따르나 0 (아무 데서나 떨어진다) .. 1 (한 줄로 쓸린다) */
@@ -100,6 +110,21 @@ export const GHOST_GAP = 0.12;
 /** 먹과 종이의 밝기 차이가 적어도 이만큼 */
 export const INK_GAP = 0.42;
 
+/**
+ * 종이와 먹을 INK_GAP 만큼 떼어 놓는다. 먼저 종이를 먹에서 먼 쪽으로 민다 (밝은 먹 뒤의 종이는 어둡게: 가마솥의 감빛이
+ * 하얗게 바래지 않는다. 짙은 먹 뒤의 종이는 밝게, 다만 종이 빛깔이 남게 35% 까지). 그래도 모자라면 먹을 민다
+ */
+export function balance(paper0: string, ink0: string): [string, string] {
+  const li = lum(ink0);
+  let paper = paper0;
+  if (Math.abs(li - lum(paper)) >= INK_GAP) return [paper, ink0];
+  const inkLight = li > lum(paper0);
+  const toward = inkLight ? P.black : P.paperLit;
+  const most = inkLight ? 0.8 : 0.35;
+  for (let t = 0.05; t <= most + 1e-6 && Math.abs(li - lum(paper)) < INK_GAP; t += 0.05) paper = mix(paper0, toward, t);
+  return [paper, inkAgainst(ink0, paper)];
+}
+
 /** 먹을 종이에서 INK_GAP 만큼 떨어지게 (어두운 먹은 더 짙게, 밝은 먹은 더 밝게) */
 export function inkAgainst(ink: string, paper: string): string {
   const lp = lum(paper);
@@ -114,9 +139,8 @@ export function lumOf(hexColor: string): number {
   return lum(hexColor);
 }
 
-export function materialOf(skin: BossBarSkin): Material {
-  const paper = hex(skin.paper, P.paperAged);
-  const ink = inkAgainst(hex(skin.ink, P.cinnabar), paper);
+export function materialOf(skin: BossBarSkin, dress?: Dress): Material {
+  const [paper, ink] = balance(hex(dress?.paper ?? skin.paper, P.paperAged), hex(dress?.ink ?? skin.ink, P.cinnabar));
   const dark = lum(paper) < 0.4;
   const inkLight = lum(ink) > lum(paper);
   const edge = skin.edge;
@@ -152,7 +176,8 @@ export function materialOf(skin: BossBarSkin): Material {
       char = dark ? mix(P.ash, P.ink, 0.35) : scorch;
       hot = P.persimmon;
       hot2 = P.dawnHot;
-      stain = dark ? mix(paper, P.ash, 0.45) : mix(paper, P.henRust, 0.5);
+      // 밝은 종이의 탄 자국은 옅은 갈색 그을음 (붉은 기가 돌면 남은 체력 한 토막이나 차오를 자리로 읽힌다)
+      stain = dark ? mix(paper, P.ash, 0.45) : mix(paper, mix(P.ochre, P.ink, 0.45), 0.24);
       p1 = P.ash;
       p2 = P.ashDark;
       p3 = mix(P.ink, P.ash, 0.35);
@@ -228,21 +253,57 @@ export function materialOf(skin: BossBarSkin): Material {
       break;
     case 'shadow':
     default:
-      ghost = dark ? mix(P.ash, P.inkSoft, 0.55) : mix(P.ink, ink, 0.18);
-      ghostHi = dark ? mix(P.ash, P.ink, 0.25) : mix(P.inkSoft, P.ash, 0.35);
-      ghostLo = P.ink;
+      // 검은 종이에서는 잃은 자리가 옅은 재빛이다 (짙은 숯빛이면 검은 종이에 묻혀 크게 맞아도 읽히지 않는다)
+      ghost = dark ? mix(P.ash, P.paper, 0.18) : mix(P.ink, ink, 0.18);
+      ghostHi = dark ? mix(P.ash, P.paperLit, 0.45) : mix(P.inkSoft, P.ash, 0.35);
+      ghostLo = dark ? P.ashDark : P.ink;
       char = dark ? mix(P.ash, P.ink, 0.4) : P.inkSoft;
       hot = dark ? mix(P.ash, P.ink, 0.2) : mix(P.inkSoft, P.ash, 0.2);
       hot2 = dark ? P.ash : P.ashDark;
       stain = dark ? mix(paper, P.ash, 0.3) : mix(paper, P.ink, 0.22);
-      // 김은 종이보다 짙은 검은 김(p1), 그 둘레의 흐린 테(p3) — 밝은 획 위에서도 밤 바닥 위에서도 읽힌다
-      p1 = dark ? P.black : P.inkSoft;
+      // 밝은 종이의 김은 짙은 검은 김(p1)과 흐린 테(p3). 검은 종이의 김은 옅은 잿빛 (검은 종이 위에서 보이게)
+      p1 = dark ? mix(P.ash, P.paper, 0.4) : P.inkSoft;
       p2 = dark ? mix(P.ash, P.paper, 0.2) : P.inkSoft;
-      p3 = dark ? mix(P.ashDark, P.ink, 0.35) : P.ashDark;
+      p3 = dark ? P.ash : P.ashDark;
       crumbleDir = -1;
       crumbleBias = 0.6;
       crumbleDur = 0.42;
       break;
+  }
+  // 쓰러질 때의 앞: 불씨는 불, 서리는 얼음, 먹은 젖어 풀리는 먹, 깃은 솜털, 금은 금박, 그림자는 김 (불빛이 없다)
+  let deathChar = scorch;
+  let deathCore: string = P.persimmon;
+  let deathHot: string = P.dawnHot;
+  let deathGlow = true;
+  let deathScorch: string | null = dark ? null : mix(paper, mix(P.henRust, P.ink, 0.4), 0.42);
+  if (edge === 'frost') {
+    deathChar = mix(P.ashDark, P.ink, 0.45);
+    deathCore = mix(P.henWhite, P.ash, 0.2);
+    deathHot = P.paperLit;
+    deathGlow = false;
+    deathScorch = null;
+  } else if (edge === 'ink') {
+    deathChar = inkLight ? mix(ink, P.white, 0.3) : mix(ink, P.ink, 0.55);
+    deathCore = wet;
+    deathHot = wetRim;
+    deathGlow = false;
+    deathScorch = mix(paper, ink, 0.3);
+  } else if (edge === 'feather') {
+    deathChar = mix(ink, P.ink, 0.35);
+    deathCore = mix(ink, P.henWhite, 0.55);
+    deathHot = P.henWhite;
+    deathGlow = false;
+    deathScorch = null;
+  } else if (edge === 'gold') {
+    deathChar = mix(P.henRust, P.ink, 0.4);
+    deathCore = mix(P.ochre, P.dawn, 0.55);
+    deathHot = P.dawnHot;
+  } else if (edge === 'shadow') {
+    deathChar = dark ? mix(P.ash, P.ink, 0.3) : P.ink;
+    deathCore = dark ? P.ash : P.inkSoft;
+    deathHot = dark ? mix(P.ash, P.paper, 0.4) : P.ashDark;
+    deathGlow = false;
+    deathScorch = dark ? null : mix(paper, P.ink, 0.3);
   }
   const colors: string[] = new Array<string>(COLOR_SLOTS);
   colors[C.P1] = p1;
@@ -251,7 +312,8 @@ export function materialOf(skin: BossBarSkin): Material {
   colors[C.HOT] = hot;
   colors[C.HOT2] = hot2;
   colors[C.WET] = wet;
-  colors[C.SEAL] = SEAL_RED;
+  const seal = dress?.seal ?? SEAL_RED;
+  colors[C.SEAL] = seal;
   colors[C.PAPER] = paper;
   colors[C.PAPER_EDGE] = rim;
   colors[C.CHAR] = scorch;
@@ -283,9 +345,14 @@ export function materialOf(skin: BossBarSkin): Material {
     shadow: alpha(P.black, 0.62),
     back,
     rule: mix(ink, paper, inkLight ? 0.5 : 0.38),
-    seal: SEAL_RED,
-    sealCut: P.paperLit,
-    sealBroken: mix(SEAL_RED, P.ashDark, 0.55),
+    seal,
+    sealCut: dress?.sealCut ?? P.paperLit,
+    sealBroken: mix(seal, dark ? P.ash : P.ashDark, 0.5),
+    deathChar,
+    deathCore,
+    deathHot,
+    deathGlow,
+    deathScorch,
     foldShade: alpha(P.black, dark ? 0.6 : 0.36),
     crumbleDir,
     crumbleBias,

@@ -6,7 +6,8 @@
  *
  * 대본대로 움직이는 밤손님(perfect user):
  *  - 겨누기: 과녁 무리의 가운데(한 마리면 그 닭)를 정확히 겨눈다. aimDist 도 그 거리다.
- *  - 쏘기(style): 'hold' 내내 누른다 · 'charge' 다 모이면 한 틱 놓는다 · 'pulse' on 초 누르고 off 초 뗀다 · 'none' 쏘지 않는다.
+ *  - 쏘기(style): 'hold' 내내 누른다 · 'charge' 다 모이면 한 틱 놓는다(rest 가 있으면 앞 발에서 그만큼 지난 뒤에 놓는다)
+ *    · 'pulse' on 초 누르고 off 초 뗀다 · 'none' 쏘지 않는다.
  *  - 서기(move): 'still' 제자리(틱마다 자리를 다시 잡는다) · 'orbit' 과녁 둘레 반지름 r 을 돈다 · 'shuttle' 과녁을 꿰뚫고 오간다.
  *  - 고유 재주(active): 켜 두면 재사용이 돌 때마다 누른다.
  */
@@ -20,7 +21,7 @@ import { DT } from '@/sim/types';
 import { attachLedger, type Ledger } from './ledger';
 import { DUMMY, NEUTRAL_GUEST } from './probe';
 
-export type FireStyle = { kind: 'none' } | { kind: 'hold' } | { kind: 'charge' } | { kind: 'pulse'; on: number; off: number };
+export type FireStyle = { kind: 'none' } | { kind: 'hold' } | { kind: 'charge'; rest?: number } | { kind: 'pulse'; on: number; off: number };
 export type MoveStyle = { kind: 'still' } | { kind: 'orbit'; r: number } | { kind: 'shuttle'; len: number };
 
 export interface Piece {
@@ -54,6 +55,10 @@ export interface DummySetup {
   level?: number;
   act?: number;
   metaMods?: StatMod[];
+  /** 과녁을 대장닭으로 세운다(대장닭에 더 들어가는 피해를 잴 때) */
+  leader?: boolean;
+  /** 과녁 체력 배수. 한 방이 REF_HP 보다 큰 것을 잴 때 (엔진은 남은 체력까지만 넘겨준다) */
+  dummyHpMul?: number;
 }
 
 export interface DummyResult {
@@ -137,13 +142,17 @@ export function buildDummyRig(s: DummySetup): Rig {
   player.hp = player.maxHp;
   const home = dummyLayout(s.targets).map(([x, y]): [number, number] => [x + s.range, y]);
   const dummies = home.map(([x, y]) => {
-    const e = spawnTestEnemy(world, DUMMY, x, y);
+    const e = spawnTestEnemy(world, DUMMY, x, y, s.dummyHpMul !== undefined ? { hpMul: s.dummyHpMul } : undefined);
     holdStill(e);
+    if (s.leader === true) e.leader = true;
     return e;
   });
   const ledger = attachLedger(world);
   return { world, player, dummies, home, ledger };
 }
+
+/** 모으는 연장을 마지막으로 놓은 때 */
+const lastRelease = new WeakMap<World, number>();
 
 /** 대본대로 한 틱의 조작을 만든다 */
 export function scriptedInput(rig: Rig, s: DummySetup, out: InputFrame): InputFrame {
@@ -196,9 +205,13 @@ export function scriptedInput(rig: Rig, s: DummySetup, out: InputFrame): InputFr
     case 'hold':
       out.fire = true;
       break;
-    case 'charge':
-      out.fire = !(p.weapon.charge >= 1);
+    case 'charge': {
+      const last = lastRelease.get(world) ?? -Infinity;
+      const ready = p.weapon.charge >= 1 && t - last >= (s.fire.rest ?? 0);
+      if (ready) lastRelease.set(world, t);
+      out.fire = !ready;
       break;
+    }
     case 'pulse': {
       const cyc = s.fire.on + s.fire.off;
       out.fire = t % cyc < s.fire.on;
@@ -219,6 +232,7 @@ export function pin(rig: Rig, s: DummySetup): void {
     e.vy = 0;
     e.kx = 0;
     e.ky = 0;
+    if (s.leader === true) e.leader = true;
   }
   const move = s.move ?? { kind: 'still' };
   if (move.kind === 'still') {
@@ -257,8 +271,10 @@ export function dummyFight(s: DummySetup): DummyResult {
     if (i === warm) {
       before = mine();
       rig.ledger.dealt.clear();
+      rig.ledger.hits.clear();
       rig.ledger.perTarget.clear();
       rig.ledger.total = 0;
+      rig.ledger.maxHit = 0;
     }
     scriptedInput(rig, s, frame);
     world.step(frames);
@@ -305,7 +321,7 @@ export function styleName(f: FireStyle): string {
     case 'hold':
       return '누름';
     case 'charge':
-      return '다 모아 놓기';
+      return f.rest !== undefined ? `다 모아 ${f.rest}초마다 놓기` : '다 모아 놓기';
     case 'pulse':
       return `${f.on}초 누르고 ${f.off}초 뗌`;
   }
