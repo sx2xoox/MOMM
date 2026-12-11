@@ -3,17 +3,34 @@
  * 콘텐츠 시험(tests/content)과 엔진 시험(tests/sim)이 함께 쓴다. 게임 코드에서는 쓰지 않는다.
  *
  * 쓰기 전에 시험 파일 맨 위에서 `import '@/content'` 로 콘텐츠를 등록해야 한다.
+ * (시험 전용 콘텐츠만 쓰려면 대신 `import.meta.glob('./_<이름>/**\/*.ts', { eager: true })` 로 그 폴더를 등록한다.)
+ *
+ * 밤손님의 구성을 바꾸는 손잡이(giveCard · giveSkill · upgradeWeapon …)도 여기서 다시 내보낸다. 시험은 이 파일 하나에서 가져오면 된다.
  */
 import { EMPTY_INPUT } from '@/input/types';
 import type { InputFrame } from '@/input/types';
-import type { CombatSpec, Enemy, EnemyCtx, KillEvent, PickupKind, Player, PlayerCtx, SpawnOpts } from './types';
+import type { CombatSpec, Enemy, EnemyCtx, KillEvent, PickupKind, Player, PlayerCtx, Projectile, SpawnOpts } from './types';
+import { DT } from './types';
 import type { SimEnemy, SimPlayer } from './internal';
+import type { Run } from './run';
 import { damageEnemy, drainKills, SRC_ENV } from './damage';
 import { spawnEnemy } from './enemies';
 import { spawnFlock } from './director';
 import { baseRunMods } from './mods';
 import { World } from './world';
 import type { WorldHooks } from './world';
+
+export {
+  awakenSkill,
+  awakenWeapon,
+  giveCard,
+  giveSkill,
+  removeCard,
+  removeSkill,
+  swapWeapon,
+  upgradeSkill,
+  upgradeWeapon,
+} from './build';
 
 /** 훅으로 들어온 일을 모아 둔 장부 */
 export interface TestLog {
@@ -195,6 +212,42 @@ export function killAll(world: World, slot = 0): number {
   for (const e of targets) damageEnemy(world, e, e.hp + 1, slot, SRC_ENV, 'phys', false, 0, 0, null, 0, false);
   drainKills(world);
   return targets.length;
+}
+
+/**
+ * 모아 쏘는 연장(mode: 'charge')으로 한 발 쏜다. 새로 나간 밤손님의 탄을 돌려준다(탄을 쏘지 않는 연장이면 빈 배열).
+ *  1. 쏠 수 있을 때까지(weapon.cd ≤ 0) 손을 떼고 기다린다. 길목 첫 0.25초와 쏜 뒤의 쉬는 시간(1 / rate)에는 눌러도 모이지 않는다.
+ *  2. hold 초 동안 누른다(적어도 한 틱). 모이는 양은 틱마다 DT / chargeTime, 1 에서 멈춘다.
+ *  3. 한 틱 뗀다. 이 틱에 fire 가 불린다(0.15 아래면 0.15 로).
+ * 모든 밤손님에게 같은 조작이 들어간다.
+ */
+export function chargeShot(world: World, player: Player, hold: number, aim = 0): Projectile[] {
+  if (player.weapon.cd > 0 || player.weapon.charge > 0) {
+    runTicks(world, 600, { fire: false, aim }, () => player.weapon.cd <= 0);
+    if (player.weapon.cd > 0) throw new Error('[testkit] 10초를 기다려도 연장이 쏠 준비가 되지 않았다');
+  }
+  const before = new Set<number>();
+  for (const p of world.projectiles) before.add(p.id);
+  runTicks(world, Math.max(1, Math.round(hold / DT)), { fire: true, aim });
+  runTicks(world, 1, { fire: false, aim });
+  return world.projectiles.filter((p) => p.team === 0 && p.ownerId === player.slot && !before.has(p.id));
+}
+
+/**
+ * 시험: 판의 다음 길목 하나를 사건 길목으로 바꿔 들어간다. 지도(run.phase === 'map')에서만 부른다.
+ * 나온 사건의 id 를 돌려준다. 꺼낼 사건이 없어 보따리가 되었으면 null.
+ * 어느 사건이 나올지는 판이 고른다(지금 경에 나올 수 있고 이 판에서 아직 안 나온 것 가운데, 씨앗으로).
+ * 사건을 하나만 등록해 두면 그것이 나온다.
+ */
+export function openEventNode(run: Run): string | null {
+  if (run.phase !== 'map') throw new Error(`[testkit] 지도가 아니다: ${run.phase}`);
+  const node = run.choices()[0];
+  if (node === undefined) throw new Error('[testkit] 갈 길목이 없다');
+  // 판에는 사건을 골라 여는 문이 없어서, 아직 밟지 않은 길목의 종류를 바꿔 끼운다
+  node.kind = 'event';
+  run.pickNode(node.id);
+  const offer = run.offer;
+  return offer !== null && offer.kind === 'event' ? offer.eventId : null;
 }
 
 /** 쌓여 있는 연출 가운데 kind 가 몇 번 나왔는가 (world.fx 는 시험에서 비우지 않는 한 4096개까지 남는다) */

@@ -26,11 +26,7 @@ export const EV_BIG = 2;
 export const EV_PHASE = 3;
 export const EV_STAMP = 4;
 export const EV_TICK = 5;
-export const EV_BURN_ALL = 6;
 export const EV_SEAL_FALL = 7;
-export const EV_PAINT = 8;
-export const EV_UNROLL = 9;
-export const EV_CRUMBLE = 10;
 
 /** 단계 눈금은 넷까지 (一 二 三 亖) */
 export const MAX_TICKS = 4;
@@ -53,6 +49,8 @@ export const TIMING = {
   BURN_MAX: 0.22,
   /** 이만큼 안에 또 맞으면 같은 불길로 잇는다 */
   MERGE: 0.3,
+  /** 붓을 뗀 끝이 처음 그은 끝(털이 갈라진 꼴)으로 풀리는 시간 */
+  END_EASE: 0.12,
   /** 탄 자리가 검게 남는 시간, 그리고 아무리 이어 맞아도 넘지 않는 시간 */
   HOLD: 0.5,
   HOLD_MAX: 1.1,
@@ -81,6 +79,10 @@ export const STAMP_HIT = TIMING.STAMP_AT + TIMING.STAMP_DROP;
 export const BIG_HIT = 0.04;
 /** 단계마다 획이 짙어지는 정도 */
 export const DEEP_STEP = 0.14;
+/** 막 탄 뒤에 이보다 적게 돌아오면 붓을 들지 않고 모아 둔다 (맞고 차기를 매 프레임 되풀이해도 끝이 떨지 않게) */
+export const HEAL_DEADBAND = 0.005;
+/** 한 프레임에 셈하는 가장 긴 시간 (숨은 탭에서 돌아왔을 때) */
+export const DT_MAX = 0.1;
 
 const EPS = 1e-4;
 const GHOSTS = 8;
@@ -107,6 +109,8 @@ export interface Ghost {
   since: number;
   /** -1 = 아직 검게 남아 있다, 0..1 = 부서지는 중 */
   crumble: number;
+  /** 이 프레임을 시작할 때의 crumble (그 사이에 떨어져 나간 조각을 그리는 쪽이 날린다) */
+  crumble0: number;
   /** 지금 타고 있는 불길에 붙어 왼쪽 끝이 따라간다 */
   track: boolean;
   seed: number;
@@ -123,6 +127,8 @@ interface Sweep {
 
 export class BarModel {
   uid = -1;
+  /** 우두머리 정의의 id (uid 와 함께 열쇠) */
+  bossId = '';
   /** 그릴 것이 있는가 */
   shown = false;
   /** 쓰러져 다 타고 없다 */
@@ -145,6 +151,12 @@ export class BarModel {
   painted = false;
   /** 획이 한 번이라도 닿았던 가장 오른쪽 (그 너머는 탄 자국도 없는 빈 종이) */
   scorch = 0;
+  /** 끝이 END_NATURAL 이 된 뒤 흐른 시간 (붓 끝 → 털 갈라진 끝으로 풀린다) */
+  endT = 9;
+  /** 마지막으로 탄 때 */
+  burnAt = -9;
+  /** 조금 돌아온 것을 모아 두었다 (붓을 아직 들지 않았다) */
+  healPending = false;
   readonly sweeps: Sweep[] = [
     { on: false, from: 0, to: 0, at: 0, dur: 1 },
     { on: false, from: 0, to: 0, at: 0, dur: 1 },
@@ -191,7 +203,7 @@ export class BarModel {
   evN = 0;
 
   constructor() {
-    for (let i = 0; i < GHOSTS; i++) this.ghosts.push({ on: false, x0: 0, x1: 0, age: 0, since: 0, crumble: -1, track: false, seed: 0 });
+    for (let i = 0; i < GHOSTS; i++) this.ghosts.push({ on: false, x0: 0, x1: 0, age: 0, since: 0, crumble: -1, crumble0: -1, track: false, seed: 0 });
     this.crack.fill(-1);
   }
 
@@ -205,6 +217,7 @@ export class BarModel {
 
   reset(): void {
     this.uid = -1;
+    this.bossId = '';
     this.shown = false;
     this.done = false;
     this.deathT = -1;
@@ -222,6 +235,9 @@ export class BarModel {
     this.heat = 0;
     this.painted = false;
     this.scorch = 0;
+    this.endT = 9;
+    this.burnAt = -9;
+    this.healPending = false;
     for (const sw of this.sweeps) sw.on = false;
     for (const g of this.ghosts) g.on = false;
     this.active = -1;
@@ -253,6 +269,7 @@ export class BarModel {
   private begin(s: Readonly<BossBarState>): void {
     this.clear();
     this.uid = s.uid;
+    this.bossId = s.id;
     this.deathT = -1;
     if (s.dead) {
       // 쓰러진 채로 처음 보았다: 보일 것이 없다
@@ -267,7 +284,6 @@ export class BarModel {
     this.phase = s.phase;
     for (let i = 0; i < MAX_TICKS; i++) this.crack[i] = i < s.phase ? 99 : -1;
     this.deep = this.deepFrom = this.deepTo = Math.min(3, s.phase) * DEEP_STEP;
-    this.push(EV_UNROLL);
   }
 
   jolt(amount: number): void {
@@ -295,7 +311,7 @@ export class BarModel {
     g.on = true;
     g.x0 = g.x1 = this.vis;
     g.age = g.since = 0;
-    g.crumble = -1;
+    g.crumble = g.crumble0 = -1;
     g.track = true;
     g.seed = ++this.ghostSeed;
     this.active = pick;
@@ -322,17 +338,27 @@ export class BarModel {
     this.paintT = 0;
     this.paintDur = dur;
     this.end = END_BRUSH;
-    this.push(EV_PAINT, to - from, from);
+    this.healPending = false;
   }
 
   private damage(hp: number): void {
     const amount = this.target - hp;
     this.target = hp;
+    this.healPending = false;
     if (this.mode === MODE_PAINT) {
       if (hp >= this.vis) {
-        // 붓이 아직 거기까지 가지 않았다: 덜 긋고 멈춘다
-        this.paintTo = hp;
-        this.sweeps[0]!.to = hp;
+        // 붓이 아직 거기까지 가지 않았다: 지금 자리에서 지금 빠르기로 이어 가다 덜 긋고 멈춘다
+        // (paintTo 만 바꾸면 남은 길의 비율이 바뀌어 붓끝이 뒤로 튄다)
+        if (hp - this.vis <= EPS) {
+          this.vis = hp;
+          this.finishPaint();
+          return;
+        }
+        const span = this.paintTo - this.paintFrom;
+        const p = clamp01(this.paintT / this.paintDur);
+        const speed = (span * 1.8 * Math.pow(1 - p, 0.8)) / this.paintDur;
+        const dur = speed > 1e-3 ? (1.8 * (hp - this.vis)) / speed : 0.12;
+        this.startPaint(this.vis, hp, Math.min(0.85, Math.max(0.06, dur)));
         return;
       }
       this.mode = MODE_IDLE;
@@ -345,6 +371,7 @@ export class BarModel {
     this.mode = MODE_BURN;
     this.end = END_BURNT;
     this.heat = 1;
+    this.burnAt = this.clock;
     const a = this.active >= 0 ? this.ghosts[this.active]! : null;
     if (a && a.on && a.track && a.crumble < 0 && a.since < TIMING.MERGE) a.since = 0;
     else this.openGhost();
@@ -360,6 +387,11 @@ export class BarModel {
     const gap = hp - this.vis;
     // 타는 중에 조금 돌아왔을 뿐이면 불길이 덜 먹고 멈춘다 (target 이 올라갔으니 저절로)
     if (gap <= EPS) return;
+    // 막 탔는데 아주 조금 돌아왔다: 붓을 들지 않고 모아 둔다 (MERGE 가 지나거나 더 모이면 긋는다)
+    if (this.mode !== MODE_PAINT && gap < HEAL_DEADBAND && this.clock - this.burnAt < TIMING.MERGE) {
+      this.healPending = true;
+      return;
+    }
     if (this.active >= 0) {
       this.ghosts[this.active]!.track = false;
       this.active = -1;
@@ -383,14 +415,27 @@ export class BarModel {
     return clamp01(w);
   }
 
-  update(s: Readonly<BossBarState>, dt: number): void {
-    if (s.uid !== this.uid) this.begin(s);
+  private finishPaint(): void {
+    this.mode = MODE_IDLE;
+    if (this.vis >= 0.995) {
+      this.end = END_NATURAL;
+      this.endT = 0;
+    } else {
+      this.end = END_BRUSH;
+    }
+  }
+
+  update(s: Readonly<BossBarState>, dtIn: number): void {
+    // 새 우두머리 (정의가 바뀌었거나 등장 번호가 바뀌었다), 또는 다 타고 없어진 뒤 살아 있는 상태가 다시 왔다
+    if (s.uid !== this.uid || s.id !== this.bossId || (this.done && !s.dead)) this.begin(s);
     if (!this.shown || this.done) return;
+    const dt = dtIn > 0 ? (dtIn < DT_MAX ? dtIn : DT_MAX) : 0;
     const prev = this.clock;
     this.clock += dt;
     const t = this.clock;
     const T = TIMING;
-    const hp = s.dead ? 0 : clamp01(s.hpRatio);
+    // 깨진 값(NaN)은 받지 않는다: 지난 값을 그대로 둔다
+    const hp = s.dead ? 0 : Number.isFinite(s.hpRatio) ? clamp01(s.hpRatio) : this.target;
 
     // ── 등장 ──
     if (!this.painted) {
@@ -403,6 +448,9 @@ export class BarModel {
       this.damage(hp);
     } else if (hp > this.target + EPS) {
       this.heal(hp);
+    } else if (this.healPending && this.mode !== MODE_PAINT && (t - this.burnAt >= T.MERGE || this.target - this.vis >= HEAL_DEADBAND)) {
+      this.healPending = false;
+      if (this.target > this.vis + EPS) this.heal(this.target);
     }
     if (prev < STAMP_HIT && t >= STAMP_HIT) {
       this.push(EV_STAMP);
@@ -415,13 +463,18 @@ export class BarModel {
 
     // ── 획의 끝 ──
     if (this.mode === MODE_BURN) {
-      const k = this.burnLeft > dt ? dt / this.burnLeft : 1;
-      this.vis -= (this.vis - this.target) * k;
-      this.burnLeft -= dt;
       this.heat = 1;
-      if (this.burnLeft <= 0 || this.vis - this.target < EPS) {
-        this.vis = this.target;
+      if (this.target >= this.vis - EPS) {
+        // 타는 사이에 그만큼 돌아왔다: 불길이 거기서 멈춘다 (끝을 오른쪽으로 되밀지 않는다)
         this.mode = MODE_IDLE;
+      } else {
+        const k = this.burnLeft > dt ? dt / this.burnLeft : 1;
+        this.vis -= (this.vis - this.target) * k;
+        this.burnLeft -= dt;
+        if (this.burnLeft <= 0 || this.vis - this.target < EPS) {
+          this.vis = this.target;
+          this.mode = MODE_IDLE;
+        }
       }
     } else {
       this.heat = Math.max(0, this.heat - dt / T.HEAT_DECAY);
@@ -432,8 +485,7 @@ export class BarModel {
       this.vis = this.paintFrom + (this.paintTo - this.paintFrom) * brushEase(p);
       if (p >= 1) {
         this.vis = this.paintTo;
-        this.mode = MODE_IDLE;
-        this.end = this.vis >= 0.995 ? END_NATURAL : END_BRUSH;
+        this.finishPaint();
       }
       if (this.vis > this.scorch) this.scorch = this.vis;
     }
@@ -441,6 +493,7 @@ export class BarModel {
       const sw = this.sweeps[i]!;
       if (sw.on && t - (sw.at + sw.dur) > T.WET_LIFE + 0.05) sw.on = false;
     }
+    this.endT += dt;
 
     // ── 탄 자리 ──
     for (let i = 0; i < GHOSTS; i++) {
@@ -448,6 +501,7 @@ export class BarModel {
       if (!g.on) continue;
       g.age += dt;
       g.since += dt;
+      g.crumble0 = g.crumble;
       if (g.track && this.vis < g.x0) g.x0 = this.vis;
       const burning = g.track && this.mode === MODE_BURN;
       if (g.crumble < 0 && ((g.since >= this.hold && !burning) || g.age >= T.HOLD_MAX)) {
@@ -458,7 +512,6 @@ export class BarModel {
           // 불길이 아직 먹고 있으면 그다음 자리는 새 탄 자리가 받는다
           if (this.mode === MODE_BURN) this.openGhost();
         }
-        this.push(EV_CRUMBLE, g.x0, g.x1);
       }
       if (g.crumble >= 0) {
         g.crumble += dt / this.crumbleDur;
@@ -511,7 +564,9 @@ export class BarModel {
 
     // ── 무적: 종이가 접힌다 (등장 연출 동안은 다들 아는 일이라 접지 않는다.
     //    단계가 넘어가는 번쩍임과 덧칠이 먼저 보이고 나서 접는다) ──
-    const foldWant = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 && this.flashT < 0 && this.reinkT < 0 ? 1 : 0;
+    // 붓이 긋는 동안(단계 전환의 회복)에는 접기 시작하지 않는다 — 다 그은 걸 보이고 접는다. 이미 접혀 있으면 펴지 않는다
+    const wantRaw = s.invuln && s.introT <= 0 && this.introDone && this.deathT < 0 && this.flashT < 0 && this.reinkT < 0;
+    const foldWant = wantRaw && (this.fold > 0 || this.mode !== MODE_PAINT) ? 1 : 0;
     if (foldWant > this.fold) this.fold = Math.min(1, this.fold + dt / T.FOLD_IN);
     else if (foldWant < this.fold) this.fold = Math.max(0, this.fold - dt / T.FOLD_OUT);
 
@@ -542,7 +597,6 @@ export class BarModel {
       const d0 = this.deathT;
       this.deathT += dt;
       const d1 = this.deathT;
-      if (d0 < T.DEATH_WAIT && d1 >= T.DEATH_WAIT) this.push(EV_BURN_ALL);
       const fall = T.DEATH_WAIT + T.DEATH_BURN + T.SEAL_HANG;
       if (d0 < fall && d1 >= fall) this.push(EV_SEAL_FALL);
       if (d1 >= DEATH_END) this.done = true;

@@ -19,8 +19,12 @@ export default defineSkill({
   ],
   cast(ctx) {
     const t = ctx.nearestEnemy(undefined, undefined, REACH);
-    // 재사용은 cast 를 부르기 전에 이미 걸렸다. 닿을 닭이 없으면 그냥 한 번 쉰다
-    if (t === null) return;
+    // 재사용은 cast 를 부르기 전에 이미 걸렸다. 닿을 닭이 없으면 4초를 돌려받아 1초 뒤에 다시 본다.
+    // refund 에는 이 재주의 id 를 준다. 생략하면 다른 재주와 고유 재주까지 다 돌려받는다
+    if (t === null) {
+      ctx.refund(4, ctx.source.id);
+      return;
+    }
     const lv = ctx.level;
     const stones = lv >= 5 ? 5 : lv >= 3 ? 3 : 2;
     const pl = ctx.player;

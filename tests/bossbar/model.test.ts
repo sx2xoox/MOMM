@@ -273,8 +273,10 @@ describe('bossbar geo · material', () => {
       expect(G.tickY + G.tickSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 1e-6);
       expect(G.sealX + G.sealSize * 0.5).toBeLessThanOrEqual(r.x + r.w);
       if (!G.titleInline) expect(G.titleY - 0.44 * G.titleSize).toBeGreaterThanOrEqual(r.y - 2);
-      // 넓은 화면의 칸(60u)에서는 호칭이 늘 이름 위에 있다
-      if (Math.abs(h - 60 * u) < 1e-6 && u >= 0.8) expect(G.titleInline).toBe(false);
+      // 넓은 화면의 칸(60u)에서는 호칭이 이름 위에 있다 (호칭은 12px 아래로 줄지 않아서 아주 작은 배율에서는 옆으로 간다)
+      if (Math.abs(h - 60 * u) < 1e-6 && u >= 0.95) expect(G.titleInline).toBe(false);
+      expect(G.titleSize).toBeGreaterThanOrEqual(12);
+      expect(G.tickSize).toBeGreaterThanOrEqual(11);
       expect(G.nameY + 0.5 * G.nameSize).toBeLessThanOrEqual(G.py + 1e-6);
       expect(G.barkY + G.barkSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 18 * u);
       expect(G.sx1 - G.sx0).toBeGreaterThan(r.w * 0.7);

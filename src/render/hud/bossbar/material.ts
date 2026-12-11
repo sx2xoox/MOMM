@@ -1,7 +1,9 @@
 /**
  * 부적의 재료: 종이와 먹, 그리고 닳는 가장자리의 성질(불씨·서리·먹·깃털·금가루·그림자).
- * 색은 전부 palette 의 이름 있는 색에서 섞어 만든다. 닭의 것이므로 더운 쪽으로 기울이고,
- * 서리처럼 찬 재료도 잿빛을 섞어 밤손님의 옥빛과 겹치지 않게 한다.
+ * 색은 전부 palette 의 이름 있는 색에서 섞어 만든다. 닭의 것이므로 더운 쪽으로 기울인다 (DESIGN 6장 색의 뜻):
+ *  - 서리는 밤손님의 찬 빛(ice·white)을 쓰지 않는다. 잿빛 돌판(ashDark)에 닭털 흰빛·종이 흰빛의 서리꽃이다.
+ *  - 금가루는 주울 것의 치자색(gardenia)을 쓰지 않는다. 닭털 구릿빛(henBrown)에 황토를 조금 섞은 금박, 반짝임은 새벽빛이다.
+ * 먹과 종이는 밝기 차이가 INK_GAP 보다 작으면 먹을 더 짙게(밝은 먹이면 더 밝게) 한다 — 체력이 빈 종이처럼 보이지 않게.
  */
 import type { BossBarSkin } from '@/sim/types';
 import { alpha, mix, P } from '../../palette';
@@ -67,6 +69,8 @@ export interface Material {
   foldShade: string;
   /** 부서지는 방향: 1 아래로 · -1 위로 · 0 제자리에서 */
   crumbleDir: number;
+  /** 부서지는 앞이 방향을 얼마나 따르나 0 (아무 데서나 떨어진다) .. 1 (한 줄로 쓸린다) */
+  crumbleBias: number;
   crumbleDur: number;
   hold: number;
   /** 입자 색 (C 의 번호 자리) */
@@ -87,9 +91,26 @@ function hex(c: string, fallback: string): string {
 
 export const SEAL_RED = mix(P.cinnabar, P.vermilion, 0.28);
 
+/** 먹과 종이의 밝기 차이가 적어도 이만큼 */
+export const INK_GAP = 0.42;
+
+/** 먹을 종이에서 INK_GAP 만큼 떨어지게 (어두운 먹은 더 짙게, 밝은 먹은 더 밝게) */
+export function inkAgainst(ink: string, paper: string): string {
+  const lp = lum(paper);
+  const light = lum(ink) > lp;
+  const toward = light ? P.white : P.ink;
+  let out = ink;
+  for (let t = 0.05; t <= 0.9 && Math.abs(lum(out) - lp) < INK_GAP; t += 0.05) out = mix(ink, toward, t);
+  return out;
+}
+
+export function lumOf(hexColor: string): number {
+  return lum(hexColor);
+}
+
 export function materialOf(skin: BossBarSkin): Material {
   const paper = hex(skin.paper, P.paperAged);
-  const ink = hex(skin.ink, P.cinnabar);
+  const ink = inkAgainst(hex(skin.ink, P.cinnabar), paper);
   const dark = lum(paper) < 0.4;
   const inkLight = lum(ink) > lum(paper);
   const edge = skin.edge;
@@ -98,7 +119,8 @@ export function materialOf(skin: BossBarSkin): Material {
   const deep = inkLight ? P.white : P.ink;
   const fibreDark = dark ? mix(paper, P.black, 0.5) : mix(paper, mix(P.ochre, P.ink, 0.28), 0.5);
   const fibreLight = dark ? mix(paper, P.ash, 0.4) : mix(paper, P.paperLit, 0.75);
-  const rim = dark ? mix(paper, P.ash, 0.34) : mix(paper, mix(P.ochre, P.ink, 0.15), 0.42);
+  // 검은 종이는 밤 바닥에서 테두리를 잃는다: 가장자리를 잿빛으로 들어 올린다
+  const rim = dark ? mix(paper, P.ash, 0.62) : mix(paper, mix(P.ochre, P.ink, 0.15), 0.42);
   const back = dark ? mix(paper, P.ash, 0.12) : mix(paper, P.paperShade, 0.42);
 
   let ghost: string;
@@ -112,6 +134,7 @@ export function materialOf(skin: BossBarSkin): Material {
   let p2: string;
   let p3: string;
   let crumbleDir = 1;
+  let crumbleBias = 0.6;
   let crumbleDur = 0.32;
   let hold = 0.5;
   const scorch = mix(P.ink, P.henRust, 0.32);
@@ -129,18 +152,20 @@ export function materialOf(skin: BossBarSkin): Material {
       p3 = mix(P.ink, P.ash, 0.35);
       break;
     case 'frost':
-      ghost = mix(P.ice, P.ashDark, 0.34);
-      ghostHi = mix(P.white, P.ice, 0.3);
-      ghostLo = mix(P.ice, P.ashDark, 0.7);
-      char = mix(P.ice, P.ash, 0.25);
-      hot = mix(P.white, P.ice, 0.4);
-      hot2 = P.white;
-      stain = mix(paper, P.ashDark, dark ? 0.0 : 0.24);
-      p1 = mix(P.ice, P.ash, 0.3);
-      p2 = mix(P.white, P.ice, 0.25);
-      p3 = mix(P.ice, P.ashDark, 0.5);
-      crumbleDir = 0;
-      crumbleDur = 0.22;
+      // 얼어붙은 먹: 짙은 잿빛 돌판에 흰 서리꽃. 떨어질 때는 모난 조각으로 아래로 깨져 나간다
+      ghost = mix(P.ashDark, P.ink, 0.38);
+      ghostHi = mix(P.henWhite, P.paperLit, 0.5);
+      ghostLo = P.ink;
+      char = mix(P.ashDark, P.ink, 0.45);
+      hot = P.henWhite;
+      hot2 = P.paperLit;
+      stain = mix(paper, P.ashDark, dark ? 0.0 : 0.26);
+      p1 = mix(P.ashDark, P.ash, 0.4);
+      p2 = mix(P.henWhite, P.paperLit, 0.4);
+      p3 = mix(P.ashDark, P.ink, 0.3);
+      crumbleDir = 1;
+      crumbleBias = 0.3;
+      crumbleDur = 0.26;
       hold = 0.46;
       break;
     case 'ink':
@@ -154,7 +179,8 @@ export function materialOf(skin: BossBarSkin): Material {
       p1 = ghost;
       p2 = wet;
       p3 = mix(ink, P.ink, 0.7);
-      crumbleDir = 0;
+      crumbleDir = 1;
+      crumbleBias = 0.15;
       crumbleDur = 0.4;
       hold = 0.58;
       break;
@@ -170,20 +196,23 @@ export function materialOf(skin: BossBarSkin): Material {
       p2 = mix(ink, P.henWhite, 0.55);
       p3 = mix(ink, P.ink, 0.35);
       crumbleDir = -1;
+      crumbleBias = 0.5;
       crumbleDur = 0.34;
       break;
     case 'gold':
-      ghost = P.ochre;
-      ghostHi = P.gardeniaLit;
-      ghostLo = mix(P.ochre, P.ink, 0.38);
-      char = mix(P.ochre, P.ink, 0.32);
-      hot = P.gardenia;
-      hot2 = P.gardeniaLit;
-      stain = mix(paper, P.ochre, 0.42);
-      p1 = P.gardenia;
-      p2 = mix(P.ochre, P.ink, 0.2);
-      p3 = P.gardeniaLit;
+      // 금박: 닭털의 구릿빛에 황토를 조금 (치자색은 주울 것의 빛이라 쓰지 않는다), 반짝임은 새벽빛
+      ghost = mix(P.henBrown, P.ochre, 0.35);
+      ghostHi = mix(P.henBrown, P.dawnHot, 0.5);
+      ghostLo = mix(P.henBrown, P.ink, 0.5);
+      char = mix(P.henBrown, P.ink, 0.42);
+      hot = mix(P.henBrown, P.persimmon, 0.45);
+      hot2 = P.dawnHot;
+      stain = mix(paper, P.henBrown, 0.36);
+      p1 = mix(P.henBrown, P.ochre, 0.4);
+      p2 = mix(P.henBrown, P.ink, 0.35);
+      p3 = P.dawnHot;
       crumbleDir = 1;
+      crumbleBias = 0.45;
       crumbleDur = 0.36;
       break;
     case 'shadow':
@@ -199,6 +228,7 @@ export function materialOf(skin: BossBarSkin): Material {
       p2 = dark ? mix(P.ash, P.paper, 0.2) : P.inkSoft;
       p3 = dark ? P.ashDark : mix(P.ink, P.ash, 0.4);
       crumbleDir = -1;
+      crumbleBias = 0.6;
       crumbleDur = 0.42;
       break;
   }
@@ -245,6 +275,7 @@ export function materialOf(skin: BossBarSkin): Material {
     sealBroken: mix(SEAL_RED, P.ashDark, 0.55),
     foldShade: alpha(P.black, dark ? 0.6 : 0.36),
     crumbleDir,
+    crumbleBias,
     crumbleDur,
     hold,
     colors,

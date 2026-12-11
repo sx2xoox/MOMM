@@ -7,14 +7,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { Rng } from '@/core/rng';
-import { freshSave } from '@/meta/defaults';
-import { settle } from '@/meta/progress';
-import { upgradeMods, upgradePerks } from '@/meta/upgrades';
 import { icons } from '@/render/icons';
-import { giveCard, giveSkill, MIN_WINDUP, upgradeWeapon } from '@/sim';
-import { composeFlock } from '@/sim/director';
+import type { IconSpec } from '@/render/look';
+import { MIN_WINDUP } from '@/sim';
 import {
   Achievements,
   Affixes,
@@ -35,11 +30,31 @@ import {
   Stories,
   Weapons,
 } from '@/sim/registry';
+import type { Described } from '@/sim/types';
+import { describe, expect, it } from 'vitest';
+import { Rng } from '@/core/rng';
+import { enemyEvery } from '@/content/_lib/clock';
+import { freshSave } from '@/meta/defaults';
+import { settle } from '@/meta/progress';
+import { upgradeMods, upgradePerks } from '@/meta/upgrades';
+import { composeFlock } from '@/sim/director';
 import { buildRunMods, isOpen, rollOutcomes, Run, storyDue } from '@/sim/run';
-import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import {
+  chargeShot,
+  countFx,
+  enemyCtx,
+  giveCard,
+  giveSkill,
+  holdStill,
+  makeTestWorld,
+  openEventNode,
+  playerCtx,
+  runTicks,
+  spawnTestEnemy,
+  upgradeWeapon,
+} from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
-import type { IconSpec } from '@/render/look';
-import type { Described, RunConfig } from '@/sim/types';
+import type { RunConfig } from '@/sim/types';
 
 // 예시를 전부 등록한다 (파일을 두면 실리는 src/content 와 같은 방식)
 import.meta.glob('./_guide/**/*.ts', { eager: true });
@@ -174,6 +189,27 @@ describe('밤손님 쪽', () => {
     expect(world.projectiles.filter((p) => p.defId === 'guide-p.dol' && p.pierce === 2).length).toBe(2);
   });
 
+  it('연장: 각궁은 당긴 만큼 세고, 쏜 뒤 0.4초는 당겨지지 않는다', () => {
+    const { world, player } = guideWorld({ weaponId: 'guide-gakgung' });
+    // 살짝 눌렀다 떼도 0.15 만큼은 당긴 것으로 친다
+    const [tap] = chargeShot(world, player, 0);
+    expect(tap.damage).toBeCloseTo(8 + 22 * 0.15);
+    expect(tap.pierce).toBe(0);
+    const [full] = chargeShot(world, player, 0.8);
+    expect(full.damage).toBeCloseTo(30);
+    expect(full.pierce).toBe(2);
+    expect(player.weapon.shots).toBe(2);
+    // 쏜 뒤 0.4초(1 / rate) 동안은 눌러도 당겨지지 않는다
+    runTicks(world, 20, { fire: true, aim: 0 });
+    expect(player.weapon.charge).toBe(0);
+    runTicks(world, 10, { fire: true, aim: 0 });
+    expect(player.weapon.charge).toBeGreaterThan(0);
+    // 다 당긴 채 쥐고 있어도 저절로 나가지 않는다
+    runTicks(world, 120, { fire: true, aim: 0 });
+    expect(player.weapon.charge).toBe(1);
+    expect(player.weapon.shots).toBe(2);
+  });
+
   it('재주: 석전은 닭이 있어야 나가고, 떨어진 돌이 둘레를 친다', () => {
     const { world, player } = guideWorld();
     giveSkill(player, 'guide-seokjeon');
@@ -188,6 +224,23 @@ describe('밤손님 쪽', () => {
     });
     expect(thrown).toBe(2);
     expect(e.hp).toBeLessThan(e.maxHp);
+  });
+
+  it('재주: 닿을 닭이 없으면 석전은 제 재사용만 4초 돌려받는다', () => {
+    const { world, player } = guideWorld();
+    giveSkill(player, 'guide-seokjeon');
+    const e = spawnTestEnemy(world, 'guide-bangadak', 600, 0);
+    holdStill(e);
+    // 고유 재주를 먼저 써 둔다(재사용 10초). refund 에 id 를 주었으니 이쪽은 줄지 않는다
+    runTicks(world, 1, { skill: true });
+    let top = 0;
+    runTicks(world, 120, {}, () => {
+      top = Math.max(top, player.skills[0].cd);
+      return false;
+    });
+    expect(top).toBeCloseTo(1, 1);
+    expect(world.projectiles.length).toBe(0);
+    expect(player.activeCd).toBeGreaterThan(7);
   });
 
   it('패: 모를 쥐면 연장의 다섯 번째 타격이 치명타다', () => {
@@ -299,8 +352,50 @@ describe('닭 쪽', () => {
     runTicks(world, 1);
     expect(boss.boss!.phase).toBe(1);
     expect(countFx(world, 'bossPhase')).toBe(1);
+    // enter 는 다음 틱부터 돈다: 단계가 바뀐 틱에는 아직 대사가 없다
+    expect(boss.boss!.bark).toBeNull();
+    runTicks(world, 1);
+    expect(boss.boss!.bark?.ko).toBe('어허, 예가 어디라고.');
     runTicks(world, 120);
     expect(world.enemies.filter((x) => x.defId === 'guide-bangadak').length).toBe(3);
+  });
+
+  it('우두머리: 꼬꼬대감의 돌진은 몸보다 먼저 닿는다', () => {
+    const { world, player } = guideWorld({ idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'guide-kkokkodaegam' } });
+    const boss = world.getEnemy(world.combat.bossId)!;
+    // 맞을 때마다 받은 피해를 그대로 적으려고 바늘방석의 단단해지기를 끈다
+    player.stats.setMods('test', [{ stat: 'armor', mult: 0 }]);
+    runTicks(world, 600, {}, () => !boss.boss!.invuln);
+    const hits: number[] = [];
+    let seen = 0;
+    runTicks(world, 20 * 60, {}, () => {
+      if (player.damageTaken > seen) hits.push(Math.round(player.damageTaken - seen));
+      seen = player.damageTaken;
+      player.hp = player.maxHp;
+      return false;
+    });
+    expect(hits).toContain(16);
+    expect(hits).not.toContain(12);
+  });
+});
+
+describe('닭 쪽 도우미', () => {
+  it('시계: enemyEvery 는 닭마다, key 마다 따로 돈다', () => {
+    const { world } = guideWorld();
+    const a = spawnTestEnemy(world, 'guide-bangadak', 300, 0);
+    const b = spawnTestEnemy(world, 'guide-bangadak', -300, 0);
+    const ectx = enemyCtx(world);
+    let na = 0;
+    let nb = 0;
+    // 닭의 onTick 에서 쓰는 꼴: if (enemyEvery(e, ctx, 'peck', 1)) { … }
+    runTicks(world, 125, {}, () => {
+      if (enemyEvery(a, ectx, 'peck', 1)) na++;
+      if (enemyEvery(b, ectx, 'peck', 0.5)) nb++;
+      return false;
+    });
+    expect(na).toBe(2);
+    expect(nb).toBe(4);
+    expect(a.data['every:peck']).toBeCloseTo(3, 1);
   });
 });
 
@@ -345,12 +440,8 @@ describe('판과 굴', () => {
     expect(run.phase).toBe('map');
     // 경이 장터 하나뿐이라 가장 가까운 경으로 고른다
     expect(run.biomeId).toBe('guide-jangteo');
-    // 시험: 첫 길목을 사건으로 바꿔 끼운다 (등록된 사건이 돌탑 하나라 돌탑이 나온다)
-    const node = run.choices()[0];
-    node.kind = 'event';
-    run.pickNode(node.id);
-    const offer = run.offer;
-    expect(offer?.kind === 'event' && offer.eventId).toBe('guide-doltap');
+    // 다음 길목 하나를 사건으로 바꿔 들어간다. 등록된 사건이 돌탑 하나라 돌탑이 나온다
+    expect(openEventNode(run)).toBe('guide-doltap');
     const p = run.world.players[0];
     p.hp = p.maxHp;
     // 엽전이 10닢 없으면 첫 말은 고를 수 없다
@@ -363,10 +454,14 @@ describe('판과 굴', () => {
       { type: 'coins', n: 15 },
       { type: 'hurt', n: 12 },
     ]);
+    // 결과를 읽고 넘어간다. 결과에 fight 가 있었다면 여기서 싸움이 선다
+    expect(run.eventDone()).toBe(true);
+    expect(run.phase).toBe('map');
   });
 
   it('사건: 확률이 걸린 말은 굴려서 한쪽만 남는다', () => {
     const choice = Events.get('guide-doltap').choices[0];
+    // 판 안의 굴림은 판의 씨앗 · 경 · 길목 · 말 번호로 정해진다. 양쪽을 다 보려면 씨앗을 바꿔 가며 직접 굴린다
     const seen = new Set<string>();
     for (let s = 0; s < 40; s++) for (const o of rollOutcomes(choice.outcome, new Rng(s))) seen.add(o.type);
     expect([...seen].sort()).toEqual(['card', 'heal']);
@@ -380,6 +475,7 @@ describe('판과 굴', () => {
   it('도감·업적: 카운터가 차면 열리고, 업적이 고슴도치를 푼다', () => {
     const d = freshSave(0);
     d.counters['kill:guide-bangadak'] = 30;
+    // settle 의 둘째 값은 업적을 이룬 때로 적힐 시각(ms)이다. 시험에서는 아무 수나 준다
     expect(settle(d, 1).lore).toEqual(['guide-lo.bangadak']);
     expect(isOpen(Characters.get('guide-gosumdochi'), new Set())).toBe(false);
     d.counters['kill:guide-bangadak'] = 100;

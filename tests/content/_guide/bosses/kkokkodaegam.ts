@@ -23,7 +23,8 @@ function* seeds(ctx: BossCtx): Script {
 }
 
 function* rush(ctx: BossCtx): Script {
-  yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16 });
+  // width 는 몸 지름(84) + speed / 30 이상으로 준다. 좁으면 몸(touch 12)이 한 틱 먼저 닿고, 그 뒤의 무적에 돌진(16)이 묻힌다
+  yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16, width: 104 });
   yield 0.6;
 }
 

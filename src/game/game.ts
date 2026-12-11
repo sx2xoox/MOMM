@@ -1,0 +1,277 @@
+/**
+ * 게임 호스트: 브라우저에서 판을 돌리는 바깥 껍데기. 문(src/main.ts)이 한 번 부른다.
+ *
+ *  무대 맨 아래에 캔버스를 깔고 그림(createGameRenderer)을 세운다. 판이 열려 있는 동안만 고정 간격 루프를 돌린다.
+ *  bridge 의 game.startRun / continueRun / quitToHub 를 판 세션에 잇는다.
+ *  탭이 가려지면 루프와 소리를 재우고(싸우던 중이면 멈춤 창을 연다), 돌아오면 깨운다.
+ *  F 는 온 화면(싸움 중에 F 가 조작에 배정돼 있으면 그 조작이 먼저다). 기기 배율이 바뀌면 캔버스를 다시 맞춘다.
+ *  틱이나 그림이 던지면 루프를 세우고 세션이 쪽지를 띄운다(이어하기 저장은 남는다).
+ */
+import { effect } from '@preact/signals';
+import { audio } from '@/audio';
+import { tx } from '@/i18n';
+import { t } from '@/i18n/ko';
+import { PAD_LABEL } from '@/input';
+import type { InputManager } from '@/input/types';
+import { meta } from '@/meta';
+import { icons } from '@/render/icons';
+import { createGameRenderer, type GameRenderer, type HudRun } from '@/render/index';
+import { P } from '@/render/palette';
+import { keyName } from '@/ui/components/KeyCap';
+import { toast as showToast } from '@/ui/components/Toast';
+import { installHandlers, screen } from './bridge';
+import { FixedLoop } from './loop';
+import { closeRun, configureSessions, currentSession, openRun, provideKeyLabel, resumeRun, session, type RunSession, type SessionView } from './session';
+import * as S from './state';
+
+export interface GameEnv {
+  /** 무대 (#stage). 캔버스가 맨 아래에 깔린다 */
+  stage: HTMLElement;
+  input: InputManager;
+}
+
+export interface Game {
+  readonly renderer: GameRenderer;
+  readonly loop: FixedLoop;
+  readonly canvas: HTMLCanvasElement;
+  /** 지금 판 (없으면 null) */
+  current(): RunSession | null;
+  destroy(): void;
+}
+
+export function startGame(env: GameEnv): Game {
+  const { stage, input } = env;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'stage__canvas';
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.visibility = 'hidden';
+  stage.insertBefore(canvas, stage.firstChild);
+
+  const settings = () => meta.save.value.settings;
+  const hudRun: HudRun = { xp: 0, xpNext: 1, level: 1 };
+  const renderer = createGameRenderer(canvas, {
+    settings,
+    icons,
+    text: tx,
+    sfx: (name) => audio.play(name),
+    run: () => {
+      const s = currentSession();
+      if (!s) return null;
+      hudRun.xp = s.run.xp;
+      hudRun.xpNext = s.run.xpNext;
+      hudRun.level = s.run.level;
+      return hudRun;
+    },
+    activeKey: () => {
+      const device = input.device.peek();
+      if (device === 'gamepad') return PAD_LABEL.skill;
+      if (device === 'touch') return '';
+      const code = settings().keys.skill[0];
+      return code ? keyName(code) : '';
+    },
+    labels: {
+      objective: {
+        purge: t('core.hud.purge'),
+        survive: t('core.hud.survive'),
+        silence: t('core.hud.silence'),
+        hunt: t('core.hud.hunt'),
+        boss: t('core.hud.boss'),
+      },
+      dawn: t('core.hud.dawn'),
+      downed: t('core.hud.downed'),
+    },
+  });
+  provideKeyLabel(keyName);
+
+  // 싸움 밖(지도·장터·쉼터·사건·이야기)에서는 싸움터를 지우고 밤빛으로 덮어 둔다. 판이 끝났을 때는 마지막 장면을 남긴다
+  let blankedAt = '';
+  const loop = new FixedLoop({
+    tick: () => currentSession()?.tick(),
+    draw: (alpha, dt) => {
+      const s = currentSession();
+      if (!s) return;
+      const w = s.run.world;
+      if (w.inCombat) {
+        renderer.renderer.draw(w, alpha, dt);
+        const cam = renderer.renderer.camera;
+        audio.setListener(cam.x, cam.y);
+        blankedAt = '';
+      } else if (s.run.phase !== 'ended') {
+        const size = `${canvas.width}x${canvas.height}`;
+        if (blankedAt !== size) {
+          blank();
+          blankedAt = size;
+        }
+      }
+      s.frame(dt);
+    },
+    held: () => {
+      const s = currentSession();
+      return s === null || s.held() || renderer.renderer.frozen;
+    },
+    onError: (err, where) => {
+      const s = currentSession();
+      if (s) s.fail(err, where);
+      else console.error(`[첫닭] ${where} 에서 멈췄다`, err);
+    },
+  });
+
+  const view: SessionView = {
+    fightBegan(world, biome, looks) {
+      renderer.reset();
+      if (biome) renderer.renderer.setBiome({ ground: biome.ground, ambient: biome.ambient }, world.arena);
+      if (looks.length > 0) void renderer.bank.prewarm(looks);
+      loop.resetTime();
+    },
+    fx(events, world) {
+      renderer.fxApi.play(events, world);
+    },
+    screen() {
+      return renderer.renderer.camera;
+    },
+    slow(factor, seconds) {
+      loop.slow(factor, seconds);
+    },
+  };
+
+  function blank(): void {
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = P.night;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.restore();
+  }
+
+  configureSessions({ meta, audio, input, view }, (s) => {
+    if (s) {
+      renderer.reset();
+      loop.resetTime();
+      if (document.visibilityState !== 'hidden') loop.start();
+    } else {
+      loop.stop();
+      renderer.reset();
+      blank();
+    }
+  });
+
+  installHandlers({
+    startRun: (opts) => {
+      openRun(opts);
+    },
+    continueRun: () => {
+      resumeRun();
+    },
+    quitToHub: () => closeRun('hub'),
+  });
+
+  const offs: Array<() => void> = [];
+
+  // 판 쪽의 알림은 화면 틀의 쪽지 자리로 (제목·굴에서 이어하기를 누른 경우도 있어 늘 듣는다)
+  offs.push(
+    effect(() => {
+      const n = S.toast.value;
+      if (n) showToast(n.text, n.seal !== undefined ? { seal: n.seal } : {});
+    }),
+  );
+
+  // 캔버스는 판 안에서만 보인다
+  offs.push(
+    effect(() => {
+      canvas.style.visibility = screen.value === 'run' ? 'visible' : 'hidden';
+    }),
+  );
+
+  // 멈춤 신호 (Esc · P · 패드 Start · 터치 멈춤 단추)
+  offs.push(
+    input.onMenu((e) => {
+      if (e !== 'pause' || screen.peek() !== 'run' || S.crash.peek() !== null) return;
+      if (S.results.peek() !== null) return;
+      session.togglePause();
+    }),
+  );
+
+  // 탭이 가려지면 재운다. 싸우던 중이면 돌아왔을 때 멈춤 창이 떠 있다
+  const onVisibility = (): void => {
+    if (document.visibilityState === 'hidden') {
+      const s = currentSession();
+      if (s && s.run.phase === 'combat') s.pause();
+      loop.stop();
+      audio.suspend();
+    } else {
+      audio.resume();
+      if (currentSession()) {
+        loop.resetTime();
+        loop.start();
+      }
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  offs.push(() => document.removeEventListener('visibilitychange', onVisibility));
+
+  // 온 화면: F. 글을 치는 중이거나, 싸움 중에 F 가 조작에 배정돼 있으면 하지 않는다
+  const onKey = (ev: KeyboardEvent): void => {
+    if (ev.code !== 'KeyF' || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented) return;
+    const el = ev.target as HTMLElement | null;
+    if (el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable)) return;
+    const s = currentSession();
+    const fighting = s !== null && s.run.phase === 'combat' && !S.paused.peek();
+    if (fighting && Object.values(settings().keys).some((codes) => codes.includes('KeyF'))) return;
+    toggleFullscreen();
+  };
+  window.addEventListener('keydown', onKey);
+  offs.push(() => window.removeEventListener('keydown', onKey));
+
+  // 기기 배율이 바뀌면 (창을 다른 화면으로 옮겼다, 확대했다) 캔버스를 다시 맞춘다
+  let dprQuery: MediaQueryList | null = null;
+  const onDpr = (): void => {
+    renderer.resize();
+    watchDpr();
+  };
+  function watchDpr(): void {
+    dprQuery?.removeEventListener('change', onDpr);
+    if (typeof matchMedia !== 'function') return;
+    dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprQuery.addEventListener('change', onDpr);
+  }
+  watchDpr();
+  offs.push(() => dprQuery?.removeEventListener('change', onDpr));
+
+  return {
+    renderer,
+    loop,
+    canvas,
+    current: currentSession,
+    destroy() {
+      closeRun(null);
+      loop.stop();
+      for (const off of offs.splice(0)) off();
+      renderer.destroy();
+      canvas.remove();
+    },
+  };
+}
+
+/** 온 화면을 켜고 끈다. 사람의 몸짓(키·누름) 안에서만 부른다. 막힌 곳이면 알린다 */
+export function toggleFullscreen(): void {
+  const doc = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> };
+  try {
+    const on = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    if (on) {
+      const exit = doc.exitFullscreen?.bind(doc) ?? doc.webkitExitFullscreen?.bind(doc);
+      void exit?.()?.catch(() => undefined);
+      return;
+    }
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+    const req = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+    if (!req) {
+      S.notify(t('core.toast.fullscreenNo'));
+      return;
+    }
+    const p = req();
+    if (p && typeof p.catch === 'function') p.catch(() => S.notify(t('core.toast.fullscreenNo')));
+  } catch {
+    S.notify(t('core.toast.fullscreenNo'));
+  }
+}

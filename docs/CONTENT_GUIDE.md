@@ -6,7 +6,7 @@
 - `src/content/…` 라고 이름이 붙은 코드는 `tests/content/_guide/…` 의 예시 파일과 글자 하나까지 같다. 예시 파일은 id 앞에 `guide-` 를 붙여 시험에서만 등록한다(게임에는 없다). 이 문서에는 `guide-` 를 뗀 모습으로 싣는다.
 - 이름이 붙지 않은 코드는 그 시험 파일에서 그대로 옮긴 것이다. 예시마다 엔진 위에서 실제로 돌려 본다.
 
-예시를 고치면 이 문서도 같이 고친다. 어긋나면 시험이 어느 줄인지 알려 준다.
+예시를 고치면 이 문서도 같이 고친다. 어긋나면 시험이 어느 줄인지 알려 준다. 시험 전용 정의를 따로 두고 돌리는 법은 2.1 에 있다.
 
 ## 1. 5분 길
 
@@ -20,7 +20,7 @@ npm test
 npm run build
 ```
 
-목록 파일은 없다. `src/content/index.ts` 가 폴더 아래 `.ts` 를 전부 읽는다. 이름이 `_` 로 시작하는 파일(`enemies/_flock.ts` 같은 도우미)은 읽지 않으니, 쓰는 쪽에서 직접 `import` 한다. 폴더 이름은 등록과 상관없지만 아래 약속을 따른다.
+목록 파일은 없다. `src/content/index.ts` 가 폴더 아래 `.ts` 를 전부 읽는다. 이름이 `_` 로 시작하는 파일(`enemies/_flock.ts` 같은 도우미)은 읽지 않으니, 쓰는 쪽에서 직접 `import` 한다. 여러 종류가 함께 쓰는 도우미는 `src/content/_lib/` 에 있다(이 폴더의 파일은 읽히기는 하지만 아무것도 등록하지 않는다). 폴더 이름은 등록과 상관없지만 아래 약속을 따른다.
 
 | 종류 | 폴더 | 부르는 것 | 이 문서 |
 |---|---|---|---|
@@ -44,7 +44,7 @@ npm run build
 
 지킬 것 넷.
 - `src/content` 는 `Math.random` · `Date.now` · `performance.now` 를 쓰지 않는다. 난수는 `ctx.rng`, 시간은 `ctx.time`.
-- 엔티티를 직접 고치지 않는다. `PlayerCtx` · `EnemyCtx` · `BossCtx` 의 메서드를 부른다(함께하기의 권한 처리가 거기 있다). 아군의 위치와 `data` 는 예외다.
+- 엔티티를 직접 고치지 않는다. `PlayerCtx` · `EnemyCtx` · `BossCtx` 의 메서드를 부른다(함께하기의 권한 처리가 거기 있다). 아군의 위치와 `data`, 닭의 `data`(콘텐츠가 쓰라고 둔 숫자 칸)는 예외다.
 - 수치는 스탯 적용 전, 초경 기준의 기본값으로 적는다. 경·깊이·인원 배율은 엔진이 곱한다(4장).
 - 모듈 맨 위에서 `Weapons.get(…)` 같은 등록소 읽기를 하지 않는다. 다른 파일이 아직 등록되지 않았을 수 있다. 함수 안에서 읽는다.
 
@@ -88,16 +88,83 @@ npm run build
 
 리그(`rig` · `held` · `overlay`)는 검사하지 않는다. 그림은 콘텐츠보다 늦게 붙어도 된다(5장).
 
-## 3. 종류별
+### 2.1 시험 전용 콘텐츠
 
-시험은 `@/sim/testkit` 으로 쓴다. 작은 싸움터를 세우고(`makeTestWorld`), 닭을 세우고(`spawnTestEnemy`, 과녁이면 `holdStill`), 틱을 돌린다(`runTicks`). 밤손님의 손잡이는 `playerCtx`, 닭 쪽은 `enemyCtx`. 연출이 몇 번 났는지는 `countFx`.
+게임에 넣지 않을 정의(예시, 시험 과녁)는 `tests/content/_<이름>/<종류>/<id>.ts` 에 두고 id 앞에 `<이름>-` 을 붙인다. 그 폴더는 시험 파일이 직접 등록한다. 이 문서의 예시가 그렇게 돈다.
 
 ```ts
-import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
-import type { TestWorldOpts } from '@/sim/testkit';
+// 예시를 전부 등록한다 (파일을 두면 실리는 src/content 와 같은 방식)
+import.meta.glob('./_guide/**/*.ts', { eager: true });
 ```
 
-게임 콘텐츠와 함께 시험하려면 파일 맨 위에 `import '@/content'` 를 두고 `makeTestWorld()` 를 그대로 부른다(기본 밤손님 `jokjebi`, 기본 무대 `chogyeong`, 닭은 저절로 나오지 않고 소품은 걷힌다). 이 문서의 시험은 예시만 등록한 세상에서 돌아서, 예시 밤손님과 무대를 넣은 도우미를 쓴다.
+- `import '@/content'` 를 함께 두지 않으면 그 폴더의 것만 등록된다. 그러면 `makeTestWorld` 의 기본 밤손님(`jokjebi`)과 기본 무대(`chogyeong`)도 없으니, 밤손님 하나와 경 하나를 같이 만들어 `charId` · `spec.biomeId` 로 넘긴다(3장의 `guideWorld`).
+- 한 시험 파일에 게임 콘텐츠와 함께 싣으면, 판이 경 · 수식어 · 사건을 고를 때 시험용 것도 후보가 된다(셋 다 등록된 것 전부에서 고른다). 판(`Run`)을 돌리는 시험은 시험 전용 폴더만 싣는다.
+- 검사(`rules.test.ts`)는 `src/content` 를 싣고 그것만 본다. 시험 전용 폴더에도 돌려 보려면, 저장소 밖 작업 폴더에 그 폴더를 등록하고 검사 파일을 불러오는 시험 하나와 설정 하나를 두고 `npx vitest run --config <작업 폴더>/vitest.config.mjs` 로 돌린다. 게임 콘텐츠와 함께 검사되고, 함수 안의 글과 id 를 읽는 소스 검사는 여전히 `src/content` 만 본다.
+
+```text
+<작업 폴더>/gate.test.ts
+  import.meta.glob('/tests/content/_<이름>/**/*.ts', { eager: true });
+  import '/tests/content/rules.test.ts';
+
+<작업 폴더>/vitest.config.mjs
+  export default {
+    root: '<저장소>',
+    resolve: { alias: { '@': '<저장소>/src' } },
+    server: { fs: { allow: ['<저장소>', '<작업 폴더>'] } },
+    test: { dir: '<작업 폴더>', include: ['**/gate.test.ts'], environment: 'node' },
+  };
+```
+
+## 3. 종류별
+
+시험은 `@/sim/testkit` 하나로 쓴다.
+
+| 손잡이 | 하는 일 |
+|---|---|
+| `makeTestWorld(opts)` | 작은 싸움 하나를 세운다. 밤손님은 (0, 0) 둘레. `{ world, player, log }` 를 돌려준다. `log` 는 낟알 · 엽전 · 처치 · 통계 카운터 · 목표를 모은 장부다. `opts`: `charId` · `weaponId` · `players`(인원) · `seed` · `spec`(싸움 주문서: `biomeId` · `objective` · `kind` · `bossId` · `hpMul` …) · `idle`(`false` 면 닭이 저절로 나오고 목표가 돈다) · `props`(`true` 면 소품을 남긴다) |
+| `spawnTestEnemy(world, id, x, y, opts)` | 닭 하나를 등장 연출 없이 세운다. `opts` 는 `hpMul` · `affixes` · `elite` · `spawnT` · `flockId` |
+| `spawnTestFlock(world, members, x, y)` | 무리 하나를 세운다. 첫 항목이 대장이다. 혼자 선 닭은 대장이 되지 않으니 대장닭 · `onUsurp` 시험은 이것으로 한다 |
+| `holdStill(e)` | 닭을 과녁으로 세워 둔다(걷지도 치지도 않는다) |
+| `runTicks(world, n, input, until)` | n 틱(1초 = 60틱) 돌린다. `input` 은 `{ fire, aim, skill, dash, mx, my }` 가운데 필요한 것. `until` 이 참이면 멈추고, 돌린 틱 수를 돌려준다 |
+| `playerCtx(player)` · `enemyCtx(world)` | 밤손님의 손잡이(출처는 들고 있는 연장) · 닭 쪽 손잡이 |
+| `killAll(world, slot)` | 겨눌 수 있는 닭을 다 쓰러뜨린다(그 밤손님이 잡은 것으로 친다) |
+| `countFx(world, kind)` | 그 연출이 몇 번 났는가 |
+| `chargeShot(world, player, 초, aim)` | 모아 쏘는 연장으로 한 발 쏜다(3.2) |
+| `openEventNode(run)` | 판의 다음 길목을 사건으로 바꿔 들어간다(3.14) |
+| `giveCard` · `giveSkill` · `upgradeWeapon` · `upgradeSkill` · `awakenWeapon` · `awakenSkill` · `swapWeapon` · `removeCard` · `removeSkill` | 구성을 바꾼다(`@/sim` 의 것을 다시 내보냈다) |
+
+엔진에는 시작 지연이 있다. 길목에 들어선 뒤 연장은 0.25초, 재주는 0.7초 + 칸마다 0.35초 뒤에 처음 나간다. 한 틱만 돌려서는 아무것도 보이지 않으니 `until` 로 기다린다.
+
+이 문서의 시험이 가져오는 것은 이것이 전부다. 등록소(`Characters.get(…)` 같은 것)는 `@/sim/registry` 에서 가져온다.
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { Rng } from '@/core/rng';
+import { enemyEvery } from '@/content/_lib/clock';
+import { freshSave } from '@/meta/defaults';
+import { settle } from '@/meta/progress';
+import { upgradeMods, upgradePerks } from '@/meta/upgrades';
+import { composeFlock } from '@/sim/director';
+import { buildRunMods, isOpen, rollOutcomes, Run, storyDue } from '@/sim/run';
+import {
+  chargeShot,
+  countFx,
+  enemyCtx,
+  giveCard,
+  giveSkill,
+  holdStill,
+  makeTestWorld,
+  openEventNode,
+  playerCtx,
+  runTicks,
+  spawnTestEnemy,
+  upgradeWeapon,
+} from '@/sim/testkit';
+import type { TestWorldOpts } from '@/sim/testkit';
+import type { RunConfig } from '@/sim/types';
+```
+
+게임 콘텐츠와 함께 시험하려면 파일 맨 위에 `import '@/content'` 를 두고 `makeTestWorld()` 를 그대로 부른다(기본 밤손님 `jokjebi`, 기본 무대 `chogyeong`, 닭은 저절로 나오지 않고 소품은 걷힌다). 이 문서의 시험은 예시만 등록한 세상에서 돌아서(2.1), 예시 밤손님과 무대를 넣은 도우미를 쓴다.
 
 ```ts
 /** 시험 세상: 예시 밤손님이 예시 무대에 선다 */
@@ -240,13 +307,14 @@ export default defineWeapon({
 
 **놀라는 것**
 - 쿨다운은 `1 / ((rateAt?.(단계, 각성) ?? rate) × fireRate 스탯)`. `rate` 는 고르기 화면에 보이는 값이라 `rateAt(1, false)` 와 같아야 한다.
-- `ctx.level` 은 단계(1~5), `ctx.awakened` 는 각성. `ev.shot` 은 이번 길목에서 몇 번째 발인가.
+- `ctx.level` 은 단계(1~5), `ctx.awakened` 는 각성. `ev.shot` 은 이번 길목에서 몇 번째 발인가(1부터 센다. 길목마다 다시 센다). `player.weapon.shots` 도 같은 수다.
 - 길목에 들어서면 첫 발까지 0.25초를 쉰다.
-- `charge`: 누르는 동안 `ctx.player.weapon.charge` 가 0→1 로 차고, 떼면 `fire` 가 불린다(0.15 아래로 떼도 0.15 로 쏜다).
+- 모아 쏘는 연장(`mode: 'charge'`)은 아래 "모아 쏘기"에 따로 적었다.
 - `ctx.volley` 는 다발(multishot) 스탯을 발 수에 더한다(`fixedCount: true` 면 안 더한다). `spread: 0` 이면 나란히 나간다.
 - 연장의 `hooks` 는 내 모든 타격에 온다. 연장으로 낸 것만 보려면 `ev.source.kind === 'weapon'`.
 - 연장이 `ctx.setMods` 로 건 보정은 다른 연장으로 바꿔 들면 걷힌다.
 - 발사음은 `sound ?? id` 라는 이름의 소리다. 없으면 기본 소리(`shot`)가 난다. 소리 이름은 `/^[a-z][a-z0-9_]*$/` 라서 id 에 `.` 이나 `-` 가 있으면 `sound` 를 따로 적는다.
+- `unlock` 은 보상 고르기의 "다른 연장 바꿔 들기"에 나오는 것만 막는다. 밤손님의 `weapon` 은 `unlock` 과 상관없이 늘 들고 나선다(밤손님 자신이 `unlock` 으로 잠긴다). `altWeapons` 는 숙련으로 풀린다.
 
 **확인**
 
@@ -259,7 +327,104 @@ expect(player.weapon.shots).toBeGreaterThanOrEqual(2);
 expect(e.hp).toBeLessThan(e.maxHp);
 ```
 
-단계와 각성은 `upgradeWeapon(player)` · `player.weapon.awakened = true` 로 올려 본다(`@/sim`).
+단계와 각성은 `upgradeWeapon(player)` · `player.weapon.awakened = true` 로 올려 본다. 다른 연장을 들려 보려면 `guideWorld({ weaponId: … })`.
+
+**모아 쏘기** (`mode: 'charge'`)
+
+`src/content/weapons/gakgung.ts`
+
+```ts
+import { defineWeapon } from '@/sim/registry';
+
+/**
+ * 각궁. 누르고 있으면 시위를 당기고, 떼면 쏜다. 모아 쏘는 연장의 기본형.
+ * fire 안에서 ctx.player.weapon.charge 가 당긴 정도다(0.15~1). chargeTime 은 단계로 바꿀 수 없어서 단계의 맛은 fire 와 rateAt 에 둔다.
+ */
+export default defineWeapon({
+  id: 'gakgung',
+  name: { ko: '각궁' },
+  desc: { ko: '시위를 당겼다 놓는다. 다 당기면 꿰뚫는다.' },
+  detail: [{ ko: '다 당기면 피해 30 · 닭 둘을 꿰뚫는다' }, { ko: '당기는 데 0.8초 · 쏜 뒤 0.4초 쉰다' }],
+  element: 'phys',
+  icon: { motif: 'hwal' },
+  held: 'gakgung',
+  mode: 'charge',
+  // 다 당기는 데 걸리는 시간(초)
+  chargeTime: 0.8,
+  // 모아 쏘는 연장의 rate 는 쏜 뒤 쉬는 시간을 정한다. 1 / 2.5 = 0.4초 동안은 눌러도 당겨지지 않는다
+  rate: 2.5,
+  rateAt: (level) => (level >= 3 ? 4 : 2.5),
+  levels: [
+    { desc: { ko: '피해가 는다.' } },
+    { desc: { ko: '쏜 뒤 덜 쉰다.' } },
+    { desc: { ko: '다 당긴 살이 닭 넷을 꿰뚫는다.' } },
+    { desc: { ko: '피해가 더 는다.' } },
+  ],
+  awaken: {
+    requires: 'mo',
+    name: { ko: '명궁' },
+    desc: { ko: '반만 당겨도 꿰뚫는다.' },
+  },
+  fire(ctx, ev) {
+    const lv = ctx.level;
+    const c = ctx.player.weapon.charge;
+    // 틱마다 더해 차오르니 1 에 조금 못 미칠 수 있다
+    const full = c >= 0.98;
+    const pierce = full || (ctx.awakened && c >= 0.5) ? (lv >= 4 ? 4 : 2) : 0;
+    ctx.volley({
+      proj: 'p.sal',
+      angle: ev.angle,
+      speed: 520 + 480 * c,
+      damage: (lv >= 5 ? 12 : lv >= 2 ? 10 : 8) + 22 * c,
+      range: 380 + 340 * c,
+      pierce,
+      knockback: 60 + 140 * c,
+    });
+  },
+});
+```
+
+`src/content/projectiles/p-sal.ts`
+
+```ts
+import { P } from '@/render/palette';
+import { defineProjectile } from '@/sim/registry';
+
+/** 각궁의 살. 곧게 빨리 날아간다. */
+export default defineProjectile({
+  id: 'p.sal',
+  look: { shape: 'arrow', color: P.celadon, core: P.white, trail: 'line' },
+  radius: 5,
+});
+```
+
+- 누르고 있는 동안 `player.weapon.charge` 가 틱마다 `1/60 ÷ chargeTime` 씩 차서 1 에서 멈춘다. 떼는 틱에 `fire` 가 한 번 불리고(0.15 아래면 0.15 로 올려 쏜다), 그 뒤 `charge` 는 0 이다.
+- 모이는 것은 `weapon.cd` 가 0 이하일 때뿐이다. 길목 첫 0.25초와 쏜 뒤의 `1 / rate` 초에는 눌러도 모이지 않고, 그동안 눌렀다 떼면 아무것도 나가지 않는다. `rate` 를 크게 잡을수록 쉬는 틈이 짧다(`rate: 1.2` 면 0.83초나 쉰다). `fireRate` 스탯은 이 쉬는 틈만 줄이고 `chargeTime` 은 줄이지 않는다.
+- `chargeTime` 은 숫자 하나다. 단계나 각성으로 바꾸지 못한다. 단계의 맛은 `fire` 의 수와 `rateAt` 으로 낸다.
+- 다 모은 채 쥐고 있어도 저절로 나가지 않는다. 떼야 나간다.
+
+**확인**: `chargeShot(world, player, 초)` 가 쏠 수 있을 때까지 손을 떼고 기다렸다가, 그만큼 누르고, 한 틱 떼서 쏜다. 새로 나간 탄을 돌려준다.
+
+```ts
+const { world, player } = guideWorld({ weaponId: 'gakgung' });
+// 살짝 눌렀다 떼도 0.15 만큼은 당긴 것으로 친다
+const [tap] = chargeShot(world, player, 0);
+expect(tap.damage).toBeCloseTo(8 + 22 * 0.15);
+expect(tap.pierce).toBe(0);
+const [full] = chargeShot(world, player, 0.8);
+expect(full.damage).toBeCloseTo(30);
+expect(full.pierce).toBe(2);
+expect(player.weapon.shots).toBe(2);
+// 쏜 뒤 0.4초(1 / rate) 동안은 눌러도 당겨지지 않는다
+runTicks(world, 20, { fire: true, aim: 0 });
+expect(player.weapon.charge).toBe(0);
+runTicks(world, 10, { fire: true, aim: 0 });
+expect(player.weapon.charge).toBeGreaterThan(0);
+// 다 당긴 채 쥐고 있어도 저절로 나가지 않는다
+runTicks(world, 120, { fire: true, aim: 0 });
+expect(player.weapon.charge).toBe(1);
+expect(player.weapon.shots).toBe(2);
+```
 
 ### 3.3 재주
 
@@ -287,8 +452,12 @@ export default defineSkill({
   ],
   cast(ctx) {
     const t = ctx.nearestEnemy(undefined, undefined, REACH);
-    // 재사용은 cast 를 부르기 전에 이미 걸렸다. 닿을 닭이 없으면 그냥 한 번 쉰다
-    if (t === null) return;
+    // 재사용은 cast 를 부르기 전에 이미 걸렸다. 닿을 닭이 없으면 4초를 돌려받아 1초 뒤에 다시 본다.
+    // refund 에는 이 재주의 id 를 준다. 생략하면 다른 재주와 고유 재주까지 다 돌려받는다
+    if (t === null) {
+      ctx.refund(4, ctx.source.id);
+      return;
+    }
     const lv = ctx.level;
     const stones = lv >= 5 ? 5 : lv >= 3 ? 3 : 2;
     const pl = ctx.player;
@@ -315,8 +484,9 @@ export default defineSkill({
 **필드**: `element` · `suit`(선택. 족보 셈에는 들지 않는다) · `icon` · `cooldown` · `levels` · `awaken` · `unlock` · `cast` · `update` · `onEnter` · `hooks`.
 
 **놀라는 것**
-- 싸움 중이고, 겨눌 닭이 있고, 목표를 아직 이루지 않았을 때만 나간다. 닭이 없으면 쿨다운이 0 에서 기다린다.
+- 싸움 중이고, 겨눌 닭이 싸움터 어딘가에 있고, 목표를 아직 이루지 않았을 때만 나간다. 닭이 없으면 쿨다운이 0 에서 기다린다. 닭이 있기만 하면 사거리 밖이어도 `cast` 는 불린다.
 - 재사용(`cooldown / (1 + skillHaste)`)은 `cast` 를 부르기 **전에** 걸린다. 그래서 `cast` 안의 `ctx.refund` 가 듣는다. 아무것도 못 했으면 직접 돌려준다.
+- `ctx.refund(초, id)` 는 그 id 의 재주만 돌려준다. id 를 생략하면 **모든** 재주와 고유 재주를 돌려준다. 제 것만 돌려받으려면 `ctx.refund(초, ctx.source.id)`. 고유 재주 하나만 돌려주는 길은 없다.
 - 새로 얻은 재주는 0.8초 안에 나간다. 길목에 들어서면 칸마다 0.7초 + 0.35초씩 늦게 시작한다.
 - `cooldown: 0` 이면 `cast` 는 불리지 않고 `update` 만 매 틱 돈다(늘 켜진 재주).
 - `ctx.hitCircle` · `hitCone` · `hitLine` 은 area 스탯을 모른다. 반지름에 `ctx.stat('area')` 를 직접 곱한다. `ctx.zone` 은 엔진이 area · duration 을 곱한다(`raw: true` 면 안 곱한다).
@@ -340,6 +510,24 @@ expect(thrown).toBe(2);
 expect(e.hp).toBeLessThan(e.maxHp);
 ```
 
+닿을 닭이 없을 때 제 재사용만 돌려받는지도 본다.
+
+```ts
+giveSkill(player, 'seokjeon');
+const e = spawnTestEnemy(world, 'bangadak', 600, 0);
+holdStill(e);
+// 고유 재주를 먼저 써 둔다(재사용 10초). refund 에 id 를 주었으니 이쪽은 줄지 않는다
+runTicks(world, 1, { skill: true });
+let top = 0;
+runTicks(world, 120, {}, () => {
+  top = Math.max(top, player.skills[0].cd);
+  return false;
+});
+expect(top).toBeCloseTo(1, 1);
+expect(world.projectiles.length).toBe(0);
+expect(player.activeCd).toBeGreaterThan(7);
+```
+
 ### 3.4 훅과 손잡이
 
 패 · 족보 · 밤손님의 `passive` · 연장 · 재주는 `hooks` 로 사건에 끼어든다. 훅이 받는 `ctx`(`PlayerCtx`)는 그 출처 하나의 것이다.
@@ -356,7 +544,7 @@ expect(e.hp).toBeLessThan(e.maxHp);
 **놀라는 것**
 - 훅은 이 기기의 밤손님에게만 돈다. 순서는 밤손님 → 연장 → 재주 → 패(얻은 순서) → 족보. `modifyLast: true` 인 패·족보는 `modify*` 를 맨 뒤에 돈다.
 - 훅 안에서 낸 피해는 `onHit` · `onCrit` 을 다시 부르지 않는다(끝없는 연쇄를 막는다). 같은 훅이 저 자신을 다시 부르지도 않는다. 겹쳐 부르기는 6겹까지.
-- `ctx.mem` 은 길목마다 비워진다. `ctx.counter(key, n)` 는 판이 끝날 때까지 남지만 이 출처만의 것이다(업적의 카운터가 아니다). `ctx.every(key, s)` 는 처음 부를 때 `false` 다.
+- `ctx.mem` 은 길목마다 비워진다. `ctx.counter(key, n)` 는 판이 끝날 때까지 남지만 이 출처만의 것이다(업적의 카운터가 아니다). `ctx.every(key, s)` 는 처음 부를 때 `false` 다(닭 쪽 손잡이에는 `every` 가 없다. `enemyEvery`, 3.9).
 - `ctx.setMods(key, mods)` 는 판 끝까지 남고 저장에 실리며, 출처(패·족보·재주·연장)를 내려놓으면 걷힌다. `ctx.buff(key, mods, s)` 는 s초 동안만 들고 길목이 바뀌면 풀린다.
 - `modifyHit` 은 `raw: true` 인 타격에는 돌지 않는다. `ctx.applyStatus` 에는 돈다(피해는 0).
 - 패의 `ctx.level` 은 겹친 장수다.
@@ -631,7 +819,7 @@ export default defineEnemy({
 | `leap` | 뛰어올라 내려찍기 | 떨어질 자리의 원 | 80 넘고 `maxDist`(320) 안 |
 | `slam` | 제자리 충격 | 원 | `radius × 0.8` 안 |
 | `burst` | 다가와 `fuse` 초 뒤 자폭 | 원 | `radius × 0.7` 안 |
-| `summon` · `lay` | 닭을 부른다 · 알을 낳는다 | 없음 | 언제나. 다만 부른 수 + `count` 가 `max`(8) 이하 · 낳은 수가 `max`(4) 아래 |
+| `summon` · `lay` | 닭을 부른다 · `enemy` 를 등장 상태로 내려놓는다(아래) | 없음 | 언제나. 다만 부른 수 + `count` 가 `max`(8) 이하 · 낳은 수가 `max`(4) 아래 |
 | `crow` | 울음을 모은다 | 자라는 고리 | 언제나 |
 | `zone` | 장판 | 장판의 `delay`(0.45초 이상) | 언제나 |
 | `script` | 직접 쓴다 | 직접 깐다 | 언제나 |
@@ -642,6 +830,10 @@ export default defineEnemy({
 - `onTick` 은 닭이 공격과 걸음을 정한 뒤, 움직이기 전에 돈다. 등장 중·도망 중·기절·빙결 중에는 돌지 않는다. 닭 쪽 코드는 방장에서만 돈다(`guard` 만 손님에서도 돌아서, `e`·`by`·`world` 만 읽고 부작용이 없어야 한다).
 - 체력은 `hp × 길목의 체력 배율`, 피해(몸·공격·탄)는 × 위협 배율이다. 숫자는 초경 기준으로 적는다(4장).
 - 무리: 대장닭이 쓰러지면 졸개가 0.8초 기절하고 흩어지고, 1.6초 뒤 다음 서열이 대장이 된다(체력 ×1.5 로 채우고, 몸 ×1.12, 수식어 하나 이상). `noLeader` 인 닭은 건너뛴다. 혼자 남은 닭은 대장이 되지 않는다. 서열을 읽는 도우미는 `src/content/enemies/_flock.ts`.
+- **돌진과 몸.** 지금 엔진에서는 `touch > 0` 인 닭이 `speed` 240 을 넘게 돌진하면(돌진은 대개 넘는다), 몸이 한 틱 먼저 닿아 `touch` 만큼 들어가고 그 뒤 0.6초 무적에 돌진의 `damage` 가 묻힌다(돌진 판정은 움직이기 전 자리에서 몸 반지름 + 4 로, 몸 판정은 움직인 뒤 자리에서 한다). 닭의 `charge` 에는 폭을 넓힐 칸이 없으니 돌진하는 닭은 `touch: 0` 으로 둔다. 우두머리의 `ctx.charge` 는 `width` 를 몸 지름 + `speed / 30` 이상으로 주면 돌진이 먼저 닿는다(3.11). `leap` 은 내려앉는 틱에 판정이 먼저라 괜찮다.
+- **`lay` 에는 알이 없다.** `enemy` 로 적은 닭이 낳은 닭의 뒤쪽에 바로 서는데, `max(0.6, hatch)` 초 동안 등장 상태다. 그동안은 맞지 않고(`ctx.hit` 이 아무것도 하지 않는다), `nearestEnemy` 같은 겨누기에도 잡히지 않고, 몸도 닿지 않고, 그 닭의 `'spawn'` 몸짓으로 그려진다. 쏘아 깨뜨리는 알이나 지뢰는 지금 만들 수 없다. `hatch` 는 "늦게 나오는 졸개"로 쓴다.
+- **정면 방패.** `guard` 가 읽을 수 있는 앞은 `e.facing`(왼쪽 −1 · 오른쪽 1)뿐이고, 닭은 틱마다 `facing` 을 표적 쪽으로 돌린다(기절 · 빙결 중에는 그대로 멈춘다). 혼자 할 때 표적은 쏘는 밤손님 자신이라 "`by` 가 `facing` 쪽에 있으면 막는다"는 방패는 어디서 쏘든 막는다. 탄이 날아온 방향은 `guard` 에 오지 않는다. 뚫을 길은 기절 · 빙결로 세워 두고 돌아가는 것과, 막기를 거치지 않는 상태이상 피해뿐이다. 그러니 막는 때를 따로 둔다(전조 · 공격 중에만 막는다면 `e.anim` 으로 가른다). 위아래를 가리는 방패는 지금 만들 수 없다.
+- **닭의 기억.** `EnemyCtx` 에는 `mem` · `every` 가 없다. 닭마다의 숫자는 `e.data` 에 두고(닭의 것과 수식어의 것이 한 칸을 같이 쓰니 key 에 제 이름을 넣는다), 주기 효과는 `enemyEvery`(`src/content/_lib/clock.ts`)로 낸다. `PlayerCtx.every` 와 같이 처음 부를 때는 `false` 다.
 
 **확인**: 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다.
 
@@ -685,6 +877,7 @@ export default defineAffix({
 **놀라는 것**
 - 등록된 수식어는 전부 후보다. `minDepth`(판 전체에서 지나온 길목 수)로만 늦춘다.
 - 붙는 차례는 `hpMul` → `speedMul` → `damageMul` → `scaleMul` → `onSpawn`. `guard` 는 닭의 것 뒤에 붙은 순서대로 돈다.
+- 주기 효과(1초마다 둘레를 낫게 한다 같은 것)는 `onTick` 에서 `enemyEvery(e, ctx, '<수식어 id>', 초)` 로 낸다. 닭의 것과 같은 `e.data` 를 쓰니 key 에 수식어 id 를 넣는다.
 
 **확인**
 
@@ -693,6 +886,24 @@ const e = spawnTestEnemy(world, 'bangadak', 300, 0, { affixes: ['baebureun'] });
 expect(e.affixes).toEqual(['baebureun']);
 expect(e.maxHp).toBeCloseTo(40 * 1.6);
 expect(e.scale).toBeCloseTo(1.15);
+```
+
+`enemyEvery` 는 닭마다, key 마다 따로 돈다(`import { enemyEvery } from '@/content/_lib/clock'`).
+
+```ts
+const a = spawnTestEnemy(world, 'bangadak', 300, 0);
+const b = spawnTestEnemy(world, 'bangadak', -300, 0);
+const ectx = enemyCtx(world);
+let na = 0;
+let nb = 0;
+// 닭의 onTick 에서 쓰는 꼴: if (enemyEvery(e, ctx, 'peck', 1)) { … }
+runTicks(world, 125, {}, () => {
+  if (enemyEvery(a, ectx, 'peck', 1)) na++;
+  if (enemyEvery(b, ectx, 'peck', 0.5)) nb++;
+  return false;
+});
+expect(na).toBe(2);
+expect(nb).toBe(4);
 ```
 
 ### 3.11 우두머리
@@ -725,7 +936,8 @@ function* seeds(ctx: BossCtx): Script {
 }
 
 function* rush(ctx: BossCtx): Script {
-  yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16 });
+  // width 는 몸 지름(84) + speed / 30 이상으로 준다. 좁으면 몸(touch 12)이 한 틱 먼저 닿고, 그 뒤의 무적에 돌진(16)이 묻힌다
+  yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.7, speed: 600, dist: 520, damage: 16, width: 104 });
   yield 0.6;
 }
 
@@ -801,7 +1013,9 @@ export default defineBoss({
 
 **놀라는 것**
 - 등장 2.2초 동안은 맞지 않는다. 첫 단계에 `enter` 가 있으면 그것도 맞지 않는 채로 돈다. 기절은 0.35초로 줄고, 밀려나지 않는다. 기절·빙결이 무늬를 끊지도 않는다.
-- 한 방에 단계를 건너뛰지 못한다. 체력은 다음 경계(`until × 최대 체력`)에서 멈추고, 다음 틱에 단계가 바뀐다. 바뀔 때 돌던 무늬·울음·그 우두머리의 장판이 다 걷히고 `bossPhase` 연출이 난다. 그 뒤 `enter` 가 맞지 않는 채로 돌거나, 없으면 1초 멈춘다.
+- 한 방에 단계를 건너뛰지 못한다. 체력은 다음 경계(`until × 최대 체력`)에서 멈추고, 우두머리의 다음 틱에 단계가 바뀐다. 바뀔 때 돌던 무늬·울음·그 우두머리의 장판이 다 걷히고 `bossPhase` 연출이 난다. 그 뒤 `enter` 가 맞지 않는 채로 돌거나, 없으면 1초 멈춘다.
+- `enter` 는 단계가 바뀐 틱에는 아직 한 줄도 돌지 않는다(제너레이터는 다음 틱부터 돈다). 그래서 `bark` 같은 첫 줄의 일은 한 틱 뒤에 보인다.
+- `ctx.charge` 의 판정 폭은 `width / 2 + 4`(기본 `width` 는 몸 지름)이고, 몸이 움직이기 전 자리에서 본다. `touch` 가 있는 우두머리는 `width` 를 몸 지름 + `speed / 30` 이상으로 준다. 좁으면 몸이 한 틱 먼저 닿아 `touch` 만 들어가고 돌진의 `damage` 는 무적에 묻힌다(3.9). 전조의 선도 그 폭으로 그려진다.
 - 무늬는 재사용 · 거리 · 가중치로 고르고, 바로 앞의 무늬는 되도록 다시 고르지 않는다.
 - 무늬는 제너레이터다. `yield 초` 로 기다리고, `yield* ctx.charge(…)` · `ctx.leap` · `ctx.crow` · `ctx.patternAndWait` · `ctx.moveTo` 로 끝날 때까지 기다린다. `charge` 는 선 전조(0.35초 이상), `leap` 은 떨어질 자리 원(공중 0.45초 이상)을 알아서 깐다. `crow` 는 모으는 동안 최대 체력의 5%(`cut`)를 맞으면 끊기고, 끊기면 1.4초 비틀거린다.
 - `enter` 와 무늬는 끝나야 한다. 끝나지 않는 `enter` 는 우두머리를 영영 맞지 않게 둔다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다.
@@ -821,8 +1035,30 @@ expect(boss.hp).toBeCloseTo(boss.maxHp * 0.5);
 runTicks(world, 1);
 expect(boss.boss!.phase).toBe(1);
 expect(countFx(world, 'bossPhase')).toBe(1);
+// enter 는 다음 틱부터 돈다: 단계가 바뀐 틱에는 아직 대사가 없다
+expect(boss.boss!.bark).toBeNull();
+runTicks(world, 1);
+expect(boss.boss!.bark?.ko).toBe('어허, 예가 어디라고.');
 runTicks(world, 120);
 expect(world.enemies.filter((x) => x.defId === 'bangadak').length).toBe(3);
+```
+
+돌진이 몸보다 먼저 닿는지는 맞은 피해를 하나씩 적어 본다.
+
+```ts
+// 맞을 때마다 받은 피해를 그대로 적으려고 바늘방석의 단단해지기를 끈다
+player.stats.setMods('test', [{ stat: 'armor', mult: 0 }]);
+runTicks(world, 600, {}, () => !boss.boss!.invuln);
+const hits: number[] = [];
+let seen = 0;
+runTicks(world, 20 * 60, {}, () => {
+  if (player.damageTaken > seen) hits.push(Math.round(player.damageTaken - seen));
+  seen = player.damageTaken;
+  player.hp = player.maxHp;
+  return false;
+});
+expect(hits).toContain(16);
+expect(hits).not.toContain(12);
 ```
 
 ### 3.12 소품
@@ -941,7 +1177,23 @@ export default defineEvent({
 - `cost` 는 고르면 빠진다. 엽전이 모자라면 고를 수 없다. `hurt` 로는 쓰러지지 않는다.
 - `feathers` · `lore` · `fight` 는 무리 전체에 한 번, 나머지는 이 기기의 밤손님마다 든다. `lore` 는 카운터 `lore:<id>` 를 올린다.
 
-**확인**: 판을 만들고 첫 길목을 사건으로 바꿔 끼운다.
+- 고르기는 두 걸음이다. `run.eventChoose(i)` 가 결과를 굴려 들이고(`offer.resolved` · `after` · `gains` 에 남는다), `run.eventDone()` 이 읽고 넘어간다. `fight` 결과의 싸움은 `eventDone()` 뒤에 선다.
+- 확률(`chance`)은 판의 씨앗 · 경 · 길목 · 고른 말 번호로 굴린다. 같은 판에서 같은 말을 고르면 늘 같은 쪽이 나온다. 양쪽을 다 보려면 `rollOutcomes` 에 씨앗을 바꿔 넣는다(아래).
+
+**확인**: 판을 하나 세우고, 다음 길목을 사건으로 바꿔 들어간다(`openEventNode`). 판에는 사건을 골라 여는 문이 없어서, 나올 사건은 판이 고른다. 시험 전용 폴더에 사건을 하나만 두면 그것이 나온다.
+
+```ts
+const config: RunConfig = {
+  seed: 'guide',
+  mode: 'story',
+  depth: 0,
+  whims: [],
+  players: [{ slot: 0, name: '시험', charId: 'gosumdochi', local: true }],
+  metaMods: [[]],
+  perks: [[]],
+  unlocked: [],
+};
+```
 
 ```ts
 const run = Run.create(config, { seenStory: () => true });
@@ -949,12 +1201,8 @@ expect(run.phase).toBe('map');
 ```
 
 ```ts
-// 시험: 첫 길목을 사건으로 바꿔 끼운다 (등록된 사건이 돌탑 하나라 돌탑이 나온다)
-const node = run.choices()[0];
-node.kind = 'event';
-run.pickNode(node.id);
-const offer = run.offer;
-expect(offer?.kind === 'event' && offer.eventId).toBe('doltap');
+// 다음 길목 하나를 사건으로 바꿔 들어간다. 등록된 사건이 돌탑 하나라 돌탑이 나온다
+expect(openEventNode(run)).toBe('doltap');
 const p = run.world.players[0];
 p.hp = p.maxHp;
 // 엽전이 10닢 없으면 첫 말은 고를 수 없다
@@ -962,6 +1210,22 @@ expect(run.eventChoose(0)).toBe(false);
 expect(run.eventChoose(1)).toBe(true);
 expect(p.coins).toBe(15);
 expect(p.hp).toBe(p.maxHp - 12);
+const done = run.offer;
+expect(done?.kind === 'event' && done.gains).toEqual([
+  { type: 'coins', n: 15 },
+  { type: 'hurt', n: 12 },
+]);
+// 결과를 읽고 넘어간다. 결과에 fight 가 있었다면 여기서 싸움이 선다
+expect(run.eventDone()).toBe(true);
+expect(run.phase).toBe('map');
+```
+
+```ts
+const choice = Events.get('doltap').choices[0];
+// 판 안의 굴림은 판의 씨앗 · 경 · 길목 · 말 번호로 정해진다. 양쪽을 다 보려면 씨앗을 바꿔 가며 직접 굴린다
+const seen = new Set<string>();
+for (let s = 0; s < 40; s++) for (const o of rollOutcomes(choice.outcome, new Rng(s))) seen.add(o.type);
+expect([...seen].sort()).toEqual(['card', 'heal']);
 ```
 
 ### 3.15 이야기와 도감
@@ -1006,6 +1270,7 @@ expect(storyDue('act:2', () => false)).toBe('st.jangteo');
 ```ts
 const d = freshSave(0);
 d.counters['kill:bangadak'] = 30;
+// settle 의 둘째 값은 업적을 이룬 때로 적힐 시각(ms)이다. 시험에서는 아무 수나 준다
 expect(settle(d, 1).lore).toEqual(['lo.bangadak']);
 ```
 
@@ -1186,10 +1451,12 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 - [ ] 화면 글은 `{ ko: '…' }`, 길이 제한 안, 쓰지 않는 말 · 이모지 · 줄표 · 말줄임표 없음. `desc` 는 하는 일만, 수치는 `detail` 에.
 - [ ] `detail` 의 수와 코드의 수가 같다. 수는 스탯 적용 전, 초경 기준.
 - [ ] 닭의 공격마다 전조가 있다(`windup >= 0.35`, `script` 는 직접 깐 전조).
+- [ ] 돌진하는 닭은 `touch: 0`, `touch` 가 있는 우두머리의 `ctx.charge` 는 `width` ≥ 몸 지름 + `speed / 30`(3.9).
+- [ ] 재주가 제 재사용을 돌려받을 때 `ctx.refund(초, ctx.source.id)` 로 id 를 주었다.
 - [ ] 범위 피해의 반지름에 `ctx.stat('area')` 를 곱했다. `p.damage` 를 두 번 곱하지 않았다.
 - [ ] `Math.random` · `Date.now` 대신 `ctx.rng` · `ctx.time`. 탄의 `update` 는 `p.seed` 만.
 - [ ] 엔티티를 직접 고치지 않고 `ctx` 의 메서드를 불렀다.
 - [ ] 색은 `P` 에서, 더운 색은 닭 · 찬 색은 밤손님 · 치자색은 주울 것.
 - [ ] 도안 이름이 `docs/plan/motifs.md` 에 있다. 리그 · 소리 · 연출 이름이 없으면 그 사실을 알려 두었다.
-- [ ] `testkit` 으로 한 번 돌려 보았다(쏜다 · 맞는다 · 전조가 먼저 · 단계가 바뀐다).
+- [ ] `testkit` 으로 한 번 돌려 보았다(쏜다 · 맞는다 · 전조가 먼저 · 단계가 바뀐다). 시험 전용 정의는 `tests/content/_<이름>/` 에 두었다(2.1).
 - [ ] `npm run typecheck` · `npm test` · `npm run build` 가 통과한다.
