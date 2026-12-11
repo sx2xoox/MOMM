@@ -14,7 +14,8 @@
 import type { World } from '@/sim';
 import { pilotStep, Run } from '@/sim/run';
 import type { RunFlow, RunHooks } from '@/sim/run';
-import type { NetAllySpawn, NetAllyState, NetHit } from '@/sim/net';
+import type { NetAllyData, NetAllySpawn, NetAllyState, NetHit } from '@/sim/net';
+import { allyRigData } from '@/sim/net';
 import type { RunConfig } from '@/sim/types';
 import type { NetData, Transport } from './transport';
 import {
@@ -129,6 +130,10 @@ abstract class CoopPeer {
   private pingId = 0;
   /** 이 기기가 부른 아군 (다른 기기에 알린 것) */
   private readonly ownAllies = new Set<number>();
+  /** 아군 번호 → 마지막으로 보낸 그림의 data 몫 */
+  private readonly sentData = new Map<number, string>();
+  /** 이번 틱의 편지에 실은 아군 일 (보낸 뒤 commitAllies 가 알린 것으로 친다) */
+  private readonly staged: { spawned: number[]; data: Array<[number, string]>; gone: number[] } = { spawned: [], data: [], gone: [] };
 
   constructor(o: CoopOptions, guest: boolean) {
     this.transport = o.transport;
@@ -161,6 +166,7 @@ abstract class CoopPeer {
     if (this.gate.enter(this.fightKey())) {
       this.beat = 0;
       this.ownAllies.clear();
+      this.sentData.clear();
       for (const a of this.actors.values()) a.reset();
       this.fightChanged();
     }
@@ -196,6 +202,7 @@ abstract class CoopPeer {
     this.stats.framesOut++;
     this.stats.bytesOut += data.byteLength;
     this.transport.send(data);
+    this.commitAllies();
     w.outbox.clear();
   }
 
@@ -313,32 +320,59 @@ abstract class CoopPeer {
     this.lastRefill = now;
   }
 
-  /** 이 기기가 부른 아군의 등장 · 상태 · 물러남 */
+  /**
+   * 이 기기가 부른 아군의 등장 · 상태 · 그림의 data 몫 · 물러남. 실은 것은 staged 에 적어 두고,
+   * 편지를 실제로 보낸 뒤(commitAllies)에야 알린 것으로 친다 (한도에 걸려 못 보낸 틱의 등장이 사라지지 않게)
+   */
   private allyBody(body: FrameBody): void {
     const w = this.world;
     const spawns: NetAllySpawn[] = [];
     const states: NetAllyState[] = [];
+    const data: NetAllyData[] = [];
+    const staged = this.staged;
+    staged.spawned.length = 0;
+    staged.data.length = 0;
+    staged.gone.length = 0;
     const alive = new Set<number>();
     const stateDue = this.beat % PLAYER_EVERY === 0;
     for (const a of w.allies) {
       if (!a.auth || a.dead) continue;
       alive.add(a.id);
-      if (!this.ownAllies.has(a.id)) {
-        this.ownAllies.add(a.id);
+      const fresh = !this.ownAllies.has(a.id);
+      if (fresh) {
+        staged.spawned.push(a.id);
         spawns.push({ id: a.id, defId: a.defId, ownerId: a.ownerId, x: a.x, y: a.y, life: a.life, hp: a.hp });
       } else if (stateDue) {
         states.push({ id: a.id, x: a.x, y: a.y, facing: a.facing, anim: a.anim, hp: a.hp });
       }
+      if (!fresh && !stateDue) continue;
+      // 그림이 읽는 몫 (연의 줄 길이 · 쫓는 닭): 설 때와 바뀔 때만
+      const d = allyRigData(a.data);
+      if (d === null) continue;
+      const sig = JSON.stringify(d);
+      if (!fresh && this.sentData.get(a.id) === sig) continue;
+      data.push({ id: a.id, data: d });
+      staged.data.push([a.id, sig]);
     }
-    const gone: number[] = [];
-    for (const id of this.ownAllies) {
-      if (alive.has(id)) continue;
-      gone.push(id);
-      this.ownAllies.delete(id);
-    }
+    for (const id of this.ownAllies) if (!alive.has(id)) staged.gone.push(id);
     if (spawns.length > 0) body.allySpawns = spawns;
     if (states.length > 0) body.allyStates = states;
-    if (gone.length > 0) body.allyGone = gone;
+    if (staged.gone.length > 0) body.allyGone = staged.gone.slice();
+    if (data.length > 0) body.allyData = data;
+  }
+
+  /** 편지를 보냈다: 실은 아군의 등장 · data 몫 · 물러남을 알린 것으로 친다 */
+  private commitAllies(): void {
+    const staged = this.staged;
+    for (const id of staged.spawned) this.ownAllies.add(id);
+    for (const [id, sig] of staged.data) this.sentData.set(id, sig);
+    for (const id of staged.gone) {
+      this.ownAllies.delete(id);
+      this.sentData.delete(id);
+    }
+    staged.spawned.length = 0;
+    staged.data.length = 0;
+    staged.gone.length = 0;
   }
 
   /** 이 기기 밤손님의 상태 (PLAYER_EVERY 틱마다) */

@@ -168,7 +168,7 @@ export class RemoteActor {
   push(f: Frame): void {
     this.playout.heard(f.tick);
     if (f.players) for (const s of f.players) if (s.slot === this.slot) this.track.push(f.tick, s);
-    if (f.shots || f.zones || f.fx || f.allySpawns || f.allyStates || f.allyGone) {
+    if (f.shots || f.zones || f.fx || f.allySpawns || f.allyStates || f.allyGone || f.allyData) {
       this.queue.push(f);
       if (this.queue.length > QUEUE_CAP) this.queue.shift();
     }
@@ -191,6 +191,7 @@ export class RemoteActor {
           this.allies.add(n.id);
         }
       if (f.allyStates) for (const s of f.allyStates) w.applyAllyState(s);
+      if (f.allyData) for (const n of f.allyData) w.applyAllyData(n);
       if (f.allyGone)
         for (const id of f.allyGone) {
           w.removeAllyById(id);

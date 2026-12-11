@@ -1667,8 +1667,8 @@ export function createBossBar(): BossBarView {
     const tp = textOf(titleC, env, s.title, st);
     // 호칭은 이름 뒤에 그린다: 받침이 이름의 먹 테두리에 걸쳐도 묻히지 않는다 (geo 가 글자끼리는 닿지 않게 띄웠다).
     // 낮은 칸에서는 이름 오른쪽에 붙여 쓴다
-    const tx = G.titleInline ? G.nameX + sp.w / dpr + 0.6 * G.titleSize : G.nameX + 0.6 * G.s;
-    const y = q >= 1 ? G.titleY : G.titleY + (1 - q) * 2 * G.s;
+    const tx = G.titleInline ? G.nameX + sp.w / dpr + 0.6 * G.titleSize : G.nameX + 0.6 * G.u;
+    const y = q >= 1 ? G.titleY : G.titleY + (1 - q) * 2 * G.u;
     g.globalAlpha = q;
     g.drawImage(tp.img, snap(tx - tp.ox / dpr, dpr), snap(y - tp.oy / dpr, dpr), tp.img.width / dpr, tp.img.height / dpr);
     g.globalAlpha = 1;
@@ -1744,7 +1744,8 @@ export function createBossBar(): BossBarView {
       g.translate(-G.x, -G.y);
     }
     // 움찔함은 기기 픽셀 단위로 (반 픽셀 옮기면 구운 그림이 다시 걸러져 흐려지고 나눠 찍은 이음매가 보인다)
-    g.translate(Math.round(model.jx * gs * jk * env.dpr) / env.dpr, Math.round(model.jy * gs * jk * env.dpr) / env.dpr);
+    // 움찔하는 폭은 자리 단위(u)로 잰다: 획이 굵어졌다고 종이가 더 크게 흔들리지는 않는다
+    g.translate(Math.round(model.jx * G.u * jk * env.dpr) / env.dpr, Math.round(model.jy * G.u * jk * env.dpr) / env.dpr);
     if (!burnedOut) {
       if (dying) {
         g.save();
