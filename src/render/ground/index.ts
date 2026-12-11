@@ -11,13 +11,14 @@ import { P } from '../palette';
 import { paintAlley } from './alley';
 import { GROUND_BORDER, type Ambient, type GroundPainter, type GroundPlan, type Rect, type StampList } from './common';
 import { decalReach, drawDecal } from './decals';
+import { ArenaDress } from './dress';
 import { paintGrove } from './grove';
 import { paintHatchery } from './hatchery';
 import { paintSunroot } from './sunroot';
 import { paintYard } from './yard';
 
 export type { Ambient, GroundPainter, GroundPlan, StaticLight } from './common';
-export { BOSS_DRESS, DRESS_MAX_ALPHA, dressOf, type DressPainter } from './dress';
+export { ArenaDress, BOSS_DRESS, DRESS_MAX_ALPHA, dressOf, type DressPainter } from './dress';
 
 export const GROUNDS: Record<string, GroundPainter> = {
   yard: paintYard,
@@ -75,19 +76,45 @@ export class GroundCache {
   private totalH = 0;
   private arenaW = 0;
   private arenaH = 0;
-  plan: GroundPlan | null = null;
+  private _plan: GroundPlan | null = null;
   /** 우두머리 싸움터의 차림(ground/dress). 다시 구울 때도 바닥 위에 그대로 찍는다 */
   private dressing: StampList | null = null;
+  /** 굽기를 부탁받은 바닥. 굽기는 처음 그릴 때(또는 자국을 찍을 때) 한다: 싸움 첫 장면에 차림이 오면 한 번만 굽게 */
+  private want: { name: string; arena: Arena; ambient: Ambient; pixelScale: number } | null = null;
+  private stale = false;
   /** 마지막으로 굽는 데 걸린 시간(ms) */
   bakeMs = 0;
 
-  /** 바닥을 새로 굽는다. pixelScale = 지금 화면의 기기 픽셀 / 월드 단위 */
+  /** 구운 바닥의 계획(빛 · 안개). 아직 굽지 않았으면 지금 굽는다 */
+  get plan(): GroundPlan | null {
+    this.ensure();
+    return this._plan;
+  }
+
+  /** 바닥을 새로 굽게 한다(처음 쓸 때 굽는다). pixelScale = 지금 화면의 기기 픽셀 / 월드 단위 */
   build(name: string, arena: Arena, ambient: Ambient, pixelScale: number): void {
+    this.want = { name, arena, ambient, pixelScale };
+    this.stale = true;
+  }
+
+  /** 우두머리 차림이 바닥을 바꾸면 그 화가, 아니면 이름의 화가 */
+  private painterFor(name: string): GroundPainter {
+    const d = this.dressing;
+    if (d instanceof ArenaDress && d.base === name) return d.ground;
+    return GROUNDS[name] ?? GROUNDS.yard!;
+  }
+
+  private ensure(): void {
+    if (this.stale && this.want) this.bake();
+  }
+
+  private bake(): void {
+    const { name, arena, ambient, pixelScale } = this.want!;
+    this.stale = false;
     const t0 = performance.now();
     this.dispose();
-    const painter = GROUNDS[name] ?? GROUNDS.yard!;
-    const plan = painter(arena, ambient);
-    this.plan = plan;
+    const plan = this.painterFor(name)(arena, ambient);
+    this._plan = plan;
     this.arenaW = arena.w;
     this.arenaH = arena.h;
     const W = arena.w + GROUND_BORDER * 2;
@@ -129,7 +156,8 @@ export class GroundCache {
 
   /** 보이는 타일만 그린다. g 의 변환은 기기 픽셀 그대로(단위행렬)여야 한다 */
   draw(g: CanvasRenderingContext2D, cam: Camera, canvasW: number, canvasH: number): void {
-    const plan = this.plan;
+    this.ensure();
+    const plan = this._plan;
     g.fillStyle = plan ? plan.outer : P.nightDeep;
     if (!plan) {
       g.fillRect(0, 0, canvasW, canvasH);
@@ -170,7 +198,8 @@ export class GroundCache {
 
   /** 자국을 바닥에 찍는다. 싸움터 바닥 안쪽에만 남는다 */
   decal(x: number, y: number, kind: DecalKind, opts?: DecalOpts): void {
-    if (!this.plan) return;
+    this.ensure();
+    if (!this._plan) return;
     const reach = decalReach(kind, opts);
     const hw = this.arenaW / 2;
     const hh = this.arenaH / 2;
@@ -201,11 +230,14 @@ export class GroundCache {
 
   /**
    * 우두머리 싸움터의 차림을 깐다(null 이면 다음 굽기부터 뺀다). 이미 구운 타일 위에 바로 찍고, 다시 구울 때도 찍는다.
-   * 싸움터 안쪽에만 남는다
+   * 차림이 바닥 화가를 바꾸면(ArenaDress.ground) 그 화가로 다시 굽는다(다음에 그릴 때 한 번). 싸움터 안쪽에만 남는다
    */
   dress(list: StampList | null): void {
+    const name = this.want?.name ?? '';
+    const before = this.want ? this.painterFor(name) : null;
     this.dressing = list;
-    if (!list) return;
+    if (this.want && this.painterFor(name) !== before) this.stale = true;
+    if (!list || this.stale) return;
     for (const ch of this.chunks) this.paintDress(ch, list);
   }
 
@@ -230,6 +262,7 @@ export class GroundCache {
 
   /** 구운 바닥의 배율과 타일 수 (진단용) */
   info(): { scale: number; chunks: number; pixels: number } {
+    this.ensure();
     return { scale: this.bs, chunks: this.chunks.length, pixels: this.totalW * this.totalH };
   }
 
@@ -239,6 +272,6 @@ export class GroundCache {
       c.canvas.height = 0;
     }
     this.chunks.length = 0;
-    this.plan = null;
+    this._plan = null;
   }
 }

@@ -14,6 +14,7 @@ import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, whim
 import type { WhimGroup } from '../../logic/depart';
 import { meta } from '../../meta';
 import { departMode } from '../../state';
+import './Depart.css';
 
 const MODES = ['story', 'endless', 'daily'] as const;
 

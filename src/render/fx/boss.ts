@@ -5,9 +5,9 @@
  */
 import { TAU } from '@/core/math';
 import type { Color } from '../look';
-import { P } from '../palette';
+import { mix, P } from '../palette';
 import type { BurstSpec } from '../particles';
-import { clamp, DUST, embers, feathers } from './_kit';
+import { clamp, DUST, embers, feathers, puff } from './_kit';
 import { defineFx, type FxApi } from './registry';
 
 const PLUMES: readonly Color[] = [P.henBlack, P.henRust, P.comb, P.henCream];
@@ -21,13 +21,15 @@ const SHELL_BITS: BurstSpec = { speed: [60, 200], up: [100, 250], z: [10, 40], s
 
 /** 쓰러지는 연출이 아무리 길어도 이 안에 끝난다(엔진의 DEATH_MAX 8초 + 여유) */
 const REMAINS_WATCH = 10;
+/** 식은 국물: 더운 빛이 빠진 어두운 잿빛 (남는 자국은 살아 있는 불로 읽히면 안 된다) */
+const COLD_BROTH: Color = mix(P.ashDark, P.ink, 0.55);
 
 /**
  * 남는 자국: 엔진이 쓰러진 몸을 걷는 순간 그 자리에 바닥 자국을 남긴다(몸이 사라진 뒤에도 무엇이 쓰러졌는지 보이게).
  * 몸은 그 전에 땅에 가라앉는다(콘텐츠의 sinkAway). 어미는 쓰러지지 않고 도로 앉으므로 자국 대신, 앉은 자리에
  * 날개 밑의 빛이 한 번 천천히 번졌다 사그라들고 솜털 몇 올이 내려앉는다(몸이 툭 꺼지는 것이 빛에 묻힌다)
  */
-function remains(fx: FxApi, bossId: string, x: number, y: number, R: number, facing: number, body: Color, wing: Color, egg: boolean): void {
+function remains(fx: FxApi, bossId: string, x: number, y: number, R: number, rad: number, facing: number, body: Color, wing: Color, egg: boolean): void {
   const spot = (n: number, kind: 'feather' | 'shell' | 'ash', color: Color, spread: number, size: [number, number]): void => {
     for (let i = 0; i < n; i++) {
       const a = fx.rng.angle();
@@ -45,11 +47,22 @@ function remains(fx: FxApi, bossId: string, x: number, y: number, R: number, fac
       fx.decal(x, y, 'ash', { size: R * 0.75 });
       spot(4, 'ash', P.ashDark, 0.8, [R * 0.15, R * 0.3]);
       return;
-    case 'gamasot':
+    case 'gamasot': {
+      // 솥이 잠기면 쏟은 국물도 식었다. 기울 때 몸 옆(몸 가장자리 + 40, 콘텐츠의 cool)에 쏟은 감빛 국물을
+      // 식은 국물 웅덩이와 그을음으로 덮고 재를 흩는다 — 더운 빛이 남으면 아직 끓는 자리로 읽힌다. 마지막 김이 한 번 오른다
+      const sx = x + facing * (rad + 40);
+      const sy = y + 18;
       fx.decal(x, y, 'scorch', { size: R * 0.7 });
-      fx.decal(x + facing * R * 0.6, y + 6, 'puddle', { size: R * 0.55, color: P.batter });
-      spot(3, 'ash', P.ash, 0.5, [R * 0.12, R * 0.2]);
+      fx.decal((x + sx) * 0.5 + facing * 12, sy - 4, 'puddle', { size: rad + 34, color: COLD_BROTH });
+      fx.decal(sx, sy, 'scorch', { size: 42 });
+      for (let i = 0; i < 5; i++) {
+        const a = fx.rng.angle();
+        const d = (rad + 20) * Math.sqrt(fx.rng.next());
+        fx.decal(sx - facing * rad * 0.4 + Math.cos(a) * d, sy + Math.sin(a) * d * 0.5, 'ash', { size: fx.rng.range(R * 0.14, R * 0.24), color: P.ash });
+      }
+      puff(fx, sx, sy - 8, fx.count(6, 3), 1.8, P.ash);
       return;
+    }
     case 'dalgyalgwisin':
       spot(5, 'shell', P.henWhite, 0.6, [R * 0.12, R * 0.22]);
       return;
@@ -169,6 +182,7 @@ defineFx(
       let lx = x;
       let ly = y;
       let facing = 1;
+      let rad = e ? e.radius : R * 0.6;
       let body: Color = plume;
       let wing: Color = wingC;
       fx.run(REMAINS_WATCH, (_t, _dt, f) => {
@@ -177,11 +191,12 @@ defineFx(
           lx = o.x;
           ly = o.y;
           facing = o.facing;
+          rad = o.radius;
           body = o.def.look.palette.body;
           wing = o.def.look.palette.wing ?? body;
           return true;
         }
-        remains(f, bossId, lx, ly, R, facing, body, wing, egg !== null);
+        remains(f, bossId, lx, ly, R, rad, facing, body, wing, egg !== null);
         return false;
       });
     }

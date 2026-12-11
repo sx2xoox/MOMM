@@ -192,7 +192,6 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     playerGlow = lightOf(biome.ambient.light);
     light.setAmbient(biome.ambient);
     ground.build(biome.ground, arena, biome.ambient, camera.bakeScale);
-    stats.groundBakeMs = ground.bakeMs;
     camera.setBounds(arena.w, arena.h);
   }
 
@@ -203,7 +202,9 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     space: 'screen',
     draw(c, _world, cam) {
       c.setTransform(1, 0, 0, 1, 0, 0);
+      // 바닥은 처음 그릴 때 굽는다(차림이 오면 한 번만): 굽는 데 든 시간도 여기서 읽는다
       ground.draw(c, cam, sh.canvasW, sh.canvasH);
+      stats.groundBakeMs = ground.bakeMs;
     },
   };
 

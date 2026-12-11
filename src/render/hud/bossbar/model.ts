@@ -6,6 +6,8 @@
  *    타는 도중에 또 맞으면 처음부터 다시 타지 않고 같은 불길이 이어서 먹는다.
  *    잃은 자리는 잠깐 검게 남는다(ghost) — 얼마나 크게 맞았는지가 보이게. 그다음 재가 되어 날린다.
  *  - 늘면 붓이 다시 긋는다(PAINT). 앞은 젖은 먹, 지나간 자리는 천천히 마른다.
+ *    접힌 동안(무적) 돌아온 몫은 접힌 아래에서 긋지 않고 모아 두었다가, 다 펴지고 한 박자 뒤에
+ *    접히기 전의 끝에서 새 끝까지 긋는다(EV_REFILL). 몇 % 만 돌아와도 붓질이 보이게 HELD_MIN 넘게 긋는다.
  * 그 밖의 연출(등장, 단계 전환, 무적의 접힘, 울음 빛, 대사, 쓰러짐)의 박자도 여기서 잰다.
  * 길이 단위: 획 전체 = 1. 흔들림은 설계 단위(s, 그리는 쪽이 픽셀로 바꾼다).
  */
@@ -29,6 +31,8 @@ export const EV_TICK = 5;
 export const EV_SEAL_FALL = 7;
 /** 울음을 터뜨렸다 (새벽빛이 부적을 한 번 훑고 지나간다) */
 export const EV_FLARE = 8;
+/** 접힌 동안 돌아온 몫을 편 뒤에 긋기 시작한다 (a = 붓이 내려앉는 자리, b = 새 끝) */
+export const EV_REFILL = 9;
 
 /** 단계 눈금은 넷까지 (一 二 三 亖) */
 export const MAX_TICKS = 4;
@@ -70,6 +74,11 @@ export const TIMING = {
   FLARE: 0.6,
   FOLD_IN: 0.22,
   FOLD_OUT: 0.2,
+  /** 다 펴진 뒤 모아 둔 회복을 긋기까지 (펴진 획의 옛 끝이 먼저 읽히게) */
+  HELD_BEAT: 0.1,
+  /** 모아 둔 회복을 긋는 시간: 아무리 적어도 HELD_MIN, 많아도 등장 붓질(PAINT_DUR)만큼 */
+  HELD_MIN: 0.55,
+  HELD_MAX: 0.9,
   CROW_FADE: 0.28,
   BARK_IN: 0.18,
   BARK_OUT: 0.42,
@@ -184,6 +193,10 @@ export class BarModel {
   burnAt = -9;
   /** 조금 돌아온 것을 모아 두었다 (붓을 아직 들지 않았다) */
   healPending = false;
+  /** 접힌 동안 돌아온 것을 모아 두었다 (펴진 뒤에 긋는다) */
+  healHeld = false;
+  /** 다 펴진 채로 흐른 시간 (접혀 있으면 0) */
+  openT = 9;
   readonly sweeps: Sweep[] = [
     { on: false, from: 0, to: 0, at: 0, dur: 1 },
     { on: false, from: 0, to: 0, at: 0, dur: 1 },
@@ -274,6 +287,8 @@ export class BarModel {
     this.endT = 9;
     this.burnAt = -9;
     this.healPending = false;
+    this.healHeld = false;
+    this.openT = 9;
     for (const sw of this.sweeps) sw.on = false;
     for (const g of this.ghosts) g.on = false;
     this.active = -1;
@@ -383,9 +398,12 @@ export class BarModel {
   }
 
   private damage(hp: number): void {
-    const amount = this.target - hp;
+    // 모아 둔 회복은 아직 보인 적이 없다: 얼마나 맞았는지는 보이는 끝에서 잰다
+    const amount = (this.healHeld ? Math.min(this.target, this.vis) : this.target) - hp;
     this.target = hp;
     this.healPending = false;
+    // 보이는 끝보다 덜 남았으면 모아 둔 회복은 없던 일이다 (그대로 타 들어간다)
+    if (this.healHeld && hp < this.vis - EPS) this.healHeld = false;
     if (this.mode === MODE_PAINT) {
       if (hp >= this.vis) {
         // 붓이 아직 거기까지 가지 않았다: 지금 자리에서 지금 빠르기로 이어 가다 덜 긋고 멈춘다
@@ -437,6 +455,12 @@ export class BarModel {
     // 막 탔는데 아주 조금 돌아왔다: 붓을 들지 않고 모아 둔다 (MERGE 가 지나거나 더 모이면 긋는다)
     if (this.mode !== MODE_PAINT && gap < HEAL_DEADBAND && this.clock - this.burnAt < TIMING.MERGE) {
       this.healPending = true;
+      return;
+    }
+    // 접혀 있다: 접힌 아래에서 그으면 아무도 못 본다. 모아 두었다가 펴진 뒤에 긋는다
+    if (this.fold > 0) {
+      this.healPending = false;
+      this.healHeld = true;
       return;
     }
     if (this.active >= 0) {
@@ -623,6 +647,20 @@ export class BarModel {
     const foldWant = wantRaw && (this.fold > 0 || this.mode !== MODE_PAINT) ? 1 : 0;
     if (foldWant > this.fold) this.fold = Math.min(1, this.fold + dt / T.FOLD_IN);
     else if (foldWant < this.fold) this.fold = Math.max(0, this.fold - dt / T.FOLD_OUT);
+    this.openT = this.fold > 0 ? 0 : this.openT + dt;
+    // 접힌 동안 돌아온 몫: 다 펴지고 한 박자 뒤, 접히기 전의 끝에서 새 끝까지 붓이 긋는다
+    if (this.healHeld && this.fold <= 0 && this.openT >= T.HELD_BEAT && this.deathT < 0) {
+      this.healHeld = false;
+      const gap = this.target - this.vis;
+      if (gap > EPS) {
+        if (this.active >= 0) {
+          this.ghosts[this.active]!.track = false;
+          this.active = -1;
+        }
+        this.push(EV_REFILL, this.vis, this.target);
+        this.startPaint(this.vis, this.target, Math.min(T.HELD_MAX, Math.max(T.HELD_MIN, 0.3 + gap * 1.1)));
+      }
+    }
 
     // ── 울음 ──
     const crowOn = s.crow !== null && this.deathT < 0;

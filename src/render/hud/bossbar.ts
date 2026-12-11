@@ -9,6 +9,8 @@
  *    깃털은 깃이 되어 떠오르고, 금가루는 금박으로 벗겨지고, 그림자는 김이 되어 위로 흩어진다.
  *  - 차오를 때(등장, 회복): 붓이 왼쪽에서 오른쪽으로 긋는다. 붓머리는 먹이 앞자락에 몰린 물방울 꼴, 젖은 먹이 종이로 번지고,
  *    붓끝 앞으로 먹이 튀어 떨어진다. 지나간 자리는 천천히 말라 마른 붓 결이 드러난다.
+ *    접힌 동안(무적) 돌아온 몫은 접힌 아래에서 긋지 않는다: 다 펴지고 한 박자 뒤에 접히기 전의 끝에서 새 끝까지 긋고,
+ *    붓을 대자마자 방울 둘이 새 끝 쪽으로 튄다 (몇 % 만 돌아와도 보이게).
  *  - 등장: 종이가 가운데서 펴지고(0.35초), 이름이 쓰이고, 획이 그어지고(0.9초), 인장이 쿵 찍힌다(sfx 'ui_stamp').
  *  - 단계 경계: 획에 가는 틈, 그 발치와 종이 아랫자락에 걸쳐 찍은 작은 인장(一 二 三). 넘기면 인장이 튀어 오르며 갈라지고,
  *    종이가 한 번 하얗게 번쩍인 뒤 남은 획을 붓이 조금 더 짙게 덧칠한다.
@@ -47,6 +49,7 @@ import {
   EV_FLARE,
   EV_HIT,
   EV_PHASE,
+  EV_REFILL,
   EV_SEAL_FALL,
   EV_STAMP,
   EV_TICK,
@@ -740,6 +743,9 @@ export function createBossBar(): BossBarView {
           }
           for (let i = 0; i < 10; i++) parts.add(K.ASH, G.sealX, G.sealY, dice.range(-70, 70) * s, -dice.range(20, 90) * s, dice.range(0.8, 1.3), dice.range(1.2, 2.2) * s, C.SEAL, dice.range(0, 6.3), dice.range(-9, 9), dice.range(0, 6.3));
         }
+      } else if (k === EV_REFILL) {
+        // 접힌 동안 돌아온 몫을 편 뒤에 긋기 시작했다: 붓을 대자마자 방울 둘이 새 끝 쪽으로 튄다 (몇 % 만 돌아와도 눈에 걸리게)
+        dropAcc = Math.max(dropAcc, 2.5);
       } else if (k === EV_FLARE) {
         // 울음을 터뜨렸다: 종이 위아래 가장자리에서 새벽빛 불티가 튄다
         const n = env.reduceFlash ? 8 : 20;

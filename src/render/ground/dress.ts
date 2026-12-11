@@ -1,6 +1,8 @@
 /**
  * 우두머리 싸움터의 바닥 차림. 오경의 우두머리 넷(계룡 · 가짜봉황 · 첫닭 · 어미)은 같은 바닥(sunroot)을 나눠 쓴다.
- * 그래서 우두머리마다 그 닭이 살던 자리의 자국을 바닥에 조용히 더 깐다.
+ * 그래서 우두머리마다 두 가지를 한다.
+ *  1. 바닥을 그 우두머리의 것으로 다시 굽는다: 금의 꼴과 빛, 가운데 위 밑동, 벽에 얹힌 것(arena5.ts, ArenaDress.ground).
+ *  2. 그 닭이 살던 자리의 자국을 바닥에 조용히 더 깐다(아래).
  *  - 계룡: 벗겨진 비늘 무더기, 세 줄로 긁힌 발톱 자국
  *  - 가짜봉황: 바람에 밀린 재 둔덕, 타다 만 깃
  *  - 첫닭: 바닥에 넘어진 횃대, 흩어진 짚
@@ -12,10 +14,34 @@
 import { Rng } from '@/core/rng';
 import type { Arena } from '@/sim/types';
 import { mix, P } from '../palette';
-import { arenaRects, cutBlob, fillCut, inkStroke, scatter, StampList, wander, type G2, type Rect } from './common';
+import { ARENA5 } from './arena5';
+import { arenaRects, cutBlob, fillCut, inkStroke, scatter, StampList, wander, type G2, type GroundPainter, type Rect } from './common';
+import { sunrootWith } from './sunroot';
 
-/** 싸움터 하나의 차림을 조각 목록으로 */
-export type DressPainter = (arena: Arena) => StampList;
+/**
+ * 차림 한 벌: 바닥에 더 찍는 자국(이 목록)과, 바닥 base 를 대신해 구울 화가(ground).
+ * 지금 바닥이 base 가 아니면 ground 는 쓰지 않고 자국만 찍는다
+ */
+export class ArenaDress extends StampList {
+  constructor(
+    readonly base: string,
+    readonly ground: GroundPainter,
+  ) {
+    super();
+  }
+}
+
+/** 싸움터 하나의 차림 */
+export type DressPainter = (arena: Arena) => ArenaDress;
+
+/** 우두머리별 오경 바닥 (화가는 한 번만 만든다) */
+const GROUND5: Readonly<Record<string, GroundPainter>> = Object.freeze(
+  Object.fromEntries(Object.entries(ARENA5).map(([id, style]) => [id, sunrootWith(style)])),
+);
+
+function dressFor(id: string): ArenaDress {
+  return new ArenaDress('sunroot', GROUND5[id]!);
+}
 
 /** 차림이 쓰는 가장 짙은 몫 */
 export const DRESS_MAX_ALPHA = 0.7;
@@ -69,7 +95,7 @@ function scalePath(g: G2, x: number, y: number, r: number, a: number): void {
 const gyeryong: DressPainter = (arena) => {
   const rng = seeded(arena, 0x6e7e1700);
   const area = inner(arena);
-  const list = new StampList();
+  const list = dressFor('gyeryong');
   // 벗겨진 비늘 무더기
   scatter(rng, area, 250, 0.6, (x, y) => {
     const n = 6 + Math.floor(rng.range(0, 7));
@@ -150,7 +176,7 @@ function plumePts(x: number, y: number, a: number, len: number, w: number, notch
 const gajjabonghwang: DressPainter = (arena) => {
   const rng = seeded(arena, 0x0a5bea70);
   const area = inner(arena);
-  const list = new StampList();
+  const list = dressFor('gajjabonghwang');
   // 재 둔덕: 한 바람에 밀린 듯 결이 같은 쪽으로 눕는다
   const wind = rng.angle();
   scatter(rng, area, 300, 0.6, (x, y) => {
@@ -213,7 +239,7 @@ function addStraw(list: StampList, rng: Rng, x: number, y: number, n: number, le
 const cheotdak: DressPainter = (arena) => {
   const rng = seeded(arena, 0xc4e07dac);
   const area = inner(arena);
-  const list = new StampList();
+  const list = dressFor('cheotdak');
   // 넘어진 횃대: 아래쪽 1/3 에 비스듬히 누운 긴 나무 하나와, 부러져 나간 짧은 토막
   const beams: Array<[number, number, number, number, number]> = [];
   const span = area.x1 - area.x0;
@@ -257,7 +283,7 @@ const cheotdak: DressPainter = (arena) => {
 const eomi: DressPainter = (arena) => {
   const rng = seeded(arena, 0xe0313e57);
   const area = inner(arena);
-  const list = new StampList();
+  const list = dressFor('eomi');
   // 둥지에서 흘러나온 짚 다발: 굽은 짚이 뭉쳐 있다
   scatter(rng, area, 260, 0.6, (x, y) => {
     const n = 10 + Math.floor(rng.range(0, 9));
