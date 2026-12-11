@@ -35,7 +35,7 @@ def('hwal', '살을 메긴 뿔활', ['살을 메겼다', '당겼다'], (g, v, ti
     const P = k.P;
     k.cord(g, [7, -25, pull, 0, 7, 25], 1.3, P.paperLit, false);
     k.put(g, [k.part(k.ribbon([9, -27, 3, -23, -9, -14, -11.5, 0, -9, 14, 3, 23, 9, 27], 5, 5, { profile: 'swell', wobble: 0.1 }), P.henBrown, 0)]);
-    k.put(g, [k.part(k.box(-11, 0, 6.4, 10, 0, 2.5), P.cinnabar, 0)], k.w * 0.85);
+    k.put(g, [k.part(k.box(-11, 0, 6.4, 10, 0, 2.5), P.indigoLit, 0)], k.w * 0.85);
     // 화살
     k.put(g, [
       k.part(k.feather(pull, 0, 9, 6, -0.45, 0), c, 0),
@@ -84,7 +84,7 @@ def('buchae', '살을 편 쥘부채', ['폈다', '칼바람', '접었다'], (g, 
   if (v === 2) {
     k.at(g, 0, 0, 0.6, 1, (q) => {
       q.put(g, [q.part(q.box(0, -2, 8.5, 44, 0, 2), P.ochre, 0.8), q.part(q.box(0, -17, 8.5, 9, 0, 1), c, 0), q.part(q.disc(0, 17, 2.6), P.gardenia, 0)]);
-      q.cord(g, [0, 20, -3, 26], 1.5, P.cinnabar, false);
+      q.cord(g, [0, 20, -3, 26], 1.5, P.indigoLit, false);
     });
     return;
   }
@@ -121,7 +121,7 @@ def('bangul', '자루에 달린 방울 다발', ['방울 다발', '울린다', '
   };
   if (v === 2) {
     k.put(g, [k.part(k.ribbon([3, -20, 14, -22, 22, -15], 4.4, 2.2, { wobble: 0.3, profile: 'even' }), c, 0), k.part(k.ribbon([-3, -20, -13, -24, -20, -19], 4.4, 2.2, { wobble: 0.3, profile: 'even' }), c, 0)], k.w * 0.85);
-    k.put(g, [k.part(k.annulus(0, -19, 5.5, 2.6), P.cinnabar, 0)], k.w * 0.85);
+    k.put(g, [k.part(k.annulus(0, -19, 5.5, 2.6), P.indigoLit, 0)], k.w * 0.85);
     bell(0, 3, 18.5);
     return;
   }
@@ -135,7 +135,7 @@ def('yeopjeon', '끈에 꿴 엽전 꾸러미', ['한 줄', '흩어진다', '한 
   const P = k.P;
   const c = tint ?? P.gardenia;
   if (v === 2) {
-    k.cord(g, [0, -15, 0, -27], 2, P.cinnabar, false);
+    k.cord(g, [0, -15, 0, -27], 2, P.indigoLit, false);
     for (let i = 6; i >= 0; i--) {
       const a = -PI / 2 + ((i + 0.5) / 7) * TAU;
       coinAt(g, k, Math.cos(a) * 13.5, 4 + Math.sin(a) * 13.5, 9, c, a);
@@ -145,8 +145,8 @@ def('yeopjeon', '끈에 꿴 엽전 꾸러미', ['한 줄', '흩어진다', '한 
   const n = v === 0 ? 5 : 3;
   const x0 = v === 0 ? -17 : -19;
   const y0 = v === 0 ? 13 : 16;
-  k.cord(g, [x0 - 7, y0 + 7, x0 + n * 8.5 + 2, y0 - n * 6.6 - 2], 2, P.cinnabar, false);
-  k.put(g, [k.part(k.disc(x0 - 7, y0 + 7, 2.8), P.cinnabar, 0)], k.w * 0.8);
+  k.cord(g, [x0 - 7, y0 + 7, x0 + n * 8.5 + 2, y0 - n * 6.6 - 2], 2, P.indigoLit, false);
+  k.put(g, [k.part(k.disc(x0 - 7, y0 + 7, 2.8), P.indigoLit, 0)], k.w * 0.8);
   for (let i = 0; i < n; i++) coinAt(g, k, x0 + i * 8.5, y0 - i * 6.6, 10.5, c, 0.3);
   if (v === 1) {
     coinAt(g, k, 14, -15, 8.5, c, -0.4);
@@ -168,7 +168,7 @@ def('solip', '끈으로 묶은 솔잎 다발', ['한 다발', '쏟아진다'], (
     }
     needles.push(k.part(k.poly([-4, -3, 3, 4, -6, 9, -10, 5]), k.darken(c, 0.22), 0));
     k.put(g, needles, k.w * 0.9);
-    k.put(g, [k.part(k.box(4, -4.5, 5, 13, -0.72, 1.5), P.cinnabar, 0)], k.w * 0.85);
+    k.put(g, [k.part(k.box(4, -4.5, 5, 13, -0.72, 1.5), P.indigoLit, 0)], k.w * 0.85);
   });
   if (v === 1) k0.put(g, [k0.part(k0.bar(13, 17, 24, 12, 1.2), c, 0), k0.part(k0.bar(-22, -9, -13, -19, 1.2), c, 0), k0.part(k0.bar(4, 24, 15, 23, 1.2), c, 0)], k0.w * 0.8);
 });

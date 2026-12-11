@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_BAR_WIDTH, hudInsets, layoutHud, rectsOverlap, SAFE_MARGIN, type HudLayout, type Rect } from '@/render/hud/layout';
+import { emptyGeo, layoutGeo } from '@/render/hud/bossbar/geo';
+import {
+  BOSS_BAR_WIDTH,
+  bossClearBottom,
+  hudInsets,
+  layoutHud,
+  LEVEL_EDGE,
+  MAX_SKILL_TILES,
+  rectsOverlap,
+  SAFE_MARGIN,
+  skillTileCount,
+  type HudLayout,
+  type Rect,
+} from '@/render/hud/layout';
 
 const SCREENS: Array<[string, number, number]> = [
   ['1280×720', 1280, 720],
@@ -108,3 +121,103 @@ describe('HUD 자리 배치', () => {
     expect(b.weapon.w).toBeGreaterThan(a.weapon.w);
   });
 });
+
+describe('재주 칸 수는 밤손님의 칸 수를 따른다', () => {
+  it('칸 수: skillSlots, 든 재주가 더 많으면 그 수, 0..MAX_SKILL_TILES', () => {
+    expect(skillTileCount(1, 0)).toBe(1);
+    expect(skillTileCount(1, 3)).toBe(3);
+    expect(skillTileCount(5, 2)).toBe(5);
+    expect(skillTileCount(4, 4)).toBe(4);
+    expect(skillTileCount(-2, 0)).toBe(0);
+    expect(skillTileCount(30, 0)).toBe(MAX_SKILL_TILES);
+  });
+
+  for (const n of [1, 4, 5, MAX_SKILL_TILES]) {
+    for (const [name, w, h] of SCREENS) {
+      for (const scale of [0.85, 1, 1.3]) {
+        it(`${name} · 배율 ${scale} · 재주 ${n}칸: 그만큼만 놓이고, 겹치지 않고, 화면 안에 있다`, () => {
+          const l = layoutHud(w, h, { uiScale: scale, boss: true, tall: true, coop: 3, skillSlots: n });
+          expect(l.skills.length).toBe(n);
+          const bs = blocks(l, true);
+          for (const [k, r] of bs) {
+            expect(r.x, k).toBeGreaterThanOrEqual(SAFE_MARGIN - 0.5);
+            expect(r.x + r.w, k).toBeLessThanOrEqual(w - SAFE_MARGIN + 0.5);
+            expect(r.y + r.h, k).toBeLessThanOrEqual(h + 0.5);
+          }
+          for (let i = 0; i < bs.length; i++) {
+            for (let j = i + 1; j < bs.length; j++) {
+              expect(rectsOverlap(bs[i]![1], bs[j]![1]), `${bs[i]![0]} × ${bs[j]![0]}`).toBe(false);
+            }
+          }
+          for (const [k, r] of bs) expect(rectsOverlap(r, l.centre), k).toBe(false);
+          // 연장 · 재주 · 고유 재주가 왼쪽에서 오른쪽으로 한 줄, 아랫선이 연장 칸과 같다
+          const row = [l.weapon, ...l.skills, l.active];
+          for (let i = 1; i < row.length; i++) {
+            expect(row[i]!.x, `칸 ${i}`).toBeGreaterThan(row[i - 1]!.x + row[i - 1]!.w);
+            expect(row[i]!.y + row[i]!.h, `칸 ${i}`).toBe(l.weapon.y + l.weapon.h);
+          }
+          for (const r of l.skills) expect(r.w).toBe(l.active.w);
+        });
+      }
+    }
+  }
+
+  it('넓은 화면에서 칸 줄은 몇 칸이든 가운데에 놓인다', () => {
+    for (const n of [1, 3, 4, 5]) {
+      const l = layoutHud(1280, 720, { skillSlots: n });
+      const left = l.weapon.x;
+      const right = l.active.x + l.active.w;
+      expect(Math.abs((left + right) / 2 - 640), `${n}칸`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('좁은 화면에서 칸이 많아 넘치면 칸을 줄여 한 줄에 넣는다', () => {
+    const four = layoutHud(390, 844, { skillSlots: 4 });
+    const many = layoutHud(390, 844, { skillSlots: MAX_SKILL_TILES });
+    expect(many.skills.length).toBe(MAX_SKILL_TILES);
+    expect(many.active.w).toBeLessThan(four.active.w);
+    expect(many.active.x + many.active.w).toBeLessThanOrEqual(390 - SAFE_MARGIN);
+    // 다섯이면 아직 줄이지 않아도 들어간다
+    const five = layoutHud(390, 844, { skillSlots: 5 });
+    expect(five.active.w).toBe(four.active.w);
+    expect(five.active.x + five.active.w).toBeLessThanOrEqual(390 - SAFE_MARGIN);
+    // 넷이면 전과 같은 크기 (여섯 칸 기준)
+    expect(layoutHud(390, 844).active.w).toBe(four.active.w);
+  });
+});
+
+describe('단계 숫자표', () => {
+  for (const [name, w, h] of SCREENS) {
+    for (const scale of [0.85, 1, 1.3]) {
+      it(`${name} · 배율 ${scale}: 먹 테두리 네 변이 다 낟알 줄 위에 들고 다른 칸에 닿지 않는다`, () => {
+        const l = layoutHud(w, h, { uiScale: scale, coop: 3 });
+        const L = l.level;
+        // 아래 테두리까지 낟알 줄 위에 (낟알이 비어도 쪽지 아래 끝이 보인다)
+        expect(L.y + L.h + LEVEL_EDGE).toBeLessThanOrEqual(l.xp.y);
+        expect(L.h).toBeGreaterThanOrEqual(8);
+        const outer = { x: L.x - LEVEL_EDGE, y: L.y - LEVEL_EDGE, w: L.w + 2 * LEVEL_EDGE, h: L.h + 2 * LEVEL_EDGE };
+        for (const [k, r] of blocks(l, false)) if (k !== 'level') expect(rectsOverlap(outer, r), k).toBe(false);
+      });
+    }
+  }
+});
+
+describe('우두머리 체력바 아래 한 줄 대사 자리', () => {
+  it('머리 위 표식이 비켜 갈 선은 대사 받침의 아래 끝보다 아래다', () => {
+    for (const [, w, h] of SCREENS) {
+      for (const scale of [0.85, 1, 1.3]) {
+        const bar = layoutHud(w, h, { uiScale: scale, boss: true }).bossBar;
+        const G = emptyGeo();
+        layoutGeo(G, bar);
+        // bossbar.ts 의 대사 받침: 높이 1.45 × 글자, barkY 위로 0.52 · 아래로 0.48
+        const barkBottom = G.barkY + 1.45 * G.barkSize * 0.48;
+        const clear = bossClearBottom(bar);
+        expect(clear).toBeGreaterThanOrEqual(barkBottom);
+        expect(clear).toBeGreaterThan(bar.y + bar.h);
+        // 너무 멀리 비키지도 않는다 (칸 아래 30u 안)
+        expect(clear - (bar.y + bar.h)).toBeLessThanOrEqual((30 * bar.h) / 72);
+      }
+    }
+  });
+});
+

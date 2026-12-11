@@ -373,8 +373,8 @@ describe('탈춤', () => {
     runTicks(world, ticks(4.3));
     expect(lost(t)).toBe(0);
     runTicks(world, ticks(0.4));
-    expect(lost(t)).toBeCloseTo(20, 0);
-    expect(lost(by)).toBeGreaterThan(19);
+    expect(lost(t)).toBeCloseTo(12, 0);
+    expect(lost(by)).toBeGreaterThan(11);
     expect(curse(t)).toBeCloseTo(0.25);
   });
 
@@ -391,9 +391,9 @@ describe('탈춤', () => {
     runTicks(world, ticks(0.5), {}, () => weak.dead);
     expect(weak.dead).toBe(true);
     runTicks(world, ticks(1.2));
-    // 큰 닭은 물어 가지 못하고 24 를 문다(저주 25% 를 받은 채로)
+    // 큰 닭은 물어 가지 못하고 10 을 문다(저주 25% 를 받은 채로)
     expect(big.dead).toBe(false);
-    expect(lost(big)).toBeGreaterThanOrEqual(24 * 1.25 - 0.01);
+    expect(lost(big)).toBeGreaterThanOrEqual(10 * 1.25 - 0.01);
   });
 });
 
@@ -825,7 +825,7 @@ describe('차전놀이', () => {
     expect(cart!.x).toBeLessThan(0);
     expect(cart!.data.t).toBe(leader.id);
     runTicks(world, ticks(3), {}, () => lost(leader) > 0);
-    expect(lost(leader)).toBeCloseTo(42, 0);
+    expect(lost(leader)).toBeCloseTo(48, 0);
     expect(stunT(leader)).toBeGreaterThan(0.8);
     expect(lost(block)).toBeCloseTo(6, 0);
     // 길을 막던 닭은 옆으로 밀려났다
@@ -853,7 +853,7 @@ describe('차전놀이', () => {
     const heavy = foe(world, 's3t.heavy', 320, 80, 10);
     cast(world, s);
     runTicks(world, ticks(3), {}, () => lost(heavy) > 0);
-    expect(lost(heavy)).toBeCloseTo(42, 0);
+    expect(lost(heavy)).toBeCloseTo(48, 0);
     expect(lost(small)).toBe(0);
   });
 
@@ -885,9 +885,10 @@ describe('차전놀이', () => {
     two[0]!.maxHp = two[0]!.hp = 1000;
     cast(world, s);
     runTicks(world, ticks(3), {}, () => lost(one[0]!) > 0);
-    expect(lost(one[0]!)).toBeCloseTo(42, 0);
+    expect(lost(one[0]!)).toBeCloseTo(48, 0);
     runTicks(world, ticks(0.55));
-    expect(lost(one[0]!)).toBeCloseTo(58, 0);
+    // 내리꽂기 16 이 더해진다
+    expect(lost(one[0]!)).toBeCloseTo(48 + 16, 0);
     // 쓰러뜨려 이긴다: 그 자리에서 동채가 다음 대장닭에게 달린다
     kill(player, one[0]!);
     runTicks(world, 2);
@@ -895,7 +896,7 @@ describe('차전놀이', () => {
     expect(next).toHaveLength(1);
     expect(next[0]!.data.t).toBe(two[0]!.id);
     runTicks(world, ticks(3), {}, () => lost(two[0]!) > 0);
-    expect(lost(two[0]!)).toBeCloseTo(42 * 0.7, 0);
+    expect(lost(two[0]!)).toBeCloseTo(48 * 0.7, 0);
     // 다시 나온 동채가 이겨도 또 나오지는 않는다(두 번 이겨 돌아온 재사용으로 새로 내보내지 않게 막아 둔다)
     s.cd = 99;
     kill(player, two[0]!);

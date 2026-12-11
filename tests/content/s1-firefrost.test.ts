@@ -165,19 +165,19 @@ describe('쥐불놀이', () => {
     expect(e.hp).toBeLessThan(e.maxHp);
   });
 
-  it('단계마다 깡통이 늘고(2 · 2 · 2 · 3) 3단계부터 4초 동안 돈다', () => {
+  it('단계마다 깡통이 늘고(2 · 2 · 2 · 3) 3단계부터 3.5초 동안 돈다', () => {
     const shape = (lv: number): [number, number] => {
       const { world } = setup('jwibulnori', lv);
       hen(world, 500, 0);
       const cans = collect(world, 'p.firecan', sec(1.5));
-      return [cans.length, Math.round(Math.max(...cans.map((c) => c.life)))];
+      return [cans.length, Math.round(Math.max(...cans.map((c) => c.life)) * 2) / 2];
     };
     expect([1, 2, 3, 4, 5].map(shape)).toEqual([
       [1, 3],
       [2, 3],
-      [2, 4],
-      [2, 4],
-      [3, 4],
+      [2, 3.5],
+      [2, 3.5],
+      [3, 3.5],
     ]);
   });
 
@@ -207,10 +207,10 @@ describe('쥐불놀이', () => {
     expect(fire).toBeDefined();
     expect(radius(fire!)).toBeCloseTo(84, 6);
     expect(fire!.duration).toBeCloseTo(4, 6);
-    // 달집은 0.5초마다 피해 5
+    // 달집은 0.5초마다 피해 2
     world.fx.length = 0;
     runTicks(world, sec(1.6));
-    expect(hitsOf(world, e, 5)).toBeGreaterThanOrEqual(3);
+    expect(hitsOf(world, e, 2)).toBeGreaterThanOrEqual(3);
     // 던질 닭이 없을 때: 깡통이 다 돈 자리(밤손님 둘레 62)
     const far = setup('jwibulnori', 5, 'deulbul');
     hen(far.world, 600, 0);
@@ -266,9 +266,9 @@ describe('불꽃놀이', () => {
       playerCtx(player).applyStatus(e, { id: 'burn', power: 0.01, duration: 60 });
       world.fx.length = 0;
       runTicks(world, sec(2.4));
-      // 두 번째 터짐은 0.8 배 크기로 보이고 피해 8 을 준다
+      // 두 번째 터짐은 0.8 배 크기로 보이고 피해 3 을 준다
       const shown = world.fx.filter((f) => f.kind === 'explode' && f.c === P.wisp && f.s !== undefined && Math.abs(f.s - 48) < 1e-6).length;
-      expect(hitsOf(world, e, 8)).toBe(shown);
+      expect(hitsOf(world, e, 3)).toBe(shown);
       return shown;
     };
     expect(again(2)).toBe(0);
@@ -304,9 +304,9 @@ describe('불꽃놀이', () => {
     runTicks(world, sec(7));
     const drops = world.fx.filter((f) => f.kind === 'snow' && f.c === P.wisp);
     expect(drops.length).toBe(20);
-    // 불티마다 피해 6. 이미 불타던 닭 위에서는 톡 터져(둘레 40, 피해 6) 곁의 닭까지 맞는다
-    const sixes = es.reduce((n, e) => n + hitsOf(world, e, 6), 0);
-    expect(sixes).toBeGreaterThan(20);
+    // 불티마다 피해 3. 이미 불타던 닭 위에서는 톡 터져(둘레 40, 피해 3) 곁의 닭까지 맞는다
+    const threes = es.reduce((n, e) => n + hitsOf(world, e, 3), 0);
+    expect(threes).toBeGreaterThan(20);
   });
 });
 
@@ -365,8 +365,8 @@ describe('고싸움', () => {
     three.world.fx.length = 0;
     expect(collect(three.world, 'p.bulti', sec(2)).length).toBe(6);
     for (const e of hot) expect(hitsOf(three.world, e, 11)).toBe(1);
-    // 불티는 가운데에서 튀어 곁의 닭을 8 로 친다 (8 은 불티만 준다)
-    expect(hot.reduce((n, e) => n + hitsOf(three.world, e, 8), 0)).toBeGreaterThan(0);
+    // 불티는 가운데에서 튀어 곁의 닭을 4 로 친다 (4 는 불티만 준다)
+    expect(hot.reduce((n, e) => n + hitsOf(three.world, e, 4), 0)).toBeGreaterThan(0);
     const reach3 = Math.max(...hot.map((e) => e.x));
 
     const four = setup('gossaum', 4);
@@ -404,9 +404,13 @@ describe('고싸움', () => {
       expect(g.size).toBeCloseTo(1.6, 6);
     }
     runTicks(world, sec(1));
-    // 맞부딪친 불(30)에 줄패장이 뛰어내린 한 방(30)이 더해진다. 곁의 병아리는 불만 맞는다
-    expect(hitsOf(world, lead, 30)).toBe(2);
-    for (const e of flock.slice(1)) expect(hitsOf(world, e, 30)).toBeLessThanOrEqual(1);
+    // 맞부딪친 불(21)에 줄패장이 뛰어내린 한 방(30)이 더해진다. 곁의 병아리는 불만 맞는다
+    expect(hitsOf(world, lead, 21)).toBe(1);
+    expect(hitsOf(world, lead, 30)).toBe(1);
+    for (const e of flock.slice(1)) {
+      expect(hitsOf(world, e, 21)).toBeLessThanOrEqual(1);
+      expect(hitsOf(world, e, 30)).toBe(0);
+    }
     for (const e of crowd) expect(e.hp).toBe(e.maxHp);
   });
 });

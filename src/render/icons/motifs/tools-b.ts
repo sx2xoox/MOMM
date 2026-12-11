@@ -42,8 +42,8 @@ def('horibyeong', '바람을 삼키는 호리병', ['바람을 삼킨다', '깃�
   k.at(g, 6, 9, -0.72, 0.86, (q) => {
     const gourd = P.henCream;
     q.put(g, [q.part(q.box(0, -21, 8, 9, 0, 1.5), gourd, 0), q.part(q.disc(0, -10, 10, 2), gourd, 0.6), q.part(q.disc(0, 9, 16.5, 4), gourd, 1.1)]);
-    q.put(g, [q.part(q.box(0, -1.5, 15, 4.6, 0, 2), P.cinnabar, 0)], q.w * 0.85);
-    q.cord(g, [6, 0, 13, 6, 11, 14], 1.6, P.cinnabar);
+    q.put(g, [q.part(q.box(0, -1.5, 15, 4.6, 0, 2), P.indigoLit, 0)], q.w * 0.85);
+    q.cord(g, [6, 0, 13, 6, 11, 14], 1.6, P.indigoLit);
     q.flat(g, q.oval(0, -25, 3, 1.4), P.ink);
   });
 });
@@ -116,7 +116,7 @@ def('geomungo', '괘를 세운 여섯 줄 거문고', ['줄을 고른다', '벼�
   k0.at(g, -1, 1, -0.52, 0.93, (k) => {
     const P = k.P;
     const board = k.box(0, 0, 56, 16.5, 0, 6);
-    k.put(g, [k.part(k.bar(22, -5, 31, -8, 1.8), P.cinnabar, 0), k.part(k.bar(22, 0, 32, 0, 1.8), P.cinnabar, 0), k.part(k.bar(22, 5, 31, 8, 1.8), P.cinnabar, 0)]);
+    k.put(g, [k.part(k.bar(22, -5, 31, -8, 1.8), P.indigoLit, 0), k.part(k.bar(22, 0, 32, 0, 1.8), P.indigoLit, 0), k.part(k.bar(22, 5, 31, 8, 1.8), P.indigoLit, 0)]);
     k.put(g, [k.part(board, P.henBrown, 1)]);
     k.clipped(g, board, () => {
       for (const y of [-5.2, -2.6, 0, 2.6, 5.2]) k.hair(g, [-27, y, 27, y], 0.9, 0.9, { color: P.paperLit, profile: 'even', smooth: false });

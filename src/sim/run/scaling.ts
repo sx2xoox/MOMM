@@ -12,7 +12,7 @@ export const LAST_ACT = 5;
 export const ACT_HP: readonly number[] = [1, 1.7, 2.7, 4.2, 6.4];
 /** 끝없는 밤: 오경 뒤로 경마다 이만큼씩 더 곱한다 */
 const ENDLESS_HP_STEP = 1.5;
-const ACT_DAMAGE_STEP = 0.22;
+const ACT_DAMAGE_STEP = 0.3;
 const ENDLESS_DAMAGE_STEP = 0.25;
 const ACT_SPEED_STEP = 0.02;
 const SPEED_CAP = 1.25;
@@ -30,7 +30,7 @@ export const BOSS_HP = 2;
  * 콘텐츠의 체력(enemies.md 의 단계 기준)은 그대로 두고, 길목 하나의 길이를 여기서 맞춘다:
  * 그 경에 맞는 구성(저울의 공정한 구성)이 여느 섬멸 길목을 60–100초에 걷게. 밤손님이 경마다 크는 만큼 가파르다.
  */
-export const CHICKEN_HP: readonly number[] = [4.5, 13, 45, 100, 250];
+export const CHICKEN_HP: readonly number[] = [4, 9, 24, 70, 220];
 /** 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위) */
 export const BOSS_DAMAGE = 1;
 

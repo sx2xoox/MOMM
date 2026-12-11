@@ -79,6 +79,13 @@ export interface BossRun {
 }
 
 const derived = new WeakMap<BossDef, EnemyDef>();
+/** 우두머리 몸에 쓰이는 생김새(밑 · 단계별 · 표시 붙은 것). 리그가 맞은 번쩍임을 우두머리에게만 옅게 줄 때 읽는다 */
+const bossLooks = new WeakSet<ChickenLook>();
+
+/** 이 생김새가 우두머리의 몸인가(enemyDefOf 로 우두머리를 한 번이라도 세웠을 때) */
+export function isBossLook(look: ChickenLook): boolean {
+  return bossLooks.has(look);
+}
 
 /**
  * 우두머리 정의에서 닭 정의를 만들어 낸다 (엔진 안에서 Enemy.def 로 쓴다).
@@ -106,6 +113,7 @@ export function enemyDefOf(b: BossDef): EnemyDef {
       noLeader: true,
     };
     derived.set(b, d);
+    bossLooks.add(b.look);
   }
   return d;
 }
@@ -293,6 +301,20 @@ function pickPattern(w: World, e: SimEnemy): number {
   return pick;
 }
 
+/**
+ * 막기(BossDef.guard)가 지금 어떤 맞음이든 다 막는가. 무늬 밖(쉬는 동안)의 무적을 막기와 맞춘다:
+ * 막는데 무적이 꺼져 있으면 체력 띠가 열렸다가 다시 닫혀 거짓 틈으로 읽힌다. 막기는 순수 함수라 밤손님 없이 물어도 된다
+ */
+function guardShut(w: World, e: SimEnemy): boolean {
+  const guard = e.bossRun!.def.guard;
+  if (guard === undefined) return false;
+  try {
+    return guard(e, 1, null, 'phys', w) <= 0;
+  } catch {
+    return false;
+  }
+}
+
 function aimBoss(w: World, e: SimEnemy): void {
   let best = -1;
   let bd = Infinity;
@@ -332,6 +354,7 @@ function phaseDefOf(b: BossDef, phase: number): EnemyDef | null {
   if (arr === undefined) {
     const base = enemyDefOf(b);
     arr = b.phases.map((p) => (p.look === undefined ? null : { ...base, look: mergeLook(b.look, p.look) }));
+    for (const d of arr) if (d !== null) bossLooks.add(d.look);
     phaseDefs.set(b, arr);
   }
   return arr[phase] ?? null;
@@ -356,6 +379,7 @@ function markedDefOf(d: EnemyDef, mark: BossLookMark): EnemyDef {
   if (c === undefined) {
     c = { ...d, look: { ...d.look } };
     marked.set(c.look, mark);
+    if (bossLooks.has(d.look)) bossLooks.add(c.look);
     m.set(mark, c);
   }
   return c;
@@ -463,13 +487,14 @@ function stepBoss(w: World, e: SimEnemy, held: boolean): void {
     case M_ENTER:
       if (!stepGuarded(run, 'enter', ENTER_MAX)) {
         dropCrow(w, e);
-        b.invuln = false;
+        b.invuln = guardShut(w, e);
         run.mode = M_REST;
         run.restT = 0.6;
         setAnim(e, 'idle');
       }
       break;
     case M_REST: {
+      if (run.def.guard !== undefined) b.invuln = guardShut(w, e);
       const ph = phases[b.phase];
       presetMove(w, e, ph.move, ph.speedMul ?? 1);
       setAnim(e, e.animHoldT > 0 ? e.animHold : e.wantX !== 0 || e.wantY !== 0 ? 'walk' : 'idle');

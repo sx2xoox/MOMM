@@ -190,7 +190,7 @@ describe('S4 정의', () => {
 
 // ── 연날리기 ────────────────────────────────────────────────────────────────
 describe('연날리기', () => {
-  it('1단계: 연이 줄 200 뒤에 끌려오고, 줄에 걸린 닭이 0.3초마다 3씩 베인다. 다가가면 줄이 느슨해진다', () => {
+  it('1단계: 연이 줄 200 뒤에 끌려오고, 줄에 걸린 닭이 0.35초마다 2씩 베인다. 다가가면 줄이 느슨해진다', () => {
     const { world, player } = skillWorld();
     learn(player, 'yeonnalligi');
     // 얻자마자 밤손님 자리에서 뜬다
@@ -208,8 +208,8 @@ describe('연날리기', () => {
     const mid = Math.hypot(kite.x - player.x, kite.y - player.y) / 2;
     const on = foe(world, 's4t.grunt', player.x + Math.cos(ang) * mid, player.y + Math.sin(ang) * mid);
     const off = foe(world, 's4t.grunt', player.x + Math.cos(ang) * mid, player.y + Math.sin(ang) * mid + 60);
-    runTicks(world, ticks(0.91));
-    expect(lost(on)).toBeCloseTo(9, 6);
+    runTicks(world, ticks(1.1));
+    expect(lost(on)).toBeCloseTo(6, 6);
     expect(lost(off)).toBe(0);
     // 연 쪽으로 걸어가면 줄이 느슨해지고 연은 제자리에 떠 있다
     const kx = kite.x;
@@ -242,10 +242,10 @@ describe('연날리기', () => {
     expect(Math.hypot(kite.x - crier.x, kite.y - crier.y)).toBeLessThan(20);
     const c0 = lost(crier);
     const b0 = lost(between);
-    runTicks(world, ticks(0.61));
-    // 쪼기 6 + 줄 끝 3 을 두 번
-    expect(lost(crier) - c0).toBeCloseTo(18, 6);
-    expect(lost(between) - b0).toBeCloseTo(6, 6);
+    runTicks(world, ticks(0.71));
+    // 쪼기 6 + 줄 끝 2 를 두 번
+    expect(lost(crier) - c0).toBeCloseTo(16, 6);
+    expect(lost(between) - b0).toBeCloseTo(4, 6);
     // 울음이 끊기면(쓰러지면) 제 줄 길이로 돌아온다
     kill(player, crier);
     runTicks(world, ticks(1));
@@ -266,11 +266,12 @@ describe('연날리기', () => {
     runTicks(world, ticks(0.5));
     // 둘 다 지나온 길 뒤에 있으니, 손에서 가까운 닭은 줄 둘에 다 걸린다
     const e = foe(world, 's4t.grunt', player.x - 60, player.y);
-    runTicks(world, ticks(0.31));
-    expect(lost(e)).toBeCloseTo(6, 6);
+    runTicks(world, ticks(0.36));
+    // 줄 둘에 2 씩
+    expect(lost(e)).toBeCloseTo(4, 6);
   });
 
-  it('5단계: 회피하면 긴 줄 연이 곁의 닭에게 내리꽂힌다(피해 18). 3초에 한 번', () => {
+  it('5단계: 회피하면 긴 줄 연이 곁의 닭에게 내리꽂힌다(피해 10). 3초에 한 번', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'yeonnalligi', 5);
     runTicks(world, ticks(1.5), RUN);
@@ -289,8 +290,8 @@ describe('연날리기', () => {
     runTicks(world, ticks(0.3), {}, () => rings() > r0);
     expect(world.time - t0).toBeLessThan(0.15);
     expect(Math.hypot(kite.x - ex, kite.y - ey)).toBeLessThan(2);
-    expect(lost(e)).toBeGreaterThanOrEqual(18 - 1e-6);
-    expect(lost(e)).toBeLessThan(18 + 3 * 2 + 1e-6);
+    expect(lost(e)).toBeGreaterThanOrEqual(10 - 1e-6);
+    expect(lost(e)).toBeLessThan(10 + 2 * 2 + 1e-6);
     expect(rings()).toBe(r0 + 1);
     // 3초 안에는 다시 내리꽂지 않는다
     runTicks(world, ticks(0.3));
@@ -328,7 +329,7 @@ describe('연날리기', () => {
 
 // ── 그네뛰기 ────────────────────────────────────────────────────────────────
 describe('그네뛰기', () => {
-  it('1단계: 회피한 길의 닭을 그네가 훑고(8) 0.5초 뒤 되돌아온다(8). 회피 뒤 1.5초 동안 15% 빨라진다', () => {
+  it('1단계: 회피한 길의 닭을 그네가 훑고(5) 0.5초 뒤 되돌아온다(5). 회피 뒤 1.5초 동안 15% 빨라진다', () => {
     const { world, player } = skillWorld();
     learn(player, 'geune');
     const path = foe(world, 's4t.grunt', 60, 0);
@@ -337,20 +338,20 @@ describe('그네뛰기', () => {
     dashRight(world);
     runTicks(world, ticks(0.2), {}, () => player.dashT <= 0);
     expect(player.x).toBeGreaterThan(100);
-    expect(lost(path)).toBeCloseTo(8, 6);
+    expect(lost(path)).toBeCloseTo(5, 6);
     // 가는 쪽으로 밀렸다
     expect(path.x).toBeGreaterThan(60);
     expect(player.stats.get('moveSpeed')).toBeCloseTo(speed * 1.15, 6);
     runTicks(world, ticks(0.45));
-    expect(lost(path)).toBeCloseTo(8, 6);
+    expect(lost(path)).toBeCloseTo(5, 6);
     runTicks(world, ticks(0.1));
-    expect(lost(path)).toBeCloseTo(16, 6);
+    expect(lost(path)).toBeCloseTo(10, 6);
     expect(lost(side)).toBe(0);
     runTicks(world, ticks(1.2));
     expect(player.stats.get('moveSpeed')).toBeCloseTo(speed, 6);
   });
 
-  it('2단계: 거푸 구르면(3초 안) 그네가 높아진다: 피해 × 1.35. 쉬고 구르면 처음부터', () => {
+  it('2단계: 거푸 구르면(3초 안) 그네가 높아진다: 피해 × 1.2. 쉬고 구르면 처음부터', () => {
     const { world, player } = skillWorld();
     learn(player, 'geune', 2);
     const b = foe(world, 's4t.grunt', 180, 0);
@@ -360,7 +361,7 @@ describe('그네뛰기', () => {
     runTicks(world, ticks(0.5));
     dashRight(world);
     runTicks(world, ticks(0.2), {}, () => player.dashT <= 0);
-    expect(lost(b)).toBeCloseTo(8 * 1.35, 6);
+    expect(lost(b)).toBeCloseTo(5 * 1.2, 6);
     expect(memOf<{ h?: number }>(player, 'geune').h).toBe(1);
     // 3초를 넘겨 쉬면 다시 0
     runTicks(world, ticks(3.5));
@@ -368,14 +369,14 @@ describe('그네뛰기', () => {
     expect(memOf<{ h?: number }>(player, 'geune').h).toBe(0);
   });
 
-  it('3단계: 그네가 닿는 끝(가던 쪽 30 앞)에서 방울을 찬다: 둘레 70 에 피해 14 · 기절 0.4초', () => {
+  it('3단계: 그네가 닿는 끝(가던 쪽 30 앞)에서 방울을 찬다: 둘레 70 에 피해 6 · 기절 0.4초', () => {
     const { world, player } = skillWorld();
     learn(player, 'geune', 3);
     const e = foe(world, 's4t.grunt', 200, 0);
     const bells = (): number => world.fx.filter((f) => f.kind === 'sfx' && f.str === 'bangul').length;
     dashRight(world);
     runTicks(world, ticks(0.2), {}, () => player.dashT <= 0);
-    expect(lost(e)).toBeCloseTo(14, 6);
+    expect(lost(e)).toBeCloseTo(6, 6);
     expect(stunT(e)).toBeCloseTo(0.4, 1);
     expect(bells()).toBe(1);
   });
@@ -405,7 +406,7 @@ describe('그네뛰기', () => {
     expect(player.dashMax).toBe(before + 1);
   });
 
-  it('비기 「쌍그네」: 0.9초 뒤 같은 길을 한 벌 더(피해 × 0.8)', () => {
+  it('비기 「쌍그네」: 0.9초 뒤 같은 길을 한 벌 더(피해 × 0.7)', () => {
     const { world, player } = skillWorld();
     learn(player, 'geune', 5, true);
     const e = foe(world, 's4t.grunt', 60, 0);
@@ -413,11 +414,11 @@ describe('그네뛰기', () => {
     runTicks(world, ticks(0.2), {}, () => player.dashT <= 0);
     // 밤손님은 회피한 뒤 다른 데로 간다
     runTicks(world, ticks(0.85), { mx: 0, my: 1 });
-    expect(lost(e)).toBeCloseTo(16, 6);
+    expect(lost(e)).toBeCloseTo(10, 6);
     runTicks(world, ticks(0.1));
-    expect(lost(e)).toBeCloseTo(16 + 6.4, 6);
+    expect(lost(e)).toBeCloseTo(10 + 3.5, 6);
     runTicks(world, ticks(0.5));
-    expect(lost(e)).toBeCloseTo(16 + 12.8, 6);
+    expect(lost(e)).toBeCloseTo(10 + 7, 6);
   });
 });
 
@@ -809,24 +810,24 @@ describe('제기차기', () => {
     expect(player.coins).toBe(coins + 2);
   });
 
-  it('비기 「헐랭이」: 스물다섯 번까지 찬다. 다섯째 발마다 엽전(길목마다 8닢까지), 피해는 열다섯째 발에서 멈춘다', () => {
+  it('비기 「헐랭이」: 열두 번까지 찬다. 다섯째 발마다 엽전(길목마다 8닢까지), 피해는 열다섯째 발에서 멈춘다', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'jegichagi', 5, true);
     const a = foe(world, 's4t.grunt', 150, 0, 100);
     cast(world, s);
-    expect(live(world, 'p.jegi')[0]!.args).toEqual([1, 25]);
+    expect(live(world, 'p.jegi')[0]!.args).toEqual([1, 12]);
     // 이제부터는 손으로만 찬다(재주가 제 차례에 새 제기를 내지 않게)
     s.cd = 99;
     land(world, 'p.jegi', 15);
-    expect(said(world, '25')).toBe(1);
-    expect(said(world, '26')).toBe(0);
+    expect(said(world, '12')).toBe(1);
+    expect(said(world, '13')).toBe(0);
     const ctx = skillCtx(player, 'jegichagi');
     const kick = (k: number): void => {
       ctx.shoot({ proj: 'p.jegi', x: player.x, y: player.y, angle: 0, speed: 0, damage: 0, tx: a.x, ty: a.y, args: [k, 25] });
       runTicks(world, ticks(0.41));
       for (const p of live(world, 'p.jegi')) p.dead = true;
     };
-    // 스무째 발: 피해 5 + 1.5 × 14 = 26 (멈춘 값). 다섯째 발이라 엽전 1
+    // 한도를 25 로 준 제기의 스무째 발: 피해 5 + 1.5 × 14 = 26 (멈춘 값). 다섯째 발이라 엽전 1
     const m = memOf<{ coins?: number }>(player, 'jegichagi');
     m.coins = 0;
     let hp = a.hp;
@@ -848,7 +849,7 @@ describe('제기차기', () => {
 
 // ── 씨름 ────────────────────────────────────────────────────────────────────
 describe('씨름', () => {
-  it('1단계: 곁의 가장 큰 닭을 잡아(0.9초) 닭 떼 쪽으로 메친다. 떨어진 자리 둘레 70 에 8 + 던진 닭 체력의 12%', () => {
+  it('1단계: 곁의 가장 큰 닭을 잡아(0.9초) 닭 떼 쪽으로 메친다. 떨어진 자리 둘레 70 에 8 + 던진 닭 체력의 10%', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'ssireum');
     // 150 안에 들 닭이 없으면 0.5초 뒤에 다시 본다
@@ -867,7 +868,7 @@ describe('씨름', () => {
     // 메쳤다: 무리 쪽으로 날아간다
     runTicks(world, ticks(0.46));
     expect(Math.hypot(big.x - 100, big.y - 220)).toBeLessThan(40);
-    const dmg = 8 + 0.12 * 300;
+    const dmg = 8 + 0.1 * 300;
     for (const e of crowd) expect(lost(e)).toBeCloseTo(dmg, 6);
     expect(lost(big)).toBeCloseTo(dmg, 6);
     expect(stunT(big)).toBeCloseTo(0.8, 1);
@@ -1133,9 +1134,9 @@ describe('진짜 싸움에서', () => {
       const go = hurt() - h0;
       runTicks(world, ticks(0.85));
       const back = hurt() - h0 - go;
-      // 가는 그네는 맞힌 닭마다 8
-      expect(go, `${n}`).toBeGreaterThanOrEqual(8 - 1e-6);
-      expect(go % 8, `${n}`).toBeCloseTo(0, 6);
+      // 가는 그네는 맞힌 닭마다 5
+      expect(go, `${n}`).toBeGreaterThanOrEqual(5 - 1e-6);
+      expect(go % 5, `${n}`).toBeCloseTo(0, 6);
       if (back > 0) both++;
     }
     // 오는 그네도 (닭이 아직 길 위에 있으면) 친다

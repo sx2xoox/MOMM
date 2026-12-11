@@ -473,6 +473,28 @@ describe('HUD 표식: 있으면 그린다', () => {
     drawn('lock', (g) => createHudMarks({ locked }).panel(g, p, worldOf([]), layoutHud(1280, 720), env()));
   });
 
+  it('다섯째 재주 칸(사랑방 · 멍텅구리)에도 자물쇠를 건다', () => {
+    const locked = (kind: 'card', id: string): boolean => kind === 'card' && id === KEY;
+    const low = { defId: S_ID, level: 3, awakened: false, cd: 0, maxCd: 1 };
+    const p = player({
+      weapon: { defId: W_ID, level: 1, awakened: false, cd: 0, charge: 0, shots: 0 },
+      skills: [low, low, low, low, { defId: S_ID, level: 5, awakened: false, cd: 0, maxCd: 1 }],
+    });
+    expect(lockedSlots(p, locked)).toEqual([false, false, false, false, false, true]);
+    const lay = layoutHud(1280, 720, { skillSlots: 5 });
+    const f = drawn('lock 5', (g) => createHudMarks({ locked }).panel(g, p, worldOf([]), lay, env()));
+    // 그린 것이 다섯째 칸 안에 있다 (자물쇠 몸통의 사각형)
+    const R = lay.skills[4]!;
+    const xs = f.log
+      .filter((l) => /^(fillRect|rect|roundRect|moveTo|arc):/.test(l))
+      .map((l) => Number(l.slice(l.indexOf(':') + 1).split(',')[0]));
+    expect(xs.length).toBeGreaterThan(0);
+    for (const x of xs) {
+      expect(x).toBeGreaterThanOrEqual(R.x);
+      expect(x).toBeLessThanOrEqual(R.x + R.w);
+    }
+  });
+
   it('자물쇠는 칸 안 오른쪽 위에 걸려 칸 위의 눈금과 겹치지 않는다', () => {
     for (const [w, h] of [
       [1280, 720],

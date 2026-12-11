@@ -21,7 +21,7 @@ import { drawOdd } from './chicken/odd';
 import { dirt } from './chicken/parts';
 import { poseOf, spawnStyle } from './chicken/pose';
 import type { Anchors, ExtraLayer, Rc } from './chicken/rc';
-import { clamp01, resolveColours, resolveLook } from './chicken/rc';
+import { clamp01, hitFlash, resolveColours, resolveLook } from './chicken/rc';
 import { kit } from './kit';
 
 export { ANIMS, ANIM_FRAMES, SPAWN_TIME, animFrame, frameTime, walkPeriod } from './chicken/pose';
@@ -33,7 +33,7 @@ export type { Bounds } from './chicken/bounds';
 export function drawChicken(g: G, look: ChickenLook, pose: ChickenPose): void {
   const size = look.size;
   if (!(size > 0)) return;
-  const flash = clamp01(pose.flash ?? 0);
+  const flash = hitFlash(look, pose.anim, clamp01(pose.flash ?? 0));
   const r = resolveLook(look);
   const p = poseOf(look, pose.anim, pose.t, pose.charge);
   const rc: Rc = {

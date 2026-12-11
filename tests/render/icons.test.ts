@@ -227,6 +227,54 @@ describe('그리기', () => {
   });
 });
 
+describe('밤손님의 연장 · 재주 그림에는 닭의 붉은빛이 없다', () => {
+  // 더운 색 = 닭 (palette.ts · DESIGN.md 6장). 연장 · 재주는 밤손님의 것이라 이 색을 한 점도 쓰지 않는다
+  const chicken = [P.cinnabar, P.vermilion, P.comb, P.persimmon, P.dawn, P.dawnHot, P.glaze].map((c) => c.toLowerCase());
+  const gold = [P.gardenia, P.gardeniaLit].map((c) => c.toLowerCase());
+  const used = (icon: Parameters<typeof icons.draw>[1]): string[] => {
+    const out = new Set<string>();
+    for (const size of [24, 48, 96]) {
+      const f = fakeG();
+      icons.draw(f.g, icon, 0, 0, size);
+      for (const c of f.fills()) out.add(c.toLowerCase());
+    }
+    return [...out];
+  };
+
+  it('모든 재주 그림: 닭의 색이 없고, 금빛은 복(luck) 기운의 색으로 칠한 것만', async () => {
+    await import('@/content');
+    const { Skills } = await import('@/sim/registry');
+    const { SUIT_COLOR } = await import('@/render/palette');
+    const all = Skills.all();
+    expect(all.length).toBeGreaterThan(20);
+    for (const def of all) {
+      const cs = used(def.icon);
+      expect(cs.length, def.id).toBeGreaterThan(2);
+      expect(cs.filter((c) => chicken.includes(c)), def.id).toEqual([]);
+      if (def.icon.tint?.toLowerCase() !== SUIT_COLOR.luck.toLowerCase()) expect(cs.filter((c) => gold.includes(c)), def.id).toEqual([]);
+    }
+  });
+
+  it('모든 연장 그림: 닭의 색이 없다 (끈 · 감개는 쪽빛)', async () => {
+    await import('@/content');
+    const { Weapons } = await import('@/sim/registry');
+    const all = Weapons.all();
+    expect(all.length).toBe(WEAPONS.length);
+    for (const def of all) {
+      const cs = used(def.icon);
+      expect(cs.length, def.id).toBeGreaterThan(2);
+      expect(cs.filter((c) => chicken.includes(c)), def.id).toEqual([]);
+    }
+  });
+
+  it('놀이 · 연장 도안은 어느 변주든 닭의 색이 없다 (재주 · 연장이 다른 변주를 골라도)', () => {
+    for (const name of [...GAMES, ...WEAPONS]) {
+      const n = motifInfo(name)?.n ?? 1;
+      for (let v = 0; v < n; v++) expect(used({ motif: name, variant: v }).filter((c) => chicken.includes(c)), `${name} ${v}`).toEqual([]);
+    }
+  });
+});
+
 describe('밤손님의 재주 그림에는 닭의 붉은빛 · 주울 것의 금빛이 없다', () => {
   it('고싸움(맞붙은 고)과 팽이치기(팽이 가운데)는 찬 색으로 그린다', async () => {
     await import('@/content');

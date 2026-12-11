@@ -57,21 +57,21 @@
 |---|---|---|---|---|
 | 1 | `gipi01` | 대장 기질 | 대장닭 넷에 하나가 수식어를 단다 | `eliteChance += 0.25` |
 | 2 | `gipi02` | 이른 울음 | 울음이 15% 빨리 찬다 | `crowSpeed *= 1.15` |
-| 3 | `gipi03` | 떼거리 | 무리가 12% 크다 | `spawnRate *= 1.12` |
+| 3 | `gipi03` | 떼거리 | 무리가 20% 크다 | `spawnRate *= 1.2` |
 | 4 | `gipi04` | 사냥철 | 경마다 사냥 길목 +1 | `flags.extraHunt` |
 | 5 | `gipi05` | 두 겹 물림 | 물려받은 대장의 수식어 둘 | `extraAffixes += 1` |
-| 6 | `gipi06` | 덜 익은 홍시 | 모든 회복 -20% | `healing *= 0.8` |
-| 7 | `gipi07` | 날 선 부리 | 닭의 피해 +12% | `enemyDamage *= 1.12` |
+| 6 | `gipi06` | 덜 익은 홍시 | 모든 회복 -30% | `healing *= 0.7` |
+| 7 | `gipi07` | 날 선 부리 | 닭의 피해 +25% | `enemyDamage *= 1.25` |
 | 8 | `gipi08` | 끈질긴 울음 | 때려도 울음이 덜 깎인다 | `flags.crowStubborn` (새것) |
 | 9 | `gipi09` | 빈 주머니 | 엽전 -20% | `coins *= 0.8` |
 | 10 | `gipi10` | 우두머리 호위 | 우두머리 싸움에 무리가 붙는다 | `flags.bossEscort` (새것) |
-| 11 | `gipi11` | 무거운 발 | 회피 재충전 +20% | `playerMods` |
+| 11 | `gipi11` | 무거운 발 | 회피 재충전 +30% | `playerMods` |
 | 12 | `gipi12` | 새벽 그을음 | 다 운 자리에 불길이 남는다 | `flags.dawnLingers` (새것) |
 | 13 | `gipi13` | 정예 마실 | 여느 싸움에 정예가 끼어든다 | `flags.eliteRaid` (새것) |
 | 14 | `gipi14` | 바가지 | 장 값 ×1.5 | `flags.costlyShop` |
 | 15 | `gipi15` | 첫닭 흉내 | 우두머리가 25초마다 운다 | `flags.bossCrows` (새것) |
 | 16 | `gipi16` | 금세 추스름 | 대장을 잃은 무리가 빨리 선다 | `flags.quickHeir` (새것) |
-| 17 | `gipi17` | 질긴 살 | 닭 · 우두머리 체력 +15% | `enemyHp *= 1.15` · `bossHp *= 1.15` |
+| 17 | `gipi17` | 질긴 살 | 닭 · 우두머리 체력 +35% | `enemyHp *= 1.35` · `bossHp *= 1.35` |
 | 18 | `gipi18` | 이른 새벽 | 거짓 새벽이 울음 둘에 온다 | `flags.dawnQuick` (새것) |
 | 19 | `gipi19` | 빈 쉼터 | 쉼터에서 체력을 못 채운다 | `flags.noRestHeal` |
 | 20 | `gipi20` | 두 갈래 | 고를 것 -1 | `flags.fewerChoices` |
@@ -86,8 +86,8 @@
 - `apply`: `mods.crowSpeed *= 1.15` (엔진은 `crowRate = crowSpeed / charge`. 우두머리의 `ctx.crow` 도 탄다)
 
 ### 깊이 3 · 떼거리 `gipi03`
-- `desc` 「무리가 커진다.」 · `detail` 「무리마다 닭이 12% 더 붙는다」
-- `apply`: `mods.spawnRate *= 1.12`
+- `desc` 「무리가 커진다.」 · `detail` 「무리마다 닭이 20% 더 붙는다」
+- `apply`: `mods.spawnRate *= 1.2` (조율에서 1.12 → 1.2: 살림을 갖춘 사람에게 깊이가 거의 물지 않았다)
 - 무리가 크면 물려받을 닭이 많다. 대장을 잇달아 갈아 치우는 판(서열 3~5 업적)이 여기서부터 쉬워진다.
 
 ### 깊이 4 · 사냥철 `gipi04`
@@ -102,12 +102,12 @@
   큰 무리는 졸개를 먼저 걷고 대장을 마지막에 잡는 편이 싸다. `onUsurp` 패는 여전히 값을 하지만 값을 치른다.
 
 ### 깊이 6 · 덜 익은 홍시 `gipi06`
-- `desc` 「무엇으로 낫든 덜 낫는다.」 · `detail` 「모든 회복 -20%」
-- `apply`: `mods.healing *= 0.8` (홍시 · 쉼터 · 우두머리 뒤 회복 · 장의 회복 · 피 빨기 · 초당 회복이 다 탄다)
+- `desc` 「무엇으로 낫든 덜 낫는다.」 · `detail` 「모든 회복 -30%」
+- `apply`: `mods.healing *= 0.7` (조율에서 0.8 → 0.7) (홍시 · 쉼터 · 우두머리 뒤 회복 · 장의 회복 · 피 빨기 · 초당 회복이 다 탄다)
 
 ### 깊이 7 · 날 선 부리 `gipi07`
-- `desc` 「닭이 더 아프게 쫀다.」 · `detail` 「닭과 우두머리가 주는 피해 +12%」
-- `apply`: `mods.enemyDamage *= 1.12`
+- `desc` 「닭이 더 아프게 쫀다.」 · `detail` 「닭과 우두머리가 주는 피해 +25%」
+- `apply`: `mods.enemyDamage *= 1.25` (조율에서 1.12 → 1.25)
 
 ### 깊이 8 · 끈질긴 울음 `gipi08`
 - `desc` 「때려도 울음이 덜 깎인다. 잡아야 끊긴다.」 · `detail` 「맞은 울음닭의 울음이 깎이는 양 -50%」
@@ -129,8 +129,8 @@
 - 두 번째 굵은 규칙. 우두머리만 보던 눈을 둘레로 돌리게 한다. 서열 패는 우두머리 싸움에서도 일감이 생긴다.
 
 ### 깊이 11 · 무거운 발 `gipi11`
-- `desc` 「회피가 더디게 찬다.」 · `detail` 「회피 재충전 시간 +20%」
-- `apply`: `mods.playerMods.push({ stat: 'dashCooldown', pct: 0.2 })`
+- `desc` 「회피가 더디게 찬다.」 · `detail` 「회피 재충전 시간 +30%」
+- `apply`: `mods.playerMods.push({ stat: 'dashCooldown', pct: 0.3 })` (조율에서 0.2 → 0.3)
 
 ### 깊이 12 · 새벽 그을음 `gipi12`
 - `desc` 「다 운 자리에 새벽빛이 눌어붙는다.」 · `detail` 「울음이 끝난 자리에 둘레 110 불길이 4초」 「초당 피해 8」
@@ -165,8 +165,8 @@
 - 엔진: `flocks.ts` 의 `LEADER_DOWN_STUN` 0.8 → 0.4, `PROMOTE_DELAY` 1.6 → 0.9. 대장을 잡은 뒤 무리를 쓸어 담을 틈이 반으로 준다.
 
 ### 깊이 17 · 질긴 살 `gipi17`
-- `desc` 「닭도 우두머리도 질겨진다.」 · `detail` 「닭과 우두머리의 체력 +15%」
-- `apply`: `mods.enemyHp *= 1.15; mods.bossHp *= 1.15`
+- `desc` 「닭도 우두머리도 질겨진다.」 · `detail` 「닭과 우두머리의 체력 +35%」
+- `apply`: `mods.enemyHp *= 1.35; mods.bossHp *= 1.35` (조율에서 1.15 → 1.35: 늦은 깊이가 더 물게)
 
 ### 깊이 18 · 이른 새벽 `gipi18`
 - `desc` 「거짓 새벽이 울음 둘에 온다.」 · `detail` 「울음 끊기 싸움에서 다 운 울음 3번 → 2번」

@@ -204,6 +204,39 @@ describe('7. 일찍 걷은 장판 · 처치 없이 사라진 닭', () => {
     expect(p.rig.until(() => liveZone(p.hw, mine.id) === undefined, 60)).toBe(true);
   });
 
+  it('endZone 을 거치지 않고 걷힌 장판(우두머리의 단계가 바뀔 때 걷는 것)도 손님에서 걷히고, 제 수명대로 꺼진 것은 싣지 않는다', () => {
+    const p = pair('later-phase-ends');
+    const def = Bosses.all().find((b) => b.phases.length > 1)!;
+    const hb = spawnBoss(p.hw, def.id, 0, -260);
+    expect(p.rig.until(() => p.gw.enemyById.get(hb.id) !== undefined && hb.boss!.introT <= 0 && !hb.boss!.invuln, 60 * 8)).toBe(true);
+    // 우두머리에 붙은 긴 전조 (단계가 바뀌면 방장은 이것을 z.dead 로 바로 걷는다: boss.ts enterPhase)
+    const ectx = enemyCtx(p.hw);
+    const z = ectx.zone(hb, { shape: { kind: 'circle', r: 60 }, visual: 'telegraph', delay: 20, duration: 2, damage: 5, follow: true });
+    // 제 수명대로 꺼질 짧은 것
+    const short = ectx.zone(null, { x: 300, y: 300, shape: { kind: 'circle', r: 30 }, visual: 'telegraph', delay: 0.2, duration: 0.1, damage: 1 });
+    expect(p.rig.until(() => liveZone(p.gw, z.id) !== undefined && liveZone(p.gw, short.id) !== undefined, 60)).toBe(true);
+    const sent: number[] = [];
+    const ob = p.hw.outbox;
+    const push = ob.zoneEnds.push.bind(ob.zoneEnds);
+    ob.zoneEnds.push = (...ids: number[]): number => {
+      sent.push(...ids);
+      return push(...ids);
+    };
+    const phase0 = hb.boss!.phase;
+    let gone = false;
+    for (let i = 0; i < 60 * 10 && !gone; i++) {
+      guard(p);
+      if (hb.boss!.phase === phase0 && !hb.boss!.invuln) hb.hp = Math.min(hb.hp, def.phases[phase0]!.until * hb.maxHp - 1);
+      p.rig.tick();
+      gone = hb.boss!.phase !== phase0 && liveZone(p.hw, z.id) === undefined && liveZone(p.gw, z.id) === undefined;
+    }
+    expect(hb.boss!.phase).not.toBe(phase0);
+    expect(liveZone(p.hw, z.id)).toBeUndefined();
+    expect(gone).toBe(true);
+    expect(sent).toContain(z.id);
+    expect(sent).not.toContain(short.id);
+  });
+
   it('expire: 손님에서 사라지되 터지는 연출 · 처치 셈 · 떨어뜨리기가 없다', () => {
     const fxSeen: string[] = [];
     const p = pair('later-expire');

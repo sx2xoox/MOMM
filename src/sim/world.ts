@@ -338,6 +338,7 @@ export class World implements WorldView {
     drainKills(this);
     sweepEnemies(this);
     sweepProjectiles(this);
+    if (this.outbox.enabled) this.reportZoneEnds();
     sweepZones(this);
     sweepPickups(this);
     sweepAllies(this);
@@ -836,6 +837,20 @@ export class World implements WorldView {
       z.sweep = false;
       z.follow = false;
       z.anchor = null;
+    }
+  }
+
+  /**
+   * 이 기기가 만든 장판 가운데 제 수명 전에 걷힌 것을 다른 기기에도 걷으라고 싣는다. endZone 을 거치지 않고 dead 가 된 것
+   * (우두머리의 단계가 바뀌어 걷은 것, 닭의 순간이동 전조 …)도 받는 쪽에서는 그대로 깔려 손님을 때리기 때문이다.
+   * 제 수명대로 꺼진 것은 받는 쪽도 같은 셈으로 꺼지므로 싣지 않는다
+   */
+  private reportZoneEnds(): void {
+    const ends = this.outbox.zoneEnds;
+    for (const z of this.zones) {
+      if (!z.dead || !z.auth) continue;
+      const natural = z.duration > 0 ? z.age >= z.delay + z.duration - 1e-6 : z.burst && z.linger <= 0;
+      if (!natural && !ends.includes(z.id)) ends.push(z.id);
     }
   }
 

@@ -46,7 +46,7 @@ export const BOSS_LOOKS = {
     eye: 'sleepy',
     beak: 'short',
     pattern: 'speckled',
-    extras: [{ kind: 'scarf', color: P.paperAged }, { kind: 'eggBelt' }, { kind: 'sack', amount: 0.7 }],
+    extras: [{ kind: 'eggBelt' }, { kind: 'sack', amount: 0.2 }],
     gait: 0.15,
   },
   banban: {

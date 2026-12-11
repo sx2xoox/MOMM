@@ -183,7 +183,7 @@
 
 - title: 「둥지에서 안 나오는 이」
 - look: body fat · size 150 · palette body henCream, wing henBrown, tail henBrown, mark paperShade · comb droop · wattle ·
-  tail stub · eye sleepy · beak short · pattern speckled · extras scarf(paperAged), eggBelt, sack(0.7) · gait 0.15
+  tail stub · eye sleepy · beak short · pattern speckled · extras eggBelt, sack(0.2) · gait 0.15
 - overlay `alhalmeom`: under — 엉덩이 밑에 끼고 다니는 짚 둥지(납작한 똬리). over — 머릿수건 매듭, 치마 밑으로 비치는 알 둘.
   `windup` 때 엉덩이를 들고 알 하나가 반쯤 보인다. `stun`(숨 고르기) 때 주저앉아 날개로 부채질한다.
   단계 1: 머릿수건이 풀려 한쪽으로 늘어지고 둥지 짚이 삐져나온다. 단계 2: 한쪽 날개 밑에 큰 알을 낀 자리가 비어 있다.
@@ -831,7 +831,8 @@
 
 **고유 규칙 — 똬리.**
 - **몸**: 마디 스물넷(`ttari`)이 머리의 발자취(`trail`)를 따라온다. 마디 k(0부터)는 머리에서 길을 따라 76 + 62k 뒤에 선다.
-  몸 길이는 1500 쯤이다. 마디는 나는 닭(`flying`)이라 소품에 걸리지 않는다. 머리가 서면 몸도 선다.
+  몸 길이는 1500 쯤이다. 마디는 땅에 엎드린 닭이다(나는 닭이 아니다: 띄우면 알이 그림자보다 80 위에 떠 보인다). 머리가 소품을
+  비켜 간 길을 그대로 밟으므로(머리 반지름 40 > 마디 30) 걸릴 일이 드물고, 걸리면 엔진이 밀어낸다. 머리가 서면 몸도 선다.
 - **둘레 길**: 벽에서 I 만큼 들어온 둥근 네모(모서리 반지름 200). 쉼의 hold 동안 머리는 이 길을 시곗바늘 반대로 돈다
   (`moveTo` 를 길 위 다음 점으로 이어 부른다, speedMul 2.0 = 240). 몸이 따라오므로 가장자리에 1500 길이의 띠가 늘 움직인다.
 - **조인 땅**: 둘레 길 바깥, 벽에서 I − 70 까지의 네 띠. rect · visual shadow(기본 cinnabar) · damage 6 · tick 0.5 · slow 0.35.
@@ -851,9 +852,9 @@
 **곁닭 — 똬리** `ttari`
 - 이름: 「똬리」 · blurb: 「계룡의 몸 한 마디다. 끊으면 틈이 난다.」 ·
   lore: 「마디마다 비늘이 한 장씩 박혀 있다. 비늘을 쏜다.」 / 「끊긴 마디는 계룡이 다시 조일 때 돋는다.」
-- tier heavy · look body egg · size 58 · palette body henRust, mark persimmon · pattern laced · gait 0
-  (비늘 덮인 둥근 마디가 맞닿아 늘어서서 한 몸처럼 보인다)
-- hp 60(우두머리의 1.1%) · speed 360 · radius 30 · mass 1000000 · touch 12 · move static(onTick 이 몬다) · flying · noLeader ·
+- tier heavy · look body egg · size 96 · palette body henRust, mark persimmon · pattern laced · gait 0
+  (비늘 덮인 둥근 마디가 맞닿아 늘어서서 한 몸처럼 보인다. 마디 간격 62 에 알이 맞닿으려면 size 96 이 든다)
+- hp 60(우두머리의 1.1%) · speed 360 · radius 30 · mass 1000000 · touch 12 · move static(onTick 이 몬다) · noLeader ·
   immune 기절 · 둔화 · 얼음
 - onTick: 제 번호 k(`e.data.k`)의 자리 = `trailAt(b, 76 + 62k)`. 120 보다 멀면 `moveToward(자리, 3)`, 아니면 `moveToward(자리, 1.4)`,
   4 안이면 `stop`. 우두머리가 쓰러지는 중이면 `stop` + `setAnim stun`(내려앉는다).

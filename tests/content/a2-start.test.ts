@@ -560,9 +560,9 @@ describe('북', () => {
     const solo = post(world, -70, 0);
     pull(world, player, Math.PI);
     const got = hits(world, solo);
-    // 셋째 북(×1.2) · 가까이(×1.28)라 첫 대는 43.0, 메아리는 북의 바탕 피해 28 의 40%
+    // 셋째 북(×1.2) · 가까이(×1.28)라 첫 대는 43.0, 제 몸의 메아리는 북의 바탕 피해 28 의 80%
     expect(got[0]).toBeCloseTo(28 * 1.2 * 1.28);
-    expect(got.filter((x) => Math.abs(x - 11.2) < 1e-6)).toHaveLength(1);
+    expect(got.filter((x) => Math.abs(x - 22.4) < 1e-6)).toHaveLength(1);
   });
 });
 

@@ -18,6 +18,15 @@ const RAIN: BurstSpec = { speed: [6, 50], up: [-60, -10], z: [50, 170], size: [1
 const SLAM_DUST: BurstSpec = { speed: [120, 300], size: [9, 16], life: [0.4, 0.7], squash: 0.55 };
 const BOSS_SMOKE: BurstSpec = { speed: [40, 220], size: [12, 24], life: [0.7, 1.3], z: [6, 30] };
 const ASH_RAIN: BurstSpec = { speed: [4, 30], up: [-30, 0], z: [60, 200], life: [1.6, 2.6], color: [P.ash, P.ashDark, P.paperShade] };
+/** 알 몸(무정란 같은)은 깃이 없다: 깃 대신 껍데기 조각이 튄다 */
+const SHELL_BITS: BurstSpec = { speed: [60, 200], up: [100, 250], z: [10, 40], scatter: 10 };
+const SHELL_BIG: BurstSpec = { speed: [90, 320], up: [140, 320], z: [20, 70], size: [6, 12] };
+
+/** 쓰러지는 우두머리가 알 몸인가(그때 몸의 색도) */
+function eggBody(fx: FxApi, id: number): Color | null {
+  const e = fx.world.getEnemy(id);
+  return e && e.def.look.body === 'egg' ? e.def.look.palette.body : null;
+}
 
 /** 충격선: 한가운데서 뻗는 짧은 붓질들 */
 function impactLines(fx: FxApi, x: number, y: number, n: number, near: number, far: number): void {
@@ -103,6 +112,7 @@ defineFx(
     const id = ev.id ?? -1;
     let x = ev.x;
     let y = ev.y;
+    const egg = eggBody(fx, id);
     fx.ring(x, y, R * 3, P.paper, { hard: true, life: 0.4, width: 8 });
     fx.flash(P.white, 0.3, 0.22);
     fx.freeze(0.1);
@@ -125,7 +135,11 @@ defineFx(
       const d = R * f.rng.range(0.2, 0.9);
       const px = x + Math.cos(a) * d;
       const py = y + Math.sin(a) * d * 0.7;
-      feathers(f, px, py, f.count(4, 2), f.rng.pick(PLUMES), 2, 1.3);
+      if (egg !== null) {
+        f.burst('shell', px, py - R * 0.4, f.count(4, 2), SHELL_BITS, f.rng.next() < 0.6 ? egg : P.paperShade);
+      } else {
+        feathers(f, px, py, f.count(4, 2), f.rng.pick(PLUMES), 2, 1.3);
+      }
       f.burst('star', px, py - 14, 1, STAR, P.white);
       if (beat % 2 === 0) splat(f, px, py, 16 + f.rng.range(0, 10), 3);
       if (beat % 3 === 0) {
@@ -139,7 +153,18 @@ defineFx(
       f.ring(x, y, R * 8.6, P.paper, { dry: true, life: 0.85, width: 5, delay: 0.08 });
       f.ring(x, y, R * 3.4, P.white, { life: 0.3, width: 6 });
       impactLines(f, x, y, 14, R * 2.6, R * 4.6);
-      for (let i = 0; i < PLUMES.length; i++) feathers(f, x, y, f.count(13, 5), PLUMES[i]!, 2.6, 2.2);
+      if (egg !== null) {
+        SHELL_BIG.scatter = R * 0.6;
+        f.burst('shell', x, y - R * 0.3, f.count(30, 10), SHELL_BIG, egg);
+        f.burst('shell', x, y - R * 0.3, f.count(14, 6), SHELL_BIG, P.paperShade);
+        for (let i = 0; i < 4; i++) {
+          const a = f.rng.angle();
+          const d = R * f.rng.range(0.5, 1.4);
+          f.decal(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, 'shell', { size: f.rng.range(14, 22), color: egg });
+        }
+      } else {
+        for (let i = 0; i < PLUMES.length; i++) feathers(f, x, y, f.count(13, 5), PLUMES[i]!, 2.6, 2.2);
+      }
       splat(f, x, y, 26, 10);
       for (let i = 0; i < 5; i++) {
         const a = f.rng.angle();

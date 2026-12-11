@@ -701,7 +701,7 @@ describe('거문고', () => {
     expect(stunned).toBe(true);
   });
 
-  it('4단계: 줄이 지나간 자리에 벼락(선 장판)이 1.2초 남아 0.3초마다 4 를 준다', () => {
+  it('4단계: 줄이 지나간 자리에 벼락(선 장판)이 1.2초 남아 0.3초마다 2 를 준다', () => {
     const { world, player } = arm('geomungo', 4);
     const e = post(world, 300, 0);
     runTicks(world, ticks(1), FIRE, () => player.weapon.shots > 0);
@@ -711,7 +711,7 @@ describe('거문고', () => {
     expect(line[0]!.angle).toBeCloseTo(0, 5);
     runTicks(world, ticks(1.4), IDLE);
     // 줄 22, 떠는 줄 8.8, 장판 네 틱
-    expect(lost(e)).toBeCloseTo(22 * 1.4 + 4 * 4, 3);
+    expect(lost(e)).toBeCloseTo(22 * 1.4 + 2 * 4, 3);
   });
 
   it('5단계: 피해 26, 줄에 걸린 닭이 감전된다(4초, 맞을 때마다 둘레로 번진다)', () => {
@@ -719,8 +719,8 @@ describe('거문고', () => {
     const e = post(world, 300, 0);
     const near = post(world, 300, 70);
     runTicks(world, ticks(1), FIRE, () => player.weapon.shots > 0);
-    // 줄 26 과 4단계 벼락 장판의 첫 틱 4
-    expect(lost(e)).toBeCloseTo(26 + 4, 5);
+    // 줄 26 과 4단계 벼락 장판의 첫 틱 2
+    expect(lost(e)).toBeCloseTo(26 + 2, 5);
     expect(e.statuses.shock?.power).toBeCloseTo(0.3, 5);
     expect(e.statuses.shock!.t).toBeGreaterThan(3.9);
     // 줄 밖의 이웃은 감전이 번져서만 다친다

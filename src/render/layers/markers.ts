@@ -267,8 +267,11 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
     const s = cam.scale;
     const size = e.def.look.size * e.scale;
     const X = cam.dx(x);
-    // 머리 위: 몸 높이에 볏과 목을 더한 만큼
-    let top = fy - size * 1.36 - 5;
+    // 머리 위: 몸 높이에 볏과 목을 더한 만큼. 땅에 파고드는 동안(burrow)은 몸이 가라앉는 만큼 함께 내려 둔덕 위에 붙인다
+    // (리그의 가라앉기와 같은 시계: 0.34초에 걸쳐 부드럽게)
+    const dig = e.anim === 'burrow' ? clamp01(e.animT / 0.34) : 0;
+    const sunk = size * 0.87 * dig * dig * (3 - 2 * dig);
+    let top = fy - size * 1.36 - 5 + sunk;
     if (e.flying) top -= size * 0.42;
     const t = sh.time;
 
@@ -281,7 +284,7 @@ export function createMarkerLayer(sh: Shared): MarkerLayer {
       if (id === 'stun' && e.anim === 'stun' && e.boss) continue;
       const gl = statusGlyph(id, s);
       const sx = X - Math.round((size * 0.42 + shown * 11) * s) * e.facing;
-      const sy = cam.dy(fy - size * 0.95 + Math.sin(t * 5 + e.id + shown) * 1.2);
+      const sy = cam.dy(fy - size * 0.95 + sunk * 0.6 + Math.sin(t * 5 + e.id + shown) * 1.2);
       g.drawImage(gl.img, sx - gl.cx, sy - gl.cy);
       shown++;
     }

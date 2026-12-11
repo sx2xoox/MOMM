@@ -93,7 +93,7 @@ def('paengi', '채로 쳐서 돌리는 팽이', ['팽이 하나', '팽이채', '
     k.at(g, -2, 6, 0.12, 1.12, (q) => top(g, q, c));
   } else {
     k.at(g, -11, 3, -0.2, 0.86, (q) => top(g, q, c));
-    k.at(g, 12, 4, 0.22, 0.8, (q) => top(g, q, P.cinnabar));
+    k.at(g, 12, 4, 0.22, 0.8, (q) => top(g, q, P.indigoLit));
     k.put(g, [k.part(k.spark(1, -15, 7.5, 0.2, 0.26), P.gardeniaLit, 0)], k.w * 0.8);
   }
 });
@@ -134,7 +134,7 @@ def('neolttwigi', '짚단에 걸친 널뛰기 널', ['뛰어오른다', '널과 
   k.put(g, [k.part(k.box(0, 11.5, 52, 5, tilt, 1.5), P.henBrown, 0.4)]);
   if (v === 0) {
     k.put(g, person(k, -17, 14, 0.72, c, 0, 'out'));
-    k.put(g, person(k, 17, -5, 0.72, P.cinnabar, 0.1, 'up'));
+    k.put(g, person(k, 17, -5, 0.72, P.indigoLit, 0.1, 'up'));
     k.put(g, [k.part(k.ribbon([13, 3, 12, -2], 2.6, 1), c, 0), k.part(k.ribbon([21, 4, 22, -1], 2.6, 1), c, 0)], k.w * 0.7);
   } else {
     k.put(g, [k.part(k.spark(-21, -1, 8.5, 0.2, 0.26), c, 0), k.part(k.ribbon([19, 1, 22, -9], 3, 1.2), c, 0), k.part(k.ribbon([12, 3, 12, -6], 3, 1.2), c, 0)], k.w * 0.8);
@@ -185,11 +185,11 @@ def('ttakji', '종이를 접어 만든 딱지', ['한 장', '내리친다', '세
   const c = tint ?? P.celadon;
   if (v === 0) k.at(g, 0, 0, 0.2, 1, (q) => ttakji(g, q, c, 18.5));
   else if (v === 1) {
-    k.at(g, 5, 12, 0.1, 1, (q) => ttakji(g, q, P.cinnabar, 12));
+    k.at(g, 5, 12, 0.1, 1, (q) => ttakji(g, q, P.indigoLit, 12));
     k.at(g, -6, -9, -0.5, 1, (q) => ttakji(g, q, c, 13));
     k.put(g, [k.part(k.spark(15, -6, 7.5, 0.2, 0.26), P.gardeniaLit, 0)], k.w * 0.8);
   } else {
-    k.at(g, 7, 8, 0.4, 1, (q) => ttakji(g, q, P.cinnabar, 12));
+    k.at(g, 7, 8, 0.4, 1, (q) => ttakji(g, q, P.indigoLit, 12));
     k.at(g, -8, 2, -0.3, 1, (q) => ttakji(g, q, P.gardenia, 12));
     k.at(g, 3, -8, 0.1, 1, (q) => ttakji(g, q, c, 12));
   }
@@ -262,7 +262,7 @@ def('geune', '나뭇가지에 맨 그네', ['그네를 탄다', '빈 그네'], (
     q.put(g, [q.part(q.box(0, 39, 22, 4.2, 0, 1.5), P.henBrown, 0)]);
     if (v === 0) {
       q.put(g, person(q, 0, 37, 1, c, 0, 'out'));
-      q.put(g, [q.part(q.ribbon([-4, 20, -13, 24, -18, 33], 4.4, 1.4, { wobble: 0.3 }), P.cinnabar, 0)], q.w * 0.8);
+      q.put(g, [q.part(q.ribbon([-4, 20, -13, 24, -18, 33], 4.4, 1.4, { wobble: 0.3 }), P.indigoLit, 0)], q.w * 0.8);
     } else {
       // 누가 두고 간 댕기
       q.put(g, [q.part(q.ribbon([8, 22, 13, 28, 11, 36], 4.4, 1.6, { wobble: 0.3 }), c, 0), q.part(q.ribbon([8, 22, 17, 24, 21, 31], 4.4, 1.6, { wobble: 0.3 }), c, 0), q.part(q.box(8, 21, 6, 5, 0, 2), c, 0)], q.w * 0.8);

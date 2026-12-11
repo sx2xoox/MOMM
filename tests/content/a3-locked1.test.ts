@@ -339,8 +339,8 @@ describe('화승총', () => {
       return false;
     });
     expect(s.shots[0]!.hasStatus).toBe(false);
-    // 둘레의 닭: 5단계 터짐 20 + 화상 터뜨림 4 × 남은 시간 × 1.5
-    expect(lost(n)).toBeCloseTo(20 + 4 * t * 1.5, 0);
+    // 둘레의 닭: 5단계 터짐 20 + 화상 터뜨림 4 × 남은 시간 × 2.5
+    expect(lost(n)).toBeCloseTo(20 + 4 * t * 2.5, 0);
     expect(e.statuses.burn?.power).toBeCloseTo(10, 5);
     expect(countFx(world, 'explode') - before).toBeGreaterThanOrEqual(2);
     // 불이 없던 닭에는 5 를 붙인다
@@ -525,7 +525,7 @@ describe('방울', () => {
     expect(lost(d)).toBe(0);
   });
 
-  it('각성: 일곱 번째 울림이 2.5배 넓고 세 배로 치며 기절 0.6초, 재주 · 고유 재주를 1.5초 당긴다', () => {
+  it('각성: 일곱 번째 울림이 2.5배 넓고 일곱 배로 치며 기절 0.6초, 재주 · 고유 재주를 1.5초 당긴다', () => {
     const { world, player } = arm('bangul', 5, true);
     const far = post(world, 500, 0);
     player.activeCd = 60;
@@ -545,8 +545,8 @@ describe('방울', () => {
     expect(flashes).toBe(1);
     expect(drop).toBeGreaterThan(1.45);
     expect(stunned).toBe(true);
-    // 서서 울린 일곱째: 24 × 3 × 1.25 = 90, 돌아오는 고리 40%
-    expect(lost(far)).toBeCloseTo(90 * 1.4, 5);
+    // 서서 울린 일곱째: 24 × 7 × 1.25 = 210, 돌아오는 고리 40%
+    expect(lost(far)).toBeCloseTo(210 * 1.4, 5);
   });
 });
 

@@ -22,6 +22,7 @@ import { eggGeo } from '../chicken/odd';
 import { animFrame, frameTime, poseOf } from '../chicken/pose';
 import type { Pose } from '../chicken/pose';
 import type { Anchors, HeadGeo, Rc } from '../chicken/rc';
+import { hitFlash } from '../chicken/rc';
 import { eggPts, kit as baseKit } from '../kit';
 import type { DrawKit, Part } from '../kit';
 
@@ -80,7 +81,7 @@ export function bodyFrame(look: ChickenLook, pose: ChickenPose): BodyFrame {
   const p = poseOf(look, pose.anim, tq);
   const seed = lookHash(look) & 0xffff;
   const size = look.size > 0 ? look.size : 1;
-  const flash = clamp01(num(pose.flash));
+  const flash = hitFlash(look, pose.anim, clamp01(num(pose.flash)));
   const { a, bird, hull } = anchorsOf(look.body, p, seed, look.gait ?? 0.5);
   return {
     look,

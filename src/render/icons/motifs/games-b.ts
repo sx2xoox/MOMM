@@ -111,8 +111,9 @@ def('gulleongsoe', '굴렁쇠와 굴리는 채', ['굴렁쇠와 채', '굴린다
 function malttugi(g: IconG, k: MotifKit): void {
   const P = k.P;
   const face = k.blob([-17, -5, -12, -19, 0, -23, 12, -19, 17, -5, 13, 10, 0, 16, -13, 10], 0.55);
-  k.put(g, [k.part(face, P.glaze, 1.1)]);
-  k.put(g, [k.part(k.oval(0, 0, 3.8, 6.6), k.lighten(P.glaze, 0.25), 0)], k.w * 0.6);
+  // 탈 얼굴은 쪽빛: 밤손님의 재주 그림이라 닭의 붉은빛(양념색)을 쓰지 않는다
+  k.put(g, [k.part(face, P.indigoLit, 1.1)]);
+  k.put(g, [k.part(k.oval(0, 0, 3.8, 6.6), k.lighten(P.indigoLit, 0.3), 0)], k.w * 0.6);
   for (const s of [-1, 1]) {
     k.put(g, [k.part(k.disc(8 * s, -7, 5, 3), P.paperLit, 0)], k.w * 0.6);
     k.dot(g, 8 * s, -7, 2);
@@ -137,7 +138,7 @@ def('talchum', '한삼 뿌리는 말뚝이탈', ['한삼을 뿌린다', '말뚝�
     k.put(g, [k.part(path, P.paperLit, 0.5)]);
     k.clipped(g, path, () => {
       k.flat(g, k.box(pts[2]!, pts[3]!, 5, 16, 0.6), c);
-      k.flat(g, k.box(pts[4]! * 0.92, pts[5]! * 0.92, 4, 16, 0.3), P.cinnabar);
+      k.flat(g, k.box(pts[4]! * 0.92, pts[5]! * 0.92, 4, 16, 0.3), P.indigoLit);
     });
   };
   sleeve([-11, 9, -21, 3, -26, -9, -21, -21]);
@@ -181,12 +182,13 @@ def('chajeon', '서로 기댄 차전놀이 동채', ['동채가 맞붙는다', '
   const frame = (q: MotifKit, flag: string): void => {
     q.put(g, [q.part(q.poly([0, -24, 9, -27, 9, -20, 1, -18.5]), flag, 0)]);
     q.put(g, [q.part(q.bar(-8, 25, 0, -24, 1.9), P.ochre, 0), q.part(q.bar(8, 25, 0, -24, 1.9), P.ochre, 0), q.part(q.bar(-6, 14, 6, 14, 1.5), P.ochre, 0), q.part(q.bar(-4, 3, 4, 3, 1.5), P.ochre, 0), q.part(q.bar(-2.4, -8, 2.4, -8, 1.5), P.ochre, 0)]);
-    q.put(g, [q.part(q.box(0, -17, 6, 5, 0, 1.5), P.cinnabar, 0)], q.w * 0.8);
+    q.put(g, [q.part(q.box(0, -17, 6, 5, 0, 1.5), P.indigoLit, 0)], q.w * 0.8);
   };
   if (v === 0) {
     k.at(g, -10, 5, 0.52, 0.84, (q) => frame(q, c));
-    k.at(g, 10, 5, -0.52, 0.84, (q) => frame(q, P.cinnabar), true);
-    k.put(g, [k.part(k.spark(0, -19, 7, 0.2, 0.26), P.gardeniaLit, 0)], k.w * 0.8);
+    // 맞선 동채는 쪽빛, 부딪는 불꽃은 달빛 (고싸움과 같이: 밤손님의 재주 그림에 닭의 붉은빛 · 주울 것의 금빛을 쓰지 않는다)
+    k.at(g, 10, 5, -0.52, 0.84, (q) => frame(q, P.indigoLit), true);
+    k.put(g, [k.part(k.spark(0, -19, 7, 0.2, 0.26), P.moon, 0)], k.w * 0.8);
   } else {
     k.at(g, 0, 3, 0, 1, (q) => frame(q, c));
     k.put(g, person(k, 0, -4, 0.5, c, 0, 'up'));
@@ -229,7 +231,7 @@ def('ssireum', '허리에 매는 씨름 샅바', ['샅바', '맞잡은 샅바'],
   };
   if (v === 0) k.at(g, 0, -1, 0, 1, (q) => sash(q, c));
   else {
-    k.at(g, 9, 0, 0.25, 0.74, (q) => sash(q, P.cinnabar));
+    k.at(g, 9, 0, 0.25, 0.74, (q) => sash(q, P.indigoLit));
     k.at(g, -9, -2, -0.25, 0.74, (q) => sash(q, c));
   }
 });
@@ -247,9 +249,9 @@ def('malttukbakgi', '엎드린 등에 올라타는 말뚝박기', ['올라탄다
   const parts: Part[] = [];
   for (let i = 0; i < n; i++) parts.push(...hump(v === 0 ? -16 + i * 14 : -4 + i * 14, 14, i % 2 ? k.darken(c, 0.22) : c));
   k.put(g, parts);
-  if (v === 0) k.put(g, person(k, -6, 6, 0.72, P.cinnabar, 0.5, 'out'));
+  if (v === 0) k.put(g, person(k, -6, 6, 0.72, P.indigoLit, 0.5, 'out'));
   else {
-    k.put(g, person(k, -19, -1, 0.72, P.cinnabar, 0.9, 'up'));
+    k.put(g, person(k, -19, -1, 0.72, P.indigoLit, 0.9, 'up'));
     k.put(g, [k.part(k.ribbon([-22, 10, -25, 16], 2.6, 1), c, 0), k.part(k.ribbon([-15, 12, -17, 18], 2.6, 1), c, 0)], k.w * 0.7);
   }
 });

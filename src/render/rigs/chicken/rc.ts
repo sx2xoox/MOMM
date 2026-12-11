@@ -2,6 +2,7 @@
  * 닭 리그 안에서 돌려 쓰는 것들: 그리는 동안의 문맥(Rc), 색, 장신구가 붙는 자리(Anchors).
  */
 import type {
+  Anim,
   BeakStyle,
   ChickenBody,
   ChickenExtra,
@@ -15,6 +16,7 @@ import { P } from '../../palette';
 import type { G } from '../api';
 import { kit } from '../kit';
 import type { Pose } from './pose';
+import { isBossLook } from '@/sim/boss';
 
 export interface Colours {
   body: string;
@@ -100,6 +102,19 @@ export function resolveLook(look: ChickenLook): Resolved {
 const DARK_BODY = 0.05;
 /** 어두운 몸의 무늬(얼룩·비늘)에 섞는 재의 양: 무늬가 보일 만큼만, 몸이 잿빛이 되지 않을 만큼 */
 const DARK_MARK_ASH = 0.3;
+
+/** 우두머리가 맞았을 때 흰빛을 섞는 양의 끝. 쉬지 않고 맞는 몸이라 온몸을 희게 하면 자세 · 덧그림 · 단계 모습이 지워진다 */
+export const BOSS_FLASH = 0.3;
+
+/**
+ * 맞은 번쩍임(0..1)을 몸에 얼마나 섞을까. 다른 닭은 그대로(흰 실루엣). 우두머리는 옅은 흰빛만, 전조(windup)와
+ * 울음(crow) 동안은 섞지 않는다: 밤손님이 그 자세를 읽어야 하는 때다(맞은 것은 숫자와 체력 띠가 알린다)
+ */
+export function hitFlash(look: ChickenLook, anim: Anim, flash: number): number {
+  if (!(flash > 0) || !isBossLook(look)) return flash > 0 ? flash : 0;
+  if (anim === 'windup' || anim === 'crow') return 0;
+  return flash * BOSS_FLASH;
+}
 
 export function resolveColours(look: ChickenLook, flash: number): Colours {
   const pal = look.palette;
