@@ -146,25 +146,26 @@ export function runTables(rows: RunRow[]): SectionOut {
   // 이긴 판의 길이 (깊이 0, 눈썰미 0.5)
   const wonAtZero = rows.filter((r) => r.won && r.depth === 0 && r.care === HUMAN).map((r) => r.time / 60);
   const winLen = wonAtZero.length > 0 ? mean(wonAtZero) : null;
-  flags.push(flagRow('판', '이긴 판의 길이 (깊이 0)', winLen, { value: RUN_WIN_MINUTES }, '분'));
+  // 판의 시계(run.time)는 싸움 동안만 간다. 설계서의 55분은 지도 · 고르기 · 장터 · 사건을 다 넣은 시간이라 이 값보다 길게 잡혀 있다
+  flags.push(flagRow('판', '이긴 판의 싸움 시간 (깊이 0, 설계는 판 전체)', winLen, { value: RUN_WIN_MINUTES }, '분'));
   const metas = CURVE.filter((c) => rows.some((r) => r.hours === c.hours)).map((c) => {
     const m = metaAt(c.hours);
     return [`${c.hours}`, `${m.spent.feathers} / ${m.spent.eggs}`, String(m.accountLevel), String(m.unlocked.length), m.perks.length > 0 ? m.perks.join(', ') : '—', metaSummary(m)];
   });
   const md = [
-    `봇(tools/bot)이 족제비로 판을 끝까지 돈다. 씨앗 ${SEEDS}개(--quick 은 1개), 판마다 싸움 시간 ${MAX_SECONDS / 60}분까지. 이긴 판의 길이는 설계서(meta.md §0)가 ${RUN_WIN_MINUTES}분쯤으로 셈한다.`,
+    `봇(tools/bot)이 족제비로 판을 끝까지 돈다. 씨앗 ${SEEDS}개(--quick 은 1개), 판마다 싸움 시간 ${MAX_SECONDS / 60}분까지. 판 길이는 싸움 시간만 센다(판의 시계는 싸움 동안만 간다). 설계서(meta.md §0)의 ${RUN_WIN_MINUTES}분은 지도 · 고르기 · 장터를 다 넣은 판 전체다.`,
     '',
     '굴의 상태 (meta.ts: meta.md §0 누계로 살림을 싼 것부터 산다):',
     '',
     table(['시간', '쓴 깃털 / 알', '밤눈', '풀린 것', '살림 효과', '살림'], metas),
     '',
-    table(['시간', '깊이', '눈썰미', '이김', '가장 멀리', '평균 경', '평균 단계', '이긴 판 길이', '진 판 길이', '진 경', '누구에게', '시간 끝'], main),
+    table(['시간', '깊이', '눈썰미', '이김', '가장 멀리', '평균 경', '평균 단계', '이긴 판 싸움 시간', '진 판 싸움 시간', '진 경', '누구에게', '시간 끝'], main),
     '',
     `곡선 (눈썰미 ${HUMAN}): 이긴 몫이 바라는 범위 안인가.`,
     '',
     table(['놀이 시간', '깊이', '이김', '바람', '표시', '깊이 +2 이김', '바람', '표시', '진 판이 멈춘 경 (바람)', '덧말'], curve),
     '',
-    `- 이긴 판의 평균 길이 (깊이 0, 눈썰미 ${HUMAN}): ${winLen === null ? '—' : `${num(winLen)}분`} (설계 ${RUN_WIN_MINUTES}분).`,
+    `- 이긴 판의 평균 싸움 시간 (깊이 0, 눈썰미 ${HUMAN}): ${winLen === null ? '—' : `${num(winLen)}분`} (설계는 판 전체 ${RUN_WIN_MINUTES}분. 싸움 밖의 시간만큼 차이가 부푼다).`,
     '- 진 판이 멈춘 경: 다 이겼으면 6 으로 적는다(끝까지 갔다).',
     `- 0시간 깊이 ${BARE_DEPTHS.join(' · ')} 줄은 굴 없이 깊이만 올린 것이다(곡선에는 넣지 않는다). 깊이가 봇을 얼마나 막는지 본다.`,
     '- 누구에게 "적히지 않음": 판이 쓰러뜨린 닭을 적지 않은 것(거짓 새벽 · 터의 장판 따위).',
