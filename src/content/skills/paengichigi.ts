@@ -17,7 +17,7 @@ export default defineSkill({
   detail: [{ ko: '닿은 닭에 피해 3, 1초에 네 번' }, { ko: '갈린 닭에 서리가 쌓인다' }, { ko: '6초 동안 돈다 · 재사용 9초' }],
   element: 'frost',
   suit: 'frost',
-  icon: { motif: 'paengichigi', tint: P.ice },
+  icon: { motif: 'paengichigi', variant: 1, tint: P.ice },
   cooldown: 9,
   levels: [
     { desc: { ko: '곁에 가면 채로 쳐서 다시 돌린다.' } },

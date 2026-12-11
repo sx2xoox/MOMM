@@ -11,11 +11,13 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
+import { P } from '@/render/palette';
 import { hurtPlayer } from '@/sim/damage';
 import { Cards, Enemies, Events, Lores } from '@/sim/registry';
+import type { Stats } from '@/sim/stats';
 import { eventPool, pilotStep, rollOutcomes, Run } from '@/sim/run';
 import type { PlainOutcome } from '@/sim/run';
-import { openEvent } from '@/sim/testkit';
+import { input, openEvent } from '@/sim/testkit';
 import type { EventOutcome, Player, RunConfig, RunGain, StatId } from '@/sim/types';
 
 // ── 설계서의 표 (story.md §3) ───────────────────────────────────────────────
@@ -33,7 +35,7 @@ interface EventSpec {
   title: string;
   acts: number[];
   weight: number;
-  icon: { motif: string; variant: number };
+  icon: { motif: string; variant: number; tint?: string };
   body: string[];
   choices: [ChoiceSpec, ChoiceSpec, ChoiceSpec];
 }
@@ -347,7 +349,8 @@ const SPECS: EventSpec[] = [
     title: '떨어진 해 조각',
     acts: [5],
     weight: 1,
-    icon: { motif: 'ember', variant: 0 },
+    // 설계서는 tint 없이 도안의 제 색을 쓴다고 적었다. 숯덩이 도안의 제 색은 도깨비불(찬 색 = 밤손님)이라 거짓 새벽의 빛으로 물들였다
+    icon: { motif: 'ember', variant: 0, tint: P.dawn },
     body: ['뿌리 사이에 빛나는 조각이 박혀 있다.', '뜨겁고 얇다. 알껍데기 같다.', '위를 보아도 떨어져 나온 자리는 안 보인다.'],
     choices: [
       {
@@ -475,10 +478,14 @@ interface StatParts {
   mult: number;
 }
 
+/** 판의 스탯 묶음은 src/sim/stats.ts 의 Stats 다 (계약의 StatSheet 는 재료를 내보이지 않는다) */
+const sheet = (p: Player): Stats => p.stats as Stats;
+
 function partsOf(p: Player, id: StatId): StatParts {
-  const parts: StatParts = { base: p.stats.getBase(id), add: 0, pct: 0, mult: 1 };
-  for (const src of p.stats.sourceIds()) {
-    for (const m of p.stats.modsOf(src)) {
+  const st = sheet(p);
+  const parts: StatParts = { base: st.getBase(id), add: 0, pct: 0, mult: 1 };
+  for (const src of st.sourceIds()) {
+    for (const m of st.modsOf(src)) {
       if (m.stat !== id) continue;
       parts.add += m.add ?? 0;
       parts.pct += m.pct ?? 0;
@@ -859,7 +866,7 @@ describe('사건 ㄷ (EV3)', () => {
     expect(run.eventDone()).toBe(true);
     enterFight(run);
     const p = run.world.players[0]!;
-    expect(p.stats.get('regen')).toBeCloseTo(p.stats.getBase('regen') + 0.3, 9);
+    expect(p.stats.get('regen')).toBeCloseTo(sheet(p).getBase('regen') + 0.3, 9);
     p.hp = Math.round(p.maxHp / 2);
     const hp0 = p.hp;
     const taken0 = p.damageTaken;
@@ -872,7 +879,7 @@ describe('사건 ㄷ (EV3)', () => {
     expect(p.hp - hp0).toBeCloseTo(p.stats.get('regen') * dt, 3);
   });
 
-  it('품은 알 · 튀김옷 · 큰 깃털은 다음 경에서도 걸음을 무겁게 한다 (판 끝까지 가는 덤)', () => {
+  it('품은 알 · 튀김옷 · 큰 깃털은 다음 싸움에서 걸음을 실제로 무겁게 한다 (판 끝까지 가는 덤)', () => {
     for (const [id, i, pct] of [
       ['ttatteuthanal', 0, -0.03],
       ['twigimot', 0, -0.04],
@@ -884,10 +891,18 @@ describe('사건 ㄷ (EV3)', () => {
       openEvent(run, id);
       expect(run.eventChoose(i)).toBe(true);
       expect(run.eventDone()).toBe(true);
-      jumpAct(run, s.acts[0]! + 1);
-      expect(run.act, id).toBe(s.acts[0]! + 1);
-      // 같은 밤손님의 걸음(덤 없이)에 비율만큼 준다
-      expect(run.world.players[0]!.stats.get('moveSpeed'), id).toBeCloseTo(speed0 * (1 + pct), 9);
+      enterFight(run);
+      // 새로 선 싸움터의 밤손님: 같은 밤손님의 걸음(덤 없이)에 비율만큼 준다
+      const p = run.world.players[0]!;
+      expect(p.stats.get('moveSpeed'), id).toBeCloseTo(speed0 * (1 + pct), 9);
+      // 오른쪽으로 걸으면 걸음도 그만큼 준다 (발을 뗀 뒤 0.3초는 빼고 0.5초를 잰다)
+      const right = input({ mx: 1, aim: 0 });
+      for (let t = 0; t < 18; t++) run.step([right]);
+      const x0 = p.x;
+      const t0 = run.world.time;
+      for (let t = 0; t < 30; t++) run.step([right]);
+      const walked = (p.x - x0) / (run.world.time - t0);
+      expect(walked / speed0, id).toBeCloseTo(1 + pct, 2);
     }
   });
 
@@ -913,7 +928,8 @@ describe('사건 ㄷ (EV3)', () => {
     const p = run.world.players[0]!;
     expect(p.maxHp).toBe(before.maxHp - 10);
     expect(p.hp).toBe(p.maxHp);
-    expect(p.stats.get('damage')).toBeCloseTo(before.stats.get('damage')!.base * 1.1, 9);
+    const dmg = before.stats.get('damage')!;
+    expect(p.stats.get('damage')).toBeCloseTo(valueOf({ ...dmg, pct: dmg.pct + 0.1 }), 9);
     expect(run.eventDone()).toBe(true);
     jumpAct(run, 4);
     expect(run.world.players[0]!.maxHp).toBe(before.maxHp - 10);

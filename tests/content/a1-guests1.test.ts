@@ -54,7 +54,7 @@ defineSkill({
 
 // ── 도우미 ────────────────────────────────────────────────────────────────
 /**
- * 그 밤손님의 시험 세상. 치명타는 끄고 시작 재주는 재워 둔다(피해를 한 대씩 견주려고).
+ * 그 밤손님의 시험 세상. 치명타는 끄고 시작 재주는 재워 두고 그 재주가 세운 동무는 물린다(피해를 한 대씩 견주려고).
  * 먼 구석에 닻 과녁을 세워 싸움이 끝나지 않게 한다
  */
 function guest(charId: string, weaponId?: string): { world: World; player: Player; log: TestLog } {
@@ -63,6 +63,8 @@ function guest(charId: string, weaponId?: string): { world: World; player: Playe
   for (const s of made.player.skills) s.cd = 1e9;
   post(made.world, -700, -480);
   runTicks(made.world, 20);
+  // 늘 켜진 재주(강강술래)의 춤꾼도 물린다. 쓰러진 자리는 5초 뒤에야 다시 찬다
+  for (const a of made.world.allies) a.dead = true;
   made.world.fx.length = 0;
   return made;
 }
@@ -199,14 +201,26 @@ describe('족제비', () => {
     idle(ink.world, 0.6);
     const splash = hits(ink.world, b)[0]!;
     expect(splash).toBeGreaterThan(0);
+    // 첫 웅덩이에 다른 닭을 세워 둔다: 회피 뒤 쏘기 전에 웅덩이가 도는 피해는 첫 발을 가져가지 않는다
+    const wet = post(ink.world, 200, 0);
+    ink.world.fx.length = 0;
     dash(ink.world, 0, 1);
-    idle(ink.world, 0.4);
+    idle(ink.world, 0.6);
+    expect(ink.world.fx.some((f) => f.kind === 'hit' && f.id === wet.id)).toBe(true);
+    Object.assign(wet, { x: -700, y: 480 });
     Object.assign(b, { x: ink.player.x + 200, y: ink.player.y });
     ink.world.grid.rebuild(ink.world.enemies);
     ink.world.fx.length = 0;
     pull(ink.world, ink.player, 0, 200);
     idle(ink.world, 0.6);
     expect(hits(ink.world, b)[0]).toBeCloseTo(splash * 1.5);
+    // 그다음 통은 그대로다
+    Object.assign(b, { x: ink.player.x + 200, y: ink.player.y + 150 });
+    ink.world.grid.rebuild(ink.world.enemies);
+    ink.world.fx.length = 0;
+    pull(ink.world, ink.player, Math.atan2(150, 200), 250);
+    idle(ink.world, 0.6);
+    expect(hits(ink.world, b)[0]).toBeCloseTo(splash);
   });
 
   it('구린내: 둘레 150 의 닭을 밀치고 1.2초 기절시키고, 독 구름이 1.6초 남는다. 재사용 14초', () => {
@@ -444,15 +458,17 @@ describe('삵', () => {
     player.hp = 30;
     runTicks(world, 1, { skill: true });
     expect(player.activeCd).toBeCloseTo(16, 1);
+    // 첫 할퀴기에 여덟이 다 쓰러진다. 피바람이 돌려주는 체력은 12까지(떨어진 것을 줍기 전에 본다)
+    runTicks(world, 2, { fire: false });
+    expect(soft.every((e) => e.dead)).toBe(true);
+    expect(player.hp).toBeCloseTo(42, 5);
     idle(world, 1);
     for (const e of tough) {
       expect(hits(world, e)).toHaveLength(6);
       for (const n of hits(world, e)) expect(n).toBeCloseTo(9 * 1.25);
     }
     expect(hits(world, out)).toEqual([]);
-    expect(soft.every((e) => e.dead)).toBe(true);
-    // 여덟이 쓰러졌지만 피바람이 돌려주는 체력은 12까지
-    expect(player.hp).toBeCloseTo(42, 5);
+    expect(world.fx.filter((f) => f.kind === 'slash' && f.c === P.celadon)).toHaveLength(6);
   });
 });
 

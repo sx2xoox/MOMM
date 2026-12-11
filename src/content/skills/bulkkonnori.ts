@@ -71,7 +71,7 @@ export default defineSkill({
   detail: [{ ko: '한 발에 둘레 60, 피해 12' }, { ko: '화상 초당 4, 3초' }, { ko: '아무 닭이나 고른다 · 재사용 7초' }],
   element: 'fire',
   suit: 'fire',
-  icon: { motif: 'bulkkot', tint: P.wisp },
+  icon: { motif: 'bulkkot', variant: 1, tint: P.wisp },
   cooldown: COOLDOWN,
   levels: [
     { desc: { ko: '터진 자리에 불이 남는다.' } },

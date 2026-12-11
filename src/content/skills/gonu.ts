@@ -101,7 +101,7 @@ export default defineSkill({
   detail: [{ ko: '5초 동안 닭을 붙들고 서리를 쌓는다' }, { ko: '걷힐 때 판에 남은 닭에 피해 12' }, { ko: '재사용 9초' }],
   element: 'frost',
   suit: 'frost',
-  icon: { motif: 'gonu', tint: P.ice },
+  icon: { motif: 'gonu', variant: 1, tint: P.ice },
   cooldown: COOLDOWN,
   unlock: 'ach.seumugogae',
   levels: [

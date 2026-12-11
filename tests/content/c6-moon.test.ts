@@ -119,6 +119,14 @@ function give(player: Player, id: string, n: number): void {
   for (let i = 0; i < n; i++) giveCard(player, id);
 }
 
+/**
+ * 같은 기운이 3장을 넘으면 족보(팔땡: 재주 재사용 가속 · 범위)가 선다. 패 하나만 재는 시험은 선 족보의 스탯 보정을 걷는다.
+ * 팔땡은 훅이 없는 스탯 족보라 보정만 걷으면 패만 남는다. 족보 쪽은 tests/content/set2-gium2.test.ts 가 잰다.
+ */
+function noSetMods(player: Player): void {
+  for (const id of player.sets) player.stats.clearMods(`set:${id}`);
+}
+
 /** 무기 쪽 손잡이로 친 한 대의 피해 (재주 피해 배율은 타지 않는다) */
 function weaponHit(player: Player, e: Enemy, damage: number, element: 'moon' | 'fire'): number {
   const hp = e.hp;
@@ -133,6 +141,10 @@ describe('C6 달 패: 스탯 패', () => {
     const { world, player } = moonWorld();
     dummy(world, 300, 0);
     give(player, 'chaengnyeok', 5);
+    // 달 5장이면 팔땡(재주 재사용 가속 +10%)이 함께 선다. 이 시험은 책력만 재므로 족보의 보정은 걷는다
+    expect(player.sets).toContain('palttaeng');
+    expect(player.stats.get('skillHaste')).toBeCloseTo(0.4, 6);
+    noSetMods(player);
     expect(player.stats.get('skillHaste')).toBeCloseTo(0.3, 6);
     giveSkill(player, 'c6t-b');
     runTicks(world, ticks(20), undefined, () => casts['c6t-b']!.length >= 3);
@@ -621,6 +633,8 @@ describe('C6 달 패: 진짜 싸움과 본보기 콘텐츠 위에서 함께', ()
     const left = (cards: string[]): { skill: number; active: number; leaderDead: boolean } => {
       const { world, player } = makeTestWorld();
       for (const id of cards) giveCard(player, id);
+      // 달 3장이면 팔땡이 선다. 재주 재사용 가속이 두 판의 차이에 끼지 않게 족보의 보정은 걷는다
+      noSetMods(player);
       const members = [...spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'byeongari', count: 4 }], 300, 0)];
       for (const e of members) holdStill(e);
       runTicks(world, ticks(0.5));

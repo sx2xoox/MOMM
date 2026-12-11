@@ -1,8 +1,10 @@
+import { P } from '@/render/palette';
 import { defineEvent } from '@/sim/registry';
 
 /**
  * 떨어진 해 조각 (story.md §3.6-35). 해가 알이라는 것을 손에 쥐여 준다.
  * 쥐면 뜨겁고, 팔면 엽전이고, 맞춰 보면 이야기다(도감 「해 껍데기」).
+ * 숯덩이 도안의 제 색은 도깨비불(찬 색)이라, 거짓 새벽의 빛으로 물들여 해 쪽 것으로 읽히게 했다.
  */
 export default defineEvent({
   id: 'haejogak',
@@ -12,7 +14,7 @@ export default defineEvent({
     { ko: '뜨겁고 얇다. 알껍데기 같다.' },
     { ko: '위를 보아도 떨어져 나온 자리는 안 보인다.' },
   ],
-  icon: { motif: 'ember', variant: 0 },
+  icon: { motif: 'ember', variant: 0, tint: P.dawn },
   acts: [5],
   weight: 1,
   choices: [

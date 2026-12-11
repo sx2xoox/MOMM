@@ -23,6 +23,8 @@ import type { InputFrame } from '@/input/types';
 import { createMeta, freshSave, SAVE_KEY } from '@/meta';
 import type { Meta, StorageLike } from '@/meta';
 import { Bosses, Characters, defineBoss, defineCharacter, Lores, Stories } from '@/sim/registry';
+import { hurtPlayer } from '@/sim/damage';
+import type { SimPlayer } from '@/sim/internal';
 import { FINAL_BOSS, HIDDEN_BOSS, OMEN_LINES, OMEN_STORY, pilotStep, Run, storyDue } from '@/sim/run';
 import type { RunHooks } from '@/sim/run';
 import { killAll } from '@/sim/testkit';
@@ -530,6 +532,36 @@ describe(`토막 T3: 우두머리가 쓰러진 뒤 (${STAND_INS})`, () => {
     expect(again.counter(`boss:${bossId}`)).toBe(1);
     toMap(again, shown);
     expect(shown).toEqual([mine]);
+  });
+
+  it('우두머리에게 지면 그 우두머리의 토막은 뜨지 않는다: 결과 앞에는 「첫 새벽」 만', () => {
+    // 첫 밤 · 밤손님 · 초경 토막은 들은 굴 (지도 앞에 아무것도 뜨지 않게)
+    const meta = metaWith((d) => {
+      for (const id of ['st.100.intro', 'st.201.jokjebi', 'st.301.act1']) d.story[id] = true;
+    });
+    const s = open(meta, 't-story/lose');
+    const shown: Shown[] = [];
+    drive(s, shown, stopAtMap);
+    expect(shown).toEqual([]);
+    const node = lastNode(s.run);
+    node.bossId = 'alhalmeom';
+    travel(s.run, node, (id) => session.pickNode(id));
+    expect(s.run.world.spec!.bossId).toBe('alhalmeom');
+    // 우두머리와 2초 맞선 뒤 밤손님이 쓰러진다 (거짓 새벽의 벌과 같은 길: 무적을 넘는 피해)
+    const w = s.run.world;
+    const p = w.players[0] as SimPlayer;
+    for (let i = 0; i < 600 && s.run.phase === 'combat'; i++) {
+      if (i === 120) expect(hurtPlayer(w, p, p.maxHp * 10, 0, null, p.x, p.y, null, true)).toBe(true);
+      s.run.step([IDLE]);
+    }
+    drive(s, shown, () => {
+      throw new Error('진 판이 지도로 돌아갔다');
+    });
+    const r = S.results.value!;
+    expect(r.won).toBe(false);
+    expect(r.result.bossKills).toEqual([]);
+    expect(shown.map((x) => [x.id, x.at])).toEqual([['st.501.dawn1', 'end']]);
+    expect(meta.storySeen('st.412.alhalmeom')).toBe(false);
   });
 
   it('첫닭은 오경 끝에서: 첫닭의 토막이 판 안에서, 「처음 지킨 밤」 이 결과 앞에서 잇달아 뜬다', () => {

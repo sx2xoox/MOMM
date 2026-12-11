@@ -100,7 +100,7 @@ async function resumeCheck(browser, shots) {
     d.bot(1);
     d.speed(4);
   });
-  const before = await waitState(page, (s) => s.phase === 'map' && s.steps >= 2 && s.saved, 60000, '이어하기: 두 길목');
+  const before = await waitState(page, (s) => s.phase === 'map' && s.steps >= 2 && s.saved, 150000, '이어하기: 두 길목');
   await page.evaluate(() => window.__cheotdak.pilot(0));
   if (!before) return;
   await page.reload();

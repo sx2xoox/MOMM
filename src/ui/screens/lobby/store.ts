@@ -185,7 +185,7 @@ async function open(how: 'create' | 'join', code: string): Promise<void> {
     try {
       startNetRun(b);
     } catch (err) {
-      console.error('[첫닭] 함께하기 판을 세우지 못했다', err);
+      console.error('[cheotdak] startNetRun failed', err);
       b.transport.close();
       conn.value = { kind: 'problem', why: 'startFailed', how, code };
       notify(t('coop.problem.startFailed'));

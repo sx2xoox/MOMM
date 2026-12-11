@@ -298,7 +298,8 @@ const INTRO_PAD_X = 60;
 
 /**
  * 우두머리 등장 때 볼 자리: 우두머리의 몸(발에서 머리까지)과 밤손님이 한 화면에 들면 둘을 함께 담는 가운데.
- * 너무 멀면 밤손님을 화면 가장자리 안쪽에 두고 우두머리 쪽으로 최대한 당겨 본다(밤손님을 잃지 않는다).
+ * 너무 멀면(넓은 싸움터에서는 둘이 한 화면 넘게 떨어져 선다) 쪽지가 소개하는 우두머리를 온몸이 보이게 두고,
+ * 거기서 밤손님 쪽으로 최대한 당겨 본다. 쪽지 동안은 싸움이 서 있어 밤손님이 다치지 않고, 닫히면 천천히 돌아온다.
  */
 function introFrame(w: WorldView, viewW: number, viewH: number): { x: number; y: number } | null {
   const b = bossSpot(w);
@@ -315,14 +316,20 @@ function introFrame(w: WorldView, viewW: number, viewH: number): { x: number; y:
   const px1 = p.x + 40;
   const py0 = p.y - 50;
   const py1 = p.y + 25;
-  /** 한 축: 둘을 담은 범위 [lo, hi] 가 쓸 수 있는 띠(화면 - 가장자리)에 들면 띠 가운데에, 아니면 밤손님을 띠 끝에 */
-  const fit = (lo: number, hi: number, me0: number, me1: number, bossAfter: boolean, view: number, pad0: number, pad1: number): number => {
+  /**
+   * 한 축: 둘을 담은 범위가 쓸 수 있는 띠(화면 - 가장자리)에 들면 띠 가운데에. 아니면 우두머리 상자 [b0, b1] 을
+   * 밤손님 쪽 띠 끝에 붙인다(우두머리는 온몸이 보이고, 화면은 밤손님 쪽으로 가장 많이 당겨진다)
+   */
+  const fit = (b0: number, b1: number, m0: number, m1: number, view: number, pad0: number, pad1: number): number => {
+    const lo = Math.min(b0, m0);
+    const hi = Math.max(b1, m1);
     const room = view - pad0 - pad1;
     if (hi - lo <= room) return (lo + hi) / 2 - (pad0 - pad1) / 2;
-    return bossAfter ? me0 - pad0 + view / 2 : me1 + pad1 - view / 2;
+    // 밤손님이 뒤(아래·오른쪽)에 있으면 우두머리 앞끝을 띠 앞끝에, 앞에 있으면 우두머리 뒤끝을 띠 뒤끝에
+    return m0 >= b0 ? b0 - pad0 + view / 2 : b1 + pad1 - view / 2;
   };
-  const x = fit(Math.min(bx0, px0), Math.max(bx1, px1), px0, px1, b.x > p.x, viewW, INTRO_PAD_X, INTRO_PAD_X);
-  const y = fit(Math.min(by0, py0), Math.max(by1, py1), py0, py1, b.y > p.y, viewH, INTRO_PAD_TOP, INTRO_PAD_BOTTOM);
+  const x = fit(bx0, bx1, px0, px1, viewW, INTRO_PAD_X, INTRO_PAD_X);
+  const y = fit(by0, by1, py0, py1, viewH, INTRO_PAD_TOP, INTRO_PAD_BOTTOM);
   return { x, y };
 }
 

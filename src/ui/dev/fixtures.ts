@@ -103,8 +103,8 @@ const HENS: Array<[string, string, string, EnemyTier, ChickenLook, string[]?]> =
 const BOSSES: Array<[string, string, string, 0 | 1 | 2 | 3 | 4 | 5, string, ChickenLook]> = [
   ['saebyeokjabi', '새벽잡이', '초경의 문지기', 1, '마당의 장닭. 돌진과 울음.', { body: 'rooster', size: 120, palette: { body: P.henRust, tail: P.henBlack }, comb: 'crown', tail: 'sickle', wattle: true, eye: 'angry' }],
   ['alhalmeom', '알할멈', '알을 품은 것', 1, '늙은 암탉. 알을 쏟아 낸다.', { body: 'fat', size: 130, palette: { body: P.henCream }, comb: 'droop', tail: 'fan', wattle: true, eye: 'sleepy' }],
-  ['banban', '반반', '둘이 하나', 2, '후라이드와 양념. 사이가 나쁘다.', { body: 'roast', size: 120, palette: { body: P.batter, shade: P.glaze }, pattern: 'glaze' }],
-  ['gamasot', '가마솥', '끓는 것', 2, '뚝배기를 뒤집어쓴 삼계.', { body: 'hen', size: 125, palette: { body: P.henWhite }, comb: 'single', tail: 'stub' }],
+  ['banban', '반반', '한 마리 값에 두 마리', 2, '튀긴 쪽이 막고 바른 쪽이 친다. 가끔 바꾼다.', { body: 'hen', size: 118, palette: { body: P.glaze, wing: P.cinnabar, tail: P.persimmon, mark: P.batter }, comb: 'single', wattle: true, tail: 'fan', eye: 'crazed', beak: 'short', pattern: 'glaze', gait: 0.8 }],
+  ['gamasot', '가마솥', '끓어 넘치는 솥', 2, '닭을 삶던 솥이다. 이제는 닭 편이다.', { body: 'fat', size: 170, palette: { body: P.henBlack, wing: P.ashDark, tail: P.ashDark, mark: P.cinnabar }, comb: 'none', tail: 'none', eye: 'glow', beak: 'none', pattern: 'charred', aura: { kind: 'glow', color: P.persimmon }, gait: 0.1 }],
   ['dalgyalgwisin', '달걀귀신', '얼굴 없는 어미', 3, '사라졌다 나타난다.', { body: 'ghost', size: 140, palette: { body: P.henWhite }, eye: 'none', comb: 'none' }],
   ['huindak', '흰닭', '계림의 주인', 4, '흰 깃이 폭풍처럼 분다.', { body: 'rooster', size: 150, palette: { body: P.white, tail: P.henWhite }, comb: 'rose', tail: 'long', wattle: true, eye: 'glow' }],
   ['ogol', '오골', '검은 닭 검객', 4, '베고 사라진다.', { body: 'tall', size: 140, palette: { body: P.henBlack }, comb: 'spike', tail: 'sickle', eye: 'closed', beak: 'hook' }],

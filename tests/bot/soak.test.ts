@@ -1,6 +1,6 @@
 /**
  * 오래 돌리기. 봇이 싸움 마흔 번을 내리 치른다:
- * 목표 다섯 가지(섬멸·버티기·울음 끊기·사냥·우두머리) × 초경과 오경의 배율 × 씨앗 셋(혼자 서른 번),
+ * 목표 다섯 가지(섬멸·버티기·울음 끊기·사냥·우두머리) × 초경과 오경(그 경의 무대와 배율) × 씨앗 셋(혼자 서른 번),
  * 그리고 둘이서 열 번. 세계 하나로 이어 싸우므로 싸움 사이의 뒷정리도 같이 본다.
  *
  * 틱마다 보는 것: 던지지 않는다 · 어느 좌표·체력에도 NaN 이 없다 · 닭과 탄이 한도를 넘지 않는다 ·
@@ -191,7 +191,8 @@ function playChain(seed: string, players: number, deep: boolean): Chain {
       const spec = combatSpec({
         seed,
         serial: serial++,
-        biomeId: 'chogyeong',
+        // 그 경의 무대: 초경은 닭장 마을, 오경은 부상 (오경의 닭과 배율로 싸운다)
+        biomeId: act === 5 ? 'ogyeong' : 'chogyeong',
         act,
         nodeIndex: o.nodeIndex,
         nodeId: o.nodeIndex * 3 + 1,

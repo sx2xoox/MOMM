@@ -84,6 +84,7 @@ function Stall({ o }: { o: ShopOffer }) {
       <Sheet title={t('table.shop.title')} sub={t('table.shop.sub')} seed={23} class="shop">
         <Purse w={w} interest={interestOf(o)} />
         <div class="tb-row shop__goods" role="group">
+          {goods.length === 0 && <p class="shop__bare">{t('table.shop.bare')}</p>}
           {goods.map((g, i) => {
             const v = views[i]!;
             const block = buyBlock(g.item, w);

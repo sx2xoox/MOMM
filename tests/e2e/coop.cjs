@@ -284,7 +284,7 @@ function gap(a, b) {
       }
 
       // 같은 순간의 두 화면 · 두 세계
-      if (hs && gs && hs.phase === 'combat' && gs.phase === 'combat' && hs.live > 2 && Date.now() >= nextPair) {
+      if (hs && gs && hs.phase === 'combat' && gs.phase === 'combat' && hs.live > 2 && gs.live > 2 && Date.now() >= nextPair) {
         pairN++;
         const [hw, gw] = await Promise.all([worldOf(host), worldOf(guest)]);
         const files = await Promise.all([shot(host, `pair-${pairN}`), shot(guest, `pair-${pairN}`)]);

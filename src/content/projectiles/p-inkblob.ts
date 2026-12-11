@@ -14,6 +14,11 @@ const SMALL_DROP = 3;
 /** 5단계: 마를 때 솟구치는 피해 */
 const SURGE = 20;
 const CURSE: StatusApply[] = [{ id: 'curse', power: 0.1, duration: 2 }];
+/**
+ * 튀는 먹방울과 바닥에 남는 자국은 묽은 먹으로 그린다. 그림자 빛(P.shade)으로 칠하면 마른 자국이 바닥에 그대로 남아
+ * 살아 있는 웅덩이(장판, 그림자 빛)와 갈리지 않았다(15초 싸움 뒤 둘레가 온통 푸른 얼룩).
+ */
+const STAIN = P.inkSoft;
 
 /**
  * 지금 단계의 먹물 웅덩이 하나를 깐다(떨어지는 피해는 없다). 먹물통 각성(저주 걸린 닭이 쓰러진 자리)도 이것을 부른다.
@@ -39,7 +44,7 @@ export function puddle(ctx: PlayerCtx, x: number, y: number, small = false): voi
   if (lv < 5 || small) return;
   later(ctx, s.until - ctx.time, (c) => {
     c.hitCircle(s.x, s.y, s.r, { damage: SURGE, element: 'shadow' });
-    c.fx('ink', s.x, s.y, { n: 8, s: s.r / 24, c: P.shade });
+    c.fx('ink', s.x, s.y, { n: 8, s: 1.2, c: STAIN });
     c.fx('ring', s.x, s.y, { s: s.r, c: P.shade });
   });
 }
@@ -56,7 +61,7 @@ export default defineProjectile({
   onExpire(p, ctx) {
     if (p.args[2] === 1) {
       ctx.hitCircle(p.x, p.y, ar(ctx, SMALL_R), { damage: SMALL_DROP, element: 'shadow' });
-      ctx.fx('ink', p.x, p.y, { n: 3, s: 0.6, c: P.shade });
+      ctx.fx('ink', p.x, p.y, { n: 1, s: 0.6, c: STAIN });
       puddle(ctx, p.x, p.y, true);
       return;
     }
@@ -65,7 +70,7 @@ export default defineProjectile({
     const wet = lv >= 4 && markAt(ctx, 'pud', p.x, p.y) !== null;
     const base = lv >= 5 ? 9 : 7;
     ctx.hitCircle(p.x, p.y, ar(ctx, DROP_R), { damage: wet ? base * 2 : base, element: 'shadow', knockback: 40 });
-    ctx.fx('ink', p.x, p.y, { n: wet ? 8 : 5, s: 1.2, c: P.shade });
+    ctx.fx('ink', p.x, p.y, { n: wet ? 6 : 3, s: 1.2, c: STAIN });
     puddle(ctx, p.x, p.y);
     if (!wet) return;
     for (let i = 0; i < SPLASH; i++) {

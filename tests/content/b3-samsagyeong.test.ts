@@ -906,6 +906,53 @@ describe('흰닭: 깃보라 띠', () => {
     expect(Math.abs(Math.cos((angles[0]! - angles[1]!) / 1000))).toBeLessThan(1e-3);
     for (const z of list) expect(z.shape).toEqual({ kind: 'rect', w: 3400, h: 180 });
   });
+
+  it('띠는 끊기지 않는다: 깃보라가 띠가 꺼지기 전에 나와 옛 띠가 꺼지는 틱에 새 띠가 켜진다. 숨은 자리는 늘 켜진 띠 안이다', () => {
+    for (const [seed, phase, secs] of [
+      [23, 0, 60],
+      [25, 2, 40],
+    ] as const) {
+      const { world, player, boss } = windy(seed);
+      if (phase >= 1) toPhase(world, boss, 1);
+      if (phase >= 2) toPhase(world, boss, 2);
+      const live = (): SimZone[] => bands(world).filter((z) => z.age >= z.delay);
+      const covered = (): boolean =>
+        live().some((z) => {
+          const c = Math.cos(z.angle);
+          const s = Math.sin(z.angle);
+          return Math.abs(-(boss.x - z.x) * s + (boss.y - z.y) * c) <= (z.shape as { h: number }).h / 2;
+        });
+      runTicks(world, sec(4), {}, () => live().length > 0);
+      expect(live().length).toBeGreaterThan(0);
+      let empty = 0;
+      let exposed = 0;
+      let lays = 0;
+      const gust0 = boss.data.hd_gust ?? 0;
+      const seen = new Set(bands(world).map((z) => z.id));
+      runTicks(world, sec(secs), {}, () => {
+        // 밤손님은 우두머리 둘레를 돈다
+        const a = world.time * 0.3;
+        const hw = world.arena.w / 2 - 40;
+        const hh = world.arena.h / 2 - 40;
+        pin(player, Math.max(-hw, Math.min(hw, boss.x + Math.cos(a) * 380)), Math.max(-hh, Math.min(hh, boss.y + Math.sin(a) * 380)));
+        if (live().length === 0) empty++;
+        if (boss.data.hd_hidden === 1 && !covered()) exposed++;
+        const list = bands(world);
+        if (list.some((z) => !seen.has(z.id))) {
+          lays++;
+          for (const z of list) seen.add(z.id);
+        }
+        return boss.boss!.phase !== phase;
+      });
+      expect(boss.boss!.phase, `seed ${seed}`).toBe(phase);
+      expect(empty, `seed ${seed}: 띠가 빈 틱`).toBe(0);
+      expect(exposed, `seed ${seed}: 띠 밖에 숨은 틱`).toBe(0);
+      // 바람은 거의 늘 깃보라(틈 1.5초)가 바꾼다. 저절로 바뀌는 것은 무늬가 늦게 끝난 때(단계 첫 눈울음 뒤)뿐이다
+      const gusts = (boss.data.hd_gust ?? 0) - gust0;
+      expect(lays, `seed ${seed}`).toBeGreaterThanOrEqual(4);
+      expect(gusts, `seed ${seed}`).toBeLessThanOrEqual(phase === 0 ? 0 : 1);
+    }
+  });
 });
 
 // ── 한 판 내내 ─────────────────────────────────────────────────────────────

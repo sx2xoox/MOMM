@@ -250,7 +250,10 @@ function* yangnyeomgil(ctx: BossCtx): Script {
   }
   const vx = -uy;
   const vy = ux;
-  d[BB.trail] = late ? 6 : 5;
+  // 이 무늬의 길(5초, 늦으면 6초)은 첫 자리에 닿은 뒤부터다. 가는 길은 늘 남는 3초짜리
+  const paint = (): void => {
+    d[BB.trail] = late ? 6 : 5;
+  };
   // 튀긴 쪽은 열린 쪽 바깥에서 기다린다
   if (tw !== null) {
     const w = clampIn(ctx, T.x + ux * 320, T.y + uy * 320, 50);
@@ -266,6 +269,7 @@ function* yangnyeomgil(ctx: BossCtx): Script {
       for (let k = 0; k < path.length; k++) {
         const p = path[k]!;
         yield* ctx.moveTo(p.x, p.y, 2.3, k === 0 ? 2.5 : 1.8);
+        if (k === 0) paint();
       }
     } else {
       const cx = T.x - ux * 150;
@@ -275,6 +279,7 @@ function* yangnyeomgil(ctx: BossCtx): Script {
       const near = Math.hypot(e1.x - b.x, e1.y - b.y) <= Math.hypot(e2.x - b.x, e2.y - b.y);
       const [p0, p1] = near ? [e1, e2] : [e2, e1];
       yield* ctx.moveTo(p0.x, p0.y, 2.3, 2.5);
+      paint();
       yield* ctx.moveTo(p1.x, p1.y, 2.3, 3.6);
     }
   } finally {
@@ -573,7 +578,8 @@ function* fall(ctx: BossCtx): Script {
   if (mate !== null) {
     const a = Math.atan2(b.y - mate.y, b.x - mate.x);
     const gap = b.radius + mate.radius + 8;
-    yield* drive(ctx.moveTo(mate.x + Math.cos(a) * gap, mate.y + Math.sin(a) * gap, 1.2, 1.0), () => Math.hypot(mate.x - b.x, mate.y - b.y) <= gap + 4);
+    // 짝은 넋을 놓고 굳어 있으니 바른 쪽이 간다. 눕는 그림이 0.6초는 남도록 1.4초 안에
+    yield* drive(ctx.moveTo(mate.x + Math.cos(a) * gap, mate.y + Math.sin(a) * gap, 2.2, 1.4), () => Math.hypot(mate.x - b.x, mate.y - b.y) <= gap + 4);
   }
   ctx.stop(b);
   ctx.setAnim(b, 'stun');

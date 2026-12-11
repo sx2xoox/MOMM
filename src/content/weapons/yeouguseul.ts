@@ -6,7 +6,10 @@ import { ar, capped, shotMul } from './_lib';
 /** 3단계: 0.3초마다 구슬이 30 넘게 움직였으면 그 자리에 여우불 */
 const TRAIL_EVERY = 0.3;
 const TRAIL_STEP = 30;
-/** 4단계: 놓는 순간 터지는 범위 */
+/**
+ * 4단계: 놓는 순간 터지는 범위. 그림은 단단한 고리와 그림자 불티다.
+ * explode 는 터진 자리에 불탄 그을음을 남겨, 15초 싸우면 바닥에 검은 구멍이 너덧 앉았다(그림자 구슬에는 맞지 않는다).
+ */
 const POP = 90;
 /** 각성: 재주가 나갈 때 구슬 자리에서 번쩍 터지는 범위(1초에 다섯까지) */
 const FLARE = 110;
@@ -70,7 +73,9 @@ export default defineWeapon({
       if (lv >= 4) {
         const r = ar(ctx, POP);
         ctx.hitCircle(orb.x, orb.y, r, { damage: 18, element: 'shadow', knockback: 140 });
-        ctx.fx('explode', orb.x, orb.y, { s: r, c: P.shade });
+        ctx.fx('ring', orb.x, orb.y, { s: r, c: P.shade });
+        ctx.fx('spark', orb.x, orb.y, { n: 12, s: 1.4, c: P.shade });
+        ctx.fx('shake', orb.x, orb.y, { s: 0.15 });
       }
     }
     if (lv < 3 || ctx.time < (m.trailAt ?? 0)) return;

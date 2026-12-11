@@ -317,7 +317,11 @@ export function shopGoods(player: Player, shopCtx: OfferCtx, terms: ShopTerms): 
   const su = skillUpOption(player, ctx, taken);
   if (su !== null) ups.push(su);
   if (ups.length > 0) {
-    items.push({ option: ctx.rng.pick(ups), price: price(UPGRADE_PRICE, ctx.act, terms.discount, terms.costly), sold: false });
+    // 쥘 수 있는 패가 다 떨어진 장(패가 하나도 안 나왔다)에는 올리기를 둘 다 깐다: 모인 엽전을 쓸 곳이 남는다
+    const all = items.length === 0;
+    for (const up of all ? ups : [ctx.rng.pick(ups)]) {
+      items.push({ option: up, price: price(UPGRADE_PRICE, ctx.act, terms.discount, terms.costly), sold: false });
+    }
   }
   return items;
 }

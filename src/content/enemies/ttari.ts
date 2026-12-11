@@ -184,7 +184,8 @@ export default defineEnemy({
     }
     const shot = ed[TT.shotT];
     if (anim === null && shot !== undefined && now - shot < 0.25) anim = 'attack';
-    if (anim !== null) ctx.setAnim(e, anim);
+    // 나는 닭이라 다리를 접고 떠 있다(엔진의 걸음 동작은 onTick 이 몰기 전에 정해져 늘 idle 이 된다)
+    ctx.setAnim(e, anim ?? 'fly');
   },
   onDeath(e, ctx) {
     const b = bossOf(ctx.world);

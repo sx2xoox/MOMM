@@ -839,7 +839,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
         const x = ox + dx * t;
         const y = oy + dy * t;
         const big = a.kind === 3;
-        const s = (big ? 15 : a.kind === 1 ? 10 : 12) * u;
+        const s = (big ? 17 : a.kind === 1 ? 10 : a.kind === 0 ? 14 : 12) * u;
         const color = ARROW_COLOR[a.kind]!;
         const urgent = a.kind === 2 && a.p > 0.7;
         const beat = urgent ? 0.5 + 0.5 * Math.sin(clock * 14) : 0;
@@ -864,22 +864,30 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
         const by = y - dy * s * 1.9;
         const br = s * 0.62;
         if (a.kind === 0 || a.kind === 3) {
-          // 볏관: 대장닭과 우두머리
+          // 볏관: 대장닭과 우두머리. 머리 위 표식(particles 의 paintCrown)과 같은 둥근 세 갈래 볏 (뾰족한 왕관이 아니다)
           const w = br * (big ? 1.5 : 1.25);
-          for (let k = 0; k < 2; k++) {
-            const grow = k === 0 ? Math.max(1.5, 2 * u) : 0;
-            g.fillStyle = k === 0 ? P.black : color;
-            g.beginPath();
-            g.moveTo(bx - w - grow, by + w * 0.6 + grow);
-            g.lineTo(bx - w - grow, by - w * 0.5 - grow);
-            g.lineTo(bx - w * 0.45, by + w * 0.05 - grow * 0.4);
-            g.lineTo(bx, by - w * 0.85 - grow * 1.3);
-            g.lineTo(bx + w * 0.45, by + w * 0.05 - grow * 0.4);
-            g.lineTo(bx + w + grow, by - w * 0.5 - grow);
-            g.lineTo(bx + w + grow, by + w * 0.6 + grow);
-            g.closePath();
-            g.fill();
-          }
+          const k = w / 10;
+          g.save();
+          g.translate(bx, by + 7.75 * k);
+          g.scale(k, k);
+          g.beginPath();
+          g.moveTo(-8.5, 0);
+          g.lineTo(-8.5, -4);
+          g.quadraticCurveTo(-10.5, -11, -6, -11.5);
+          g.quadraticCurveTo(-2.6, -11.8, -2.8, -7);
+          g.quadraticCurveTo(-3.2, -15.5, 0.4, -15.5);
+          g.quadraticCurveTo(4, -15.5, 3.2, -7);
+          g.quadraticCurveTo(3.4, -11.6, 6.6, -11);
+          g.quadraticCurveTo(10.6, -10, 8.5, -4);
+          g.lineTo(8.5, 0);
+          g.closePath();
+          g.lineJoin = 'round';
+          g.strokeStyle = P.black;
+          g.lineWidth = (2 * Math.max(1.5, 2 * u)) / k;
+          g.stroke();
+          g.fillStyle = color;
+          g.fill();
+          g.restore();
         } else {
           // 고리 게이지: 울음이 얼마나 모였는가 / 부축이 얼마나 됐는가
           g.fillStyle = P.black;

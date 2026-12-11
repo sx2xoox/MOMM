@@ -129,6 +129,8 @@ describe('S1 불 · 서리 재주: 정의', () => {
       ['gonu', 'frost', 'frost', 9, 'eoreumkkeul', 'ach.seumugogae', P.ice],
     ]);
     expect(Skills.get('bulkkonnori').icon.motif).toBe('bulkkot');
+    // 도안의 변주는 설계서의 그림을 따른다: 터진 불꽃 · 팽이와 채 · 우물고누판
+    expect(MINE.map((id) => Skills.get(id).icon.variant ?? 0)).toEqual([0, 1, 0, 1, 0, 1]);
     expect(Skills.get('sseolmae').cast).toBeUndefined();
   });
 
@@ -363,14 +365,19 @@ describe('고싸움', () => {
     three.world.fx.length = 0;
     expect(collect(three.world, 'p.bulti', sec(2)).length).toBe(6);
     for (const e of hot) expect(hitsOf(three.world, e, 11)).toBe(1);
+    // 불티는 가운데에서 튀어 곁의 닭을 8 로 친다 (8 은 불티만 준다)
+    expect(hot.reduce((n, e) => n + hitsOf(three.world, e, 8), 0)).toBeGreaterThan(0);
+    const reach3 = Math.max(...hot.map((e) => e.x));
 
     const four = setup('gossaum', 4);
-    field(four.world);
+    const mid4 = field(four.world).mid;
     const gos = collect(four.world, 'p.go', sec(2));
     const push = gos.filter((g) => g.args[0] === 0 && g.args[1] === 0 && g.args[2] === 0);
     expect(push.length).toBe(1);
-    // 밤손님(왼쪽)에서 먼 쪽(오른쪽)으로 나간다
+    // 밤손님(왼쪽)에서 먼 쪽(오른쪽)으로 나간다. 남은 닭을 6 으로 치며 밤손님에게서 멀리 민다
     expect(Math.cos(push[0]!.angle)).toBeGreaterThan(0.9);
+    expect(mid4.reduce((n, e) => n + hitsOf(four.world, e, 6), 0)).toBeGreaterThan(0);
+    expect(Math.max(...mid4.map((e) => e.x))).toBeGreaterThan(reach3 + 40);
 
     const five = setup('gossaum', 5);
     field(five.world);
@@ -379,13 +386,16 @@ describe('고싸움', () => {
   });
 
   it('비기 줄패장(봉화): 대장닭을 가운데 두고 320 밖에서 큰 고가 와서 무리째 쓸어 온다. 줄패장이 대장닭을 친다', () => {
-    const { world, log } = setup('gossaum', 5, 'bonghwa');
+    const { world } = setup('gossaum', 5, 'bonghwa');
     // 대장닭 무리는 가볍게, 더 빽빽한 무리를 다른 데 둔다: 비기는 대장닭 쪽을 고른다
     const flock = [...spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'byeongari', count: 3 }], 300, 0)];
     for (const e of flock) holdStill(e);
-    for (let i = 0; i < 5; i++) hen(world, -200 + i * 8, 150 + i * 6);
+    const crowd = Array.from({ length: 5 }, (_, i) => hen(world, -200 + i * 8, 150 + i * 6));
     const lead = flock[0]!;
     expect(lead.leader).toBe(true);
+    // 대장닭은 쓰러지지 않게 둔다: 줄패장의 한 방을 따로 센다
+    lead.maxHp = lead.hp = 1e5;
+    world.fx.length = 0;
     const gos = collect(world, 'p.go', sec(1.4));
     const first = gos.filter((g) => g.args[3] === lead.id);
     expect(first.length).toBe(4);
@@ -394,7 +404,10 @@ describe('고싸움', () => {
       expect(g.size).toBeCloseTo(1.6, 6);
     }
     runTicks(world, sec(1));
-    expect(log.kills.some((k) => k.enemyId === lead.id && k.source.kind === 'skill' && k.source.id === 'gossaum')).toBe(true);
+    // 맞부딪친 불(30)에 줄패장이 뛰어내린 한 방(30)이 더해진다. 곁의 병아리는 불만 맞는다
+    expect(hitsOf(world, lead, 30)).toBe(2);
+    for (const e of flock.slice(1)) expect(hitsOf(world, e, 30)).toBeLessThanOrEqual(1);
+    for (const e of crowd) expect(e.hp).toBe(e.maxHp);
   });
 });
 
@@ -472,11 +485,18 @@ describe('팽이치기', () => {
   it('3단계: 언 닭을 갈면 얼음 조각 셋이 그 닭 몸 밖에서 튄다', () => {
     const { world, player } = setup('paengichigi', 3);
     const e = hen(world, 52, 0);
+    // 둘레 120 에 빙 둘러선 닭들: 팽이는 닿지 않고 조각만 닿는다
+    const ring = Array.from({ length: 12 }, (_, i) => hen(world, 52 + Math.cos((i * Math.PI) / 6) * 120, Math.sin((i * Math.PI) / 6) * 120));
     playerCtx(player).applyStatus(e, { id: 'chill', power: 1, duration: 3 });
     expect(has(e, 'freeze')).toBe(true);
-    const shards = collect(world, 'p.iceshard', sec(1.2));
+    world.fx.length = 0;
+    const shards = collect(world, 'p.iceshard', sec(1.4));
     expect(shards.length).toBeGreaterThanOrEqual(3);
     for (const s of shards.slice(0, 3)) expect(Math.hypot(s.x - e.x, s.y - e.y)).toBeGreaterThan(e.radius);
+    // 조각 하나에 피해 6 과 서리
+    const struck = ring.filter((o) => hitsOf(world, o, 6, 'frost') > 0);
+    expect(struck.length).toBeGreaterThan(0);
+    for (const o of struck) expect(has(o, 'chill') || has(o, 'freeze')).toBe(true);
   });
 
   it('5단계: 쇠팽이는 둘레 42 를 갈고 닿은 닭을 밀어낸다', () => {
@@ -704,11 +724,13 @@ describe('고누', () => {
 
   it('3단계: 판 위의 말이 1초마다 뛰며 닭을 친다. 4단계: 판이 둘레 130 으로 넓어지고 세게 끈다. 5단계: 판을 둘 그린다', () => {
     const three = setup('gonu', 3);
-    hen(three.world, 200, 0);
+    const piece = hen(three.world, 200, 0);
     firstCast(three.world, three.player, 'gonu');
     three.world.fx.length = 0;
     runTicks(three.world, sec(4.9));
     expect(three.world.fx.filter((f) => f.kind === 'spark' && f.c === P.ice).length).toBe(4);
+    // 뛸 때마다 피해 8 과 서리 0.25
+    expect(hitsOf(three.world, piece, 8, 'frost')).toBe(4);
 
     const pullOf = (lv: number): [number, number] => {
       const { world, player } = setup('gonu', lv);

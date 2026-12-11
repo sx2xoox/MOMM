@@ -1,5 +1,6 @@
 import { P } from '@/render/palette';
 import { defineCharacter } from '@/sim/registry';
+import type { PlayerCtx } from '@/sim/types';
 import { ar, lv } from '../cards/_lib';
 
 const STENCH_RADIUS = 150;
@@ -15,6 +16,8 @@ const KEEN_PIERCE = 2;
 interface Mem {
   /** 단골 솜씨가 걸린 때까지 (회피 뒤 2초) */
   keen?: number;
+  /** 회피할 때의 연장 발 수. 이 수가 바뀐 뒤에야 "쏘는 중"이다 */
+  shots?: number;
   /** 이번 발에 탄이 피해를 싣고 나갔다(탄이 덤을 들고 간다) */
   baked?: boolean;
   /** 던진 탄이 떨어질 때까지 기다리는 창 */
@@ -23,12 +26,19 @@ interface Mem {
   win?: number;
 }
 
+/** 단골 솜씨가 걸려 있고, 회피 뒤 처음 쏘는 바로 그 순간이다(연장의 fire 안, onFire 전) */
+function firing(ctx: PlayerCtx, m: Mem): boolean {
+  return (m.keen ?? 0) > ctx.time && ctx.player.weapon.shots !== m.shots;
+}
+
 /**
  * 족제비. 밤손님의 기본형: 빠르고, 회피가 두 번이다. 회피가 곧 장전이다.
  * 단골 솜씨: 회피 뒤 2초 안의 첫 발이 꿰뚫기 +2 · 피해 +50%.
  *  - 피해를 싣고 나가는 탄(새총 · 딱총 · 엽전 …)은 쏠 때 그 탄에 덤을 싣는다. 꿰뚫고 퍼지는 알까지 한 발이다.
  *  - 탄 없이 바로 치는 연장(북 · 방울 …)은 그 틱의 타격에, 던지는 연장(먹물통 · 등잔 …)은 떨어져 처음 닿는 타격에
  *    0.15초 창을 연다(arsenal §2 의 "회피 직후의 첫 발").
+ *  - 쏘기 전의 연장 타격(먹물 웅덩이가 도는 피해, 탄이 낳은 작은 탄)은 첫 발을 가져가지 않는다.
+ *    엔진은 연장을 쏘기 직전에 발 수를 하나 올리고 쏜 뒤에 onFire 를 부른다. 회피 때 적어 둔 발 수와 다르면 지금 쏘는 중이다.
  */
 export default defineCharacter({
   id: 'jokjebi',
@@ -47,11 +57,13 @@ export default defineCharacter({
     detail: [{ ko: '회피 뒤 2초 안의 첫 발' }, { ko: '피해 +50% · 꿰뚫기 +2' }],
     hooks: {
       onDash(ctx) {
-        (ctx.mem as Mem).keen = ctx.time + KEEN_WINDOW;
+        const m = ctx.mem as Mem;
+        m.keen = ctx.time + KEEN_WINDOW;
+        m.shots = ctx.player.weapon.shots;
       },
       modifyShot(ctx, spec) {
         const m = ctx.mem as Mem;
-        if (spec.source?.kind !== 'weapon' || !((m.keen ?? 0) > ctx.time)) return;
+        if (spec.source?.kind !== 'weapon' || !firing(ctx, m)) return;
         spec.pierce = (spec.pierce ?? 0) + KEEN_PIERCE;
         // 던지는 탄은 쏠 때 피해가 0 이다: 떨어진 자리의 타격이 덤을 받는다(onFire 의 arm)
         if (spec.damage > 0) {
@@ -71,8 +83,8 @@ export default defineCharacter({
         if (spec.source?.kind !== 'weapon') return;
         const m = ctx.mem as Mem;
         const now = ctx.time;
-        if ((m.keen ?? 0) > now) {
-          // 탄 없이 바로 치는 연장: 쏘는 그 틱의 타격이 첫 발이다
+        if (firing(ctx, m) && m.baked !== true) {
+          // 탄 없이 바로 치는 연장: 쏘는 그 틱의 타격이 첫 발이다. 이번 발의 탄이 덤을 들고 갔으면 두 번 주지 않는다
           m.win = now + HIT_WINDOW;
           m.keen = 0;
         } else if ((m.arm ?? 0) > now) {

@@ -164,6 +164,9 @@
   align-self: stretch;
   margin-top: 1.4rem;
 }
+.lobby-page--note .lobby__relay .field {
+  grid-template-columns: 6rem minmax(0, 18rem) minmax(0, 1fr);
+}
 
 /* 5초에 걸쳐 그어지는 붓 한 획: 답을 기다리는 동안 */
 .lobby__stroke {
@@ -434,8 +437,8 @@
   line-height: 1.45;
 }
 
-/* ── 좁은 화면: 칸을 위아래로 ── */
-@media (max-width: 760px) {
+/* ── 좁은 화면: 칸을 위아래로 (굴의 다른 장과 같은 경계) ── */
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
   .lobby__ways {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.2rem;
@@ -457,15 +460,19 @@
     height: 3.2rem;
     font-size: 2.1rem;
   }
-  .lobby__relay .field {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.3rem;
+  .lobby__relay .field,
+  .lobby-page--note .lobby__relay .field {
+    grid-template-columns: 5.4rem minmax(0, 1fr);
   }
   .lobby-page--room {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.1rem;
     overflow: auto;
+    scrollbar-width: thin;
+  }
+  .lobby-page--room > section {
+    flex: none;
   }
   .lobby__codebox,
   .lobby__middle,
@@ -475,6 +482,17 @@
   }
   .lobby__middle {
     overflow: visible;
+  }
+  .lobby__terms {
+    padding-top: 0.9rem;
+    border-top: var(--ln-hair) solid var(--u-rule);
+  }
+  .lobby__rules,
+  .lobby__block--whims,
+  .lobby__whims,
+  .lobby__whimlist {
+    flex: none;
+    min-height: 0;
   }
   .lobby__leave {
     margin-top: 0;

@@ -61,13 +61,27 @@ export function relayUrlFor(origin: string): string {
   return u.toString();
 }
 
+/**
+ * 방 번호(또는 create)를 주소의 ?room= 에도 적는다. 말은 첫 편지({op:'create'|'join'})가 하고,
+ * 이것은 길잡이다: Node 중계는 보지 않고, Cloudflare 중계(server/cloudflare)는 이것으로 방의 Durable Object 를 고른다.
+ */
+export function withRoomHint(url: string, room: string): string {
+  try {
+    const u = new URL(url);
+    u.searchParams.set('room', room === 'create' ? 'create' : room.replace(/[\s-]/g, '').toUpperCase());
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 export function connectRelay(url: string, opts: RelayConnectOptions): Promise<WsRelayTransport> {
   const Impl = opts.WebSocketImpl ?? (typeof WebSocket === 'function' ? WebSocket : null);
   if (Impl === null) return Promise.reject(new RelayFailure('unreachable'));
   return new Promise((ok, fail) => {
     let ws: WebSocket;
     try {
-      ws = new Impl(url);
+      ws = new Impl(withRoomHint(url, opts.room));
     } catch {
       fail(new RelayFailure('unreachable'));
       return;

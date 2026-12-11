@@ -33,7 +33,7 @@ const DIZZY: LText = { ko: '어지럽다.' };
 /** 둘레 길. start 처음 I · crow 울음 한 번에 · phase 단계마다 · wallGap I 의 위 끝은 min(W, H)/2 − wallGap · lead 걸음이 겨누는 앞 · mul 걸음 배율 */
 export const LOOP = Object.freeze({ corner: 200, start: 160, crow: 120, phase: 80, wallGap: 300, lead: 120, mul: 2.0 });
 /** 조인 땅: 벽에서 I − inner 까지 */
-export const BAND = Object.freeze({ inner: 70, period: 1.0, delay: 0.45, first: 1.5, damage: 6, tick: 0.5, slow: 0.35 });
+export const BAND = Object.freeze({ inner: 70, period: 1.0, delay: 0.45, first: 1.5, damage: 6, tick: 0.5, slow: 0.35, early: 0.1 });
 /** 넘어가기 */
 export const HOP = Object.freeze({ every: 0.5, stuck: 20, ahead: 220, airtime: 0.6, radius: 90, damage: 12 });
 /** 단계별 걸음 배율 */
@@ -68,8 +68,11 @@ export const WRAP = Object.freeze({
   gap: 2.0,
 });
 
-/** b.data 칸 (GY 밖): gy_I 둘레 길의 I · gy_s 머리의 둘레 길 위 자리(둘레 비율) · gy_bandAt 다음 띠 · gy_bandWait 1 이면 다음 띠는 전조 1.5초 */
-const D = Object.freeze({ I: 'gy_I', s: 'gy_s', bandAt: 'gy_bandAt', bandWait: 'gy_bandWait' });
+/**
+ * b.data 칸 (GY 밖): gy_I 둘레 길의 I · gy_s 머리의 둘레 길 위 자리(둘레 비율) · gy_bandAt 다음 띠를 까는 때 ·
+ * gy_bandEnd 지금 띠가 꺼지는 때 · gy_bandWait 1 이면 다음 띠는 전조 1.5초
+ */
+export const D = Object.freeze({ I: 'gy_I', s: 'gy_s', bandAt: 'gy_bandAt', bandEnd: 'gy_bandEnd', bandWait: 'gy_bandWait' });
 
 // ── 둘레 길 ────────────────────────────────────────────────────────────────
 
@@ -210,6 +213,12 @@ function here(ctx: BossCtx, lp: Loop): number {
 
 // ── 늘 도는 일 ─────────────────────────────────────────────────────────────
 
+/**
+ * 이음매: 앞 장이 꺼지는 틱과 뒷 장이 켜지는 틱이 소수점 끝자리 때문에 한 틱 어긋나지 않게 둘 다 이만큼 당긴다
+ * (앞 장은 그 틱에 꺼지고 뒷 장은 그 틱에 켜진다. 겹치는 틱도, 비는 틱도 없다)
+ */
+const SEAM = 1e-6;
+
 /** 조인 땅 네 장 */
 function layBand(ctx: BossCtx, I: number, delay: number): void {
   const T = I - BAND.inner;
@@ -222,7 +231,7 @@ function layBand(ctx: BossCtx, I: number, delay: number): void {
       shape: { kind: 'rect', w: rw, h: rh },
       visual: 'shadow',
       delay,
-      duration: BAND.period,
+      duration: BAND.period - SEAM,
       tick: BAND.tick,
       damage: BAND.damage,
       slow: BAND.slow,
@@ -234,15 +243,24 @@ function layBand(ctx: BossCtx, I: number, delay: number): void {
   lay(w / 2 - T / 2, 0, T, h - 2 * T);
 }
 
-/** 이어 깔기: 앞 장이 꺼지는 틱에 뒷 장이 켜진다. 전조 1.5초의 첫 장 뒤로도 틈 없이 잇는다 */
+/**
+ * 이어 깔기: 앞 장이 꺼지는 틱에 뒷 장이 켜진다. 뒷 장은 early 만큼 일찍 깔고 전조를 앞 장이 꺼지는 때까지로 잡는다
+ * (무늬 사이의 쉼 0.05초에는 스크립트가 돌지 않으니, 그 틱들에 깔 차례가 걸려도 틈이 나지 않게).
+ * I 가 커지면 첫 장은 전조 1.5초다.
+ */
 function band(ctx: BossCtx): void {
   const d = ctx.boss.data;
   const at = d[D.bandAt];
   if (at !== undefined && ctx.time < at - 1e-6) return;
-  const delay = d[D.bandWait] === 1 ? BAND.first : BAND.delay;
+  const end = d[D.bandEnd];
+  let delay: number = BAND.delay;
+  if (d[D.bandWait] === 1) delay = BAND.first;
+  else if (end !== undefined) delay = Math.max(BAND.delay, end - ctx.time - SEAM);
   d[D.bandWait] = 0;
   layBand(ctx, insetOf(ctx), delay);
-  d[D.bandAt] = ctx.time + delay + BAND.period - BAND.delay;
+  const on = ctx.time + delay;
+  d[D.bandEnd] = on + BAND.period;
+  d[D.bandAt] = on + BAND.period - BAND.delay - BAND.early;
 }
 
 /** 틱마다: 발자취를 적고 조인 땅을 잇는다 */
@@ -507,8 +525,15 @@ function* yongureum(ctx: BossCtx): Script {
   ctx.stop(b);
   ctx.bark(COIL_UP);
   let whipped = false;
+  let choked = false;
   const done = yield* step(ctx.crow({ charge: CROW.charge, damage: CROW.damage, radius: CROW.radius, cut: CROW.cut }), (t) => {
     ctx.stop(b);
+    // 끊긴 그 틱에(엔진이 stun 으로 비틀거리게 한다) 똬리를 한 칸 풀고 말한다
+    if (!choked && b.anim === 'stun') {
+      choked = true;
+      setInset(ctx, insetOf(ctx) - LOOP.crow);
+      ctx.bark(CHOKED);
+    }
     if (whipped || t < CROW.whipAt - 1e-6 || b.anim !== 'crow') return;
     whipped = true;
     const tail = tailOf(ctx.world);
@@ -519,8 +544,11 @@ function* yongureum(ctx: BossCtx): Script {
     setInset(ctx, insetOf(ctx) + LOOP.crow);
     ctx.bark(TIGHTER);
   } else {
-    setInset(ctx, insetOf(ctx) - LOOP.crow);
-    yield* daze(ctx, CROW.gap, CHOKED);
+    if (!choked) {
+      setInset(ctx, insetOf(ctx) - LOOP.crow);
+      ctx.bark(CHOKED);
+    }
+    yield* daze(ctx, CROW.gap);
   }
   yield* circling(ctx, rest(ctx));
 }

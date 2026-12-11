@@ -9,7 +9,7 @@ import { boardOf, linkPath } from '../../logic/home';
 import { meta } from '../../meta';
 
 /** 살림판의 한 칸 크기(rem). 이음줄이 같은 수로 그려진다 */
-const CELL_W = 6;
+const CELL_W = 5.6;
 const CELL_H = 7;
 /** 칸 안에서 그림 가운데까지의 높이(rem) */
 const TILE_MID = 2.25;

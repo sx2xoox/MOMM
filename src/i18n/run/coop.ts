@@ -87,8 +87,7 @@ const coop = {
     team: '함께한 밤손님',
     kills: '닭 {n}',
     gone: '먼저 떠났다',
-    toLobby: '함께하기로',
-    toHub: '굴로',
+    toLobby: '함께',
   },
 } as const;
 

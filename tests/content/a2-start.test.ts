@@ -855,11 +855,19 @@ describe('여우구슬', () => {
     const far = post(world, 260, 200);
     pull(world, player, 0, 260);
     runTicks(world, 70, { fire: true, aim: 0, aimDist: 260 });
+    // 쥐고 있는 동안은 터지지 않는다
+    expect(hits(world, near)).not.toContain(18);
     world.fx.length = 0;
     runTicks(world, 2, { fire: false, aim: 0, aimDist: 260 });
     expect(hits(world, near)).toContain(18);
     expect(hits(world, far)).toEqual([]);
-    expect(countFx(world, 'explode')).toBe(1);
+    // 그림자 빛의 고리 하나. 바닥에 그을음을 남기는 explode 는 쓰지 않는다
+    const pops = world.fx.filter((f) => f.kind === 'ring' && f.c === P.shade);
+    expect(pops).toHaveLength(1);
+    expect(pops[0]!.s).toBeCloseTo(90);
+    // 구슬이 쥐고 있던 자리(겨눈 곳 260)에서 터진다
+    expect(Math.hypot(pops[0]!.x - (player.x + 260), pops[0]!.y - player.y)).toBeLessThan(20);
+    expect(countFx(world, 'explode')).toBe(0);
   });
 
   it('5단계: 짝 구슬이 큰 구슬 둘레 50 을 돌며 60% 로 치고, 큰 구슬이 사라지면 같이 사라진다', () => {

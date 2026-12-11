@@ -8,8 +8,10 @@ import { beat, daze, first, hold, mates, step } from './_kit';
  *  고유 규칙 「깃보라 띠」: 제 깃을 날려 싸움터를 띠로 가른다(rect 3400 × H, 주기 500, 바람 · 피해 4 · 둔화 0.3).
  *  띠 안은 느리고 아프고, 띠 사이가 길이다. 띠의 남은 수명이 다해 가면 깃보라가 우선 무늬로 나와 다른 각도(±π/4)로
  *  새 띠를 깐다. 옛 띠가 꺼지는 틱에 새 띠가 켜진다. 그동안 "지금도 길이고 다음에도 길인 자리"가 마름모로 보인다.
+ *  무늬는 띠가 꺼지기 전에 깃보라가 나올 수 있는 것만 고른다(무늬마다 걸리는 시간을 적어 둔다). 그래도 무늬가 길어져
+ *  띠가 꺼지려 하면 바람이 저절로 바뀐다(깃이 흩날리고 새 띠가 깔린다). 띠는 싸움 내내 끊기지 않는다.
  *  숨기: 무늬가 끝나면 가장 가까운 띠 한가운데로 들어가 무적으로 숨는다. 다음 무늬를 시작하며 깃을 털고 나온다.
- *  깃보라와 눈울음 동안은 숨지 않는다. 띠가 없으면 숨지 않는다.
+ *  깃보라와 눈울음 동안은 숨지 않는다. 띠가 없거나 곧 꺼지면 숨지 않는다. 숨은 띠가 꺼지면 드러난다.
  *  단계 0 (체력 60% 까지): 첫 무늬 깃보라. 깃보라 · 길 쓸기 · 깃살 · 회오리 · 흰 것들. 띠 200 · 길 300 · 수명 12.
  *  단계 1 (25% 까지): 꼬리깃을 턴다. 첫 무늬 눈울음. 눈울음 · 옆 가지가 더해진다. 띠 240 · 길 260 · 수명 10.
  *  단계 2: 깃이 한꺼번에 빠져 날린다. 두 방향 띠(길이 한 변 320 의 칸이 된다). 길 쓸기 · 깃살은 가로 길과 세로 길을 번갈아 쓴다.
@@ -34,8 +36,10 @@ const PERIOD = 500;
 const BAND_LEN = 3400;
 const BAND_TELL = 1.5;
 const BAND_HURT = Object.freeze({ tick: 0.5, damage: 4, slow: 0.3 });
-/** 띠가 이만큼 남으면 깃보라가 끼어든다(새 띠는 옛 띠가 꺼지는 틱에 켜지도록 전조를 늘인다) */
-const RENEW = 3.5;
+/** 무늬가 끝나고 다음 무늬가 시작되기까지(엔진의 쉼 0.05 와 한 틱) */
+const SEAM = 0.1;
+/** 숨으러 걸어 들어가는 시간의 윗값 */
+const HIDE_WALK = 1.2;
 /** 숨어서 쉬는 시간(단계별) */
 const HIDE_REST: ReadonlyArray<readonly [number, number]> = [
   [0.7, 1.2],
@@ -47,7 +51,7 @@ const QUILL = Object.freeze({ reach: 560, ahead: 60, cells: 5, rowGap: 0.55, dam
 const GUST = Object.freeze({ reach: 600, speed: 120, damage: 10, life: 7, gap: 0.8 });
 
 // b.data 칸: 띠 두 벌(hd_a 지금/다음, hd_b 앞의 것) 마다 phi · off · h · two · on · until
-// hd_hidden 숨어 있다 · hd_alt 단계 2 의 길 방향 번갈이 · hd_cd:<단계>:<무늬> 재사용
+// hd_hidden 숨어 있다 · hd_alt 단계 2 의 길 방향 번갈이 · hd_cd:<단계>:<무늬> 재사용 · hd_gust 바람이 저절로 바뀐 횟수
 
 interface BandSet {
   phi: number;
@@ -80,20 +84,29 @@ function writeSet(d: Record<string, number>, tag: 'a' | 'b', s: BandSet): void {
   d[`hd_${tag}_until`] = s.until;
 }
 
-/** 지금 켜져 있는 띠(없으면 null) */
-function liveBands(ctx: BossCtx): BandSet | null {
-  const t = ctx.time;
+/** time 에 켜져 있을 띠(없으면 null). 새 띠는 옛 띠가 꺼지는 틱에 켜지므로 둘이 겹치지 않는다 */
+function setAt(ctx: BossCtx, time: number): BandSet | null {
   for (const tag of ['a', 'b'] as const) {
     const s = readSet(ctx.boss.data, tag);
-    if (s !== null && t >= s.on && t < s.until) return s;
+    if (s !== null && time >= s.on && time < s.until) return s;
   }
   return null;
+}
+
+/** 지금 켜져 있는 띠(없으면 null) */
+function liveBands(ctx: BossCtx): BandSet | null {
+  return setAt(ctx, ctx.time);
 }
 
 /** 가장 늦게 깐 띠가 꺼지기까지 남은 초(깐 적이 없으면 0) */
 function bandLeft(ctx: BossCtx): number {
   const s = readSet(ctx.boss.data, 'a');
   return s === null ? 0 : Math.max(0, s.until - ctx.time);
+}
+
+/** 깃보라가 나오기 전까지 쓸 수 있는 초: 가장 늦게 깐 띠가 꺼지기 전에 깃보라가 전조(1.5초)를 걸 수 있어야 한다 */
+function room(ctx: BossCtx): number {
+  return bandLeft(ctx) - BAND_TELL - SEAM;
 }
 
 /** 띠 무리의 방향들 */
@@ -107,7 +120,8 @@ function layBands(ctx: BossCtx, phi: number, off: number): void {
   const d = b.data;
   const cfg = BANDS[Math.min(ctx.phase, BANDS.length - 1)]!;
   const two = ctx.phase >= 2;
-  const delay = Math.max(BAND_TELL, bandLeft(ctx));
+  // 틱 셈의 끝자리 오차로 한 틱 비지 않게, 새 띠는 옛 띠보다 아주 조금 먼저 켜지도록 잡는다
+  const delay = Math.max(BAND_TELL, bandLeft(ctx)) - 1e-6;
   const old = readSet(d, 'a');
   if (old !== null) writeSet(d, 'b', old);
   const set: BandSet = { phi, off, h: cfg.h, two, on: ctx.time + delay, until: ctx.time + delay + cfg.life - BAND_TELL };
@@ -144,15 +158,30 @@ function shiftWind(ctx: BossCtx): void {
   layBands(ctx, phi, ctx.rng.range(0, PERIOD));
 }
 
+/**
+ * 무늬가 길어져(울음이 늦게 끊겨 비틀거리는 동안 같은) 띠가 꺼지려는데 새 띠가 없으면, 바람이 저절로 바뀐다:
+ * 깃이 흩날리고 새 띠가 깔린다(전조 1.5초 · 옛 띠가 꺼지는 틱에 켜진다). 깃보라가 아닌 무늬 동안 틱마다 부른다.
+ */
+function keepWind(ctx: BossCtx): void {
+  const a = readSet(ctx.boss.data, 'a');
+  if (a === null || a.on > ctx.time) return;
+  // 한 틱 먼저 깔아야 전조(1.5초)가 옛 띠의 남은 수명 안에 든다
+  if (a.until - ctx.time > BAND_TELL + ctx.dt + 1e-6) return;
+  const b = ctx.boss;
+  b.data.hd_gust = (b.data.hd_gust ?? 0) + 1;
+  ctx.fx('feathers', b.x, b.y - 50, { n: 12, c: P.white });
+  ctx.fx('sfx', b.x, b.y, { str: 'swish' });
+  shiftWind(ctx);
+}
+
 function clampIn(ctx: BossCtx, x: number, y: number, margin: number): { x: number; y: number } {
   const hw = Math.max(0, ctx.arena.w / 2 - margin);
   const hh = Math.max(0, ctx.arena.h / 2 - margin);
   return { x: Math.max(-hw, Math.min(hw, x)), y: Math.max(-hh, Math.min(hh, y)) };
 }
 
-/** (x, y) 에서 가장 가까운 띠 한가운데(싸움터 안). 띠가 없으면 null */
-function bandSpot(ctx: BossCtx, x: number, y: number): { x: number; y: number } | null {
-  const s = liveBands(ctx);
+/** (x, y) 에서 가장 가까운 띠 한가운데(싸움터 안). 띠 무리 s 를 주지 않으면 지금 켜진 띠. 띠가 없으면 null */
+function bandSpot(ctx: BossCtx, x: number, y: number, s: BandSet | null = liveBands(ctx)): { x: number; y: number } | null {
   if (s === null) return null;
   const m = ctx.boss.radius + 20;
   let best: { x: number; y: number } | null = null;
@@ -254,23 +283,38 @@ function unhide(ctx: BossCtx): void {
   ctx.fx('feathers', b.x, b.y - 40, { n: 10, c: P.white });
 }
 
-/** 무늬 끝: 가장 가까운 띠 한가운데로 들어가 숨는다(띠가 없으면 그 자리에서 쉰다) */
+/** 켜진 띠 안에 섰으면 숨고(무적, 부적이 접힌다), 숨어 있던 띠가 꺼졌으면 드러난다 */
+function cover(ctx: BossCtx): void {
+  const b = ctx.boss;
+  const inside = inBand(ctx, b.x, b.y);
+  if (inside && b.data.hd_hidden !== 1) {
+    ctx.setInvuln(true);
+    b.data.hd_hidden = 1;
+    ctx.fx('feathers', b.x, b.y - 40, { n: 6, c: P.white });
+  } else if (!inside && b.data.hd_hidden === 1) unhide(ctx);
+}
+
+/**
+ * 무늬 끝: 가장 가까운 띠 한가운데로 들어가(1.6배, 1.2초 안) 숨는다. 쉬는 동안 켜져 있을 띠를 고른다(깃보라가 막 깐 띠가
+ * 곧 켜지면 그쪽으로 가서 켜지는 틱에 숨는다). 띠가 없거나 곧 꺼지면 숨지 않는다: 깃보라가 띠가 꺼지기 전에 나와야 한다.
+ */
 function* hide(ctx: BossCtx): Script {
   const b = ctx.boss;
-  const r = HIDE_REST[Math.min(ctx.phase, HIDE_REST.length - 1)]!;
-  const p = bandSpot(ctx, b.x, b.y);
-  if (p !== null) {
-    yield* ctx.moveTo(p.x, p.y, 1.6, 1.2);
-    if (inBand(ctx, b.x, b.y)) {
-      ctx.stop(b);
-      ctx.setInvuln(true);
-      b.data.hd_hidden = 1;
-      ctx.fx('feathers', b.x, b.y - 40, { n: 6, c: P.white });
-    }
-  }
   ctx.stop(b);
   ctx.setAnim(b, 'idle');
-  yield* hold(ctx, ctx.rng.range(r[0], r[1]));
+  const budget = room(ctx);
+  if (budget < 0.3) return;
+  const r = HIDE_REST[Math.min(ctx.phase, HIDE_REST.length - 1)]!;
+  const rest = ctx.rng.range(r[0], r[1]);
+  const walk = Math.min(HIDE_WALK, budget * 0.6);
+  const s = setAt(ctx, ctx.time + walk + rest / 2) ?? liveBands(ctx);
+  const p = bandSpot(ctx, b.x, b.y, s);
+  if (p !== null) yield* ctx.moveTo(p.x, p.y, 1.6, walk);
+  ctx.stop(b);
+  ctx.setAnim(b, 'idle');
+  cover(ctx);
+  const left = Math.min(rest, room(ctx));
+  if (left > 0) yield* hold(ctx, left, () => cover(ctx));
 }
 
 // ── 무늬 ───────────────────────────────────────────────────────────────────
@@ -278,6 +322,7 @@ function* hide(ctx: BossCtx): Script {
 /** 깃보라(우선 무늬): 두 날개를 펴고 선다(windup 1.5초 = 틈, 숨지 않는다). 새 띠를 깐다 */
 function* gitbora(ctx: BossCtx): Script {
   const b = ctx.boss;
+  unhide(ctx);
   ctx.stop(b);
   if (first(ctx, 'wind')) ctx.bark(SHIFT);
   shiftWind(ctx);
@@ -431,24 +476,41 @@ function* huingeotdeul(ctx: BossCtx): Script {
 
 interface Move {
   p: BossPattern;
+  /** 숨기를 빼고 무늬가 걸리는 시간의 윗값(걸어 나오기는 제한 시간으로 센다) */
+  body: (ctx: BossCtx) => number;
   ok?: (ctx: BossCtx) => boolean;
 }
 
-const GITBORA: Move = { p: { id: 'gitbora', weight: 0.01, cooldown: 0, run: gitbora } };
-const GIL: Move = { p: { id: 'gilsseulgi', weight: 3, cooldown: 5, run: gilsseulgi } };
-const GITSAL: Move = { p: { id: 'gitsal', weight: 3, cooldown: 4, run: gitsal } };
-const HOEORI: Move = { p: { id: 'hoeori', weight: 2, cooldown: 9, run: hoeori } };
-const NUN: Move = { p: { id: 'nunureum', weight: 1, cooldown: 20, range: [0, 620], run: nunureum } };
-const YEOP: Move = { p: { id: 'yeopgaji', weight: 1, cooldown: 16, run: yeopgaji }, ok: (c) => mates(c.world, 'hwaechigi').length < 2 };
-const HUIN: Move = { p: { id: 'huingeotdeul', weight: 1, cooldown: 15, run: huingeotdeul }, ok: (c) => mates(c.world, 'baekbong').length < 3 };
+const GITBORA: Move = { p: { id: 'gitbora', weight: 0.01, cooldown: 0, run: gitbora }, body: () => BAND_TELL };
+const GIL: Move = {
+  p: { id: 'gilsseulgi', weight: 3, cooldown: 5, run: gilsseulgi },
+  body: () => 1.6 + SWEEP.windup + SWEEP.dist / SWEEP.speed + SWEEP.gap,
+};
+const GITSAL: Move = { p: { id: 'gitsal', weight: 3, cooldown: 4, run: gitsal }, body: () => 1.4 + 0.15 + 0.5 + 2 * QUILL.rowGap + QUILL.settle };
+const HOEORI: Move = {
+  p: { id: 'hoeori', weight: 2, cooldown: 9, run: hoeori },
+  body: (c) => 1.2 + 0.7 + (1 + Math.min(2, c.phase)) * GUST.gap + 0.4,
+};
+const NUN: Move = { p: { id: 'nunureum', weight: 1, cooldown: 20, range: [0, 620], run: nunureum }, body: (c) => (c.phase >= 2 ? 4.8 : 6.0) + 0.7 };
+const YEOP: Move = {
+  p: { id: 'yeopgaji', weight: 1, cooldown: 16, run: yeopgaji },
+  body: () => 0.9,
+  ok: (c) => mates(c.world, 'hwaechigi').length < 2,
+};
+const HUIN: Move = {
+  p: { id: 'huingeotdeul', weight: 1, cooldown: 15, run: huingeotdeul },
+  body: () => 0.9,
+  ok: (c) => mates(c.world, 'baekbong').length < 3,
+};
 
 function cdKey(ctx: BossCtx, id: string): string {
   return `hd_cd:${ctx.phase}:${id}`;
 }
 
-function usable(ctx: BossCtx, m: Move): boolean {
+/** 지금 쓸 수 있는 무늬인가(깃보라 빼고). cool 이 거짓이면 재사용은 보지 않는다 */
+function usable(ctx: BossCtx, m: Move, cool = true): boolean {
   if (m === GITBORA) return false;
-  if (ctx.time < (ctx.boss.data[cdKey(ctx, m.p.id)] ?? -1) - 1e-6) return false;
+  if (cool && ctx.time < (ctx.boss.data[cdKey(ctx, m.p.id)] ?? -1) - 1e-6) return false;
   const r = m.p.range;
   if (r !== undefined) {
     const dist = ctx.distToTarget(ctx.boss);
@@ -457,33 +519,42 @@ function usable(ctx: BossCtx, m: Move): boolean {
   return m.ok === undefined || m.ok(ctx);
 }
 
+/** 들어맞는 무늬가 없어 깃보라가 이보다 일찍 나오게 되면(새 띠의 전조가 길어지면), 재사용 중인 무늬라도 들어맞는 것을 쓴다 */
+const SLACK = 2.0;
+
 /**
- * 단계의 무늬 표. 띠가 다해 가면(남은 수명 3.5초 아래, 또는 띠가 없으면) 깃보라가 먼저다. 그다음은 단계의 첫 무늬(lead).
- * 엔진이 고른 무늬를 지금 쓸 수 없으면(재사용 중, 조건) 쓸 수 있는 것 가운데 가중치로 다시 뽑는다.
+ * 무엇을 할지 고른다. 단계의 첫 무늬(lead)가 먼저다. 그다음은 띠가 꺼지기 전에 끝나는 무늬만 고른다:
+ * 엔진이 고른 무늬가 들어맞으면 그것, 아니면 들어맞는 것 가운데 가중치로. 들어맞는 것이 없는데 띠가 한참 남았으면
+ * 재사용 중인 것까지 본다. 그래도 없으면(띠가 없을 때도) 깃보라다.
+ */
+function choose(ctx: BossCtx, moves: Move[], m: Move, lead?: Move): Move {
+  if (lead !== undefined && first(ctx)) return lead;
+  const budget = room(ctx);
+  const fit = (cool: boolean): Move | null => {
+    const items: Move[] = [];
+    const weights: number[] = [];
+    for (const q of moves) {
+      if (!usable(ctx, q, cool) || q.body(ctx) > budget) continue;
+      if (q === m) return m;
+      items.push(q);
+      weights.push(q.p.weight ?? 1);
+    }
+    return items.length > 0 ? ctx.rng.weighted(items, weights) : null;
+  };
+  return fit(true) ?? (budget > SLACK ? fit(false) : null) ?? GITBORA;
+}
+
+/**
+ * 단계의 무늬 표. 엔진이 고른 무늬는 고르기의 실마리일 뿐이고, 실제로 도는 것은 choose 가 정한다(재사용도 따로 센다).
+ * 깃보라가 아닌 무늬가 도는 동안은 틱마다 keepWind 로 띠가 끊기지 않게 지킨다.
  */
 function table(moves: Move[], lead?: Move): BossPattern[] {
   return moves.map((m) => ({
     ...m.p,
     *run(ctx: BossCtx): Script {
-      let pick: Move | null = null;
-      if (lead !== undefined && first(ctx)) pick = lead;
-      else if (bandLeft(ctx) < RENEW) pick = GITBORA;
-      else if (usable(ctx, m)) pick = m;
-      else {
-        const items: Move[] = [];
-        const weights: number[] = [];
-        for (const q of moves) {
-          if (q === m || !usable(ctx, q)) continue;
-          items.push(q);
-          weights.push(q.p.weight ?? 1);
-        }
-        if (items.length > 0) pick = ctx.rng.weighted(items, weights);
-      }
-      if (pick === null) {
-        yield* hold(ctx, 0.3);
-        return;
-      }
-      yield* pick.p.run(ctx);
+      const pick = choose(ctx, moves, m, lead);
+      if (pick === GITBORA) yield* pick.p.run(ctx);
+      else yield* step(pick.p.run(ctx), () => keepWind(ctx));
       ctx.boss.data[cdKey(ctx, pick.p.id)] = ctx.time + (pick.p.cooldown ?? 0);
     },
   }));
@@ -598,4 +669,4 @@ export default defineBoss({
 });
 
 /** 시험이 읽는 수 */
-export const HUINDAK = Object.freeze({ bands: BANDS, period: PERIOD, bandLen: BAND_LEN, tell: BAND_TELL, hurt: BAND_HURT, renew: RENEW, sweep: SWEEP, quill: QUILL, gust: GUST });
+export const HUINDAK = Object.freeze({ bands: BANDS, period: PERIOD, bandLen: BAND_LEN, tell: BAND_TELL, hurt: BAND_HURT, sweep: SWEEP, quill: QUILL, gust: GUST });

@@ -118,7 +118,10 @@ describe('판을 열고 지도에 선다', () => {
 
   it('신호의 값은 엔진의 객체가 아니다 (덧판이 쥐고 있어도 판이 바뀌지 않는다)', () => {
     const s = start();
+    // 판 첫머리 이야기가 있으면 다 읽어야 지도가 깔린다
+    for (let i = 0; i < 4 && S.story.value; i++) session.ackStory();
     const m = S.map.value!;
+    expect(m.nodes.length).toBeGreaterThan(0);
     expect(m.nodes).not.toBe(s.run.map.nodes);
     expect(m.nodes[0]).not.toBe(s.run.map.nodes[0]);
   });

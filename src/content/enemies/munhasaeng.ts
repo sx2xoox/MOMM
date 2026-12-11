@@ -11,7 +11,8 @@ import { leaderOf } from './_flock';
  *  엔진은 무리에 하나만 남으면 물려받기를 하지 않는다. 그때 남은 하나는 대장 없이도 일어난다(마지막 차례다).
  *  베기: 엔진의 전조(windup 0.55) 동안 표적 쪽으로 전조 선(len 260 · width 30)을 깔고, 그 선을 따라 620 으로 260 을 간다.
  *  앉은 제자도 엔진이 공격을 고르지만, 동작은 onTick 이 앉음 · 걸음으로 덮고 run 은 그냥 끝난다.
- * 걸음은 엔진의 chase 다(싸우는 제자는 그대로 쫓는다). 앉은 제자는 onTick 이 그 걸음을 제 자리로 돌려 덮는다.
+ * 걸음은 엔진의 keepRange(120–200)다: 싸우는 제자는 베기 거리(90–240) 안에 머문다. 곧장 쫓으면 몸이 닿는 데까지 붙어
+ * 베기 거리 안쪽 끝(90)보다 가까워져 다시는 베지 못한다. 앉은 제자는 onTick 이 그 걸음을 제 자리로 돌려 덮는다.
  * 자리 · 동작이 곧 신호다(data 는 손님에게 가지 않는다): 앉아 있으면 idle, 일어나 쫓으면 walk.
  */
 
@@ -115,7 +116,7 @@ export default defineEnemy({
   mass: 1,
   touch: 8,
   xp: 0,
-  move: { kind: 'chase' },
+  move: { kind: 'keepRange', min: 120, max: 200 },
   attacks: [{ kind: 'script', cooldown: 2.6, range: [90, 240], windup: CUT.windup, recover: 0.5, run: cut }],
   onTick(e, ctx) {
     const d = e.data;
