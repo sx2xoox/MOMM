@@ -23,6 +23,7 @@ export {
   removeSkill,
   restoreBuild,
   skillSlots,
+  swapSkill,
   swapWeapon,
   upgradeSkill,
   upgradeWeapon,

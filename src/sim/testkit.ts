@@ -29,6 +29,7 @@ export {
   giveSkill,
   removeCard,
   removeSkill,
+  swapSkill,
   swapWeapon,
   upgradeSkill,
   upgradeWeapon,

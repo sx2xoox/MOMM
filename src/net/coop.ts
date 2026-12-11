@@ -415,7 +415,8 @@ abstract class CoopPeer {
   protected abstract body(): FrameBody;
   protected abstract fightChanged(): void;
   protected abstract tickRun(now: number): void;
-  protected abstract hostGone(): void;
+  /** 방장과 끊겼다: left 방장이 나갔다 · lost 중계와 끊겼다 */
+  protected abstract hostGone(why: 'left' | 'lost'): void;
   /** 방에서 떨어졌다 (스스로 닫은 것이 아니다) */
   protected abstract roomLost(reason: string): void;
 }

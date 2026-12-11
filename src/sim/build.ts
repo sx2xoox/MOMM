@@ -497,21 +497,25 @@ export function giveSkill(player: Player, id: string): boolean {
   return addSkill(sim(player), id, false);
 }
 
-/** force = 칸 수를 따지지 않는다 (이어하기: 칸을 늘려 주던 족보가 깨진 뒤에도 쥐고 있던 재주는 판이 끝날 때까지 남는다) */
-function addSkill(p: SimPlayer, id: string, force: boolean): boolean {
+/**
+ * force = 칸 수를 따지지 않는다 (이어하기: 칸을 늘려 주던 족보가 깨진 뒤에도 쥐고 있던 재주는 판이 끝날 때까지 남는다).
+ * at = 들어설 칸 (바꿔 들기: 내려놓은 재주의 칸). 없으면 맨 뒤
+ */
+function addSkill(p: SimPlayer, id: string, force: boolean, at = p.skills.length, level = 1): boolean {
   if (findSkill(p, id) || (!force && p.skills.length >= skillSlots(p))) return false;
   const def = Skills.get(id);
   const b = p.build;
   const haste = 1 + p.stats.get('skillHaste');
-  const inst: SkillInstance = { defId: id, level: 1, awakened: false, cd: def.cooldown / haste, maxCd: def.cooldown / haste };
+  const inst: SkillInstance = { defId: id, level, awakened: false, cd: def.cooldown / haste, maxCd: def.cooldown / haste };
   // 얻자마자 한 번 나가게 짧게 잡는다
   if (def.cooldown > 0) inst.cd = Math.min(inst.cd, 0.8);
-  p.skills.push(inst);
+  const i = Math.max(0, Math.min(at, p.skills.length));
+  p.skills.splice(i, 0, inst);
   const ctx = new PlayerCtxImpl(b.world, p, { kind: 'skill', id }, inst);
-  b.skillDefs.push(def);
-  b.skillCtx.push(ctx);
+  b.skillDefs.splice(i, 0, def);
+  b.skillCtx.splice(i, 0, ctx);
   const src: HookSource | null = def.hooks ? { kind: 'skill', id, hooks: def.hooks, ctx, busy: 0 } : null;
-  b.skillSrc.push(src);
+  b.skillSrc.splice(i, 0, src);
   if (src !== null) {
     rebuildLists(b);
     if (!restoring) acquire(b.world, p, src);
@@ -528,9 +532,22 @@ export function upgradeSkill(player: Player, id: string): boolean {
   return true;
 }
 
-/** 재주를 내려놓는다. 그 재주가 스스로 건 보정도 함께 걷힌다 */
+/** 재주를 내려놓는다. 그 재주가 스스로 건 보정과 불러 둔 아군도 함께 걷힌다 */
 export function removeSkill(player: Player, id: string): boolean {
   return takeSkill(sim(player), id, true);
+}
+
+/**
+ * 재주를 바꿔 든다: from 의 칸에 to 가 들어선다. 단계는 그대로 가져가고(keepLevel = false 면 1), 각성은 풀린다.
+ * from 을 쥐지 않았거나, to 를 이미 쥐었거나, to 가 없는 재주면 false (아무것도 바뀌지 않는다)
+ */
+export function swapSkill(player: Player, from: string, to: string, keepLevel = true): boolean {
+  const p = sim(player);
+  const at = p.skills.findIndex((s) => s.defId === from);
+  if (at < 0 || from === to || findSkill(p, to) || !Skills.has(to)) return false;
+  const level = keepLevel ? p.skills[at].level : 1;
+  takeSkill(p, from, true);
+  return addSkill(p, to, true, at, level);
 }
 
 function takeSkill(p: SimPlayer, id: string, purge: boolean): boolean {
@@ -541,8 +558,22 @@ function takeSkill(p: SimPlayer, id: string, purge: boolean): boolean {
   p.build.skillCtx.splice(i, 1);
   const had = p.build.skillSrc.splice(i, 1)[0];
   if (had !== null && had !== undefined) rebuildLists(p.build);
-  if (purge) dropOwnedMods(p, `skill:${id}`);
+  if (purge) {
+    dropOwnedMods(p, `skill:${id}`);
+    dismissAllies(p, id);
+  }
   return true;
+}
+
+/** 그 재주가 불러 둔 아군을 물린다 (수명이 끝없는 굴렁쇠·춤꾼·연도 재주와 함께 떠난다) */
+function dismissAllies(p: SimPlayer, id: string): void {
+  const w = p.build.world;
+  for (const a of w.allies) {
+    // 복제본(다른 기기가 부른 것)은 손이 없다: 부른 기기가 물린다
+    if (a.dead || !a.auth || a.ownerId !== p.slot || a.ctx.source.kind !== 'skill' || a.ctx.source.id !== id) continue;
+    a.dead = true;
+    w.emit('spawnPoof', a.x, a.y, undefined, a.radius / 14, undefined, a.id);
+  }
 }
 
 // ── 연장 ────────────────────────────────────────────────────────────────────
