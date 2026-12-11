@@ -1069,6 +1069,14 @@ export interface EnemyCtx {
    * 등 뒤로 돈 밤손님을 몸이 따라 돌지 않게. facing 을 주면 그쪽으로 돌려 세운다. seconds ≤ 0 이면 푼다.
    */
   lockFacing(e: Enemy, seconds: number, facing?: 1 | -1): void;
+  /**
+   * 닭이 스스로 끝난다(알이 깨어남 · 제 할 일을 마침). onDeath 는 불리고(알이면 거기서 새끼를 내놓는다),
+   * 'kill' · 'explode' 연출, 낟알, 처치 셈, 맞는 판정은 없다(밤손님에게 '흘렸다'도 modifyHurt 도 가지 않는다).
+   * 연출은 부른 쪽이 ctx.fx 로 낸다. 우두머리에는 듣지 않는다
+   */
+  expire(e: Enemy): void;
+  /** 엔진이 낳은 알(공격 'lay')을 지금 깨운다: 껍데기가 흩어지고 그 자리에 닭이 나온다. 알이 아니면 아무 일도 없다 */
+  hatchNow(e: Enemy): void;
   fx(kind: string, x: number, y: number, opts?: FxOpts): void;
   /** 가까운 밤손님에게 접촉형 피해 (돌진·내려찍기 판정) */
   hurtPlayersIn(e: Enemy | null, x: number, y: number, r: number, damage: number, status?: StatusApply[]): void;
@@ -1097,8 +1105,11 @@ export interface BossCtx extends EnemyCtx {
   crow(opts: { charge: number; damage: number; radius?: number; cut?: number }): Generator<number, boolean, void>;
   /** 탄막 무늬를 다 뿌릴 때까지 기다린다 */
   patternAndWait(spec: PatternSpec): Script;
-  /** 지금 서 있는 닭 무리를 부른다 */
-  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): void;
+  /**
+   * 지금 서 있는 닭 무리를 부른다. 불려 나온 닭을 서열 순으로 돌려준다(0 이 대장. 무리 번호는 [0].flockId).
+   * 자리가 차서 하나도 못 나오면 빈 배열. 돌려받은 배열은 부른 쪽 것이다(엔진이 다시 쓰지 않는다)
+   */
+  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): Enemy[];
   /** 체력바 위 한 줄 대사 */
   bark(text: LText, seconds?: number): void;
   setInvuln(on: boolean): void;
@@ -1426,7 +1437,15 @@ export type AttackSpec =
       /** 알의 체력 (기본: 나올 닭 체력의 30%, 길목 배율이 곱해진다) */
       eggHp?: number;
     })
-  | (AttackBase & { kind: 'burst'; fuse: number; radius: number; damage: number; status?: StatusApply[] })
+  | (AttackBase & {
+      kind: 'burst';
+      fuse: number;
+      radius: number;
+      damage: number;
+      status?: StatusApply[];
+      /** true 면 다 차도 맞히지 않고 'explode' 연출도 없이 쓰러지기만 한다(알이 깨어나는 시계처럼 전조 원만 빌려 쓸 때) */
+      quiet?: boolean;
+    })
   | (AttackBase & { kind: 'zone'; zone: Omit<ZoneSpec, 'x' | 'y'>; at: 'self' | 'target' })
   | (AttackBase & { kind: 'script'; run: (e: Enemy, ctx: EnemyCtx) => Script });
 

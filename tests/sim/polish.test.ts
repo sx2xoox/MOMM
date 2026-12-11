@@ -8,7 +8,8 @@ import type { SimEnemy, SimPlayer, SimProp } from '@/sim/internal';
 import { hitProp } from '@/sim/projectiles';
 import { defineBoss, defineCard, defineEnemy, defineProjectile, defineSkill, Weapons } from '@/sim/registry';
 import { PATTERN_MAX, spawnBoss } from '@/sim/boss';
-import { applyStatus, hurtPlayer } from '@/sim/damage';
+import { layEgg } from '@/sim/enemies';
+import { applyStatus, BY_SELF, hurtPlayer } from '@/sim/damage';
 import { dawnBreaks } from '@/sim/director';
 import { baseRunMods } from '@/sim/mods';
 import { countFx, enemyCtx, giveCard, giveSkill, holdStill, spawnTestFlock, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
@@ -565,7 +566,9 @@ describe('10. 엔진 다듬기 목록', () => {
     for (const e of f) holdStill(e);
     expect(f.map((e) => e.leader)).toEqual([true, true, false, false, false]);
     const ctx = playerCtx(player);
-    const wait = (): void => runTicks(world, 120);
+    const wait = (): void => {
+      runTicks(world, 120);
+    };
     ctx.hit(f[1]!, { damage: 1e9, raw: true });
     wait();
     // 빈 자리를 서열 2 가 채운다: 2대
@@ -580,12 +583,12 @@ describe('10. 엔진 다듬기 목록', () => {
     expect(log.counters.usurps).toBe(3);
   });
 
-  it('기절 틈: 닭 쪽의 기절(벽에 들이받음 · 대장을 잃음, by = -1)은 틈을 세우지 않고, 틈 동안에도 막히지 않는다', () => {
+  it('기절 틈: 닭이 제풀에 걸린 기절(벽에 들이받음 · 대장을 잃음, BY_SELF)은 틈을 세우지 않고, 틈 동안에도 막히지 않는다', () => {
     const { world, player } = makeTestWorld();
     const ctx = playerCtx(player);
     const e = spawnTestEnemy(world, 'pe.crier', 300, 0, { elite: true }) as SimEnemy;
     holdStill(e);
-    applyStatus(world, e, 'stun', 1, 0.6, 0, -1);
+    applyStatus(world, e, 'stun', 1, 0.6, 0, BY_SELF);
     runTicks(world, 40);
     expect(e.statuses.stun!.t).toBeLessThanOrEqual(0);
     expect(e.lockImmune).toBe(0);
@@ -600,7 +603,7 @@ describe('10. 엔진 다듬기 목록', () => {
     ctx.applyStatus(e, { id: 'stun', power: 1, duration: 0.5 });
     expect(e.statuses.stun!.t).toBeLessThanOrEqual(0);
     expect(countFx(world, 'resist')).toBe(1);
-    applyStatus(world, e, 'stun', 1, 0.6, 0, -1);
+    applyStatus(world, e, 'stun', 1, 0.6, 0, BY_SELF);
     expect(e.statuses.stun!.t).toBeGreaterThan(0);
   });
 
@@ -630,5 +633,143 @@ describe('10. 엔진 다듬기 목록', () => {
       runTicks(world, 120);
     }
     expect(log.kills.map((k) => k.usurp)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('10. 엔진 다듬기 목록 (알 · 소품)', () => {
+  it('우두머리가 쓰러지며 쓸어 가는 닭 가운데 깨기 전의 알은 처치가 아니다: 껍데기만 흩고 낟알 · kill 이 없다', () => {
+    const { world, player, log } = makeTestWorld();
+    const b = spawnBoss(world, 'pe.boss', 0, -200) as SimEnemy;
+    runTicks(world, 1);
+    const egg = layEgg(world, b, 'pe.crier', 300, 200, 30)!;
+    const stray = spawnTestEnemy(world, 'pe.crier', -300, 200) as SimEnemy;
+    holdStill(stray);
+    runTicks(world, 1);
+    const ctx = playerCtx(player);
+    for (let i = 0; i < 40 && !b.dead; i++) {
+      ctx.hit(b, { damage: 1e9, raw: true });
+      runTicks(world, 30);
+    }
+    expect(b.dead).toBe(true);
+    expect(egg.dead).toBe(true);
+    expect(stray.dead).toBe(true);
+    expect(log.kills.some((k) => k.enemyId === egg.id)).toBe(false);
+    expect(log.kills.some((k) => k.enemyId === stray.id)).toBe(true);
+    // 알의 자리에 새끼가 나오지 않는다
+    expect(world.enemies.filter((e) => !e.dead).length).toBe(0);
+  });
+
+  it('소품의 터짐에 쓰러진 밤손님의 killedBy 는 그 소품의 id 다', () => {
+    const { world, player, log } = makeTestWorld();
+    const p = player as SimPlayer;
+    const jar = placeTestProp(world, 'gireumtong', 30, 0) as SimProp;
+    p.hp = 1;
+    p.iframes = 0;
+    hitProp(world, jar, Infinity, 0);
+    runTicks(world, 60, {}, () => log.wiped);
+    expect(log.wiped).toBe(true);
+    expect(log.killedBy).toBe('gireumtong');
+  });
+});
+
+/** 피해 0 의 터짐으로 깨어나는 시계를 쓰는 닭(예전 알)과, quiet 로 조용히 깨어나는 닭 */
+for (const quiet of [false, true]) {
+  defineEnemy({
+    id: quiet ? 'pe.egg.quiet' : 'pe.egg.loud',
+    name: T('시험 알'),
+    blurb: T('시험용 알이다.'),
+    tier: 'fodder',
+    look: PE_LOOK,
+    hp: 10,
+    speed: 0,
+    radius: 10,
+    touch: 0,
+    xp: 0,
+    move: { kind: 'static' },
+    noLeader: true,
+    quietDeath: true,
+    attacks: [{ kind: 'burst', cooldown: 99, range: [0, 99999], windup: 0.4, fuse: 0.3, radius: 60, damage: 0, warmup: 0, quiet }],
+    onDeath(e, ctx) {
+      ctx.fx('shell', e.x, e.y, { n: 5 });
+      ctx.spawn('pe.crier', e.x, e.y);
+    },
+  });
+}
+
+describe('14. 알이 조용히 깨어나는 길 · summonFlock 이 무리를 돌려준다', () => {
+  it("burst 의 quiet: 전조 원은 그대로 차오르고, 다 차면 'explode' 없이 쓰러져 onDeath 가 새끼를 낸다. 피해 0 의 터짐은 '흘렸다' 도 modifyHurt 도 부르지 않는다", () => {
+    for (const quiet of [false, true]) {
+      hurtSeen.length = 0;
+      const { world, player } = makeTestWorld();
+      giveCard(player, 'pe.hurtlog');
+      (player as SimPlayer).stats.setMods('test', [{ stat: 'evade', add: 0.6 }]);
+      const egg = spawnTestEnemy(world, quiet ? 'pe.egg.quiet' : 'pe.egg.loud', 10, 0, { spawnT: 0 }) as SimEnemy;
+      world.fx.length = 0;
+      let teles = 0;
+      runTicks(world, 90, {}, () => {
+        if (world.zones.some((z) => !z.dead && z.visual === 'telegraph')) teles++;
+        return egg.dead;
+      });
+      expect(egg.dead).toBe(true);
+      expect(teles).toBeGreaterThan(10);
+      expect(countFx(world, 'explode')).toBe(quiet ? 0 : 1);
+      expect(countFx(world, 'shell')).toBe(1);
+      expect(countFx(world, 'text')).toBe(0);
+      expect(hurtSeen).toEqual([]);
+      expect(world.enemies.some((e) => !e.dead && e.defId === 'pe.crier')).toBe(true);
+    }
+  });
+
+  it('expire: onDeath 는 불리고 kill 연출 · 낟알 · 처치가 없다. 우두머리에는 듣지 않는다', () => {
+    const { world, log } = makeTestWorld();
+    const egg = spawnTestEnemy(world, 'pe.egg.quiet', 200, 0) as SimEnemy;
+    runTicks(world, 1);
+    world.fx.length = 0;
+    enemyCtx(world).expire(egg);
+    expect(egg.dead).toBe(true);
+    expect(world.enemyById.has(egg.id)).toBe(false);
+    expect(countFx(world, 'kill') + countFx(world, 'killBig') + countFx(world, 'explode')).toBe(0);
+    expect(countFx(world, 'shell')).toBe(1);
+    expect(log.kills.length).toBe(0);
+    runTicks(world, 2);
+    expect(log.xp).toBe(0);
+    expect(world.enemies.some((e) => !e.dead && e.defId === 'pe.crier')).toBe(true);
+    const b = spawnBoss(world, 'pe.boss', 0, -200);
+    enemyCtx(world).expire(b);
+    expect(b.dead).toBe(false);
+  });
+
+  it('expire: 대장이 빠지면 무리는 굳지 않고 다음 서열이 물려받는다', () => {
+    const { world } = makeTestWorld();
+    const f = spawnTestFlock(world, [{ enemy: 'pe.crier', count: 3 }], 400, 0) as SimEnemy[];
+    world.fx.length = 0;
+    enemyCtx(world).expire(f[0]!);
+    expect(countFx(world, 'leaderDown')).toBe(0);
+    expect(f[1]!.statuses.stun?.t ?? 0).toBe(0);
+    runTicks(world, 120);
+    expect(f[1]!.leader).toBe(true);
+  });
+
+  it('hatchNow: 엔진이 낳은 알을 바로 깨운다. 알이 아니면 아무 일도 없다', () => {
+    const { world } = makeTestWorld();
+    const egg = layEgg(world, null, 'pe.crier', 200, 0, 30)!;
+    const other = spawnTestEnemy(world, 'pe.crier', -200, 0) as SimEnemy;
+    world.fx.length = 0;
+    enemyCtx(world).hatchNow(egg);
+    enemyCtx(world).hatchNow(other);
+    expect(egg.dead).toBe(true);
+    expect(other.dead).toBe(false);
+    expect(countFx(world, 'shell')).toBe(1);
+    expect(world.enemies.filter((e) => !e.dead && e.defId === 'pe.crier').length).toBe(2);
+  });
+
+  it('summonFlock: 불려 나온 닭을 서열 순으로 돌려준다', () => {
+    const { world } = makeTestWorld();
+    const b = spawnBoss(world, 'pe.boss', 0, -200) as SimEnemy;
+    const got = b.bossRun!.ctx.summonFlock([{ enemy: 'pe.crier', count: 3 }], { x: 300, y: 0, r: 0 });
+    expect(got.length).toBe(3);
+    expect(got[0]!.leader).toBe(true);
+    expect(new Set(got.map((e) => e.flockId)).size).toBe(1);
+    expect(got[0]!.flockId).toBeGreaterThanOrEqual(0);
   });
 });

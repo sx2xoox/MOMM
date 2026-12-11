@@ -31,19 +31,22 @@ function GuideOverlay() {
             </span>
           )}
           <p class="rguide__text">{g.text}</p>
-          {keys.length > 0 && (
-            <span class="rguide__keys">
-              {keys.map((k) => (
-                <KeyCap key={k} code={k} size="sm" />
-              ))}
+          {/* 넓은 화면에서는 한 줄에 그대로 서고, 좁은 화면에서는 둘째 줄이 된다 (글쇠 왼쪽 · 단추 오른쪽) */}
+          <div class="rguide__foot">
+            {keys.length > 0 && (
+              <span class="rguide__keys">
+                {keys.map((k) => (
+                  <KeyCap key={k} code={k} size="sm" />
+                ))}
+              </span>
+            )}
+            <span class="rguide__acts">
+              <Button onPress={() => session.dismissGuide()}>{t('core.guide.ok')}</Button>
+              <Button variant="quiet" onPress={() => session.dismissGuide(true)}>
+                {t('core.guide.never')}
+              </Button>
             </span>
-          )}
-          <span class="rguide__acts">
-            <Button onPress={() => session.dismissGuide()}>{t('core.guide.ok')}</Button>
-            <Button variant="quiet" onPress={() => session.dismissGuide(true)}>
-              {t('core.guide.never')}
-            </Button>
-          </span>
+          </div>
         </div>
       </Paper>
     </section>

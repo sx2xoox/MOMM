@@ -17,7 +17,7 @@ import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
 import { spawnBoss } from './boss';
 import { hasFlag } from './mods';
-import { flockBudget } from './run/scaling';
+import { chickenHpMul, flockBudget } from './run/scaling';
 import type { World } from './world';
 
 const SPAWN_MIN_DIST = 420;
@@ -33,7 +33,7 @@ const DAWN_RUSH = 1.3;
 const DAWN_RUSH_TIME = 10;
 /**
  * 우두머리 호위(bossEscort, 깊이 10): 우두머리 싸움 15초에 첫 무리, 그 뒤 30초마다 무리 하나.
- * 무리는 그 경의 길목 3 기준 예산으로 꾸린다. 어미 싸움에는 보내지 않는다.
+ * 무리는 그 경의 길목 3 기준 예산과 닭 체력 배율로 꾸린다(우두머리 싸움의 체력 배율을 쓰지 않는다). 어미 싸움에는 보내지 않는다.
  */
 export const ESCORT_FIRST = 15;
 export const ESCORT_EVERY = 30;
@@ -256,6 +256,8 @@ export function spawnFlock(
   cx: number,
   cy: number,
   tracked: boolean,
+  /** 길목의 닭 체력 배율에 더 곱할 몫 (호위처럼 다른 길목의 체력으로 세울 때) */
+  hpScale = 1,
 ): Flock | null {
   if (members.length === 0) return null;
   const f = newFlock(w);
@@ -268,7 +270,7 @@ export function spawnFlock(
       // 해바라기 씨처럼 둥글게 모아 놓는다
       const r = i === 0 ? 0 : 16 + 13 * Math.sqrt(i);
       const a = turn + i * 2.39996;
-      const e = spawnEnemy(w, m.enemy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, { spawnT: Math.min(1.4, 0.6 + i * 0.03) });
+      const e = spawnEnemy(w, m.enemy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, { spawnT: Math.min(1.4, 0.6 + i * 0.03), hpMul: hpScale });
       if (e === null) break;
       joinFlock(f, e);
       if (m.heir === true && heirAt < 0 && i > 0) heirAt = i;
@@ -317,10 +319,10 @@ function raiseHeir(f: Flock, at: number): void {
   for (let k = 0; k < ms.length; k++) ms[k].rank = k;
 }
 
-function sendFlock(w: World, budget: number, tracked: boolean): Flock | null {
+function sendFlock(w: World, budget: number, tracked: boolean, hpScale = 1): Flock | null {
   const members = composeFlock(w, budget);
   const at = findSpawnPoint(w);
-  const f = spawnFlock(w, members, at.x, at.y, tracked);
+  const f = spawnFlock(w, members, at.x, at.y, tracked, hpScale);
   if (f === null) return null;
   // 대장 기질(eliteChance): 대장마다 한 번씩 굴린다 (두 대장이면 둘 다)
   const n = Math.min(2, f.members.length);
@@ -461,7 +463,9 @@ function updateEscort(w: World, d: DirectorState): void {
   const boss = w.enemyById.get(d.markId);
   if (boss === undefined || boss.boss === null || boss.boss.invuln || w.truce) return;
   const spec = w.spec!;
-  const f = sendFlock(w, flockBudget(spec.act, ESCORT_NODE, w.mods, w.players.length), false);
+  // 호위는 그 경의 길목 3 무리다: 예산도 체력도 길목 3 의 것(우두머리 싸움의 배율 · bossHp 가 아니라)
+  const hp = chickenHpMul(spec.act, ESCORT_NODE, w.mods, w.players.length);
+  const f = sendFlock(w, flockBudget(spec.act, ESCORT_NODE, w.mods, w.players.length), false, w.hpMul > 0 ? hp / w.hpMul : 1);
   if (f !== null) d.escorts.add(f);
   d.escortT = ESCORT_EVERY;
 }

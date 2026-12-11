@@ -458,10 +458,14 @@ button.seal:active {
 /* ── 풍선 ─────────────────────────────────────────────────────────────────── */
 
 .tip {
+  /*
+   * 한 줄(desc · 더 보기 줄)은 34자까지다(DESIGN 4장). 넓은 화면에서는 34자 한 줄이 접히지 않게 글 폭을 29em 으로 잡는다
+   * (한글 한 자 ≈ 0.89em, 띄어쓰기 ≈ 0.24em: 띄어쓰기 셋 넘게 든 34자 줄이 들어간다). 좁은 화면에서는 낱말 사이에서만 접힌다.
+   */
+  --tip-line: 29em;
   position: fixed;
   z-index: 900;
-  /* 기준 화면(1rem = 16px)에서 280px */
-  max-width: min(17.5rem, calc(100vw - 16px));
+  max-width: min(calc(var(--tip-line) + 1.4rem + 2 * var(--ln)), calc(100vw - 16px));
   min-width: 8.5rem;
   padding: 0.5rem 0.7rem 0.6rem;
   background-color: var(--c-paper-lit);

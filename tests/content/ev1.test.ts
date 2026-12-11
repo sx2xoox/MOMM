@@ -9,7 +9,7 @@ import { Rng } from '@/core/rng';
 import { freshSave } from '@/meta/defaults';
 import { applyResult, runInfoFrom } from '@/meta/runs';
 import { spawnPickup } from '@/sim/pickups';
-import { Cards, Events, Lores } from '@/sim/registry';
+import { Biomes, Cards, Events, Lores } from '@/sim/registry';
 import { eventPool, pilotStep, rankWeights, rollOutcomes, Run } from '@/sim/run';
 import { giveCard, input, killAll, openEvent, runTicks } from '@/sim/testkit';
 import type { CardRank, EventOutcome, Player, RunConfig, RunGain, RunResult, StatId, Suit } from '@/sim/types';
@@ -578,5 +578,215 @@ describe('bamyeot 밤 엿장수', () => {
     const r = pick('bamyeot', 2, { coins: 0 });
     expect(stat(r, 'moveSpeed')).toBeCloseTo(base * 1.04, 6);
     expect(notes(r)).toContain('가위 장단. 이동 속도 +4%');
+  });
+});
+
+// ── 한 판 안에서 ────────────────────────────────────────────────────────────
+// 위의 시험은 고른 그 자리의 장부를 본다. 아래는 사건을 닫고 다음 길목의 싸움에 들어가, 사건이 준 것이 싸움에서
+// 실제로 일하는지 본다(줍는 범위 · 걸음 · 주운 엽전 · 단계 올림의 다시 뽑기 · 최대 체력 · 싸움 · 도감과 깃털).
+
+/** 사건을 닫고 다음 길목을 싸움으로 바꿔 들어선다. 재는 동안 끼어들지 않게 연출가를 세우고 소품을 걷는다 */
+function nextFight(run: Run): World {
+  if (run.phase === 'offer') expect(run.eventDone()).toBe(true);
+  expect(run.phase).toBe('map');
+  const node = run.choices()[0]!;
+  node.kind = 'fight';
+  node.objective = 'purge';
+  expect(run.pickNode(node.id)).toBe(true);
+  expect(run.phase).toBe('combat');
+  const w = run.world;
+  w.director!.done = true;
+  killAll(w);
+  w.props.length = 0;
+  w.propGrid.build(w.arena, w.props);
+  w.breakables = 0;
+  runTicks(w, Math.round(0.5 / DT), {}, () => w.pickups.every((pk) => pk.dead));
+  return w;
+}
+
+const SECOND = Math.round(1 / DT);
+
+describe('EV1 한 판 안에서: 사건이 준 것이 다음 싸움에서 일한다', () => {
+  it('bamyeot 엿을 산다: 다음 싸움에서 낟알을 더 먼 데서 끌어온다 (가위 장단을 고른 판은 못 끈다)', () => {
+    const base = baseStat('pickupRadius');
+    const reach = (r: Picked): boolean => {
+      const w = nextFight(r.run);
+      const pk = spawnPickup(w, 'xp', r.p.x + base * 1.25, r.p.y, 1, 0);
+      runTicks(w, SECOND);
+      return pk.dead;
+    };
+    const yeot = pick('bamyeot', 0, { seed: 'ev1/play/yeot', coins: 20 });
+    const plain = pick('bamyeot', 2, { seed: 'ev1/play/yeot', coins: 20 });
+    expect(reach(yeot)).toBe(true);
+    expect(stat(yeot, 'pickupRadius')).toBeCloseTo(base * 1.4, 6);
+    expect(reach(plain)).toBe(false);
+  });
+
+  it('bamyeot 가위 장단만 듣는다: 다음 싸움에서 같은 1초에 4% 더 걷는다', () => {
+    const walk = (r: Picked): number => {
+      const w = nextFight(r.run);
+      const x0 = r.p.x;
+      runTicks(w, SECOND, { mx: 1 });
+      return r.p.x - x0;
+    };
+    const fast = walk(pick('bamyeot', 2, { seed: 'ev1/play/walk' }));
+    const plain = walk(pick('bamyeot', 0, { seed: 'ev1/play/walk', coins: 20 }));
+    expect(plain).toBeGreaterThan(100);
+    expect(fast / plain).toBeCloseTo(1.04, 4);
+  });
+
+  it('jumak 먹고 그냥 간다: 다음 싸움에서 주운 엽전이 12% 줄어든다 (값을 둔 판은 그대로)', () => {
+    const purse = (r: Picked): number => {
+      const w = nextFight(r.run);
+      const c0 = r.p.coins;
+      spawnPickup(w, 'coin', r.p.x + 10, r.p.y, 50, 0);
+      runTicks(w, SECOND);
+      return r.p.coins - c0;
+    };
+    const paid = purse(pick('jumak', 0, { act: 2, seed: 'ev1/play/jumak', coins: 20 }));
+    const owed = purse(pick('jumak', 1, { act: 2, seed: 'ev1/play/jumak' }));
+    expect(paid).toBe(50);
+    expect(owed).toBe(44);
+  });
+
+  it('jeomjaengi 점괘를 바꿔 달란다: 다음 싸움의 단계 올림에서 다시 뽑기를 두 번 더 한다', () => {
+    const rerolls = (r: Picked): number => {
+      const w = nextFight(r.run);
+      spawnPickup(w, 'xp', r.p.x + 10, r.p.y, 400, 0);
+      for (let t = 0; t < 2 * SECOND && r.run.phase === 'combat'; t++) r.run.step([input()]);
+      expect(r.run.phase).toBe('levelup');
+      const offer = r.run.offer;
+      if (offer?.kind !== 'levelup') throw new Error('단계 올림이 열리지 않았다');
+      let n = 0;
+      while (n < 10 && r.run.reroll()) n++;
+      expect(offer.rerolls).toBe(0);
+      return n;
+    };
+    const paid = rerolls(pick('jeomjaengi', 1, { act: 2, seed: 'ev1/play/reroll', coins: 50 }));
+    const asked = rerolls(pick('jeomjaengi', 2, { act: 2, seed: 'ev1/play/reroll' }));
+    expect(paid - asked).toBe(2);
+  });
+
+  it('seonangdang 엽전을 얹고 절한다: 다음 싸움에서도 최대 체력이 12 높다', () => {
+    const r = pick('seonangdang', 1, { coins: 25 });
+    nextFight(r.run);
+    expect(r.p.maxHp).toBe(baseStat('maxHp') + 12);
+  });
+
+  it('geowi 돈통을 들고 뛴다: 그 경의 닭 무리가 실제로 오고, 이기면 싸움 길목의 보상을 받는다', () => {
+    const r = pick('geowi', 1, { coins: 0, hp: 1 });
+    expect(r.run.eventDone()).toBe(true);
+    const w = r.run.world;
+    expect(w.spec?.act).toBe(1);
+    const table = new Set(Biomes.get(w.spec!.biomeId).spawns.map((s) => s.enemy));
+    const seen = new Set<string>();
+    let kills = 0;
+    for (let t = 0; t < 120 * SECOND; t++) {
+      const ph = r.run.phase;
+      if (ph === 'offer' && r.run.offer?.kind === 'reward') break;
+      if (ph === 'combat') {
+        r.run.step([input()]);
+        for (const e of w.enemies) if (!e.dead) seen.add(e.defId);
+        if (t % 20 === 19) kills += killAll(w);
+      } else if (ph === 'levelup') pilotStep(r.run);
+      else break;
+    }
+    expect(r.run.phase).toBe('offer');
+    expect(r.run.offer?.kind).toBe('reward');
+    expect([...seen].some((id) => table.has(id))).toBe(true);
+    expect(kills).toBeGreaterThan(0);
+  });
+
+  it('jangseung 모른다고 한다 · jeomjaengi 닭이 왜 우는지 묻는다: 판이 끝나면 굴의 도감이 열리고 깃털이 4닢 더 든다', () => {
+    const play = (asked: boolean): { result: RunResult; cfg: RunConfig } => {
+      const cfg = config('ev1/play/lore');
+      let result: RunResult | null = null;
+      const run = Run.create(cfg, {
+        seenStory: () => true,
+        ended: (x) => {
+          result = x;
+        },
+      });
+      toAct(run, 2);
+      run.world.players[0]!.coins = 100;
+      openEvent(run, 'jangseung');
+      expect(run.eventChoose(asked ? 2 : 0)).toBe(true);
+      expect(run.eventDone()).toBe(true);
+      openEvent(run, 'jeomjaengi');
+      expect(run.eventChoose(asked ? 2 : 0)).toBe(true);
+      expect(run.eventDone()).toBe(true);
+      run.abandon();
+      if (result === null) throw new Error('판이 끝나지 않았다');
+      return { result, cfg };
+    };
+    const asked = play(true);
+    const not = play(false);
+    expect(asked.result.feathers - not.result.feathers).toBe(4);
+    const save = freshSave(0);
+    applyResult(save, asked.result, runInfoFrom(asked.cfg)!, 0);
+    const other = freshSave(0);
+    applyResult(other, not.result, runInfoFrom(not.cfg)!, 0);
+    for (const id of ['l.09.jangseung', 'l.20.geop']) {
+      expect(Lores.get(id).when).toEqual({ counter: `lore:${id}`, gte: 1 });
+      expect(save.codex.lore[id], id).toBe(true);
+      expect(other.codex.lore[id] === true, id).toBe(false);
+    }
+  });
+});
+
+// ── 다른 콘텐츠와 함께 ──────────────────────────────────────────────────────
+
+describe('EV1 다른 콘텐츠와 함께', () => {
+  it('umul 달을 건져 본다: 달 패 둘을 쥐고 이기면 셋째가 들어와 족보 팔땡이 선다', () => {
+    let stood = 0;
+    for (let s = 0; s < 40 && stood === 0; s++) {
+      const r = pick('umul', 1, { seed: `ev1/mix/palttaeng/${s}`, cards: ['dalmuri', 'songpyeon'] });
+      if (!r.gains.some((g) => g.type === 'card')) {
+        expect(r.p.sets).not.toContain('palttaeng');
+        continue;
+      }
+      expect(r.p.sets).toContain('palttaeng');
+      expect(stat(r, 'skillHaste')).toBeCloseTo(baseStat('skillHaste') + 0.1, 6);
+      stood++;
+    }
+    expect(stood).toBe(1);
+  });
+
+  it('bamyeot 패와 바꾼다: 팔땡을 이룬 달 패 한 장이 나가면 족보가 내려간다(받은 패가 달이 아니면)', () => {
+    let fell = 0;
+    for (let s = 0; s < 40 && fell === 0; s++) {
+      const r = pick('bamyeot', 1, { seed: `ev1/mix/swap/${s}`, cards: ['dalmuri', 'songpyeon', 'jeonghwasu'] });
+      expect(r.before.cards.length).toBe(3);
+      const moons = r.p.cards.filter((c) => Cards.get(c.defId).suit === 'moon').reduce((n, c) => n + c.stacks, 0);
+      expect(r.p.sets.includes('palttaeng'), `${s}`).toBe(moons >= 3);
+      expect(stat(r, 'skillHaste')).toBeCloseTo(baseStat('skillHaste') + (moons >= 3 ? 0.1 : 0), 6);
+      if (moons < 3) fell++;
+    }
+    expect(fell).toBe(1);
+  });
+
+  it('jumak 외상(엽전 -12%)과 패 돼지꿈(엽전 +12%)은 서로 지운다', () => {
+    const r = pick('jumak', 1, { act: 2, cards: ['dwaejikkum'] });
+    expect(stat(r, 'coinGain')).toBeCloseTo(baseStat('coinGain'), 6);
+    const w = nextFight(r.run);
+    const c0 = r.p.coins;
+    spawnPickup(w, 'coin', r.p.x + 10, r.p.y, 50, 0);
+    runTicks(w, SECOND);
+    expect(r.p.coins - c0).toBe(50);
+  });
+
+  it('seonangdang 젯밥(운 -0.2)과 umul 빌기(운 +0.2)를 한 판에 고르면 운은 제자리, 까닭은 둘 다 남는다', () => {
+    const r = pick('seonangdang', 0, { seed: 'ev1/mix/luck' });
+    const odds: [number, number, number, number] = [60, 30, 9, 1];
+    const low = rankWeights(odds, stat(r, 'luck'));
+    const fresh = rankWeights(odds, baseStat('luck'));
+    // 운이 깎인 동안은 열끗 · 광의 몫이 준다
+    expect(low[2]! / low[0]!).toBeLessThan(fresh[2]! / fresh[0]!);
+    expect(low[3]! / low[0]!).toBeLessThan(fresh[3]! / fresh[0]!);
+    expect(r.run.eventDone()).toBe(true);
+    openEvent(r.run, 'umul');
+    expect(r.run.eventChoose(2)).toBe(true);
+    expect(stat(r, 'luck')).toBeCloseTo(baseStat('luck'), 6);
+    expect(notes(r)).toEqual(['남의 젯밥을 먹었다. 운 -0.2', '우물에 빌었다. 운 +0.2']);
   });
 });

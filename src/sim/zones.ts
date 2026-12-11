@@ -132,10 +132,12 @@ export function createPlayerZone(w: World, ctx: PlayerCtxImpl, spec: ZoneSpec): 
  * 닭의 장판 (방장). 피해에는 길목 위협 배율이 곱해진다.
  * engine = true 는 엔진이 스스로 까는 장판(전조 표시, 거짓 새벽)으로, 전조 최소 시간을 따로 강제하지 않는다.
  */
-export function createEnemyZone(w: World, e: SimEnemy | null, spec: ZoneSpec, engine = false, gauge = 0): SimZone {
+export function createEnemyZone(w: World, e: SimEnemy | null, spec: ZoneSpec, engine = false, gauge = 0, attacker: string | null = null): SimZone {
   const z = make(w, 1, e !== null ? e.id : -1, true, spec, 1);
   if (!engine && z.delay < MIN_ENEMY_ZONE_DELAY) z.delay = MIN_ENEMY_ZONE_DELAY;
   z.damage = spec.damage * w.threat * (e !== null ? e.dmgMul : 1);
+  // 닭이 없는 장판(소품의 터짐)은 attacker 로 무엇에 맞았는지 남긴다(쓰러진 밤손님의 killedBy)
+  if (attacker !== null) z.attacker = attacker;
   if (e !== null) {
     z.attacker = e.defId;
     if (z.follow) z.anchor = e;

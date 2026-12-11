@@ -73,6 +73,9 @@
   font-size: var(--fs-body);
   line-height: 1.4;
 }
+.rguide__foot {
+  display: contents;
+}
 .rguide__keys {
   display: flex;
   align-items: center;
@@ -106,9 +109,15 @@
   .rguide__text {
     flex: 1 1 12rem;
   }
-  .rguide__acts {
+  /* 둘째 줄: 글쇠는 왼쪽, 단추는 오른쪽 끝 (글쇠가 없으면 단추만 오른쪽에) */
+  .rguide__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
     width: 100%;
+  }
+  .rguide__acts {
     justify-content: flex-end;
-    margin-left: 0;
+    margin-left: auto;
   }
 }

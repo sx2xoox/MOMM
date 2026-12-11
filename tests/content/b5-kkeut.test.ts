@@ -1011,11 +1011,26 @@ describe('B5: 어미', () => {
     toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
     toPhase(world, boss, 3, () => pin(player, spot.x, spot.y));
     expect(alive(world, 'haekkeopdegi').length).toBeGreaterThan(0);
+    // 해알이 멀리 굴러가 있어도 2.0초 안에 곁까지 간다
+    const egg0 = alive(world, 'haeal')[0]!;
+    const far = inside(world, boss.x > 0 ? -2000 : 2000, boss.y > 0 ? -2000 : 2000);
+    egg0.x = egg0.px = far.x;
+    egg0.y = egg0.py = far.y;
+    expect(Math.hypot(far.x - boss.x, far.y - boss.y)).toBeGreaterThan(600);
     (boss as SimEnemy).hp = 3;
     world.fx.length = 0;
     playerCtx(player).hit(boss, { damage: 50, raw: true });
     const anims = new Set<string>();
+    let satGap = Infinity;
+    let satAt = -1;
+    let ticks = 0;
     const n = hold(world, player, spot.x, spot.y, sec(8), () => {
+      ticks++;
+      if (boss.anim === 'spawn' && satAt < 0) {
+        satAt = ticks * DT;
+        const egg = alive(world, 'haeal')[0];
+        if (egg) satGap = Math.hypot(egg.x - boss.x, egg.y - boss.y);
+      }
       anims.add(boss.anim);
       return boss.dead;
     });
@@ -1023,6 +1038,10 @@ describe('B5: 어미', () => {
     expect(boss.dead).toBe(true);
     expect(n * DT).toBeGreaterThan(3.5);
     expect(anims.has('spawn')).toBe(true);
+    // 2.0초 안에 해알 곁에 앉는다
+    expect(satAt).toBeGreaterThan(0);
+    expect(satAt).toBeLessThan(2.0 + 3 * DT);
+    expect(satGap).toBeLessThan(boss.radius + 54 + 30);
     expect(alive(world, 'haeal')).toHaveLength(0);
     expect(alive(world, 'haekkeopdegi')).toHaveLength(0);
     expect(shellFx).toBe(0);

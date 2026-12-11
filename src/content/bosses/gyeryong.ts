@@ -316,21 +316,16 @@ function* sprout(ctx: BossCtx): Script {
 
 // ── 걸음 ───────────────────────────────────────────────────────────────────
 
-/** 바라보는 쪽만 (x, y) 로 돌린다(걷지 않는다) */
-function face(ctx: BossCtx, x: number, y: number): void {
-  const b = ctx.boss;
-  const side = x >= b.x ? 1 : -1;
-  if (side === b.facing || Math.hypot(x - b.x, y - b.y) < 12) return;
-  const g = ctx.moveTo(x, y, 1e-3, 1);
-  g.next();
-  g.return();
-  ctx.stop(b);
+/** 바라보는 쪽만 x 로 돌린다(걷지 않는다). 거의 곧게 위아래로 갈 때는 돌리지 않는다(틱마다 뒤집히지 않게) */
+function face(ctx: BossCtx, x: number): void {
+  const dx = x - ctx.boss.x;
+  if (Math.abs(dx) > 2) ctx.lockFacing(ctx.boss, 0, dx > 0 ? 1 : -1);
 }
 
 /** (x, y) 쪽으로 이번 틱을 걷는다. 지나치지 않게 그 자리에 꼭 맞춰 선다(배율은 most 까지) */
 function ride(ctx: BossCtx, x: number, y: number, most: number): void {
   const b = ctx.boss;
-  face(ctx, x, y);
+  face(ctx, x);
   const d = Math.hypot(x - b.x, y - b.y);
   const stepLen = Math.max(1, b.def.speed * DT);
   ctx.moveToward(b, x, y, Math.min(most, d / stepLen));
@@ -353,7 +348,7 @@ function* circling(ctx: BossCtx, sec: number): Script {
     const lp = loopNow(ctx);
     const s = here(ctx, lp);
     const p = loopAt(lp, s + LOOP.lead);
-    face(ctx, p.x, p.y);
+    face(ctx, p.x);
     ctx.moveToward(b, p.x, p.y, mul);
     if (b.anim !== 'walk') ctx.setAnim(b, 'walk');
     if (n % every === 0) {
@@ -414,7 +409,7 @@ function* bulppumgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   const t0 = ctx.target(b);
-  if (t0 !== null) face(ctx, t0.x, t0.y);
+  if (t0 !== null) face(ctx, t0.x);
   ctx.setAnim(b, 'windup');
   yield* hold(ctx, FIRE.windup, (t) => {
     ctx.stop(b);

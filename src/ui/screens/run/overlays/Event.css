@@ -40,7 +40,7 @@
   flex-direction: column;
   border-top: var(--ln-hair) solid var(--u-rule);
 }
-.ev__choices li {
+.ev__choices > li {
   position: relative;
   border-bottom: var(--ln-hair) solid var(--u-rule);
 }

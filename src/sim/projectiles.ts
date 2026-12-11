@@ -410,7 +410,8 @@ function burstProp(w: World, prop: SimProp, slot: number): void {
   w.emitShared('shake', x, y, undefined, Math.min(0.6, r / 240));
   // 밤손님: 0.45초 전조 원이 차오른 뒤 한 번 (길목 위협 배율은 createEnemyZone 이 곱한다)
   if (b.playerDamage > 0) {
-    createEnemyZone(w, null, { x, y, shape: { kind: 'circle', r }, visual: 'telegraph', delay: PROP_BURST_WARN, duration: 0, damage: b.playerDamage }, true);
+    // 이 터짐에 쓰러진 밤손님의 판 기록(killedBy)에 소품의 id 가 남는다
+    createEnemyZone(w, null, { x, y, shape: { kind: 'circle', r }, visual: 'telegraph', delay: PROP_BURST_WARN, duration: 0, damage: b.playerDamage }, true, 0, prop.defId);
   }
   // 닭: 곧바로. 스탯은 붙지 않고 길목의 닭 체력 배율만 곱한다
   const dmg = b.enemyDamage * w.hpMul;
@@ -463,7 +464,7 @@ function burstProp(w: World, prop: SimProp, slot: number): void {
     }
   }
   if (b.zone !== undefined) {
-    const z = createEnemyZone(w, null, { ...b.zone, x, y });
+    const z = createEnemyZone(w, null, { ...b.zone, x, y }, false, 0, prop.defId);
     const ed = b.zone.enemyDamage ?? 0;
     if (ed > 0) {
       // 남은 불은 닭도 태운다: 길목의 닭 체력 배율만 곱하고, 소품을 부순 밤손님이 잡은 것으로 친다

@@ -6,11 +6,12 @@
   position: absolute;
   left: 11%;
   bottom: calc(37% + 0.9rem);
-  max-width: 78%;
+  right: 6%;
   margin: 0;
   font-family: var(--font-read);
   font-weight: 700;
-  font-size: max(17px, 1.3rem);
+  /* 좁은 전화기에서도 한 줄에 선다 (가장 긴 줄이 15자) */
+  font-size: max(15px, min(1.3rem, 5.2vw));
   line-height: 1.35;
   letter-spacing: 0.02em;
   color: var(--c-paper);

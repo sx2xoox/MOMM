@@ -41,6 +41,8 @@ export const SWEEP = Object.freeze({ w: 0.5, wRoll: 0.4, every: 0.15, width: 110
 const LEASH = 520;
 /** 품기: 해알과 이만큼 안(중심 사이)이면. 둘이 닿으면 88 + 54 = 142 다 */
 const HUG = 175;
+/** 어미의 기본 걸음(스탯 전) */
+const SPEED = 72;
 /** 품기 뒤 해알이 이만큼은 구른 뒤에 다시 품는다 */
 const HUG_GAP = 6;
 
@@ -670,7 +672,11 @@ function* death(ctx: BossCtx): Script {
   if (egg !== null) {
     const a = Math.atan2(b.y - egg.y, b.x - egg.x);
     const gap = b.radius + HAEAL_RADIUS + 8;
-    yield* ctx.moveTo(egg.x + Math.cos(a) * gap, egg.y + Math.sin(a) * gap, 1.5, 2.0);
+    const tx = egg.x + Math.cos(a) * gap;
+    const ty = egg.y + Math.sin(a) * gap;
+    // 2.0초 안에 곁까지 간다: 멀면 그만큼 서두른다
+    const hurry = Math.max(1.5, Math.hypot(tx - b.x, ty - b.y) / (SPEED * 1.8));
+    yield* ctx.moveTo(tx, ty, hurry, 2.0);
     ctx.moveTo(egg.x, egg.y, 0.01, ctx.dt).next();
   }
   ctx.stop(b);
@@ -703,7 +709,7 @@ export default defineBoss({
   },
   overlay: 'eomi',
   hp: 10000,
-  speed: 72,
+  speed: SPEED,
   radius: 88,
   touch: 16,
   resist: { fire: 0.5, frost: 1.2 },

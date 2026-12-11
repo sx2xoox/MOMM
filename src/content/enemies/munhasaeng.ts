@@ -85,7 +85,7 @@ function* cut(e: Enemy, ctx: EnemyCtx): Script {
     yield 0;
   }
   ctx.stop(e);
-  ctx.fx('slash', e.x, e.y, { a, s: 30 });
+  ctx.fx('slash', e.x, e.y, { a, s: 30, c: P.cinnabar });
 }
 
 export default defineEnemy({

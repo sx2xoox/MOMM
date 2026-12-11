@@ -13,7 +13,7 @@ import { Affixes } from './registry';
 import { DT } from './types';
 import type { AffixDef } from './types';
 import type { Flock, SimEnemy } from './internal';
-import { applyStatus } from './damage';
+import { applyStatus, BY_SELF } from './damage';
 import { hasFlag } from './mods';
 import type { World } from './world';
 
@@ -89,7 +89,7 @@ export function leaderDown(w: World, f: Flock, leader: SimEnemy): void {
   for (let i = 0; i < f.members.length; i++) {
     const m = f.members[i];
     if (m.dead || m === leader) continue;
-    applyStatus(w, m, 'stun', 1, stun, 0, -1);
+    applyStatus(w, m, 'stun', 1, stun, 0, BY_SELF);
     const dx = m.x - leader.x;
     const dy = m.y - leader.y;
     const d = Math.hypot(dx, dy);
@@ -106,6 +106,12 @@ export function leaderDown(w: World, f: Flock, leader: SimEnemy): void {
   if (w.outbox.enabled) {
     w.outbox.flockEvents.push({ type: 'leaderDown', flockId: f.id, usurp: f.usurps, x: leader.x, y: leader.y });
   }
+}
+
+/** 대장이 소리 없이 빠졌다(스스로 사라짐): 무리는 굳지 않고, 물려받을 시계만 돈다 */
+export function leaderLeft(w: World, f: Flock): void {
+  if (f.promoteT >= 0) return;
+  f.promoteT = f.alive >= 2 ? (hasFlag(w.mods, 'quickHeir') ? QUICK_PROMOTE_DELAY : PROMOTE_DELAY) : -1;
 }
 
 /** 빈 대장 자리를 서열 순으로 채운다. 보통은 한 자리, 두 대장이면 살아 있는 닭이 셋 이상일 때 두 자리 */

@@ -41,12 +41,12 @@ import type {
 } from './types';
 import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer, SimZone } from './internal';
-import { F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
+import { expireEnemy, F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
 import { BUFF_MARK, runModifyShot } from './build';
 import { clearEnemyShotsIn, spawnEnemyShot, spawnPlayerShot } from './projectiles';
 import { createEnemyZone, createPlayerZone, endZone, MIN_ENEMY_ZONE_DELAY, zoneById } from './zones';
 import { spawnAlly } from './allies';
-import { beginCrow, chargeCrow, crowRelease, endCrow, setAnim, spawnEnemy, strike } from './enemies';
+import { beginCrow, chargeCrow, crowRelease, endCrow, hatchEgg, setAnim, spawnEnemy, strike } from './enemies';
 import { spawnFlock } from './director';
 import { startPattern } from './patterns';
 import { dropCrowBounty } from './pickups';
@@ -616,6 +616,15 @@ export class EnemyCtxImpl implements EnemyCtx {
     if (facing === 1 || facing === -1) s.facing = facing;
   }
 
+  expire(e: Enemy): void {
+    expireEnemy(this.world, e as SimEnemy);
+  }
+
+  hatchNow(e: Enemy): void {
+    const s = e as SimEnemy;
+    if (!s.dead && s.hatchId !== null) hatchEgg(this.world, s);
+  }
+
   fx(kind: string, x: number, y: number, opts?: FxOpts): void {
     if (opts === undefined) this.world.emitShared(kind, x, y);
     else this.world.emitShared(kind, x, y, opts.n, opts.s, opts.a, opts.id, opts.c, opts.str);
@@ -796,12 +805,13 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
     while (run.live) yield 0;
   }
 
-  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): void {
+  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): Enemy[] {
     const e = this.boss;
     const at = around ?? { x: e.x, y: e.y, r: e.radius + 120 };
     const a = this.world.rng.angle();
     const d = around ? this.world.rng.range(0, at.r) : at.r;
-    spawnFlock(this.world, members, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, false);
+    const f = spawnFlock(this.world, members, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, false);
+    return f === null ? [] : f.members.slice();
   }
 
   bark(text: LText, seconds = 2.6): void {

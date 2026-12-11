@@ -20,6 +20,8 @@ import { ahead, daze, first, hold } from './_kit';
 const RUSHED: LText = { ko: '서둘렀다.' };
 const TAKE_TURNS: LText = { ko: '차례를 지켜라.' };
 const NOW_I_LOOK: LText = { ko: '이제 보고 벤다.' };
+/** 칼자국 fx 의 색. fx 의 기본(celadon)은 밤손님 쪽 색이다 */
+const SLASH = P.cinnabar;
 
 /** 자세(받아치기). draw = 먹 부채꼴이 그려지는 시간 · hold = 그려진 뒤 자세 [단계 0–1, 단계 2] · front = 칼 앞의 반폭 */
 export const STANCE = Object.freeze({ r: 640, arc: 1.6, draw: 0.45, hold: 1.4, hold2: 1.1, front: 0.8 });
@@ -66,15 +68,10 @@ function inFront(b: Enemy, x: number, y: number, angle: number): boolean {
   return Math.abs(wrap(Math.atan2(y - b.y, x - b.x) - angle)) <= STANCE.front;
 }
 
-/** 바라보는 쪽만 (x, y) 로 돌린다(걷지 않는다) */
-function face(ctx: BossCtx, x: number, y: number): void {
-  const b = ctx.boss;
-  const side = x >= b.x ? 1 : -1;
-  if (side === b.facing || Math.abs(x - b.x) < 2) return;
-  const g = ctx.moveTo(x, y, 1e-3, 1);
-  g.next();
-  g.return();
-  ctx.stop(b);
+/** 바라보는 쪽만 x 로 돌린다(걷지 않는다) */
+function face(ctx: BossCtx, x: number): void {
+  const dx = x - ctx.boss.x;
+  if (Math.abs(dx) > 2) ctx.lockFacing(ctx.boss, 0, dx > 0 ? 1 : -1);
 }
 
 /** 단계 2: 벤 선이 먹 자국으로 남는다 */
@@ -99,7 +96,7 @@ function* cut(ctx: BossCtx, angle: number, o: { windup: number; speed: number; d
   const x0 = b.x;
   const y0 = b.y;
   yield* ctx.charge(angle, o);
-  ctx.fx('slash', b.x, b.y, { a: angle, s: 70 });
+  ctx.fx('slash', b.x, b.y, { a: angle, s: 70, c: SLASH });
   if (scar) scarLine(ctx, x0, y0, angle, Math.hypot(b.x - x0, b.y - y0), o.width);
 }
 
@@ -146,7 +143,7 @@ function* sekal(ctx: BossCtx): Script {
   ctx.stop(b);
   const a1 = ctx.aim(b);
   const t = ctx.target(b);
-  if (t !== null) face(ctx, t.x, t.y);
+  if (t !== null) face(ctx, t.x);
   ctx.setAnim(b, 'windup');
   const fan = (angle: number, delay: number): void => {
     ctx.zone(b, { x: b.x, y: b.y, angle, shape: { kind: 'cone', r: THREE.r, arc: THREE.arc }, visual: 'slam', delay, duration: 0, damage: THREE.damage });
@@ -154,11 +151,11 @@ function* sekal(ctx: BossCtx): Script {
   fan(a1, THREE.delay);
   yield* hold(ctx, THREE.delay, () => ctx.stop(b));
   ctx.setAnim(b, 'attack');
-  ctx.fx('slash', b.x, b.y, { a: a1, s: THREE.r });
+  ctx.fx('slash', b.x, b.y, { a: a1, s: THREE.r, c: SLASH });
   const a2 = a1 + THREE.turn;
   fan(a2, THREE.next);
   yield* hold(ctx, THREE.next, () => ctx.stop(b));
-  ctx.fx('slash', b.x, b.y, { a: a2, s: THREE.r });
+  ctx.fx('slash', b.x, b.y, { a: a2, s: THREE.r, c: SLASH });
   ctx.setAnim(b, 'idle');
   // 멈춤이 덫이다: 둘을 피하고 곧장 다가서면 찔린다
   yield* hold(ctx, THREE.pause, () => ctx.stop(b));
@@ -175,7 +172,7 @@ function* batachigi(ctx: BossCtx): Script {
   ctx.stop(b);
   const a = ctx.aim(b);
   const t0 = ctx.target(b);
-  if (t0 !== null) face(ctx, t0.x, t0.y);
+  if (t0 !== null) face(ctx, t0.x);
   ctx.setAnim(b, 'windup');
   ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
   const keep = late(ctx) ? STANCE.hold2 : STANCE.hold;
@@ -215,7 +212,7 @@ function* baldo(ctx: BossCtx): Script {
   ctx.stop(b);
   const a = ctx.aim(b);
   const t = ctx.target(b);
-  if (t !== null) face(ctx, t.x, t.y);
+  if (t !== null) face(ctx, t.x);
   ctx.setAnim(b, 'windup');
   ctx.zone(b, { x: b.x, y: b.y, angle: a, shape: { kind: 'line', len: DRAW.dist, width: DRAW.wide }, visual: 'telegraph', delay: DRAW.first, duration: 0, damage: 0 });
   yield* hold(ctx, DRAW.first, () => ctx.stop(b));
@@ -249,7 +246,7 @@ function* geomgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   const t = ctx.target(b);
-  if (t !== null) face(ctx, t.x, t.y);
+  if (t !== null) face(ctx, t.x);
   const n = late(ctx) ? 3 : 2;
   for (let i = 0; i < n; i++) {
     ctx.setAnim(b, 'windup');
@@ -257,7 +254,7 @@ function* geomgi(ctx: BossCtx): Script {
     const a = ctx.aim(b);
     ctx.setAnim(b, 'attack');
     ctx.shoot(b, { proj: 'eb.crescent', angle: a, speed: WAVE.speed, damage: WAVE.damage });
-    ctx.fx('slash', b.x, b.y, { a, s: 80 });
+    ctx.fx('slash', b.x, b.y, { a, s: 80, c: SLASH });
   }
   yield* hold(ctx, 0.4, () => ctx.stop(b));
   ctx.setAnim(b, 'idle');
@@ -300,8 +297,7 @@ function* unveil(ctx: BossCtx): Script {
   yield* hold(ctx, 1.0, () => ctx.stop(b));
   ctx.setAnim(b, 'idle');
   const t = ctx.target(b);
-  if (t !== null) face(ctx, t.x, t.y);
-  ctx.setAnim(b, 'idle');
+  if (t !== null) face(ctx, t.x);
   yield* hold(ctx, 2.0, () => ctx.stop(b));
 }
 

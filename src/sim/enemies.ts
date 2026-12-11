@@ -11,7 +11,7 @@ import type { AttackSpec, EnemyDef, MoveSpec, SpawnOpts, StatusApply } from './t
 import { SB_FREEZE, SB_STUN, ST_CROW, ST_EXEC, ST_MOVE, ST_RECOVER, ST_WINDUP } from './internal';
 import type { SimEnemy } from './internal';
 import { clampToArena, pushOutOfProps } from './arena';
-import { applyStatus, hurtPlayer, killEnemy, SRC_ENV, strikePlayers, tickStatuses, vanishEnemy } from './damage';
+import { applyStatus, BY_SELF, hurtPlayer, killEnemy, SRC_ENV, strikePlayers, tickStatuses, vanishEnemy } from './damage';
 import { applyAffix, joinFlock } from './flocks';
 import { Affixes } from './registry';
 import { patternTime, startPattern } from './patterns';
@@ -802,8 +802,8 @@ export function layEgg(w: World, layer: SimEnemy | null, chickId: string, x: num
   return e;
 }
 
-/** 알이 깨어난다: 알은 보상 없이 비키고 그 자리에 닭이 나온다 */
-function hatchEgg(w: World, e: SimEnemy): void {
+/** 알이 깨어난다: 알은 보상 없이 비키고 그 자리에 닭이 나온다 (EnemyCtx.hatchNow 도 여기로) */
+export function hatchEgg(w: World, e: SimEnemy): void {
   const x = e.x;
   const y = e.y;
   const layer = e.summonerId;
@@ -863,7 +863,7 @@ function exec(w: World, e: SimEnemy): void {
         // 벽에 들이받으면 제풀에 어지럽다
         w.emitShared('dust', e.x, e.y, undefined, 1.2);
         finishAttack(e);
-        applyStatus(w, e, 'stun', 1, 0.6, 0, -1);
+        applyStatus(w, e, 'stun', 1, 0.6, 0, BY_SELF);
         return;
       }
       e.wantX = Math.cos(e.atkAngle) * a.speed;
@@ -899,8 +899,11 @@ function exec(w: World, e: SimEnemy): void {
         e.wantY = (dy / d) * sp;
       }
       if (e.stateT - DT <= 0) {
-        strike(w, e, e.x, e.y, a.radius, a.damage, a.status ?? null);
-        w.emitShared('explode', e.x, e.y, undefined, a.radius);
+        // quiet: 전조 원만 빌려 쓴 시계(알이 깨어남). 맞히지도 터지지도 않고 쓰러지기만 한다
+        if (a.quiet !== true) {
+          strike(w, e, e.x, e.y, a.radius, a.damage, a.status ?? null);
+          w.emitShared('explode', e.x, e.y, undefined, a.radius);
+        }
         e.teleZone = null;
         killEnemy(w, e, -1, SRC_ENV);
         return;

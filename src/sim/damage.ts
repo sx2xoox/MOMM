@@ -27,7 +27,7 @@ import {
 import type { SimEnemy, SimPlayer } from './internal';
 import type { NetStatus } from './net';
 import { dispatch, runModifyHit, runModifyHurt } from './build';
-import { leaderDown } from './flocks';
+import { leaderDown, leaderLeft } from './flocks';
 import { dropCrowBounty, dropLoot } from './pickups';
 import { hasFlag } from './mods';
 import { beginBossDeath } from './boss';
@@ -445,8 +445,8 @@ export function applyStatus(
   if (immune !== undefined && immune.indexOf(id) >= 0) return;
   const boss = e.boss !== null;
   // 기절 틈: 우두머리·정예는 기절·빙결이 풀린 뒤 2초 동안 새 기절·빙결을 받지 않는다 (피해·둔화·넉백은 든다).
-  // 틈은 밤손님(by ≥ 0)이 건 것만 따진다: 벽에 들이받은 어지럼, 대장을 잃은 굳음 같은 닭 쪽의 기절은 막지도 세우지도 않는다
-  if ((id === 'stun' || id === 'freeze') && by >= 0 && e.lockImmune > 0 && lockable(e)) {
+  // 닭이 제풀에 걸린 것(by = BY_SELF: 벽에 들이받은 어지럼, 대장을 잃은 굳음)은 틈에 막히지도, 틈을 세우지도 않는다
+  if ((id === 'stun' || id === 'freeze') && by !== BY_SELF && e.lockImmune > 0 && lockable(e)) {
     resisted(w, e);
     return;
   }
@@ -527,6 +527,9 @@ export function applyStatus(
   e.afflicted |= STATUS_BIT[id];
 }
 
+/** applyStatus 의 by: 닭이 제풀에 걸린 기절(벽에 들이받음 · 대장을 잃음). 기절 틈을 따지지도 세우지도 않는다 */
+export const BY_SELF = -2;
+
 /** 기절 틈을 두는 닭: 우두머리와 정예 */
 export const lockable = (e: SimEnemy): boolean => e.boss !== null || e.elite;
 
@@ -605,7 +608,7 @@ export function tickStatuses(w: World, e: SimEnemy): void {
     if (s.t <= 0) {
       bits &= ~SB_FREEZE;
       e.chillImmune = CHILL_IMMUNE;
-      if (s.by >= 0 && lockable(e)) e.lockImmune = LOCK_IMMUNE;
+      if (s.by !== BY_SELF && lockable(e)) e.lockImmune = LOCK_IMMUNE;
     }
   }
   if ((bits & SB_SHOCK) !== 0) {
@@ -626,7 +629,7 @@ export function tickStatuses(w: World, e: SimEnemy): void {
     s.t -= DT;
     if (s.t <= 0) {
       bits &= ~SB_STUN;
-      if (s.by >= 0 && lockable(e)) e.lockImmune = LOCK_IMMUNE;
+      if (s.by !== BY_SELF && lockable(e)) e.lockImmune = LOCK_IMMUNE;
     }
   }
   if ((bits & SB_SLOW) !== 0) {
@@ -731,6 +734,38 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
   if (w.outbox.enabled) w.outbox.enemyDeaths.push({ id: e.id, slot, kill: ev, crowCut });
 }
 
+/**
+ * 스스로 끝난다(알이 깨어남 · 제 할 일을 마침). onDeath 와 수식어의 onDeath 는 부르고(알이면 거기서 새끼를 내놓는다),
+ * 'kill' · 터짐 연출, 낟알, 처치 셈(kill 훅 · onKill), 맞는 판정은 없다. 연출은 부른 쪽이 낸다. 우두머리에는 듣지 않는다.
+ * 대장이었으면 무리는 굳지 않고 물려받을 시계만 돈다
+ */
+export function expireEnemy(w: World, e: SimEnemy): void {
+  if (e.dead || e.bossRun !== null || e.boss !== null) return;
+  e.dead = true;
+  e.hp = 0;
+  w.enemyById.delete(e.id);
+  if (e.teleZone !== null) {
+    e.teleZone.dead = true;
+    e.teleZone = null;
+  }
+  e.crowing = false;
+  e.crow = 0;
+  const f = e.flock;
+  if (f !== null) {
+    f.alive--;
+    if (e.leader) leaderLeft(w, f);
+  }
+  const def = e.def;
+  if (def.onDeath !== undefined) def.onDeath(e, w.ectx);
+  const affixes = e.affixDefs;
+  for (let i = 0; i < affixes.length; i++) {
+    const fn = affixes[i].onDeath;
+    if (fn !== undefined) fn(e, w.ectx);
+  }
+  directorOnDeath(w, e);
+  if (w.outbox.enabled) w.outbox.enemyDeaths.push({ id: e.id, slot: -1, kill: null, crowCut: false });
+}
+
 /** 보상 없이 사라진다 (버티기 끝, 목표 달성 뒤 남은 닭) */
 export function vanishEnemy(w: World, e: SimEnemy): void {
   if (e.dead) return;
@@ -803,6 +838,8 @@ export function hurtPlayer(
   kind: HurtKind = 'env',
 ): boolean {
   if (!p.local || !p.alive || p.downed || w.combat.cleared || w.truce) return false;
+  // 피해 0 의 판정(피해 없는 터짐 따위)은 맞은 것이 아니다: '흘렸다' 도 modifyHurt · onHurt 도 없다
+  if (!(dmg > 0)) return false;
   if (!through) {
     if (p.iframes > 0) return false;
     const ev = p.stats.get('evade');
