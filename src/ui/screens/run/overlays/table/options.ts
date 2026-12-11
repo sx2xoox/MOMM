@@ -329,7 +329,7 @@ export function restViews(o: RestOffer, hp: number, maxHp: number): { heal: Opti
     key: 'rest:heal',
     icon: { motif: 'persimmon' },
     name: t('table.rest.heal'),
-    line: o.canHeal ? t('table.rest.healLine') : full ? t('table.rest.full') : t('table.rest.barred'),
+    line: o.canHeal ? ((o.heal ?? 0) > 0 ? t('table.rest.healBy', { n: Math.round(o.heal!) }) : t('table.rest.healLine')) : full ? t('table.rest.full') : t('table.rest.barred'),
   };
   const up = o.train ? viewOption(o.train) : null;
   const train: OptionView = {

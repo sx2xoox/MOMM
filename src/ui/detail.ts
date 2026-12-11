@@ -54,6 +54,9 @@ export function provideInputDevice(sig: ReadonlySignal<InputDevice> | null, padD
   device.value = sig;
 }
 
+/** 마지막으로 쓴 장치 (키보드·패드·터치). 입력 관리자가 없으면 키보드 */
+export const inputDevice = computed((): InputDevice => device.value?.value ?? 'keyboard');
+
 /**
  * 풍선에 적을 "더 보기" 키. 키보드는 배정된 키, 패드는 그 단추 이름.
  * 터치는 길게 눌러야 풍선이 뜨고 그때 이미 다 보이므로 적지 않는다(null).

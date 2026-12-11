@@ -130,6 +130,14 @@ export function rewardCoins(kind: NodeKind, act: number): number {
   }
 }
 
+/**
+ * 보상에서 아무것도 챙기지 않고 넘길 때 받는 엽전 (배율 적용 전). 장터의 가장 싼 패 값의 40% 쯤이라,
+ * 쓸모없는 패를 억지로 쥐지 않을 까닭은 되지만 고르는 것보다 낫지는 않다.
+ */
+export function skipCoins(act: number): number {
+  return Math.round(12 * priceMul(act));
+}
+
 /** 경이 깊을수록 엽전이 많이 돈다. 장터 값도 따라 오른다 */
 export function priceMul(act: number): number {
   return 1 + 0.25 * (Math.min(10, Math.max(1, act)) - 1);

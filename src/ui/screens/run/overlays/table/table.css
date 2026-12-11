@@ -256,6 +256,14 @@
     display: none;
   }
 }
+/* 패드를 쥐면 숫자 키 자리는 비워 둔다 (줄이 흔들리지 않게 자리는 남긴다) */
+.tb-pick__key.is-gone {
+  visibility: hidden;
+}
+/* 넘긴다 옆의 엽전: 단추 글보다 한 단 작게 */
+.tb-coins.reward__skip b {
+  font-size: var(--fs-label);
+}
 
 /* 치우기: 붓으로 한 번 그어 지운다 */
 .tb-pick__strike {

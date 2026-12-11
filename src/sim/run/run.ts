@@ -68,6 +68,7 @@ import {
   rewardCoins,
   price,
   SHOP_HEAL,
+  skipCoins,
   xpToNext,
 } from './scaling';
 
@@ -210,6 +211,11 @@ function perkRank(perks: readonly string[], name: string): number {
     }
   }
   return best;
+}
+
+/** 쉼터에서 쉬면 채우는 몫 (최대 체력 대비) */
+function restShare(p: SimPlayer): number {
+  return perkRank(p.perks, 'restBoost') > 0 ? REST_HEAL_BOOSTED : REST_HEAL;
 }
 
 /** 깊이와 변덕을 반영한 판의 수치 */
@@ -587,7 +593,7 @@ export class Run implements RunState {
       'offer',
       (seat, p) => {
         const coins = this.payCoins(p, rewardCoins(from, this.act));
-        const first: Offer = { kind: 'reward', options: rewardOptions(p, this.offerCtx(seat), from), coins, from };
+        const first: Offer = { kind: 'reward', options: rewardOptions(p, this.offerCtx(seat), from), coins, from, skipCoins: this.coinsFor(p, skipCoins(this.act)) };
         if (from === 'boss') {
           first.heal = Math.round(healOutside(p, p.maxHp * BOSS_HEAL, this.mods));
           if (eggs > 0) first.eggs = eggs;
@@ -823,6 +829,12 @@ export class Run implements RunState {
     const offer = seat?.queue[0];
     if (!seat || !offer) return false;
     if (offer.kind === 'levelup' || offer.kind === 'reward') {
+      // 보상을 통째로 넘기면 엽전 몇 닢을 받는다 (값은 깔 때 정해 offer.skipCoins 에 적어 두었다)
+      if (offer.kind === 'reward' && (offer.skipCoins ?? 0) > 0) {
+        const n = offer.skipCoins!;
+        this.playerOf(seat).coins += n;
+        this.bump('coins', n);
+      }
       this.closeOffer(seat);
       return true;
     }
@@ -942,8 +954,7 @@ export class Run implements RunState {
     const p = this.playerOf(seat);
     if (what === 'heal') {
       if (!offer.canHeal) return false;
-      const share = perkRank(p.perks, 'restBoost') > 0 ? REST_HEAL_BOOSTED : REST_HEAL;
-      healOutside(p, p.maxHp * share, this.mods);
+      healOutside(p, p.maxHp * restShare(p), this.mods);
     } else {
       const opt = trainOption(p);
       if (!offer.canTrain || opt === null || !this.applyPick(seat, p, opt)) return false;
@@ -1061,11 +1072,15 @@ export class Run implements RunState {
 
   private restOffer(p: SimPlayer): Offer {
     const train = trainOption(p);
-    return { kind: 'rest', canHeal: this.mods.flags.noRestHeal !== true && p.hp < p.maxHp, canTrain: train !== null, train };
+    syncStats(p);
+    const canHeal = this.mods.flags.noRestHeal !== true && p.hp < p.maxHp;
+    const offer: Offer = { kind: 'rest', canHeal, canTrain: train !== null, train };
+    if (canHeal) offer.heal = Math.round(Math.min(p.maxHp - p.hp, p.maxHp * restShare(p) * this.mods.healing));
+    return offer;
   }
 
   private chestOffer(seat: Seat, p: SimPlayer): Offer {
-    return { kind: 'reward', options: rewardOptions(p, this.offerCtx(seat), 'chest'), coins: 0, from: 'chest' };
+    return { kind: 'reward', options: rewardOptions(p, this.offerCtx(seat), 'chest'), coins: 0, from: 'chest', skipCoins: this.coinsFor(p, skipCoins(this.act)) };
   }
 
   /** 고른 것을 들인다. 통계도 여기서 센다 */
@@ -1098,9 +1113,15 @@ export class Run implements RunState {
   }
 
   /** 엽전을 준다 (엽전 배율 적용). 실제로 준 양을 돌려준다 */
-  private payCoins(p: SimPlayer, base: number): number {
+  /** 배율(판의 보정 · 밤손님의 coinGain)을 붙인 엽전. 주지는 않는다 */
+  private coinsFor(p: SimPlayer, base: number): number {
     if (!(base > 0)) return 0;
-    const n = Math.max(1, Math.round(base * this.mods.coins * p.stats.get('coinGain')));
+    return Math.max(1, Math.round(base * this.mods.coins * p.stats.get('coinGain')));
+  }
+
+  private payCoins(p: SimPlayer, base: number): number {
+    const n = this.coinsFor(p, base);
+    if (n <= 0) return 0;
     p.coins += n;
     this.bump('coins', n);
     return n;

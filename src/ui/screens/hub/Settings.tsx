@@ -303,14 +303,16 @@ const PAGES: Record<SettingsGroup, () => JSX.Element> = { sound: Sound, screen: 
 
 /**
  * 설정: 한 번에 한 갈래만 편다. 바꾸는 즉시 적용되고 저장된다 — 확인 단추가 없다.
+ * groups 로 보일 갈래를 고른다(판 안의 멈춤 창은 굴을 지우는 '저장'을 빼고 편다).
  */
-export function Settings() {
-  const group = settingsGroup.value;
+export function Settings({ groups = GROUPS }: { groups?: readonly SettingsGroup[] } = {}) {
+  const list = groups.length > 0 ? groups : GROUPS;
+  const group = list.includes(settingsGroup.value) ? settingsGroup.value : list[0]!;
   const Page = PAGES[group];
   return (
     <div class={`set set--${group}`}>
       <TextTabs
-        items={GROUPS.map((id) => ({ id, label: t(`settings.group.${id}` as UiKey) }))}
+        items={list.map((id) => ({ id, label: t(`settings.group.${id}` as UiKey) }))}
         value={group}
         onChange={(id) => (settingsGroup.value = id)}
         label={t('hub.tab.settings')}

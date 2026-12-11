@@ -33,6 +33,25 @@ let pendingAnchor: Element | null = null;
 let pressTimer = 0;
 
 const LONG_PRESS_MS = 420;
+/** 길게 눌러 풍선을 띄운 요소 (손을 떼면 비운다) */
+let longShown: Element | null = null;
+
+/** 그 요소 안에서 곧 날 누름 하나를 삼킨다 (길게 누른 뒤 손을 뗄 때의 click) */
+function swallowClick(el: Element): void {
+  const stop = (ev: MouseEvent): void => {
+    if (ev.target instanceof Node && el.contains(ev.target)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+    done();
+  };
+  const done = (): void => {
+    window.removeEventListener('click', stop, true);
+    window.clearTimeout(limit);
+  };
+  window.addEventListener('click', stop, true);
+  const limit = window.setTimeout(done, 400);
+}
 
 function show(anchor: Element, content: TipContent, delay = TIP_DELAY_MS): void {
   window.clearTimeout(timer);
@@ -76,9 +95,13 @@ export function tipProps(content: TipContent | null | undefined): TipHandlers {
     window.clearTimeout(pressTimer);
     pressTimer = 0;
     if (ev.pointerType === 'touch') {
+      const el = ev.currentTarget as Element;
       setTouchDetail(false);
-      hide(ev.currentTarget as Element);
+      hide(el);
+      // 길게 눌러 풍선만 본 것이면 손을 뗄 때 나는 누름은 삼킨다 (고른 것으로 치지 않는다)
+      if (ev.type === 'pointerup' && longShown === el) swallowClick(el);
     }
+    longShown = null;
   };
   return {
     onPointerEnter(ev) {
@@ -97,7 +120,9 @@ export function tipProps(content: TipContent | null | undefined): TipHandlers {
         return;
       }
       window.clearTimeout(pressTimer);
+      longShown = null;
       pressTimer = window.setTimeout(() => {
+        longShown = el;
         setTouchDetail(true);
         show(el, content, 0);
       }, LONG_PRESS_MS);

@@ -248,6 +248,7 @@ describe('멈춤 · 그만두기 · 결과 · 다시', () => {
     drive(s, () => S.phase.value === 'combat');
     for (let i = 0; i < 600; i++) s.tick();
     const runsBefore = meta.save.value.counters.runs ?? 0;
+    const xpBefore = meta.save.value.account.xp;
     session.pause();
     session.giveUp();
     expect(S.phase.value).toBe('ended');
@@ -256,6 +257,10 @@ describe('멈춤 · 그만두기 · 결과 · 다시', () => {
     expect(r.won).toBe(false);
     expect(r.result.time).toBeGreaterThan(0);
     expect(r.rewards.levelAfter).toBeGreaterThanOrEqual(r.rewards.levelBefore);
+    // 밤눈 막대는 결과를 넣기 전 값에서부터 찬다
+    expect(r.accountXpBefore).toBe(xpBefore);
+    expect(meta.save.value.account.xp).toBe(xpBefore + r.rewards.accountXp);
+    expect(r.seed).toBe(s.run.config.seed);
     expect(meta.save.value.counters.runs).toBe(runsBefore + 1);
     expect(meta.savedRun()).toBeNull();
     // 끝난 판에서는 멈출 수도, 고를 수도 없다

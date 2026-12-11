@@ -687,6 +687,7 @@ export class RunSession {
     this.guide.runEnded();
     this.flushSeen();
     meta.saveRun(null);
+    const xpBefore = meta.save.peek().account.xp;
     const rewards = meta.applyRunResult(result, this.run.config);
     const gains: string[] = [];
     for (let lv = rewards.levelBefore + 1; lv <= rewards.levelAfter; lv++) gains.push(...meta.accountGainLines(lv));
@@ -701,6 +702,8 @@ export class RunSession {
       mode: this.run.config.mode,
       depth: this.run.config.depth,
       storyId,
+      seed: this.run.config.seed,
+      accountXpBefore: xpBefore,
     };
     const def = storyId !== null ? Stories.find(storyId) : undefined;
     S.story.value = storyId !== null && def ? { id: storyId, lines: def.lines.slice(), at: 'end' } : null;
@@ -787,7 +790,8 @@ export class RunSession {
       case 'crow':
         return t('core.guide.crow');
       case 'pick':
-        return t('core.guide.pick');
+        if (device === 'gamepad') return t('core.guide.pick.gamepad', { ok: 'A' });
+        return t(`core.guide.pick.${device}`);
     }
   }
 }

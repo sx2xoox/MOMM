@@ -29,6 +29,7 @@ const table = {
     coins: '엽전 +{n}',
     heal: '체력 +{n}',
     eggs: '황금알 +{n}',
+    skipTip: '아무것도 고르지 않고 엽전 {n}닢을 받는다.',
   },
   mark: {
     stacks: '{n}장',
@@ -62,6 +63,7 @@ const table = {
     sub: '불씨 곁에서 한숨 돌린다.',
     heal: '쉰다',
     healLine: '체력을 채운다.',
+    healBy: '체력이 {n} 찬다.',
     full: '체력이 가득하다.',
     barred: '오늘 밤은 눈을 붙일 수 없다.',
     train: '단련한다',

@@ -74,6 +74,11 @@ export interface Renderer extends FxHost {
   setBiome(biome: BiomeLook, arena: Arena): void;
   /** 히트스톱: seconds 동안 그림을 붙잡아 둔다 */
   freeze(seconds: number): void;
+  /**
+   * 시선을 끈다: 카메라가 밤손님에서 그 자리 쪽으로 weight(0..1) 만큼 옮겨 간 곳을 따라간다(부드럽게).
+   * null 이면 다시 밤손님만 따라간다. 우두머리 등장 쪽지 동안 우두머리를 화면에 넣을 때 쓴다.
+   */
+  setFocus(point: { x: number; y: number } | null, weight?: number): void;
   /** 지금 그림이 멈춰 있는가 (게임 루프가 시뮬레이션도 같이 세울 때 본다) */
   readonly frozen: boolean;
   /** 그림 창고를 바꾼다 (배율이 달라졌거나 굵은 탄 설정이 바뀌었을 때) */
@@ -143,6 +148,9 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   let playerGlow = lightOf(GROUND_AMBIENT.yard!.light);
   let sized = false;
   let freezeT = 0;
+  /** 시선을 끄는 자리 (setFocus). null 이면 밤손님만 따라간다 */
+  let focus: { x: number; y: number } | null = null;
+  let focusWeight = 0.5;
   let arenaKey = '';
   let biome: BiomeLook | null = null;
   let arena: Arena | null = null;
@@ -461,9 +469,13 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     }
     lp ??= world.players[0];
     if (lp) {
-      const x = lp.px + (lp.x - lp.px) * alpha;
-      const y = lp.py + (lp.y - lp.py) * alpha;
-      camera.follow(x, y, lp.aim, lp.alive && !lp.downed ? lp.aimDist : 0, dt);
+      let x = lp.px + (lp.x - lp.px) * alpha;
+      let y = lp.py + (lp.y - lp.py) * alpha;
+      if (focus !== null) {
+        x += (focus.x - x) * focusWeight;
+        y += (focus.y - y) * focusWeight;
+      }
+      camera.follow(x, y, lp.aim, lp.alive && !lp.downed && focus === null ? lp.aimDist : 0, dt);
     }
     camera.update(dt, sh.settings().shake);
     sh.scene.build(world, camera, alpha);
@@ -493,6 +505,10 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     setBiome,
     freeze(seconds: number) {
       freezeT = Math.max(freezeT, seconds);
+    },
+    setFocus(point, weight = 0.5) {
+      focus = point === null ? null : { x: point.x, y: point.y };
+      focusWeight = Math.max(0, Math.min(1, weight));
     },
     get frozen() {
       return freezeT > 0;

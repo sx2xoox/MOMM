@@ -1727,6 +1727,8 @@ export type Offer =
       heal?: number;
       /** 이 싸움이 판 결과에 보탠 황금알 */
       eggs?: number;
+      /** 아무것도 챙기지 않고 넘기면(skipOffer) 받는 엽전 (배율 적용 뒤) */
+      skipCoins?: number;
     }
   | { kind: 'shop'; items: ShopItem[]; rerollPrice: number }
   | {
@@ -1743,6 +1745,8 @@ export type Offer =
       canTrain: boolean;
       /** 단련을 고르면 오르는 것 (연장, 연장이 다 올랐으면 재주 하나). 올릴 것이 없으면 null */
       train?: UpgradeOption | null;
+      /** 쉬면 실제로 채워지는 체력 (canHeal 일 때만) */
+      heal?: number;
     };
 
 export type RunPhase =

@@ -19,7 +19,7 @@
 - 1단계: `cast` · `update` · `onEnter` 가 하는 일을 `PlayerCtx` 메서드로 적었다. 여기 적힌 수가 기준이다.
 - 단계: 2 · 3 · 4 · 5단계의 한 줄(`levels[i].desc`)과 바뀌는 것. 앞 단계의 것은 그대로 남는다.
 - 비기: `awaken.name` · `awaken.requires`(패 id) · `awaken.desc` · 동작. 5단계에 그 패를 쥐고 있으면 열린다.
-- 도안: 그림의 생각을 말로 적은 것. `icon.motif` 는 재주 id 와 같은 이름으로 새로 그린다(쥐불놀이만 이미 있는 `jwibul`). `tint` 는 기운 색.
+- 도안: 그림의 생각을 말로 적은 것. `icon.motif` 는 재주 id 를 그대로 적는다. 도안은 `docs/plan/motifs.md` 에 다 있다(본이름이거나 다른 이름). 불꽃놀이만 id 와 철자가 달라 본이름 `bulkkot` 을 적는다(다른 이름은 `bulkkotnori`). `tint` 는 기운 색.
 - `unlock`: `no` 면 처음부터 고르기에 나온다. `yes` 면 적힌 업적 id 가 `SkillDef.unlock` 에 들어간다. 업적과 조건은 `docs/plan/meta.md` §5.1 이 기준이다.
 
 **수 읽는 법**
@@ -300,7 +300,7 @@
   - 3단계 「튀어 오른 닭이 떨어지며 둘레를 친다.」: 0.8초 뒤(`later`) 튀어 오른 닭(다섯까지, id 로 기억)마다 살아 있으면 `hitCircle(e.x, e.y, ar(44), { damage: 8, element: 'shock' })`. 제 몸도 맞는다.
   - 4단계 「널 양 끝이 다 튄다. 뒤쪽 닭도 솟는다.」: 밤손님 반대쪽 같은 거리에도 끝이 하나 더 있다.
   - 5단계 「더 오래 떠 있고 다섯 번까지 높아진다.」: 무적 0.4 → 0.6초(내려찍기는 0.5초 뒤), `h` 한도 3 → 5.
-- 비기: 「담 너머 구경」 · `requires`: `nalbyeorak` · `desc`: 「높이 뛰면 담 너머가 보인다. 우는 닭에 벼락.」
+- 비기: 「담 너머 구경」 · `requires`: `nalbyeorak` · `desc`: 「높이 뛰면 담 너머 우는 닭까지 보여 벼락을 꽂는다.」
   - `h ≥ 2` 로 내려찍을 때: 밤손님 둘레 560 안의 우는 닭(`crowing`) 전부에게 `ctx.hit(e, { damage: 28, element: 'shock', status: 기절 0.6초 })`, fx `beam`(위에서 아래로, c `P.violet`). 피해가 울음 게이지를 깎고, 기절이 울음을 멈춰 세운다.
   - 우는 닭이 없으면 560 안의 가장 가까운 대장닭 하나에게 같은 벼락.
   - 날벼락(`nalbyeorak`)과 맞물린다: 닭이 울기 시작하면 벼락이 두 군데서 온다.
@@ -336,9 +336,9 @@
 ### 공기놀이 `gonggi`
 - 기운 · 재사용: 독 · `poison` · 5초 · 구실: 위에서 치기 · 머무는 자리
 - 이름: 「공기놀이」
-- `desc`: 「돌 다섯 알을 던진다. 떨어진 자리 공기가 나빠진다.」
+- `desc`: 「돌 다섯 알을 던진다. 떨어진 자리 공기가 독해진다.」
 - `detail`: 「한 알, 두 알, 세 알, 네 알, 꺾기 차례로」 「돌 하나 피해 7 · 독 구름 2.5초」 「꺾기는 다섯 알이 한자리에 · 재사용 5초」
-- 놀이: 한 알 집기에서 네 알 집기까지 가고, 끝에는 다섯 알을 손등에 올렸다 채는 꺾기를 한다. 나쁜 공기는 이야기꾼의 말장난이다.
+- 놀이: 한 알 집기에서 네 알 집기까지 가고, 끝에는 다섯 알을 손등에 올렸다 채는 꺾기를 한다. 독한 공기는 이야기꾼의 말장난이다.
 - 1단계 `cast`: `mem.step` 이 1 → 2 → 3 → 4 → 5 → 1 로 돈다(길목마다 1 부터).
   - 1~4(낱알): 밤손님 둘레 340 안에서 서로 다른 닭을 `step` 마리 고른다(`enemiesIn` 을 복사해 `ctx.rng` 로 섞는다. 모자라면 고른 닭을 다시 쓰되 ±30 흩는다). 0.08초 간격으로(`later`) `ctx.shoot({ proj: 'p.gonggi', x: player.x, y: player.y, angle, speed: 0, damage: 0, tx · ty: lead(e, 0.5), args: [0, 0] })`.
   - 낱알의 `onExpire`: `ctx.hitCircle(p.x, p.y, ar(30), { damage: 7, element: 'poison', status: 독(1.5, 4초, 1겹) })`. 그리고 `ctx.zone({ shape: 원 36, visual: 'poison', duration: 2.5, tick: 0.5, damage: 1.5, element: 'poison', status: 독(1, 3초, 1겹) })`.
@@ -346,11 +346,11 @@
   - 340 안에 닭이 없으면 `soon(ctx, 0.5)` 하고 `step` 을 올리지 않는다.
 - 다섯 번을 고르게 펴면 한 번에 세 알꼴. 닭 셋 기준 초당 8.
 - 단계:
-  - 2단계 「나쁜 공기가 넓게, 오래 남는다.」: 낱알 구름 원 36 → 48 · 2.5 → 4.5초. 꺾기 구름 원 70 → 84 · 4 → 6초.
+  - 2단계 「독한 공기가 넓게, 오래 남는다.」: 낱알 구름 원 36 → 48 · 2.5 → 4.5초. 꺾기 구름 원 70 → 84 · 4 → 6초.
   - 3단계 「꺾기에 걸린 닭은 넘어진다.」: 꺾기 피해 21 → 30, 기절 0.8초.
   - 4단계 「떨어진 돌을 다시 집어 던진다.」: 낱알이 떨어진 자리에서, 그 자리 34 밖 · 180 안의 가장 가까운 닭에게 한 번 더 `p.gonggi`(`args: [0, 1]`). 둘째로 떨어질 때는 피해 4 에 독 1겹, 구름은 없다.
   - 5단계 「두 알부터 센다. 꺾기가 자주 온다.」: `step` 이 2 → 3 → 4 → 5 → 2 로 돈다.
-- 비기: 「탁한 공기」 · `requires`: `sseogeundalgyal` · `desc`: 「꺾기를 하면 나쁜 공기가 나를 따라다닌다.」
+- 비기: 「탁한 공기」 · `requires`: `sseogeundalgyal` · `desc`: 「꺾기를 하면 독한 공기가 5초 동안 몸에 붙어 다닌다.」
   - 꺾기를 던질 때 `ctx.zone({ x: player.x, y: player.y, shape: 원 90, visual: 'poison', duration: 5, tick: 0.5, damage: 3, element: 'poison', status: 독(1, 3초, 1겹), follow: true })`. 밤손님에게 붙는 닭이 독을 먹는다.
   - 썩은 달걀(`sseogeundalgyal`)과 맞물린다: 그 구름 속에서 쓰러진 닭이 구름을 하나 더 남긴다.
 - 도안: 손등 위에 얹힌 돌 다섯 알. 한 알은 공중에 떠 있다.
@@ -434,7 +434,7 @@
 ### 탈춤 `talchum`
 - 기운 · 재사용: 그림자 · `shadow` · 8초 · 구실: 약화 · 지키기 · 표시: 서열(2단계)
 - 이름: 「탈춤」
-- `desc`: 「탈을 쓰고 춤춘다. 구경한 닭은 탈이 난다.」
+- `desc`: 「탈을 쓰고 춤춘다. 곁의 닭은 탈이 나 더 아프게 맞는다.」
 - `detail`: 「3초 동안 둘레 90의 닭에 저주 25%」 「0.5초마다 피해 2 · 보호막 8」 「재사용 8초」
 - 놀이: 탈을 쓰면 말뚝이가 양반을 놀려도 된다. 판이 끝나면 사자가 나와 잡귀를 물어 간다. 탈이 난다는 것은 이야기꾼의 말장난이다.
 - 1단계 `cast`: `ctx.zone({ x: player.x, y: player.y, shape: 원 90, visual: 'shadow', duration: 3, tick: 0.5, damage: 2, element: 'shadow', status: 저주(25%, 2.5초), follow: true })`. `ctx.addShield(8)`. `mem.until = time + 3 × ctx.stat('duration')`. fx `ink`.
@@ -570,7 +570,7 @@
   - 3단계 「우는 닭이 있으면 연이 그 머리 위로 간다.」: 0.3초마다 밤손님 둘레 420 안의 가장 가까운 우는 닭 c 를 찾는다. 있으면 연이 속도 420 으로 c 에게 가서 머문다(그동안 줄 길이 한도는 420). 줄이 밤손님과 우는 닭 사이의 닭을 전부 베고, 연은 0.3초마다 `ctx.hit(c, { damage: 6, element: 'wind' })` 로 쫀다. 그 피해가 울음 게이지를 깎는다. 울음이 끝나거나 끊기면 연은 제 줄 길이로 돌아온다.
   - 4단계 「연이 둘 뜬다. 짧은 줄 하나가 더 벤다.」: 둘째 연(`data.short = 1`, L = 130). 우는 닭은 긴 줄의 연만 쫓는다.
   - 5단계 「회피하면 연이 곤두박질쳐 내리꽂힌다.」: `hooks.onDash` 에서 `mem.dive ≤ time` 이면, 긴 줄 연 둘레 180 안의 가장 가까운 닭 자리로 연이 옮겨 가 `ctx.hitCircle(ar(50), { damage: 18, element: 'wind', knockback: 160 })`. `mem.dive = time + 3`.
-- 비기: 「액막이연」 · `requires`: `yeonjul` · `desc`: 「열두 번 베면 줄을 끊어 액을 날려 보낸다.」
+- 비기: 「액막이연」 · `requires`: `yeonjul` · `desc`: 「열두 번 베면 줄을 끊는다. 날아간 연이 닭을 꿰뚫는다.」
   - `mem.cut += n`(줄이 벤 닭 수). 12 가 차면 긴 줄 연의 자리에서 `ctx.shoot({ proj: 'p.yeon', x, y, angle: player.aim, speed: 360, range: 520, damage: 20, element: 'wind', pierce: 99, status: 저주(20%, 5초) })`, 「액막이.」 `mem.cut = 0`. 연은 밤손님 자리에서 다시 뜬다.
   - 연줄(`yeonjul`)과 맞물린다: 날려 보낸 연은 닭을 얼마든지 꿰뚫고, 연장도 하나를 더 꿰뚫는다.
 - 도안: 가운데 구멍 난 방패연 하나와 얼레로 이어지는 줄.
@@ -685,7 +685,7 @@
 - 암탉(체력 30 안팎)을 던지면 둘레에 12, 씨암탉(100)을 던지면 20. 닭 셋 기준 초당 5~8. 큰 닭이 섞인 무리일수록 세다. 닭의 체력을 따라 크므로 깊은 경에서도 값이 남는다.
 - 단계:
   - 2단계 「던진 닭이 날아가는 길의 닭도 친다.」: 메칠 때 `ctx.hitLine(T.x, T.y, 각도, 거리, 40, { damage: 8, element: 'phys', knockback: 100 })`.
-  - 3단계 「세 판을 내리 이기면 황소 값을 받는다.」: 떨어짐으로 닭이 하나라도 쓰러지면 이긴 판(`mem.wins + 1`), 아니면 0. 3 이 되면 `ctx.addCoins(4)`, 「황소.」, 0 으로.
+  - 3단계 「세 판을 내리 이기면 황소 값으로 엽전을 받는다.」: 떨어짐으로 닭이 하나라도 쓰러지면 이긴 판(`mem.wins + 1`), 아니면 0. 3 이 되면 `ctx.addCoins(4)`, 「황소.」, 0 으로.
   - 4단계 「대장닭을 메치면 무리가 넋을 놓는다.」: T 가 대장닭이면 메칠 때 `flockMates(ctx, T.flockId, T.x, T.y, 260)` 마다 `ctx.applyStatus(e, 기절 1초)`. 대장을 쓰러뜨리지 않고도 무리가 선다.
   - 5단계 「한 판에 둘을 메친다. 큰 닭부터.」: 0.5초 뒤(`later`) 150 안의 다음으로 큰 닭을 한 번 더.
 - 비기: 「되치기」 · `requires`: `pungbibaksan` · `desc`: 「맞으면 때린 닭을 그 자리에서 메친다.」
@@ -920,8 +920,8 @@
 **`src/render`**
 - `palette.ts`: `P.wisp` · `P.ice` · `P.violet` · `P.venom` · `P.shade` · `P.moon` · `P.jade` · `P.celadon` · `P.white` · `P.gardenia`.
 - `look.ts`: `BulletShape` 의 `flame` · `wisp` · `ring` · `shard` · `ricecake` · `stone` · `arrow` · `blade` · `bone` · `feather`, `TrailKind` 의 `ember` · `spark` · `frost` · `dots` · `line` · `ink`, `ZoneVisual` 의 `fire` · `frost` · `poison` · `shadow` · `web`, `IconSpec`.
-- 새로 그릴 것: 재주 도안 23(`jwibul` 은 있다), 아군 그림 6(`paengi` · `chumkkun` · `dongchae` · `yeon` · `gulleongsoe` · `sajatal`). `geurimja` · `dukkeobi_saekki` 의 그림은 밤손님 쪽과 같이 쓴다. 그림 쪽에 바라는 것: `ZoneVisual` `'gonu'`, `BulletShape` `'ttakji'`, 연줄 선(INDEX).
-- `docs/plan/motifs.md` (도안 목록. 이 문서를 쓸 때는 아직 없었다): 재주 24개의 `motif` 이름을 여기에 올린다.
+- 새로 그릴 것: 아군 그림 5(`chumkkun` · `dongchae` · `yeon` · `gulleongsoe` · `sajatal`). 재주 도안 24 와 `paengi` 그림은 이미 있다. `geurimja` · `dukkeobi_saekki` 의 그림은 밤손님 쪽과 같이 쓴다. 그림 쪽에 바라는 것: `ZoneVisual` `'gonu'`, `BulletShape` `'ttakji'`, 연줄 선(INDEX).
+- `docs/plan/motifs.md` (도안 목록): 재주 24개의 도안이 다 있다. 23개는 재주 id 가 본이름이나 다른 이름이고, 불꽃놀이는 `bulkkot`.
 
 **`docs/plan/cards.md`**
 - 비기의 열쇠 24장(§16 의 표에서 골랐다. 재주끼리 겹치지 않는다): `deulbul` · `hwayak` · `bonghwa` · `doenseori` · `seoritbal` · `eoreumkkeul` · `byeokjomok` · `nalbyeorak` · `monandol` · `sseogeundalgyal` · `ssiganjang` · `boyak` · `dokkaebigamtu` · `sal` · `jeoseungmyeongbu` · `dalmaji` · `saebyeokdal` · `daldochamyeon` · `yeonjul` · `sinbaram` · `saeudeung` · `pandon` · `tikkeul` · `pungbibaksan`.

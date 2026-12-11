@@ -232,7 +232,7 @@
 | `uneunai` | 우는 아이 젖 준다 | 띠 | 거짓 새벽이 터질 때마다 엽전이 생긴다. | 울음 | × | 잠김 |
 | `moanimyeondo` | 모 아니면 도 | 띠 | 치명타는 크게, 나머지는 작게 들어간다. | 손해 | × |  |
 | `tikkeul` | 티끌 모아 태산 | 열끗 | 엽전을 쥐고 있을수록 피해가 는다. |  | O 엽전 · 모으기 |  |
-| `yeotjangsu` | 엿장수 맘대로 | 열끗 | 길목마다 하나가 크게 오르고 하나가 내린다. | 손해 | × | 잠김 |
+| `yeotjangsu` | 엿장수 맘대로 | 열끗 | 길목마다 솜씨 하나가 크게 오르고 하나가 내린다. | 손해 | × | 잠김 |
 | `ssangnyuk` | 쌍륙 | 광 | 확률은 전부 두 번 굴려 좋은 쪽을 쓴다. |  |  | 잠김 |
 
 **기운 족보**
@@ -1404,7 +1404,7 @@
 ### 엿장수 맘대로 `yeotjangsu`
 - 기운 · 급: 복 · 열끗 (최대 2장) · 표시: 손해
 - 이름: 「엿장수 맘대로」
-- `desc`: 「길목마다 하나가 크게 오르고 하나가 내린다.」
+- `desc`: 「길목마다 솜씨 하나가 크게 오르고 하나가 내린다.」
 - `detail`: 「피해·쏘는 속도·걸음·재주·범위·치명타」 「오르면 +30%, 내리면 -15%쯤이다」 「2장: 둘이 오른다」
 - 동작:
   - `onNodeEnter`: 여섯 갈래에서 `ctx.rng` 로 오를 것 1개(2장: 2개)와 내릴 것 1개를 겹치지 않게 뽑아 `ctx.setMods('yeot', mods)`.
@@ -1797,18 +1797,18 @@
 **`src/sim/types.ts`**
 - 정의: `CardDef` · `SetDef` · `ProjectileDef` · `Described` · `StatMod` · `StatusApply` · `HitSpec` · `ShootSpec` · `VolleySpec` · `ZoneSpec` · `SourceRef`.
 - 훅(`PlayerHooks`): `onAcquire` · `onNodeEnter` · `onNodeClear` · `onTick` · `onFire` · `onHit` · `onCrit` · `onKill` · `onUsurp` · `onCrowCut` · `onDash` · `onDashEnd` · `onHurt` · `onHeal` · `onSkill` · `onActive` · `modifyHit` · `modifyShot` · `modifyHurt`.
-- `PlayerCtx`: `level` · `rng` · `time` · `dt` · `mem` · `source` · `stat` · `volley` · `zone` · `hit` · `hitCircle` · `applyStatus` · `knock` · `heal` · `addShield` · `addIframes` · `addCoins` · `refund` · `nearestEnemy` · `enemiesIn` · `randomEnemy` · `counter` · `every` · `fx` · `say`.
-- 읽는 값: `Player`(`level` · `hp` · `shield` · `coins` · `aim` · `dashT` · `cards` · `sets` · `skills` · `stats` · `input.fire` · `input.mx` · `input.my` · `slot`), `Enemy`(`hp` · `maxHp` · `leader` · `elite` · `boss` · `promotions` · `flockId` · `rank` · `crow` · `spawnT` · `statuses` · `kx` · `ky` · `radius` · `dead` · `def.tier`), `WorldView`(`enemies` · `zones` · `getEnemy` · `blocked` · `combat.time` · `combat.dawn` · `combat.objective`), `KillEvent`(`x` · `y` · `maxHp` · `usurp` · `statuses`), `HitEvent`(`target` · `damage` · `element` · `x` · `y`), `FireEvent.shot`, `Zone`(`id` · `team` · `visual` · `ownerId` · `x` · `y`).
+- `PlayerCtx`: `level` · `rng` · `time` · `dt` · `mem` · `source` · `stat` · `volley` · `zone` · `hit` · `hitCircle` · `applyStatus` · `knock` · `heal` · `addShield` · `addIframes` · `addCoins` · `refund` · `nearestEnemy` · `enemiesIn` · `randomEnemy` · `counter` · `every` · `fx` · `say` · `setMods` · `buff` · `act` · `hpMul`. 정의 칸: `CardDef.modifyLast` · `SetDef.modifyLast`, `modifyHurt` 의 넷째 인자 `kind`.
+- 읽는 값: `Player`(`level` · `hp` · `shield` · `coins` · `aim` · `dashT` · `cards` · `sets` · `skills` · `stats` · `input.fire` · `input.mx` · `input.my` · `slot`), `Enemy`(`hp` · `maxHp` · `leader` · `elite` · `boss` · `promotions` · `flockId` · `rank` · `crow` · `spawnT` · `statuses` · `kx` · `ky` · `radius` · `dead` · `def.tier`), `WorldView`(`enemies` · `zones` · `getEnemy` · `blocked` · `combat.time` · `combat.dawn` · `combat.objective`), `KillEvent`(`x` · `y` · `maxHp` · `usurp` · `statuses` · `enemyId` · `flockId`), `HitEvent`(`target` · `damage` · `element` · `x` · `y`), `FireEvent.shot`, `Zone`(`id` · `team` · `visual` · `ownerId` · `x` · `y`).
 - 스탯(`StatId`): `maxHp` · `regen` · `armor` · `evade` · `moveSpeed` · `damage` · `fireRate` · `critChance` · `critMult` · `projSpeed` · `range` · `area` · `duration` · `pierce` · `knockback` · `skillPower` · `skillHaste` · `statusPower` · `statusChance` · `pickupRadius` · `luck` · `xpGain` · `coinGain` · `dashCharges` · `dashCooldown` · `rerolls` · `skillSlots` · `dmgFire` · `dmgFrost` · `dmgShock` · `dmgPoison` · `dmgShadow` · `dmgMoon` · `dmgWind` · `dmgVsLeader`.
 - 상태이상(`StatusId`): `burn` · `chill` · `freeze` · `shock` · `poison` · `curse` · `stun` · `slow`.
 - 연출(`CORE_FX`): `ring` · `explode` · `beam` · `chain` · `spark` · `ink` · `ember` · `snow` · `leaf` · `feathers` · `dust` · `shell` · `slash` · `flash` · `shake` · `sfx`.
-- `StatSheet.setMods` · `clearMods` (`src/sim/stats.ts`): `keep` · `boost` 가 직접 부른다.
+- 스탯 보정은 `PlayerCtx.setMods` · `PlayerCtx.buff` 로만 건다(§1). `StatSheet` 를 직접 부르지 않는다.
 - `Cards` 등록부(`src/sim/registry.ts`): 피박이 패의 급을 읽는다.
 
 **`src/render`**
 - `palette.ts`: `P.wisp` · `P.ice` · `P.violet` · `P.venom` · `P.shade` · `P.moon` · `P.jade` · `P.gardenia` · `P.white`.
 - `look.ts`: `ZoneVisual` 의 `'poison'` · `'moon'` · `'wind'` · `'dawn'`, `BulletShape` 의 `'shard'`, `TrailKind` 의 `'frost'`, `IconSpec`.
-- `docs/plan/motifs.md` (도안 목록. 이 문서를 쓸 때는 아직 없었다): 패 96장의 `motif` 를 여기서 고른다.
+- `docs/plan/motifs.md` (도안 목록): 패 96장의 `motif` 를 여기서 고른다. 이 문서의 「도안」 줄은 그림의 생각이고, 이름은 만드는 사람이 표에서 가장 가까운 것을 고른다.
 
 **`docs/plan/roster.md`**
 - 연장 id(동작 설명과 어울림에서 이름으로만 부른다): `hwal` 활 · `ttakchong` 딱총 · `hwaseung` 화승총 · `buk` 북 · `solip` 솔잎 다발 · `dambaetdae` 담뱃대 · `godeureum` 고드름 · `geomungo` 거문고 · `malttuk` 말뚝 · `horibyeong` 호리병.

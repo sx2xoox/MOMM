@@ -1,7 +1,7 @@
 # 굴: 깊이 · 변덕 · 살림 · 업적 · 풀림
 
 판 하나는 한 시간이고, 이 문서는 그 뒤의 수백 시간이다. 깊이 스물은 같은 길을 다르게 걷게 하고, 변덕 열여덟은 한 판의 규칙을 바꾸는 대신 깃털을 걸고,
-살림 서른둘은 굴에 쌓이는 세간이고, 업적 아흔은 잠긴 것 예순여덟의 열쇠다. 숙련은 밤손님마다 스무 단을 두어 연장 셋과 칭호 셋을 준다.
+살림 서른둘은 굴에 쌓이는 세간이고, 업적 아흔은 잠긴 것 여든여섯의 열쇠다. 숙련은 밤손님마다 스무 단을 두어 연장 셋과 칭호 셋을 준다.
 겨눈 것은 셋이다. 첫 한 시간에 새것이 여섯 열린다. 마지막 것은 이백 시간쯤에 열린다. 살림은 꾸준히 하는 사람이 180시간 안팎에 다 채운다.
 규칙은 되도록 서열과 울음을 건드린다(깊이 열, 변덕 여섯). 「 」 안의 글이 화면에 나가는 최종 글이다.
 
@@ -451,7 +451,7 @@
 #### 먹줄 `meokjul` · `[1, 1]`
 - 5단계 · 깃털 60 · 130 · 280 · 600 · 1,300 (합 2,370)
 - `mods(n)`: `[{ stat: 'critChance', add: 0.01 * n }]` · 앞 칸 `sutdol` 2
-- `desc` 「곧게 그은 대로 급소에 든다.」 · `detail` 「단계마다 치명타 확률 +1%. 5단계까지」
+- `desc` 「먹줄 긋듯 겨눠 치명타가 더 자주 난다.」 · `detail` 「단계마다 치명타 확률 +1%. 5단계까지」
 - 도안 `brush`: 먹통에서 뽑은 먹줄 한 가닥.
 
 #### 코뚜레 `kotturae` · `[2, 1]`
@@ -463,7 +463,7 @@
 #### 아궁이 `aguni` · `[3, 1]`
 - 4단계 · 깃털 500 · 1,000 · 2,000 · 4,000 (합 7,500)
 - `mods(n)`: `[{ stat: 'statusPower', pct: 0.05 * n }]` · 앞 칸 `kotturae` 1
-- `desc` 「불, 독, 서리 같은 것이 더 세게 든다.」 · `detail` 「단계마다 상태이상 위력 +5%. 4단계까지」
+- `desc` 「화상, 중독, 서리 같은 상태이상이 더 세게 든다.」 · `detail` 「단계마다 상태이상 위력 +5%. 4단계까지」
 - 도안 `brazier`: 불 지핀 아궁이.
 
 #### 멍석 `meongseok` · `[4, 1]`
@@ -1037,7 +1037,7 @@
 ## 7. cross-references
 
 - 밤손님(`arsenal.md` §3): `jokjebi` · `yeou` · `bueongi` · `sak` · `dokkaebi` · `neoguri` · `dukkeobi` · `horangi`. 시작 재주 `jwibulnori` · `sumbakkokjil` · `yeonnalligi` · `ganggangsullae` · `ttakjichigi` · `paengichigi` · `gonggi` · `bulkkonnori`.
-- 연장(`arsenal.md`): 시작 8 `saechong` · `yeouguseul` · `hwal` · `ttakchong` · `buk` · `deungjan` · `meokmul` · `dambaetdae`. 잠긴 16 `hwaseung` · `buchae` · `bangul` · `yeopjeon` · `solip` · `dokkaebibul` · `godeureum` · `banditbul` · `horibyeong` · `busitdol` · `tteokme` · `nat` · `geomungo` · `dadeumi` · `malttuk` · `kkwaenggwari`. `altWeapons` 두 칸 그대로.
+- 연장(`arsenal.md`): 시작 8 `saechong` · `yeouguseul` · `hwal` · `ttakchong` · `buk` · `deungjan` · `meokmul` · `dambaetdae`. 잠긴 16 `hwaseung` · `buchae` · `bangul` · `yeopjeon` · `solip` · `dokkaebibul` · `godeureum` · `banditbul` · `horibyeong` · `busitdol` · `tteokme` · `nat` · `geomungo` · `dadeumi` · `malttuk` · `kkwaenggwari`. `altWeapons` 두 칸은 그대로 쓰고, 숙련 9의 셋째 칸은 다른 밤손님의 시작 연장이다(§5.3).
 - 재주(`skills.md` §14): 잠긴 14 `biseokchigi` · `juldarigi` · `sseolmae` · `tuho` · `neolttwigi` · `geune` · `talchum` · `gulleongsoe` · `ssireum` · `malttukbakgi` · `chajeon` · `gonu` · `jachigi` · `gossaum`.
 - 패(`cards.md` §17): 잠긴 30 `bamcham` · `honbul` · `seopjigo` · `dalgunindu` · `hatbaji` · `seokbinggo` · `dongjitdal` · `jwinandari` · `monandol` · `hwimori` · `bigwang` · `dokbuljanggun` · `mogitbul` · `byeongjugo` · `sonnimmama` · `jaegal` · `jwidosaedo` · `byeotkkureomi` · `eoduksini` · `natdal` · `gutpan` · `naneunnom` · `saeudeung` · `yeongmasal` · `pungbaek` · `immageum` · `motmeogeodogo` · `uneunai` · `yeotjangsu` · `ssangnyuk`.
 - 족보(`cards.md` §13 · §14): `heundeulgi` · `gudeunja` · `ssangpi` · `dokbak` · `baramjabi` · `godori`. `max:setKinds` 는 족보 24 전부를 센다.

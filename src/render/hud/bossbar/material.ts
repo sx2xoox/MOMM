@@ -26,8 +26,10 @@ export const C = {
   ASH2: 11,
   FLAME: 12,
   FLAME2: 13,
+  /** 붓이 튀긴 먹방울 (젖은 먹보다 조금 더 짙다: 종이에서도 갓 그은 획 위에서도 점으로 보이게) */
+  DROP: 14,
 } as const;
-export const COLOR_SLOTS = 14;
+export const COLOR_SLOTS = 15;
 
 export interface Material {
   edge: EdgeKind;
@@ -201,10 +203,10 @@ export function materialOf(skin: BossBarSkin): Material {
       crumbleDur = 0.34;
       break;
     case 'gold':
-      // 두드려 편 금박: 황토 바탕에 새벽빛이 도는 밝은 면, 닭털 녹빛(henRust)의 구김. 반짝임은 새벽빛.
+      // 두드려 편 금박: 새벽빛이 도는 황토 바탕, 하얗게 바랜 밝은 면(쇠붙이의 반사), 닭털 녹빛(henRust)의 구김. 반짝임은 새벽빛.
       // 치자색(gardenia)은 주울 것의 빛이라 쓰지 않는다
       ghost = mix(P.ochre, P.dawn, 0.18);
-      ghostHi = mix(P.ochre, P.dawnHot, 0.68);
+      ghostHi = mix(P.ochre, P.paperLit, 0.62);
       ghostLo = mix(P.henRust, P.ink, 0.3);
       char = mix(P.henRust, P.ink, 0.38);
       hot = mix(P.ochre, P.dawn, 0.5);
@@ -249,6 +251,7 @@ export function materialOf(skin: BossBarSkin): Material {
   colors[C.ASH2] = P.ashDark;
   colors[C.FLAME] = P.persimmon;
   colors[C.FLAME2] = P.dawn;
+  colors[C.DROP] = inkLight ? mix(ink, P.white, 0.15) : mix(ink, P.ink, 0.42);
 
   return {
     edge,

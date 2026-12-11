@@ -18,6 +18,9 @@ import { clock } from './night/logic';
 import { BuildStrip, actName, calm, useFirstFocus } from './night/parts';
 import './Pause.css';
 
+/** 판 안에서 펴는 설정 갈래. 이름과 저장(굴 지우기·옮기기)은 굴에서만 */
+const RUN_SETTINGS = ['sound', 'screen', 'keys'] as const;
+
 function Ledger() {
   const hud = hudTick.value;
   if (!hud) return null;
@@ -132,7 +135,7 @@ function PauseOverlay() {
                     {t('night.pause.back')}
                   </Button>
                 </div>
-                <Settings />
+                <Settings groups={RUN_SETTINGS} />
               </div>
             )}
           </div>

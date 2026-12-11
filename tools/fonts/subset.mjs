@@ -4,6 +4,10 @@
  * src 아래 .ts/.tsx 와 index.html 에 실제로 쓰인 글자만 골라 public/fonts/ 에 woff2 로 담는다.
  * 콘텐츠(이름·설명·이야기)를 더한 뒤에는 한 번 다시 돌린다. 같은 입력이면 같은 파일이 나온다.
  * 글꼴에 없는 글자(한자 등)는 건너뛰고 목록으로 알려 준다 — 화면에서는 글꼴 스택의 다음 글꼴로 보인다.
+ *
+ * 우두머리 인장(BossDef.bar.seal)은 한글 한 음절(가~힣)이고 표제 글꼴(Hahmlet)에 있어야 한다.
+ * 받아 둔 글꼴 어디에도 한자가 없어서, 한자 인장은 어느 컴퓨터에서나 같은 꼴로 새겨지지 않는다
+ * (체력바는 그릴 수 없는 글자 대신 닭발을 새긴다). 어긋난 인장은 여기서 경고로 알려 준다.
  */
 import { createRequire } from 'node:module';
 import { readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
@@ -58,6 +62,34 @@ export async function collectChars(root = ROOT) {
   return [...set].sort((a, b) => a.codePointAt(0) - b.codePointAt(0)).join('');
 }
 
+/** 한글 한 음절인가 (가 U+AC00 ~ 힣 U+D7A3) */
+export function isHangulSyllable(text) {
+  const cps = [...text];
+  if (cps.length !== 1) return false;
+  const cp = cps[0].codePointAt(0);
+  return cp >= 0xac00 && cp <= 0xd7a3;
+}
+
+/**
+ * src/content 의 우두머리 인장 글자를 살핀다. displayHas = 표제 글꼴이 가진 코드포인트.
+ * 돌려주는 것: 어긋난 인장마다 한 줄 ("파일: '글자' — 까닭").
+ */
+export async function checkSeals(displayHas, root = ROOT) {
+  const dir = path.join(root, 'src/content');
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const f of (await walk(dir, [])).sort()) {
+    const text = await readFile(f, 'utf8');
+    for (const m of text.matchAll(/\bseal\s*:\s*(['"`])(.*?)\1/g)) {
+      const glyph = m[2];
+      const rel = path.relative(root, f);
+      if (!isHangulSyllable(glyph)) out.push(`${rel}: '${glyph}' — 인장은 한글 한 음절이어야 한다`);
+      else if (!displayHas.has(glyph.codePointAt(0))) out.push(`${rel}: '${glyph}' — 표제 글꼴에 없는 글자다`);
+    }
+  }
+  return out;
+}
+
 async function writeIfChanged(file, data) {
   if (existsSync(file)) {
     const prev = await readFile(file);
@@ -102,11 +134,13 @@ async function main() {
   const chars = await collectChars();
   const report = [];
   let changed = 0;
+  let displayHas = new Set();
 
   for (const face of FACES) {
     const original = await readFile(path.join(ROOT, 'node_modules', face.pkg, face.src));
     const sfnt = await fontverter.convert(original, 'truetype');
     const has = readCodepoints(new Uint8Array(sfnt));
+    if (face === FACES[0]) displayHas = has;
     const keep = [...chars].filter((c) => has.has(c.codePointAt(0))).join('');
     const missing = [...chars].filter((c) => !has.has(c.codePointAt(0))).join('');
     const woff2 = await subsetFont(original, keep, { targetFormat: 'woff2' });
@@ -123,6 +157,11 @@ async function main() {
     console.log(`${r.file.padEnd(20)} ${String(r.glyphs).padStart(5)}자 ${(r.bytes / 1024).toFixed(1).padStart(7)} KB${miss}`);
   }
   console.log(changed ? `글꼴 파일 ${changed}개를 새로 썼다.` : '바뀐 것이 없다.');
+  const seals = await checkSeals(displayHas);
+  if (seals.length) {
+    console.warn(`경고: 우두머리 인장 ${seals.length}개가 규칙(표제 글꼴에 있는 한글 한 음절)에 맞지 않는다. 체력바에는 닭발이 새겨진다.`);
+    for (const line of seals) console.warn(`  ${line}`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

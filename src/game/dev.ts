@@ -13,21 +13,24 @@
  *  ?coins=<n>               force 뒤 엽전을 이만큼으로 (장터 "살 수 있다/없다" 보기)
  *  ?act=<n>                 force 전에 그 경으로 건너뛴다 (지도의 경 제목 보기)
  *  ?guide=1                 force 와 함께: 첫 판 안내도 띄운다 (기본은 force=guide 일 때만)
+ *  ?mode=<story|endless|daily|custom>  ?play·?force 로 여는 판의 방식 (끝없는 밤의 돌이 지도: ?force=map&mode=endless&act=6)
+ *  ?samples=1               콘텐츠에 사건·이야기가 아직 없으면 견본 하나씩을 들인다 (진짜 판에서 사건 길목·이야기를 거쳐 보려고)
  *
  * ?play·?force 를 쓰면서 ?save 를 주지 않으면 굴은 기억 속에만 쓴다(진짜 저장을 건드리지 않는다).
  *
  * window.__cheotdak (콘솔·시험 스크립트용):
  *   session · run · state() · force(kind) · pilot(ms|0) · bot(care|null) · speed(n) · coins(n) · stress(n)
+ *   advise() — 지금 고르기에서 봇이 누를 자리 · mapInfo() — 지도의 길목들 · offer() — 지금 고르기의 사본
  *   ui — 덧판이 부르는 것과 같은 메서드 묶음 (ui.choose(0), ui.giveUp(), ui.again() …)
  *   measure(frames, keep) — 프레임 사이 시간과 한 프레임 일 시간의 p50/p95 (keep > 0: 30장마다 닭을 그 수까지 채운다)
  */
 import { effect } from '@preact/signals';
 import { meta } from '@/meta';
 import { Biomes, Characters, Events, Stories, defineEvent, defineStory } from '@/sim/registry';
-import { pilotStep, type Run } from '@/sim/run';
+import { optionScore, pilotStep, type Run } from '@/sim/run';
 import type { InputFrame } from '@/input/types';
 import { spawnTestFlock } from '@/sim/testkit';
-import type { NodeKind } from '@/sim/types';
+import type { NodeKind, RunMode, UpgradeOption } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { botInputs } from '../../tools/bot/bot';
 import { screen, type StartOptions } from './bridge';
@@ -71,6 +74,10 @@ export function devBeforeLoad(): void {
 /** 제목이 뜬 뒤에 부른다 */
 export function installDev(game: Game): void {
   const p = q();
+  if (p.has('samples')) {
+    ensureSampleEvent();
+    ensureSampleStory();
+  }
   const st: DevState = {
     pilotMs: p.has('pilot') ? Math.max(50, Number(p.get('pilot')) > 1 ? Number(p.get('pilot')) : 700) : 0,
     care: p.has('bot') ? clamp01(Number(p.get('bot')) > 0 && Number(p.get('bot')) <= 1 ? Number(p.get('bot')) : 1) : null,
@@ -153,6 +160,21 @@ export function installDev(game: Game): void {
       }
     },
     stress: (n: number) => stress(n),
+    /** 시험 스크립트가 덧판을 눌러 고를 때 무엇을 누를지: 봇이 고를 자리 (판을 움직이지는 않는다) */
+    advise: () => advise(),
+    /** 지도 (길 찾기용): 길목 id · 갈래 · 열 · 이어진 길 · 지나왔나, 지금 자리, 고를 수 있는 길목 */
+    mapInfo() {
+      const run = currentSession()?.run;
+      if (!run) return null;
+      return {
+        act: run.act,
+        at: run.map.at,
+        choices: run.choices().map((n) => n.id),
+        nodes: run.map.nodes.map((n) => ({ id: n.id, kind: n.kind, col: n.col, next: n.next.slice(), visited: n.visited })),
+      };
+    },
+    /** 고르기 (시험 스크립트의 확인용 사본) */
+    offer: () => (S.offer.value ? JSON.parse(JSON.stringify(S.offer.value)) : null),
     measure: (frames = 600, keep = 0) => measure(game, frames, keep),
   };
   (window as unknown as { __cheotdak: typeof api }).__cheotdak = api;
@@ -176,7 +198,58 @@ export function defaultStart(): StartOptions {
   const last = meta.save.value.last;
   const chars = Characters.all().filter((c) => meta.isUnlocked(c));
   const charId = chars.find((c) => c.id === last.charId)?.id ?? chars[0]?.id ?? Characters.ids()[0] ?? '';
-  return { charId, weaponId: null, depth: 0, whims: [], mode: 'story' };
+  const want = q().get('mode');
+  const mode: RunMode = want === 'endless' || want === 'daily' || want === 'custom' ? want : 'story';
+  return { charId, weaponId: null, depth: 0, whims: [], mode };
+}
+
+/** 지금 고르기에서 봇이 누를 자리. levelup·reward: 패 번호, shop: 살 물건 번호(없으면 -1), rest: 'heal' | 'train' | null */
+function advise(): { pick: number; rest: 'heal' | 'train' | null } | null {
+  const s = currentSession();
+  const p = s?.player;
+  const o = s?.run.offer ?? null;
+  if (!s || !p || o === null) return null;
+  const hp = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+  switch (o.kind) {
+    case 'levelup':
+    case 'reward': {
+      let at = -1;
+      let top = -Infinity;
+      o.options.forEach((opt, i) => {
+        const v = optionScore(opt, p);
+        if (v > top) {
+          top = v;
+          at = i;
+        }
+      });
+      return { pick: at, rest: null };
+    }
+    case 'shop': {
+      const heal = o.items.findIndex((it) => !it.sold && it.option.kind === 'heal' && it.price <= p.coins);
+      if (heal >= 0 && hp < 0.6) return { pick: heal, rest: null };
+      let at = -1;
+      let top = 0;
+      o.items.forEach((it, i) => {
+        const k = it.option.kind;
+        if (it.sold || it.price > p.coins || k === 'heal' || k === 'removeCard' || k === 'reroll') return;
+        const v = optionScore(it.option as UpgradeOption, p);
+        if (v > top) {
+          top = v;
+          at = i;
+        }
+      });
+      return { pick: at, rest: null };
+    }
+    case 'rest':
+      if (o.canHeal && hp < 0.65) return { pick: 0, rest: 'heal' };
+      if (o.canTrain) return { pick: 1, rest: 'train' };
+      return o.canHeal ? { pick: 0, rest: 'heal' } : { pick: -1, rest: null };
+    case 'event': {
+      const def = Events.find(o.eventId);
+      const i = def ? def.choices.findIndex((c) => (c.cost ?? 0) <= p.coins) : -1;
+      return { pick: i, rest: null };
+    }
+  }
 }
 
 // ── 국면으로 몰고 가기 ──────────────────────────────────────────────────────

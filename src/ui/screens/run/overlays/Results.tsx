@@ -19,7 +19,6 @@ import type { LText } from '@/sim/types';
 import { Button, IconCanvas, Meter, Paper, Seal, VTitle, dialogOpen, tipProps } from '../../../components';
 import type { TipContent } from '../../../components';
 import { comma } from '../../../logic/codex';
-import { meta } from '../../../meta';
 import { pushBack } from '../../../nav';
 import { uiSound } from '../../../sound';
 import { ORDER, defineOverlay } from '../overlay';
@@ -29,6 +28,19 @@ import './Results.css';
 
 /** 지난번에 보인 마른 줄 (같은 줄이 두 번 잇달아 나오지 않게) */
 let lastLine: string | null = null;
+
+/**
+ * 좁은 화면에서 장이 넘치면 방금 찍힌 도장이 보이도록 장만 내린다.
+ * 아래에 붙은 단추 줄에 가리지 않게 그 높이만큼 더 내리고, 바깥 층은 건드리지 않는다.
+ */
+function follow(el: Element | undefined): void {
+  const frame = el?.closest<HTMLElement>('.rres__frame');
+  if (!el || !frame || frame.scrollHeight <= frame.clientHeight) return;
+  const acts = frame.querySelector<HTMLElement>('.rres__acts');
+  const floor = frame.getBoundingClientRect().bottom - (acts?.offsetHeight ?? 0);
+  const over = el.getBoundingClientRect().bottom - floor;
+  if (over > 0) frame.scrollTo({ top: frame.scrollTop + over + 8, behavior: calm() ? 'auto' : 'smooth' });
+}
 
 interface Stamp {
   key: string;
@@ -127,10 +139,7 @@ function ResultsOverlay() {
     return t(`night.results.${r.won ? 'win' : 'dawn'}.${k}` as UiKey);
   }, [r]);
 
-  const legs = useMemo(() => {
-    const after = meta.save.peek().account.xp;
-    return accountLegs(after - w.accountXp, after);
-  }, [r]);
+  const legs = useMemo(() => accountLegs(r.accountXpBefore, r.accountXpBefore + w.accountXp), [r]);
   const stamps = useMemo(() => stampsOf(r), [r]);
   const leveled = w.levelAfter > w.levelBefore;
   const time = useMemo(() => resultsTimeline(w.feathers, legs.length, stamps.length + (leveled ? 1 : 0)), [w.feathers, legs.length, stamps.length, leveled]);
@@ -140,6 +149,7 @@ function ResultsOverlay() {
   // 도장이 찍힐 때마다 한 번씩 소리
   const shownStamps = Math.max(0, Math.min(stamps.length + (leveled ? 1 : 0), Math.floor((e - time.stampAt) / time.stampMs) + 1));
   const heard = useRef(0);
+  const stampList = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (e === Infinity) {
       heard.current = shownStamps;
@@ -148,6 +158,7 @@ function ResultsOverlay() {
     if (shownStamps > heard.current) {
       heard.current = shownStamps;
       uiSound('stamp');
+      follow(stampList.current?.children[shownStamps - 1]);
     }
   }, [shownStamps, e]);
 
@@ -292,7 +303,7 @@ function ResultsOverlay() {
               {empty ? (
                 finished && <p class="rres__nothing">{t('night.results.nothing')}</p>
               ) : (
-                <ul class="rres__stamps">
+                <ul class="rres__stamps" ref={stampList}>
                   {allStamps.map((s, i) => (
                     <li key={s.key} class={i < shownStamps ? 'is-in' : ''} tabIndex={i < shownStamps ? 0 : -1} {...tipProps(s.tip)}>
                       <Seal label={s.seal} size="xs" cut="line" />

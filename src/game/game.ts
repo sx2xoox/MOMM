@@ -17,6 +17,7 @@ import { meta } from '@/meta';
 import { icons } from '@/render/icons';
 import { createGameRenderer, type GameRenderer, type HudRun } from '@/render/index';
 import { P } from '@/render/palette';
+import type { WorldView } from '@/sim/types';
 import { keyName } from '@/ui/components/KeyCap';
 import { toast as showToast } from '@/ui/components/Toast';
 import { installHandlers, screen } from './bridge';
@@ -93,6 +94,8 @@ export function startGame(env: GameEnv): Game {
       if (!s) return;
       const w = s.run.world;
       if (s.arenaVisible()) {
+        // 우두머리 등장 쪽지 동안은 시선을 우두머리 쪽으로 끈다 (쪽지가 닫히면 다시 밤손님에게)
+        renderer.renderer.setFocus(S.bossIntro.peek() !== null ? bossSpot(w) : null, BOSS_FOCUS);
         renderer.renderer.draw(w, alpha, dt);
         const cam = renderer.renderer.camera;
         audio.setListener(cam.x, cam.y);
@@ -253,6 +256,15 @@ export function startGame(env: GameEnv): Game {
       canvas.remove();
     },
   };
+}
+
+/** 우두머리 등장 때 시선을 우두머리 쪽으로 얼마나 끄나 (0 = 밤손님, 1 = 우두머리). 둘 사이가 한 화면보다 멀어 우두머리 쪽에 둔다 */
+const BOSS_FOCUS = 0.75;
+
+/** 살아 있는 우두머리의 자리 (없으면 null) */
+function bossSpot(w: WorldView): { x: number; y: number } | null {
+  for (const e of w.enemies) if (e.boss !== null && !e.dead) return { x: e.x, y: e.y };
+  return null;
 }
 
 /** 온 화면을 켜고 끈다. 사람의 몸짓(키·누름) 안에서만 부른다. 막힌 곳이면 알린다 */

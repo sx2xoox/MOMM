@@ -89,7 +89,12 @@ async function boot(): Promise<void> {
   const devGame = import.meta.env.DEV ? await import('@/game/dev') : null;
   await devUi?.devBefore();
   devGame?.devBeforeLoad();
-  meta.load();
+  try {
+    meta.load();
+  } catch (err) {
+    // 굴을 읽다 던져도 준비 화면에 갇히지 않는다 (굴은 처음 값으로 뜬다)
+    console.error('[첫닭] 굴을 읽지 못했다', err);
+  }
   try {
     hot()?.snapshot?.(() => ({ save: meta.exportCode() }));
   } catch {

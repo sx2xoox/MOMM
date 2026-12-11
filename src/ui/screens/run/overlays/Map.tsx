@@ -264,6 +264,7 @@ function MapChart({ m, axis }: { m: MapView; axis: MapAxis }) {
                 class={cls}
                 style={style}
                 aria-label={`${tip.name}. ${tip.desc}`}
+                data-node={n.id}
                 data-nav-default={num === 0 ? '' : undefined}
                 onPointerDown={(ev) => {
                   pressAt.current = ev.pointerType === 'touch' ? performance.now() : 0;

@@ -118,6 +118,10 @@ export interface ResultsView {
   depth: number;
   /** 결과에 앞서(또는 위에) 보여 줄 이야기 토막 id ('dawn:N' · 'win:N'). 보여 주는 일은 story 신호가 한다 */
   storyId: string | null;
+  /** 이 판의 씨앗 (같은 판의 결과는 같은 말을 고르게) */
+  seed: string;
+  /** 이 판의 결과를 넣기 전의 밤눈 경험치 (밤눈 막대가 여기서부터 찬다) */
+  accountXpBefore: number;
 }
 
 /** 이야기 토막 */

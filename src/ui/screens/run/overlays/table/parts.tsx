@@ -13,7 +13,7 @@ import { hashString } from '@/core/rng';
 import { crash, paused } from '@/game/state';
 import { t } from '@/i18n/ko';
 import { HwatuCard, IconCanvas, IconTile, KeyCap, Paper, Rich, Seal, VTitle, dialogOpen, hideTip } from '@/ui/components';
-import { detailHeld, detailKey, setTouchDetail } from '@/ui/detail';
+import { detailHeld, detailKey, inputDevice, setTouchDetail } from '@/ui/detail';
 import { meta } from '@/ui/meta';
 import { uiSound } from '@/ui/sound';
 import { digitIndex } from './options';
@@ -305,7 +305,8 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
       {over}
       {(digit || footer) && (
         <div class="tb-pick__foot">
-          {digit && <KeyCap code={`Digit${index + 1}`} size="sm" class="tb-pick__key" />}
+          {/* 숫자 키는 키보드를 쥐고 있을 때만 적는다 (패드·터치에는 없는 키다) */}
+          {digit && <KeyCap code={`Digit${index + 1}`} size="sm" class={`tb-pick__key ${inputDevice.value === 'keyboard' ? '' : 'is-gone'}`} />}
           {footer}
         </div>
       )}

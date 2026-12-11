@@ -43,6 +43,8 @@ export interface Baked {
   deep: Tex;
   /** 탄 자리: [0] 온전함 … [GHOST_STAGES-1] 거의 다 부서짐 */
   ghost: Tex[];
+  /** 금박이 빛을 받은 꼴 (ghost[0] 과 같은 꼴, 새벽빛). 금가루가 아니면 빈 그림 */
+  ghostLit: Tex;
   stain: Tex;
   wet: Tex;
   /** 붓머리의 고인 먹 (앞 끝 기준: 앞 끝이 blotFront 만큼 왼쪽에서 오른쪽 끝) */
@@ -832,6 +834,19 @@ function bakeGhostBody(G: Geo, M: Material, dpr: number, seed: number, sh: Strok
   return { c: gc, x: box.x, y: box.y, w: W, h: Hc };
 }
 
+/** 같은 꼴을 한 빛깔로 칠한 그림 (빛이 쓸고 지나가는 자리에 찍는다) */
+function litCopy(t: Tex, color: string): Tex {
+  const c = document.createElement('canvas');
+  c.width = t.c.width;
+  c.height = t.c.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(t.c, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
+  return { c, x: t.x, y: t.y, w: t.w, h: t.h };
+}
+
 /** 부서지는 k 번째 그림: 앞 그림에서 그 사이에 떨어진 칸을 뺀다 (한 프레임에 몇 장씩 나눠 굽는다) */
 function bakeGhostStage(o: GhostOut, k: number): Tex {
   const prevT = o.ghost[k - 1]!;
@@ -913,14 +928,20 @@ function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, s: number, 
       break;
     }
     case 'frost': {
-      // 얼어붙은 자리: 서리가 덮어 희뿌옇다. 짙은 돌판 테두리, 모나게 갈라진 얼음 금, 흰 서리꽃과 서리 더께
-      g.fillStyle = alpha(M.ghostHi, 0.4);
+      // 얼어붙은 자리: 서리가 덮어 희뿌옇다. 짙은 돌판 테두리, 모나게 갈라진 얼음 금, 흰 서리꽃과 모난 서리 더께
+      g.fillStyle = alpha(M.ghostHi, 0.42);
       g.beginPath();
-      for (let i = 0; i < L / (5 * s); i++) {
+      for (let i = 0; i < L / (4.2 * s); i++) {
         const [x, y] = at(i, 30);
-        const rx = (1.2 + 2.6 * hash2(i, seed + 120)) * s;
-        g.moveTo(x + rx, y);
-        g.ellipse(x, y, rx, (0.7 + 1.3 * hash2(i, seed + 121)) * s, (hash2(i, seed + 122) - 0.5) * 0.8, 0, Math.PI * 2);
+        const r = (1.2 + 2.2 * hash2(i, seed + 120)) * s;
+        const a0 = hash2(i, seed + 122) * 6.283;
+        for (let q = 0; q < 4; q++) {
+          const a = a0 + q * 1.571 + (hash2(i * 4 + q, seed + 123) - 0.5) * 0.9;
+          const rr = r * (0.55 + 0.6 * hash2(i * 4 + q, seed + 124));
+          if (q === 0) g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.7);
+          else g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.7);
+        }
+        g.closePath();
       }
       g.fill();
       g.strokeStyle = alpha(M.ghostLo, 0.6);
@@ -930,13 +951,15 @@ function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, s: number, 
       for (let i = 0; i < L / (5.5 * s); i++) {
         let [x, y] = at(i, 10);
         g.moveTo(x, y);
+        // 금은 한 방향으로 번개 꼴로 꺾이며 뻗는다 (꺾는 쪽을 번갈아: 같은 쪽으로 감겨 글자처럼 말리지 않게)
         let a = (hash2(i, seed + 95) - 0.5) * 2.4;
+        const turn = hash2(i, seed + 99) < 0.5 ? -1 : 1;
         for (let k = 0; k < 4; k++) {
           const len = (1.6 + 2.4 * hash2(i * 5 + k, seed + 96)) * s;
           x += Math.cos(a) * len;
           y += Math.sin(a) * len;
           g.lineTo(x, y);
-          a += (hash2(i * 5 + k, seed + 97) < 0.5 ? -1 : 1) * (0.7 + 0.6 * hash2(i * 5 + k, seed + 98));
+          a += (k % 2 === 0 ? turn : -turn) * (0.6 + 0.5 * hash2(i * 5 + k, seed + 98));
         }
       }
       g.stroke();
@@ -1484,6 +1507,7 @@ function emptyBaked(dpr: number): Baked {
     stroke: noTex(),
     deep: noTex(),
     ghost: [noTex()],
+    ghostLit: noTex(),
     stain: noTex(),
     wet: noTex(),
     blot: e,
@@ -1651,6 +1675,10 @@ export class Baker {
           const t = bakeGhostBody(G, M, dpr, seed + 1000, this.shape!, B.stroke);
           this.gh!.ghost.push(t);
           prime(t.c);
+          if (M.edge === 'gold') {
+            B.ghostLit = litCopy(t, M.hot2);
+            prime(B.ghostLit.c);
+          }
           this.sub = 2;
         } else {
           const o = this.gh!;

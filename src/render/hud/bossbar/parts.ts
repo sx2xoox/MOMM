@@ -261,12 +261,17 @@ export class Parts {
       const r = this.size[i]!;
       const col = colors[this.col[i]!]!;
       if (k === K.DROP) {
+        // 나는 방울: 날아가는 쪽으로 조금 늘어난 물방울 (꼬리는 방울 지름의 1.2배를 넘지 않는다)
+        const vx = this.vx[i]!;
+        const vy = this.vy[i]!;
+        const v = Math.sqrt(vx * vx + vy * vy);
+        const back = v > 1 ? Math.min(0.006 * v, 2.4 * r) / v : 0;
         g.globalAlpha = 1;
         g.strokeStyle = col;
         g.lineWidth = r * 2;
         g.beginPath();
         g.moveTo(x, y);
-        g.lineTo(x - this.vx[i]! * 0.01, y - this.vy[i]! * 0.01);
+        g.lineTo(x - vx * back, y - vy * back);
         g.stroke();
         continue;
       }

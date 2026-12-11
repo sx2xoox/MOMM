@@ -93,7 +93,7 @@
 | `dukkeobi` | 두꺼비 | 독 품은 것 | 125 | 165 | 길게 한 번 뛰고 튄다 | 지나간 자리에 독 | 새끼 풀기 | 먹물통 |  |
 | `horangi` | 호랑이 | 담배 피우던 것 | 130 | 180 | 지나가면 닭이 굳는다 | 뜸 들인 한 방 | 어흥 | 담뱃대 | 울음 |
 
-시작 재주와 숙련으로 열리는 연장(`altWeapons`, 숙련 3 · 6):
+시작 재주와 숙련으로 열리는 연장(`altWeapons`, 숙련 3 · 6). 숙련 9 의 셋째 칸은 다른 밤손님의 시작 연장이고, 짝은 `docs/plan/meta.md` §5.3 이 정한다(`altWeaponSlots(level) = floor(level / 3)`):
 
 | id | `startSkill` | `altWeapons` | 풀리는 업적 (meta §5.1) |
 |---|---|---|---|
@@ -289,7 +289,7 @@
   - `onTick`: `ctx.every('ooze', 1.2)` 이고 산 닭이 하나라도 있으면 `ctx.zone({ x: player.x, y: player.y, shape: { kind: 'circle', r: 44 }, visual: 'poison', color: P.venom, duration: 3.5, tick: 0.5, damage: lv(1), element: 'poison', status: [{ id: 'poison', power: lv(0.8), stacks: 1, duration: 4 }] })`. 살아 있는 웅덩이는 셋쯤이다.
   - `onDashEnd`: `ctx.hitCircle(player.x, player.y, ar(110), { damage: lv(16), element: 'poison', knockback: 260, status: [{ id: 'poison', power: lv(0.8), stacks: 3, duration: 4 }] })`; 같은 자리에 반지름 90 · 3초짜리 같은 웅덩이; fx `ring`(s 110, c `P.venom`) + `shake`(s 0.2).
 - 고유 재주 「새끼 풀기」 · 재사용 12초
-  - `desc`: 「새끼 두꺼비 셋을 푼다. 닭이 삼킨다.」
+  - `desc`: 「새끼 두꺼비 셋이 닭에게 뛰어가 독으로 터진다.」
   - `detail`: 「새끼는 닭에게 뛰어가 터진다」 「둘레 70에 피해 14와 중독 5겹」 「재사용 12초」
   - `cast`: `i = −1, 0, 1` 에 대해 `ctx.summon('dukkeobi_saekki', player.x + cos(aim + 0.6 × i) × 30, player.y + sin(aim + 0.6 × i) × 30, 6)`. 뛰어가 터지는 일은 새끼의 `brain` 이 한다(§7).
   - 도안: 줄지어 뛰는 작은 두꺼비 셋.
@@ -308,7 +308,7 @@
   - `onFire(ev)`: `mem.g ≥ 6` 이면 `mem.g = 0`; `ctx.hitCone(player.x, player.y, ev.angle, 1.4, ar(190), { damage: lv(55), element: 'phys', knockback: 500, status: [{ id: 'stun', power: 1, duration: 0.6 }] })`; fx `slash`(a `ev.angle`, s 190, c `P.white`) + `shake`(s 0.35).
   - 앞발은 연장이 무엇이든 같은 꼴로 나간다. 담뱃대의 느린 구름 사이에 6초마다 큰 박자 하나가 들어온다.
 - 고유 재주 「어흥」 · 재사용 18초 · 표시: 울음
-  - `desc`: 「크게 운다. 닭이 울음을 삼킨다.」
+  - `desc`: 「크게 운다. 둘레 닭이 굳고, 우는 닭은 네 배로 맞는다.」
   - `detail`: 「둘레 420의 닭이 1.5초 굳는다. 피해 20」 「우는 닭은 네 배로 맞는다」 「한 방이 바로 찬다 · 재사용 18초」
   - `cast`: `ctx.enemiesIn(player.x, player.y, ar(420))` 의 닭마다 `ctx.hit(e, { damage: lv(20) × (crowing(e) ? 4 : 1), element: 'phys', status: [{ id: 'stun', power: 1, duration: 1.5 }] })`. fx `ring`(s 420, c `P.white`) 두 겹 + `shake`(s 0.5) + `sfx`. `ctx.say` 「어흥.」.
   - 패시브 `onActive`: `mem.g = 6`.
@@ -871,7 +871,7 @@
 **패 (`docs/plan/cards.md`)**
 - 각성 열쇠 24장: `janggu` · `solgae` · `hwayak` · `dalgunindu` · `saeudeung` · `gutpan` · `pandon` · `hwimori` · `honbul` · `pungbibaksan` · `sal` · `eoreumkkeul` · `saebyeokdal` · `byeongjugo` · `sseogeundalgyal` · `deulbul` · `oktokki` · `jeoseungmyeongbu` · `byeorangnom` · `jwidosaedo` · `yeonjul` · `nalbyeorak` · `dalmaji` · `deungjanmit`.
 - 연장이 쓰지 않은 열쇠: O `bonghwa` · `seoritbal` · `doenseori` · `goppul` · `byeokjomok` · `boyak` · `ssiganjang` · `dokkaebigamtu` · `daldochamyeon` · `sinbaram` · `tikkeul`, △ `seokbinggo` · `monandol` · `dokbuljanggun` · `mogitbul` · `byeotkkureomi` · `natdal`. 재주 설계서는 이 가운데 11장을 썼다.
-- 연장과 재주가 함께 쓰는 열쇠 13장(패 하나에 연장 하나와 재주 하나): `deulbul`(부싯돌 · 쥐불놀이) · `hwayak`(딱총 · 불꽃놀이) · `eoreumkkeul`(고드름 · 고누) · `nalbyeorak`(꽹과리 · 널뛰기) · `sseogeundalgyal`(담뱃대 · 공기놀이) · `sal`(먹물 · 탈춤) · `jeoseungmyeongbu`(낫 · 비석치기) · `dalmaji`(여우 구슬 · 강강술래) · `saebyeokdal`(반딧불 호롱 · 줄다리기) · `yeonjul`(말뚝 · 연날리기) · `saeudeung`(부채 · 자치기) · `pandon`(엽전 · 윷놀이) · `pungbibaksan`(북 · 씨름). 이 패 한 장을 쥐면 연장과 재주가 함께 각성 길에 오른다.
+- 연장과 재주가 함께 쓰는 열쇠 13장(패 하나에 연장 하나와 재주 하나): `deulbul`(부싯돌 · 쥐불놀이) · `hwayak`(딱총 · 불꽃놀이) · `eoreumkkeul`(고드름 · 고누) · `nalbyeorak`(꽹과리 · 널뛰기) · `sseogeundalgyal`(담뱃대 · 공기놀이) · `sal`(먹물통 · 탈춤) · `jeoseungmyeongbu`(낫 · 비석치기) · `dalmaji`(여우구슬 · 강강술래) · `saebyeokdal`(반딧불 호롱 · 줄다리기) · `yeonjul`(말뚝 · 연날리기) · `saeudeung`(부채 · 자치기) · `pandon`(엽전 꾸러미 · 윷놀이) · `pungbibaksan`(북 · 씨름). 이 패 한 장을 쥐면 연장과 재주가 함께 각성 길에 오른다.
 - 글에서 짝으로 부른 패: `bulttong`(불똥) · `bonghwa`(봉화).
 - 지우는 본보기: 새총이 가리키던 `bulssi`.
 
@@ -899,4 +899,4 @@
 - 호랑이: 고유 재주 칸 옆에 한 방이 차오르는 눈금(6초). 없어도 머리 위 연기로 읽히게 해 두었다.
 - 부싯돌 5단계: 열이 차오르는 눈금. 없으면 총구의 불빛이 굵어지는 것으로.
 
-**업적 · 저장 (`MetaSave.counters`)**: `kills` · `eliteKills` · `bossKills` · `crowCuts` · `usurps` · `wins` · `awakens` · `events` · `playSeconds` · `max:act` · `max:level` · `max:usurpChain` · `max:noHitBoss` · `max:depthWon` · `win:<밤손님 id>`. 잠긴 연장 16과 밤손님 7의 업적은 `docs/plan/meta.md` §5.1 이 기준이다. 숙련(밤손님마다 3 · 6)이 `altWeapons` 를 연다.
+**업적 · 저장 (`MetaSave.counters`)**: `kills` · `eliteKills` · `bossKills` · `crowCuts` · `usurps` · `wins` · `awakens` · `events` · `playSeconds` · `max:act` · `max:level` · `max:usurpChain` · `max:noHitBoss` · `max:depthWon` · `win:<밤손님 id>`. 잠긴 연장 16과 밤손님 7의 업적은 `docs/plan/meta.md` §5.1 이 기준이다. 숙련(밤손님마다 3 · 6 · 9)이 `altWeapons` 를 연다(9 는 meta §5.3 의 짝).

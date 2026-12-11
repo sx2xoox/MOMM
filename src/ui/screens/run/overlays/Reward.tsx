@@ -1,6 +1,6 @@
 /**
  * 보상·보따리: 싸움을 넘기고(또는 보따리를 풀고) 챙길 것 셋 가운데 하나를 고른다.
- * 엽전·회복·황금알은 이미 받은 것이라 위에 한 줄로 적기만 한다. 아무것도 챙기지 않고 넘길 수 있다.
+ * 엽전·회복·황금알은 이미 받은 것이라 위에 한 줄로 적기만 한다. 아무것도 챙기지 않고 넘기면 엽전 몇 닢을 받는다.
  */
 import { session } from '@/game/session';
 import { offer, offerKey, phase, waitingOn } from '@/game/state';
@@ -36,6 +36,7 @@ function Table({ o }: { o: RewardOffer }) {
 
   const heal = Math.round(o.heal ?? 0);
   const eggs = o.eggs ?? 0;
+  const skipCoins = o.skipCoins ?? 0;
   const spoils = o.coins > 0 || heal > 0 || eggs > 0;
   return (
     <Board tone="dim" label={t('table.reward.title')}>
@@ -71,8 +72,13 @@ function Table({ o }: { o: RewardOffer }) {
         <div class="tb-acts">
           <span class="tb-acts__gap" />
           <MoreHint show={views.some((v) => v.detail.length > 0)} />
-          <Button variant="quiet" onPress={() => ready() && session.skipOffer()} tip={{ name: t('table.skip'), desc: t('table.skipTip') }}>
+          <Button
+            variant="quiet"
+            onPress={() => ready() && session.skipOffer()}
+            tip={{ name: t('table.skip'), desc: skipCoins > 0 ? t('table.reward.skipTip', { n: skipCoins }) : t('table.skipTip') }}
+          >
             {t('table.skip')}
+            {skipCoins > 0 && <Coins n={`+${skipCoins}`} class="reward__skip" />}
           </Button>
         </div>
       </Sheet>
