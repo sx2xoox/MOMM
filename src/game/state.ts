@@ -70,6 +70,8 @@ export interface MapView {
   depth: number;
   /** 지나온 길목 수 (판 전체) */
   steps: number;
+  /** 망루(특전 scout) 단계: 1 이상이면 우두머리 길목에 그 우두머리를, 2 이상이면 사냥 · 사건 길목의 이름(eliteId · eventId)을 보인다 */
+  scout?: number;
 }
 
 /** 이 기기 밤손님의 구성 (지도의 띠, 멈춤 창, 결과, 장터의 패 버리기 고르기에서 쓴다) */

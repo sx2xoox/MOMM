@@ -15,7 +15,7 @@ import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
 import { baseAct } from '@/sim/run';
-import { Biomes, Bosses, Characters } from '@/sim/registry';
+import { Biomes, Bosses, Characters, Enemies, Events } from '@/sim/registry';
 import type { MapNode } from '@/sim/types';
 import { IconCanvas, KeyCap, Meter, Paper, SubjectCanvas, VTitle, dialogOpen, tipProps } from '../../../components';
 import type { TipContent } from '../../../components';
@@ -98,11 +98,20 @@ function NodeGlyph({ kind }: { kind: MapNode['kind'] }) {
 
 // ── 길목 하나 ────────────────────────────────────────────────────────────────
 
-function nodeName(n: MapNode): string {
+/** scout = 망루(특전) 단계: 1 이면 우두머리의 이름을, 2 면 사냥의 정예와 사건 이름까지 미리 보인다 */
+function nodeName(n: MapNode, scout = 0): string {
   const kind = t(`night.map.kind.${n.kind}` as UiKey);
   if (n.kind === 'boss') {
     const def = n.bossId ? Bosses.find(n.bossId) : undefined;
-    return def && meta.hasSeen(def.id) ? tx(def.name) : kind;
+    return def && (scout >= 1 || meta.hasSeen(def.id)) ? tx(def.name) : kind;
+  }
+  if (scout >= 2 && n.kind === 'hunt' && n.eliteId) {
+    const elite = Enemies.find(n.eliteId);
+    if (elite) return `${kind} · ${tx(elite.name)}`;
+  }
+  if (scout >= 2 && n.kind === 'event' && n.eventId) {
+    const ev = Events.find(n.eventId);
+    if (ev) return tx(ev.title);
   }
   if (n.kind === 'fight' && n.objective && n.objective !== 'purge') return `${kind} · ${t(`night.map.objective.${n.objective}` as UiKey)}`;
   return kind;
@@ -238,13 +247,13 @@ function MapChart({ m, axis }: { m: MapView; axis: MapAxis }) {
             const spot = lay.spots.get(n.id)!;
             const state = nodeState(n, m);
             const open = state === 'open';
-            const tip: TipContent = { name: nodeName(n), desc: nodeLine(n) };
+            const tip: TipContent = { name: nodeName(n, m.scout), desc: nodeLine(n) };
             const num = order.indexOf(n.id);
             const style = { left: `${spot.x}px`, top: `${spot.y}px`, '--clip': deckle(n.id * 13 + 7, 1.6, 6) };
             const cls = `rnode rnode--${n.kind} is-${state} ${hot === n.id ? 'is-hot' : ''}`;
             const face =
               n.kind === 'boss' ? (
-                <span class="rnode__boss">{n.bossId && <SubjectCanvas subject={{ kind: 'boss', id: n.bossId }} class="rnode__shade" />}</span>
+                <span class="rnode__boss">{n.bossId && <SubjectCanvas subject={{ kind: 'boss', id: n.bossId }} class={(m.scout ?? 0) >= 1 ? 'rnode__seen' : 'rnode__shade'} />}</span>
               ) : (
                 <span class="rnode__stamp">
                   <NodeGlyph kind={n.kind} />
@@ -363,7 +372,8 @@ function MapOverlay() {
 
   const biome = Biomes.find(m.biomeId);
   const lap = m.act > 5;
-  const epigraph = t(lap ? 'night.map.act.lap' : (`night.map.act.a${baseAct(m.act)}` as UiKey));
+  // 경 이름표 아래 한 줄: 그 경(biome)이 line 을 들고 있으면 그것, 아니면 경마다 정해 둔 줄 (끝없는 밤의 돌아온 경은 따로)
+  const epigraph = !lap && biome?.line ? tx(biome.line) : t(lap ? 'night.map.act.lap' : (`night.map.act.a${baseAct(m.act)}` as UiKey));
   const charName = hud ? tx(Characters.find(hud.build.charId)?.name) : '';
 
   return (

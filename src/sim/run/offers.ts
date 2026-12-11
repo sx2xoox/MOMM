@@ -57,6 +57,8 @@ export interface OfferCtx {
   banished: ReadonlySet<string>;
   act: number;
   mods: RunMods;
+  /** 엎어 둔 패(blindCards): 피 → 띠, 띠 → 열끗으로 한 급 올려 뽑는다 (올린 급에 줄 패가 없으면 그대로) */
+  blind?: boolean;
 }
 
 /** 고르기에 나올 수 있는가: 잠금 조건이 없거나, 풀린 목록에 있다 */
@@ -88,6 +90,7 @@ export function cardPool(player: Player, ctx: OfferCtx, taken: ReadonlySet<strin
 /**
  * 급을 먼저 굴리고 그 급에서 패 하나를 뽑는다. 그 급에 줄 패가 없으면 가까운 급에서 찾는다 —
  * 가중치가 있는 급(이 보상이 원래 주려던 급)부터, 같은 거리면 낮은 급부터.
+ * 엎어 둔 패(ctx.blind)면 찾은 급이 피 · 띠일 때 한 급 위(띠 · 열끗)에서 뽑는다. 그 급에 줄 패가 없으면 그대로.
  */
 export function rollCard(player: Player, ctx: OfferCtx, odds: RankOdds, taken: ReadonlySet<string>): CardDef | null {
   const pool = cardPool(player, ctx, taken);
@@ -98,9 +101,32 @@ export function rollCard(player: Player, ctx: OfferCtx, odds: RankOdds, taken: R
   const tryOrder = [want, ...near.filter((r) => weights[r] > 0), ...near.filter((r) => !(weights[r] > 0))];
   for (const r of tryOrder) {
     const same = pool.filter((c) => c.rank === RANKS[r]);
-    if (same.length > 0) return ctx.rng.pick(same);
+    if (same.length === 0) continue;
+    if (ctx.blind === true && r < BLIND_TOP) {
+      const up = pool.filter((c) => c.rank === RANKS[r + 1]);
+      if (up.length > 0) return ctx.rng.pick(up);
+    }
+    return ctx.rng.pick(same);
   }
   return null;
+}
+
+/** 엎어 둔 패가 올리는 급의 끝: 피(0) · 띠(1)만 오른다. 열끗 · 광은 그대로 */
+const BLIND_TOP = 2;
+
+/**
+ * 판을 열 때 고르는 열끗 (특전 startKkut): 풀린 열끗 가운데 겹치지 않게 count 장.
+ * 줄 열끗이 모자라면 있는 만큼만 (하나도 없으면 빈 목록).
+ */
+export function kkutOptions(player: Player, ctx: OfferCtx, count = 3): UpgradeOption[] {
+  const pool = cardPool(player, ctx, new Set()).filter((c) => c.rank === 'kkut');
+  const out: UpgradeOption[] = [];
+  while (out.length < count && pool.length > 0) {
+    const i = ctx.rng.int(0, pool.length - 1);
+    out.push(cardOption(player, pool[i]));
+    pool.splice(i, 1);
+  }
+  return out;
 }
 
 function cardOption(player: Player, def: CardDef): UpgradeOption {
@@ -273,7 +299,9 @@ export interface ShopTerms {
 }
 
 /** 장터에 깔리는 물건: 패 셋(급이 낮은 것부터), 올리기 하나 */
-export function shopGoods(player: Player, ctx: OfferCtx, terms: ShopTerms): ShopItem[] {
+export function shopGoods(player: Player, shopCtx: OfferCtx, terms: ShopTerms): ShopItem[] {
+  // 장의 패는 엎어 두지 않는다 (blindCards 는 고르기 · 보상만)
+  const ctx: OfferCtx = shopCtx.blind === true ? { ...shopCtx, blind: false } : shopCtx;
   const items: ShopItem[] = [];
   const taken = new Set<string>();
   for (const odds of ODDS_SHOP) {

@@ -64,6 +64,8 @@ export interface FightOrder {
   kind: CombatSpec['kind'];
   objective: ObjectiveKind;
   bossId?: string;
+  /** 우두머리 둘(doubleBoss): 첫 우두머리 뒤에 잇달아 서는 우두머리 */
+  bossNext?: string;
   eliteId?: string;
   mods: RunMods;
   players: number;
@@ -90,6 +92,7 @@ export function combatSpec(o: FightOrder): CombatSpec {
   };
   if (o.bossId !== undefined) spec.bossId = o.bossId;
   if (o.eliteId !== undefined) spec.eliteId = o.eliteId;
+  if (boss && o.bossNext !== undefined) spec.bossNext = o.bossNext;
   return spec;
 }
 
@@ -155,6 +158,11 @@ export const SHOP_HEAL = 0.4;
 export const REST_HEAL = 0.35;
 export const REST_HEAL_BOOSTED = 0.5;
 export const BOSS_HEAL = 0.5;
+/** 약탕기(특전 actHeal:n): 우두머리 뒤 회복 몫이 단계마다 이만큼 는다 */
+export const ACT_HEAL_STEP = 0.15;
+/** 곗돈(특전 interest:n): 장에 들 때 가진 엽전의 10% × n, 한 번에 15 × n 까지 */
+export const INTEREST_RATE = 0.1;
+export const INTEREST_CAP = 15;
 
 export function price(base: number, act: number, discount: number, costly: boolean): number {
   const v = base * priceMul(act) * (1 - discount) * (costly ? 1.5 : 1);

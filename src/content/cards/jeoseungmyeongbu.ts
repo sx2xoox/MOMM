@@ -22,7 +22,8 @@ export default defineCard({
       const pl = ctx.player;
       const x = t.x;
       const y = t.y;
-      ctx.hit(t, { damage: t.hp + 1, element: 'shadow', raw: true });
+      // 남은 체력보다 넉넉히 준다: 그림자를 덜 타는 닭(오골계 0.5)도 끝나야 한다. 들어가는 양은 남은 체력까지다
+      ctx.hit(t, { damage: t.maxHp * 4, element: 'shadow', raw: true });
       ctx.fx('slash', x, y, { a: Math.atan2(y - pl.y, x - pl.x), s: 60, c: P.shade });
       ctx.fx('ink', x, y, { n: 6, c: P.shade });
     },

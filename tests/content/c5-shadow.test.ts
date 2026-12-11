@@ -5,11 +5,13 @@
  * 패마다 엔진 위에서 설계서가 적은 일을 실제로 하는지 본다(타격 · 상태이상 · 스탯 · 회피).
  */
 import { describe, expect, it } from 'vitest';
+import type { InputFrame } from '@/input/types';
 import { allProblems, checkContent } from '@/content/_lib/gate';
-import { Cards } from '@/sim/registry';
-import { countFx, enemyCtx, giveCard, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { P } from '@/render/palette';
+import { Cards, Enemies, defineEnemy } from '@/sim/registry';
+import { countFx, enemyCtx, giveCard, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
-import type { CardDef, Enemy, Player } from '@/sim/types';
+import type { CardDef, Enemy, FxEvent, Player } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { gateEnv } from './_gate';
@@ -30,6 +32,8 @@ const IDS = [
 ] as const;
 
 import.meta.glob('./_guide/**/*.ts', { eager: true });
+// 본보기 패 봉화(대장을 잃은 무리에 불): 서열 패끼리 함께 돌려 본다
+import.meta.glob('./_verify/cards/bonghwa.ts', { eager: true });
 import.meta.glob(
   [
     '/src/content/cards/bamiseul.ts',
@@ -73,8 +77,11 @@ const HEN = 'guide-bangadak';
 
 function testWorld(over: TestWorldOpts = {}): ReturnType<typeof makeTestWorld> {
   const t = makeTestWorld({ charId: 'guide-gosumdochi', ...over, spec: { biomeId: 'guide-jangteo', ...over.spec } });
-  // 운에 맡기는 치명타를 끄고 패가 낸 것만 본다
-  t.player.stats.setMods('test', [{ stat: 'critChance', mult: 0 }]);
+  // 운에 맡기는 치명타와 고슴도치의 가시를 끄고 패가 낸 것만 본다
+  t.player.stats.setMods('test', [
+    { stat: 'critChance', mult: 0 },
+    { stat: 'thorns', mult: 0 },
+  ]);
   return t;
 }
 
@@ -460,5 +467,364 @@ describe('C5 그림자 패: 열끗과 광', () => {
     dashRight(world, player);
     expect(k3.dead).toBe(true);
     expect(player.dashCharges).toBe(1);
+  });
+});
+
+// ── 실제 싸움 ────────────────────────────────────────────────────────────────
+// 위의 시험은 타격을 손으로 넣어 수를 맞춘다. 여기서는 조작(쏘기 · 회피)만 넣고 엔진이 돌리는 싸움에서 패가 일하는지 본다.
+// 돌팔매(guide-dolpalmae)는 물리 9, 1초에 2.4발. 방아닭(guide-bangadak)은 쫓아와 전조 0.6초 뒤 찧는다(12).
+
+const BANGA = Enemies.get(HEN);
+/** 시험 전용: 제자리에서 6초 동안 울음을 모으는 방아닭(전조 0.5초) */
+defineEnemy({ ...BANGA, id: 'c5-ureumdak', speed: 0, attacks: [{ kind: 'crow', cooldown: 30, warmup: 0.6, windup: 0.5, charge: 6, radius: 120, damage: 5 }] });
+/** 시험 전용: 그림자를 덜 타는 방아닭(오골계 ogolgye 의 resist.shadow 0.5 를 본떴다) */
+defineEnemy({ ...BANGA, id: 'c5-ogol', resist: { shadow: 0.5 } });
+
+type Inp = Partial<InputFrame>;
+
+/** 한 틱씩 돌리며 그 틱에 난 연출을 each 에 넘긴다(연출 더미는 틱마다 비운다). each 가 true 면 멈춘다. 돌린 틱 수 */
+function play(world: World, ticks: number, inp: Inp | ((i: number) => Inp), each?: (fx: readonly FxEvent[], i: number) => boolean | void): number {
+  for (let i = 0; i < ticks; i++) {
+    world.fx.length = 0;
+    runTicks(world, 1, typeof inp === 'function' ? inp(i) : inp);
+    if (each?.(world.fx, i) === true) return i + 1;
+  }
+  return ticks;
+}
+
+/** 그 닭이 이 틱에 맞은 타격들의 피해. 상태이상 틱과 감전 연쇄(s 0.5)는 뺀다 */
+const hitsOn = (fx: readonly FxEvent[], e: Enemy): number[] =>
+  fx.filter((f) => (f.kind === 'hit' || f.kind === 'crit') && f.id === e.id && f.s !== 0.5).map((f) => f.n ?? 0);
+/** 쏘기를 누른 채 그 닭을 겨눈다 */
+const shootAt = (pl: Player, e: Enemy, over: Inp = {}): Inp => ({ fire: true, aim: Math.atan2(e.y - pl.y, e.x - pl.x), ...over });
+/** 그 닭에게 처음 들어간 돌 하나의 피해 */
+function firstStone(world: World, player: Player, e: Enemy): number {
+  let d = 0;
+  play(world, 180, () => shootAt(player, e), (fx) => {
+    const h = hitsOn(fx, e);
+    if (h.length > 0) d = h[0]!;
+    return h.length > 0;
+  });
+  return d;
+}
+/** 무리의 졸개를 돌이 지나는 줄 밖으로 비켜 세운다 */
+function aside(mates: Enemy[]): void {
+  mates.forEach((m, i) => {
+    holdStill(m);
+    (m as { y: number }).y += (i % 2 === 0 ? 1 : -1) * (160 + 40 * i);
+  });
+}
+
+describe('C5 그림자 패: 실제 싸움', () => {
+  it('밤이슬: 쫓아오는 방아닭 사이로 회피하면 저주가 붙고, 그 닭은 돌을 10% 더 아프게 맞는다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'bamiseul');
+    giveCard(player, 'bamiseul');
+    runTicks(world, 30);
+    const hens = [0, 1, 2].map((i) => spawnTestEnemy(world, HEN, player.x + 60 + i * 25, player.y + (i - 1) * 18, { hpMul: 100 }));
+    const fresh = spawnTestEnemy(world, HEN, player.x - 40, player.y - 240, { hpMul: 100 });
+    dashRight(world, player);
+    for (const e of hens) expect(curse(e)).toBeCloseTo(0.1, 5);
+    expect(curse(fresh)).toBe(0);
+    expect(firstStone(world, player, fresh)).toBeCloseTo(9, 5);
+    expect(firstStone(world, player, hens[2]!)).toBeCloseTo(9.9, 5);
+  });
+
+  it('까마귀 + 어둑시니: 회피로 벤 그림자 피해가 장마다 10% 크다. 물리인 돌은 벤 자리의 저주 20% 만 얹힌다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'eoduksini');
+    giveCard(player, 'kkamagwi');
+    giveCard(player, 'kkamagwi');
+    runTicks(world, 30);
+    const hens = [0, 1].map((i) => spawnTestEnemy(world, HEN, player.x + 60 + i * 40, player.y, { hpMul: 100 }));
+    const cuts: number[] = [];
+    const take = (fx: readonly FxEvent[]): void => {
+      for (const e of hens) cuts.push(...hitsOn(fx, e));
+    };
+    play(world, 1, { dash: true, mx: 1 }, take);
+    play(world, 60, { mx: 1 }, (fx) => {
+      take(fx);
+      return player.dashT <= 0;
+    });
+    expect(cuts.length).toBe(2);
+    for (const c of cuts) expect(c).toBeCloseTo(45 * 1.2, 5);
+    expect(firstStone(world, player, hens[0]!)).toBeCloseTo(9 * 1.2, 5);
+  });
+
+  it('삿갓: 둘러싼 방아닭의 찧기를 다섯 장이면 열에 하나 넘게 흘린다. 패가 없으면 하나도 못 흘린다', () => {
+    const fight = (cards: number): { slip: number; hurt: number } => {
+      const { world, player } = testWorld({ seed: 5 });
+      for (let i = 0; i < cards; i++) giveCard(player, 'satgat');
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        spawnTestEnemy(world, HEN, player.x + Math.cos(a) * 90, player.y + Math.sin(a) * 90, { hpMul: 100 });
+      }
+      let slip = 0;
+      let hurt = 0;
+      play(world, Math.round(120 / DT), {}, (fx) => {
+        player.hp = player.maxHp;
+        for (const f of fx) {
+          if (f.kind === 'hurt') hurt++;
+          if (f.kind === 'text' && f.str === '흘렸다') slip++;
+        }
+      });
+      return { slip, hurt };
+    };
+    const none = fight(0);
+    expect(none.slip).toBe(0);
+    expect(none.hurt).toBeGreaterThan(25);
+    const five = fight(5);
+    const rate = five.slip / (five.slip + five.hurt);
+    expect(rate).toBeGreaterThan(0.07);
+    expect(rate).toBeLessThan(0.3);
+  });
+
+  it('재갈: 울음을 모으는 닭에게만 돌이 15% 더 들고, 그만큼 울음을 일찍 끊는다', () => {
+    const fight = (cards: number): { calm: number[]; loud: number[]; cutAt: number } => {
+      const { world, player, log } = testWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'jaegal');
+      const e = spawnTestEnemy(world, 'c5-ureumdak', player.x + 200, player.y, { hpMul: 3 });
+      const calm: number[] = [];
+      const loud: number[] = [];
+      let was = false;
+      const at = play(world, Math.round(12 / DT), () => shootAt(player, e), (fx) => {
+        const now = e.crow > 0;
+        if (!e.dead && was === now) (now ? loud : calm).push(...hitsOn(fx, e));
+        was = now;
+        return (log.counters.crowCuts ?? 0) > 0;
+      });
+      return { calm, loud, cutAt: at * DT };
+    };
+    const plain = fight(0);
+    const one = fight(1);
+    for (const r of [plain, one]) {
+      expect(r.calm.length).toBeGreaterThan(0);
+      expect(r.loud.length).toBeGreaterThan(3);
+      for (const d of r.calm) expect(d).toBeCloseTo(9, 5);
+    }
+    for (const d of plain.loud) expect(d).toBeCloseTo(9, 5);
+    for (const d of one.loud) expect(d).toBeCloseTo(10.35, 5);
+    // 울음이 다 차기(6초) 전에 쓰러뜨려 끊는다. 석 장이면 더 일찍
+    expect(plain.cutAt).toBeLessThan(7.5);
+    const three = fight(3);
+    expect(three.cutAt).toBeLessThan(plain.cutAt - 0.8);
+  });
+
+  it('살: 돌에 맞은 닭에 저주 12% 가 붙어 다음 돌부터 더 아프다. 5초 뒤 풀리고 6초가 지나야 다시 붙는다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'sal');
+    const e = spawnTestEnemy(world, HEN, player.x + 160, player.y, { hpMul: 100 });
+    holdStill(e);
+    const seq: Array<{ t: number; d: number }> = [];
+    let inks = 0;
+    play(world, Math.round(8 / DT), () => shootAt(player, e), (fx, i) => {
+      for (const d of hitsOn(fx, e)) seq.push({ t: i * DT, d });
+      inks += fx.filter((f) => f.kind === 'ink' && f.c === P.shade).length;
+    });
+    const t0 = seq[0]!.t;
+    expect(seq[0]!.d).toBeCloseTo(9, 5);
+    const cursed = seq.filter((h) => h.t > t0 && h.t < t0 + 4.9);
+    expect(cursed.length).toBeGreaterThan(8);
+    for (const h of cursed) expect(h.d).toBeCloseTo(10.08, 5);
+    const gap = seq.filter((h) => h.t > t0 + 5.05 && h.t < t0 + 5.95);
+    expect(gap.length).toBeGreaterThan(0);
+    for (const h of gap) expect(h.d).toBeCloseTo(9, 5);
+    const again = seq.filter((h) => h.t > t0 + 6.6);
+    expect(again.length).toBeGreaterThan(0);
+    for (const h of again) expect(h.d).toBeCloseTo(10.08, 5);
+    expect(inks).toBe(2);
+  });
+
+  it('살 + 석전(본보기 재주): 재주가 맞힌 닭에도 저주가 붙는다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'sal');
+    expect(giveSkill(player, 'guide-seokjeon')).toBe(true);
+    const e = spawnTestEnemy(world, HEN, player.x + 200, player.y, { hpMul: 100 });
+    holdStill(e);
+    play(world, Math.round(8 / DT), {}, () => curse(e) > 0);
+    expect(e.hp).toBeLessThan(e.maxHp);
+    expect(curse(e)).toBeCloseTo(0.12, 5);
+  });
+
+  it('저승 명부: 돌로 깎여 15% 아래가 된 대장닭이 그 자리에서 쓰러진다. 그림자를 덜 타는 닭도 같다', () => {
+    const fell = (cards: number, lead: string): { stones: number; slashes: number; usurps: number } => {
+      const { world, player, log } = testWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'jeoseungmyeongbu');
+      const f = spawnTestFlock(world, [{ enemy: lead, count: 1 }, { enemy: HEN, count: 2 }], player.x + 200, player.y);
+      const l = f[0]!;
+      holdStill(l);
+      aside(f.slice(1));
+      let stones = 0;
+      let slashes = 0;
+      play(world, Math.round(10 / DT), () => shootAt(player, l), (fx) => {
+        // 끝내는 타격은 돌과 같은 틱에 든다. 돌은 맞은 틱으로 센다
+        if (hitsOn(fx, l).length > 0) stones++;
+        slashes += fx.filter((x) => x.kind === 'slash' && x.c === P.shade).length;
+        return l.dead;
+      });
+      expect(l.dead).toBe(true);
+      return { stones, slashes, usurps: log.counters.usurps ?? 0 };
+    };
+    // 체력 40: 돌 넷이면 4(10%) 가 남는다. 패가 없으면 한 대 더 든다
+    expect(fell(0, HEN)).toEqual({ stones: 5, slashes: 0, usurps: 1 });
+    expect(fell(1, HEN)).toEqual({ stones: 4, slashes: 1, usurps: 1 });
+    expect(fell(1, 'c5-ogol')).toEqual({ stones: 4, slashes: 1, usurps: 1 });
+  });
+
+  it('저승 명부 + 쥐도 새도 모르게 + 봉화(본보기): 끝낸 대장도 잡은 대장이라 무리가 멈추고 불이 붙는다. 멈춘 닭은 돌을 30% 더 맞는다', () => {
+    const { world, player, log } = testWorld();
+    giveCard(player, 'jeoseungmyeongbu');
+    giveCard(player, 'jwidosaedo');
+    giveCard(player, 'verify-bonghwa');
+    const f = spawnTestFlock(world, [{ enemy: HEN, count: 1 }, { enemy: HEN, count: 3 }], player.x + 160, player.y);
+    for (const e of f) holdStill(e);
+    const [l, ...mates] = f as [Enemy, ...Enemy[]];
+    play(world, Math.round(6 / DT), () => shootAt(player, l), () => l.dead);
+    expect(log.counters.usurps).toBe(1);
+    for (const m of mates) expect(m.statuses.burn?.t ?? 0).toBeGreaterThan(0);
+    // 멈춘 동안 한 마리를 쏘고, 풀린 뒤 다른 한 마리를 쏜다
+    const stunned: number[] = [];
+    const m = mates[0]!;
+    let was = (m.statuses.stun?.t ?? 0) > 0;
+    expect(was).toBe(true);
+    play(world, Math.round(1.2 / DT), () => shootAt(player, m), (fx) => {
+      const now = (m.statuses.stun?.t ?? 0) > 0;
+      // 쓰러뜨린 돌은 남은 체력만큼만 들어가니 뺀다
+      if (was && now && !m.dead) stunned.push(...hitsOn(fx, m));
+      was = now;
+      return !now;
+    });
+    expect(stunned.length).toBeGreaterThan(0);
+    for (const d of stunned) expect(d).toBeCloseTo(11.7, 5);
+    const n = mates[2]!;
+    expect((n.statuses.stun?.t ?? 0) > 0).toBe(false);
+    expect(firstStone(world, player, n)).toBeCloseTo(9, 5);
+  });
+
+  it('등잔 밑: 회피가 끝나고 처음 맞은 돌만 치명타(9 × 1.3 × 1.5)다. 회피 둘이면 치명타 둘', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'deungjanmit');
+    const e = spawnTestEnemy(world, HEN, player.x + 260, player.y, { hpMul: 100 });
+    holdStill(e);
+    const crits: Array<{ t: number; d: number }> = [];
+    const plain: number[] = [];
+    const ends: number[] = [];
+    play(
+      world,
+      Math.round(7 / DT),
+      (i) => shootAt(player, e, i === 60 ? { dash: true, my: 1 } : i === 240 ? { dash: true, my: -1 } : {}),
+      (fx, i) => {
+        if (fx.some((f) => f.kind === 'dashEnd')) ends.push(i * DT);
+        for (const f of fx) {
+          if (f.id !== e.id) continue;
+          if (f.kind === 'crit') crits.push({ t: i * DT, d: f.n ?? 0 });
+          if (f.kind === 'hit') plain.push(f.n ?? 0);
+        }
+      },
+    );
+    expect(ends.length).toBe(2);
+    expect(crits.length).toBe(2);
+    crits.forEach((c, k) => {
+      expect(c.d).toBeCloseTo(9 * 1.3 * 1.5, 5);
+      expect(c.t - ends[k]!).toBeGreaterThan(0);
+      expect(c.t - ends[k]!).toBeLessThan(1.5);
+    });
+    expect(plain.length).toBeGreaterThan(8);
+    for (const d of plain) expect(d).toBeCloseTo(9, 5);
+  });
+
+  it('도깨비 감투: 둘러싼 방아닭 사이에서 회피를 거듭하면, 회피가 끝난 뒤 1.2초 동안만 찧기를 흘린다', () => {
+    const fight = (cards: number): { slip: number; late: number; hurt: number; drips: number } => {
+      const { world, player } = testWorld({ seed: 3 });
+      for (let i = 0; i < cards; i++) giveCard(player, 'dokkaebigamtu');
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        spawnTestEnemy(world, HEN, player.x + Math.cos(a) * 90, player.y + Math.sin(a) * 90, { hpMul: 100 });
+      }
+      let end = -1e9;
+      let slip = 0;
+      let late = 0;
+      let hurt = 0;
+      let drips = 0;
+      const every = 120;
+      play(
+        world,
+        Math.round(60 / DT),
+        (i) => (i % every === 0 ? { dash: true, mx: (i / every) % 2 === 0 ? 1 : -1 } : {}),
+        (fx, i) => {
+          player.hp = player.maxHp;
+          for (const f of fx) {
+            if (f.kind === 'dashEnd') end = i;
+            if (f.kind === 'hurt') hurt++;
+            if (f.kind === 'ink' && f.c === P.shade && f.n === 1) drips++;
+            if (f.kind === 'text' && f.str === '흘렸다') {
+              slip++;
+              if ((i - end) * DT > 1.2 + DT) late++;
+            }
+          }
+        },
+      );
+      return { slip, late, hurt, drips };
+    };
+    const none = fight(0);
+    expect(none.slip).toBe(0);
+    const cap = fight(1);
+    expect(cap.slip).toBeGreaterThan(5);
+    expect(cap.late).toBe(0);
+    expect(cap.hurt).toBeGreaterThan(5);
+    // 30번 회피 × 1.2초 동안 0.2초마다 한 방울
+    expect(cap.drips).toBeGreaterThan(30 * 4);
+  });
+
+  it('볏 꾸러미: 돌로 대장닭을 잡을 때마다 피해가 0.5% 씩 오른다', () => {
+    const { world, player, log } = testWorld();
+    giveCard(player, 'byeotkkureomi');
+    for (let k = 1; k <= 3; k++) {
+      const f = spawnTestFlock(world, [{ enemy: HEN, count: 1 }, { enemy: HEN, count: 1 }], player.x + 160, player.y);
+      const l = f[0]!;
+      holdStill(l);
+      aside(f.slice(1));
+      play(world, Math.round(6 / DT), () => shootAt(player, l), () => l.dead);
+      expect(log.counters.usurps).toBe(k);
+      expect(player.stats.get('damage')).toBeCloseTo(1 + 0.005 * k, 5);
+      // 남은 졸개는 물려받기 전에 치운다
+      for (const m of f.slice(1)) playerCtx(player).hit(m, { damage: 1e6, raw: true });
+    }
+    expect(log.counters.usurps).toBe(3);
+    const e = spawnTestEnemy(world, HEN, player.x + 160, player.y, { hpMul: 100 });
+    holdStill(e);
+    expect(firstStone(world, player, e)).toBeCloseTo(9 * 1.015, 5);
+  });
+
+  it('어둑시니: 쫓아오는 약한 닭 무리 속으로 회피하면 베어 쓰러뜨리고, 회피가 곧바로 돌아온다', () => {
+    const { world, player, log } = testWorld();
+    giveCard(player, 'eoduksini');
+    runTicks(world, 30);
+    const hens = [0, 1, 2].map((i) => spawnTestEnemy(world, HEN, player.x + 60 + i * 22, player.y + (i - 1) * 20, { hpMul: 0.5 }));
+    dashRight(world, player);
+    for (const e of hens) expect(e.dead).toBe(true);
+    const mine = log.kills.filter((k) => k.source.kind === 'card' && k.source.id === 'eoduksini');
+    expect(mine.length).toBe(3);
+    // 셋을 베었어도 돌아오는 것은 한 번(1.5초에 한 번)
+    expect(player.dashCharges).toBe(1);
+  });
+
+  it('밤이슬 + 살 + 어둑시니: 저주는 겹치지 않고 가장 센 것이 남는다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'bamiseul');
+    giveCard(player, 'sal');
+    giveCard(player, 'eoduksini');
+    runTicks(world, 30);
+    const cut = spawnTestEnemy(world, HEN, player.x + 70, player.y, { hpMul: 100 });
+    const shot = spawnTestEnemy(world, HEN, player.x + 40, player.y - 260, { hpMul: 100 });
+    holdStill(cut);
+    holdStill(shot);
+    dashRight(world, player);
+    expect(curse(cut)).toBeCloseTo(0.2, 5);
+    // 살(12%)이 걸려도 더 센 어둑시니의 20% 가 남는다
+    firstStone(world, player, cut);
+    expect(curse(cut)).toBeCloseTo(0.2, 5);
+    firstStone(world, player, shot);
+    expect(curse(shot)).toBeCloseTo(0.12, 5);
   });
 });

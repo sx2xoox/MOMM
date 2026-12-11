@@ -42,8 +42,14 @@ function* roll(e: Enemy, ctx: EnemyCtx): Script {
   const x0 = e.x;
   const y0 = e.y;
   const far = 2000;
+  let px = e.x;
+  let py = e.y;
   for (let t = 0; t < ROLL.time; t += ctx.dt) {
-    if (Math.hypot(e.x - x0, e.y - y0) >= ROLL.len - ROLL.hitR) return;
+    // 다음 한 걸음(지난 틱에 간 만큼)이 선 끝을 넘으면 여기서 멈춘다
+    const step = Math.hypot(e.x - px, e.y - py);
+    if (Math.hypot(e.x - x0, e.y - y0) + step > ROLL.len - ROLL.hitR) return;
+    px = e.x;
+    py = e.y;
     if (ctx.world.blocked(e.x + ux * FEEL, e.y + uy * FEEL, e.radius)) {
       ctx.fx('dust', e.x, e.y, { a: a + Math.PI, s: 0.9 });
       return;

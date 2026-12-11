@@ -38,13 +38,14 @@ import type { SimPlayer } from '../internal';
 import { baseRunMods } from '../mods';
 import { syncStats } from '../players';
 import { World } from '../world';
-import { baseAct, eventPool, pickEvent, rollOutcomes, storyDue } from './events';
+import { baseAct, choiceOpen, eventPool, pickEvent, rollOutcomes, storyDue } from './events';
 import type { PlainOutcome } from './events';
-import { generateMap, MAP_COLS, nextNodes } from './map';
+import { actBossCol, generateMap, MAP_COLS, nextNodes, SHORT_MAP_COLS } from './map';
 import {
   applyOption,
   healOutside,
   isOpen,
+  kkutOptions,
   levelUpOptions,
   replacementOption,
   rewardOptions,
@@ -55,10 +56,13 @@ import {
 import type { OfferCtx, ShopTerms } from './offers';
 import {
   accountXpFor,
+  ACT_HEAL_STEP,
   BOSS_HEAL,
   combatSpec,
   eggsFor,
   feathersFor,
+  INTEREST_CAP,
+  INTEREST_RATE,
   LAST_ACT,
   nodeFeathers,
   REROLL_PRICE,
@@ -74,7 +78,22 @@ import {
 
 /** 마지막 경의 우두머리 뒤에 서는 끝 우두머리 (있을 때만) */
 export const FINAL_BOSS = 'cheotdak';
-export const RUN_SAVE_VERSION = 1;
+/**
+ * 숨은 우두머리. 지도에 미리 서지 않는다: 끝 우두머리를 넘긴 싸움에서 그 우두머리가 울음을 한 번도 다 울지 못했고
+ * (world.bossCrowsDone === 0) 이 우두머리가 풀려 있으면, 그 자리에 길목 하나로 이어 붙는다.
+ * 여기서 져도 판은 이긴 판이다(killedBy 만 남는다).
+ */
+export const HIDDEN_BOSS = 'eomi';
+/** 숨은 우두머리가 이어 붙을 때 이야기꾼이 띄우는 두 줄 (이야기 토막처럼 storyId 로 나온다. 혼자일 때만) */
+export const OMEN_STORY = 'omen:eomi';
+export const OMEN_LINES: Readonly<Record<string, readonly LText[]>> = {
+  [OMEN_STORY]: [{ ko: '첫닭이 끝내 울지 않았다.' }, { ko: '그런데 뿌리 밑이 밝아 온다.' }],
+};
+/** 빠른 밤(quickNight): 싸움 동안 게임 고리가 화면 한 장에 이만큼 틱을 돈다 (함께하기는 방장을 따른다) */
+export const QUICK_NIGHT_PACE = 1.5;
+/** 판 저장 꼴. 1 → 2: 지도 길목에 bossNext · eliteId · eventId 가 붙을 수 있다 (1 은 그대로 읽는다) */
+export const RUN_SAVE_VERSION = 2;
+const READABLE_SAVES: readonly number[] = [1, 2];
 
 /**
  * 판 진행 층이 아는 특전 이름표 (MetaUpgradeDef.perk). 뒤에 ':n' 이 붙으면 n 단계다.
@@ -83,8 +102,26 @@ export const RUN_SAVE_VERSION = 1;
  *  startCoins    엽전 25 × n 개를 들고 떠난다
  *  shopDiscount  장터 값이 8% × n 만큼 싸다 (40% 까지)
  *  restBoost     쉼터에서 35% 대신 50% 를 채운다
+ *  actHeal       우두머리 뒤 회복 몫 0.5 → 0.5 + 0.15 × n
+ *  scout         1: 지도의 우두머리 길목에 그 우두머리가 보인다 · 2: 사냥의 정예와 사건 이름도 보인다 (RunView.scout)
+ *  startSkill    시작 재주가 1 + n 단계로 (5 까지)
+ *  startWeapon   시작 연장이 2단계로
+ *  interest      장에 들 때 엽전 min(floor(가진 엽전 × 0.1n), 15n) (shop Offer.gains 에 보인다)
+ *  startKkut     판을 열 때(시작 패 뒤) 열끗 셋 가운데 하나를 고른다 (넘길 수 있다. 풀린 패에서만)
  */
-export const PERKS = ['extraChoice', 'startCard', 'startCoins', 'shopDiscount', 'restBoost'] as const;
+export const PERKS = [
+  'extraChoice',
+  'startCard',
+  'startCoins',
+  'shopDiscount',
+  'restBoost',
+  'actHeal',
+  'scout',
+  'startSkill',
+  'startWeapon',
+  'interest',
+  'startKkut',
+] as const;
 
 /**
  * 판 진행 층이 읽는 규칙 깃발 (RunMods.flags). 변덕이 켠다.
@@ -92,6 +129,12 @@ export const PERKS = ['extraChoice', 'startCard', 'startCoins', 'shopDiscount', 
  *  noRestHeal    쉼터에서 체력을 채울 수 없다 (단련만)
  *  costlyShop    장터 값이 1.5배
  *  extraHunt     경마다 사냥 길목이 하나 더
+ *  allSilence    싸움 길목의 목표가 늘 울음 끊기
+ *  doubleBoss    경의 우두머리 둘이 한 싸움터에서 잇달아 (사이에 회복 · 보상 없음, 보상은 끝에 한 번. 끝 우두머리는 따로)
+ *  blindCards    고르기 · 보상의 패가 피 → 띠, 띠 → 열끗으로 오르고 뒷면(기운 색 · 급)만 보인다 (Offer.blind. 장은 그대로)
+ *  quickNight    싸움 동안 게임 고리가 화면 한 장에 1.5틱 (QUICK_NIGHT_PACE. 게임 고리가 읽는다)
+ *  shortActs     우두머리 앞 열이 7 → 4
+ *  noShops       지도의 장 길목이 쉼터가 된다 (엽전 줍기 → 낟알은 싸움 엔진)
  * 싸움 엔진이 읽는 깃발 (CombatSpec.mods 로 싸움터에 든다. src/sim/mods.ts 의 COMBAT_FLAGS)
  *  crowStubborn  맞은 울음닭의 울음이 덜 깎인다 (1.5 → 0.75)
  *  bossEscort    우두머리 싸움에 15초부터 30초마다 대장 있는 무리 (어미 빼고)
@@ -127,6 +170,11 @@ export const RUN_FLAGS = [
   'skillEcho',
   'noShops',
   'heavyPurse',
+  'allSilence',
+  'doubleBoss',
+  'blindCards',
+  'quickNight',
+  'shortActs',
 ] as const;
 
 export interface RunHooks {
@@ -233,6 +281,8 @@ export interface RunView {
   storyId: string | null;
   waitingOn: number[];
   bossKills: string[];
+  /** 망루(특전 scout) 단계: 1 지도에 우두머리 · 2 사냥의 정예와 사건 이름까지 (이 기기 밤손님 가운데 가장 높은 것) */
+  scout: number;
 }
 
 function perkRank(perks: readonly string[], name: string): number {
@@ -250,6 +300,17 @@ function perkRank(perks: readonly string[], name: string): number {
 /** 쉼터에서 쉬면 채우는 몫 (최대 체력 대비) */
 function restShare(p: SimPlayer): number {
   return perkRank(p.perks, 'restBoost') > 0 ? REST_HEAL_BOOSTED : REST_HEAL;
+}
+
+/** 우두머리를 넘긴 뒤 채우는 몫 (최대 체력 대비). 약탕기(actHeal:n)가 단계마다 0.15 를 더한다 */
+function bossHealShare(p: SimPlayer): number {
+  return BOSS_HEAL + ACT_HEAL_STEP * perkRank(p.perks, 'actHeal');
+}
+
+/** 곗돈(interest:n): 장에 들 때 붙는 엽전 */
+export function interestOn(coins: number, rank: number): number {
+  if (!(rank > 0) || !(coins > 0)) return 0;
+  return Math.min(Math.floor(coins * INTEREST_RATE * rank), INTEREST_CAP * rank);
 }
 
 /** 깊이와 변덕을 반영한 판의 수치 */
@@ -323,8 +384,12 @@ export class Run implements RunState {
   private fights = 0;
   private combatFrom: 'fight' | 'hunt' | 'boss' = 'fight';
   private combatBoss: string | null = null;
+  /** 이 우두머리 싸움에 선 우두머리들 (선 차례. 우두머리 둘이면 둘째가 서는 대로 붙는다) */
+  private combatBosses: string[] = [];
+  /** 지금 싸움터의 우두머리 개체 번호 (world.combat.bossId). 바뀌면 둘째가 선 것이다 */
+  private bossEntity = -1;
   private hurtAtStart = 0;
-  private pendingFight: { elite: boolean } | null = null;
+  private pendingFight: { elite: boolean; enemy?: string } | null = null;
 
   private readonly seenEvents = new Set<string>();
   private readonly storyShown = new Set<string>();
@@ -413,11 +478,27 @@ export class Run implements RunState {
         run.gainCard(p, rng.pick(pool).id);
       }
       p.coins += 25 * perkRank(p.perks, 'startCoins');
+      run.startUps(p);
     }
     run.bump('max:level', 1);
-    run.showStories(['intro', ...run.localChars().map((id) => `char:${id}`)], () => run.enterAct(1));
+    run.showStories(['intro', ...run.localChars().map((id) => `char:${id}`)], () => run.enterAct(1, true));
     run.live = true;
     return run;
+  }
+
+  /** 글방(startSkill:n) · 대장간(startWeapon): 시작 재주 · 연장을 올려 둔다 */
+  private startUps(p: SimPlayer): void {
+    if (perkRank(p.perks, 'startWeapon') > 0 && p.weapon.level < 2) upgradeWeapon(p);
+    const steps = perkRank(p.perks, 'startSkill');
+    const start = Characters.find(p.charId)?.startSkill;
+    if (steps > 0 && start !== undefined) {
+      for (let i = 0; i < steps; i++) {
+        const k = p.skills.find((s) => s.defId === start);
+        if (k === undefined || k.level >= MAX_LEVEL || !upgradeSkill(p, start)) break;
+      }
+    }
+    syncStats(p);
+    p.hp = p.maxHp;
   }
 
   /**
@@ -484,6 +565,16 @@ export class Run implements RunState {
     return this.counters[key] ?? 0;
   }
 
+  /**
+   * 망루(특전 scout) 단계. 이 기기 밤손님 가운데 가장 높은 것.
+   * 1 이상이면 지도의 우두머리 길목에 그 우두머리를, 2 이상이면 사냥 길목의 eliteId · 사건 길목의 eventId 이름을 보인다.
+   */
+  get scout(): number {
+    let best = 0;
+    for (const p of this.world.players) if (p.local) best = Math.max(best, perkRank(p.perks, 'scout'));
+    return best;
+  }
+
   /** 판의 겉모습을 평범한 값으로 뜬다 (손님 기기에 보내거나 화면이 읽는다) */
   view(): RunView {
     return deep({
@@ -501,6 +592,7 @@ export class Run implements RunState {
       storyId: this.storyId,
       waitingOn: this.waiting,
       bossKills: this.bossKills,
+      scout: this.scout,
     });
   }
 
@@ -511,8 +603,11 @@ export class Run implements RunState {
     if (this._phase !== 'combat') return;
     this.world.step(inputs);
     this.time += DT;
+    if (this.combatFrom === 'boss') this.watchBoss();
     if (this.flagWiped) {
-      this.finish(false, this.killedBy);
+      // 숨은 우두머리에게 져도 판은 이긴 판이다: 끝 우두머리는 이미 넘었다
+      if (this.combatBoss === HIDDEN_BOSS) this.finish(true, HIDDEN_BOSS);
+      else this.finish(false, this.killedBy);
       return;
     }
     this.gainLevels();
@@ -533,17 +628,20 @@ export class Run implements RunState {
   private openLevelUp(): void {
     this.world.paused = true;
     this.pendingLevels--;
+    const blind = this.mods.flags.blindCards === true;
     this.openOffers(
       'levelup',
-      (seat, p) => [
-        {
+      (seat, p) => {
+        const offer: Offer = {
           kind: 'levelup',
-          options: levelUpOptions(p, this.offerCtx(seat), this.choiceCount(p)),
+          options: levelUpOptions(p, this.offerCtx(seat, blind), this.choiceCount(p)),
           rerolls: this.rerollsLeft(seat, p),
           banishes: this.banishesLeft(seat, p),
           pending: this.pendingLevels,
-        },
-      ],
+        };
+        if (blind) offer.blind = true;
+        return [offer];
+      },
       () => {
         if (this.pendingLevels > 0) {
           this.openLevelUp();
@@ -556,7 +654,19 @@ export class Run implements RunState {
     );
   }
 
-  private startCombat(kind: CombatSpec['kind'], objective: ObjectiveKind, bossId?: string, eliteId?: string): void {
+  /** 우두머리 둘: 싸움터에 새 우두머리가 서면 기록하고 쪽지(bossIntro)를 띄운다 */
+  private watchBoss(): void {
+    const id = this.world.combat.bossId;
+    if (id < 0 || id === this.bossEntity) return;
+    this.bossEntity = id;
+    const def = this.world.enemyById.get(id)?.boss?.defId;
+    if (def === undefined || !Bosses.has(def)) return;
+    this.combatBosses.push(def);
+    this.combatBoss = def;
+    if (this.live) this.hooks.bossIntro(def);
+  }
+
+  private startCombat(kind: CombatSpec['kind'], objective: ObjectiveKind, bossId?: string, eliteId?: string, bossNext?: string): void {
     const node = this.node;
     const spec = combatSpec({
       seed: this.config.seed,
@@ -568,6 +678,7 @@ export class Run implements RunState {
       kind,
       objective,
       bossId,
+      bossNext,
       eliteId,
       mods: this.mods,
       players: this.world.players.length,
@@ -578,8 +689,10 @@ export class Run implements RunState {
     this.killedBy = null;
     this.combatFrom = kind;
     this.combatBoss = kind === 'boss' ? (bossId ?? null) : null;
+    this.combatBosses = this.combatBoss !== null ? [this.combatBoss] : [];
     this.hurtAtStart = this.damageTaken();
     this.world.beginCombat(spec);
+    this.bossEntity = this.world.combat.bossId;
     this.setPhase('combat');
     if (this.combatBoss !== null && this.live) this.hooks.bossIntro(this.combatBoss);
   }
@@ -589,7 +702,7 @@ export class Run implements RunState {
     this.flagCleared = false;
     const from = this.combatFrom;
     const node = this.node;
-    const bossId = this.combatBoss;
+    const bosses = from === 'boss' ? this.combatBosses.slice() : [];
     // 쓰러져 있던 손님은 싸움이 끝나면 일어난다
     for (const p of this.world.players) {
       if (p.local && (p.downed || p.hp <= 0)) {
@@ -600,42 +713,96 @@ export class Run implements RunState {
       }
     }
     let eggs = 0;
-    if (from === 'boss' && bossId !== null) {
-      this.bossKills.push(bossId);
-      if (this.bossSeen.indexOf(bossId) < 0) this.bossSeen.push(bossId);
-      this.bump(`boss:${bossId}`, 1);
-      this.bump('bossKills', 1);
-      if (this.damageTaken() <= this.hurtAtStart) {
-        this.noHitBosses++;
-        this.bump('max:noHitBoss', this.noHitBosses);
+    let quiet = false;
+    if (bosses.length > 0) {
+      const noHit = this.damageTaken() <= this.hurtAtStart;
+      for (const bossId of bosses) {
+        this.bossKills.push(bossId);
+        if (this.bossSeen.indexOf(bossId) < 0) this.bossSeen.push(bossId);
+        this.bump(`boss:${bossId}`, 1);
+        this.bump('bossKills', 1);
+        if (noHit) {
+          this.noHitBosses++;
+          this.bump('max:noHitBoss', this.noHitBosses);
+        }
       }
-      // 경의 우두머리(일곱 열 바로 뒤)만 황금알을 센다
-      if (node !== null && node.col === MAP_COLS) {
+      // 경의 우두머리(지도에서 맨 앞에 선 우두머리 길목)만 황금알을 센다
+      if (node !== null && node.col === actBossCol(this.map)) {
         this.actBossKills++;
         if (this.config.depth >= 1) eggs = 1;
       }
+      // 끝 우두머리가 울음을 한 번도 다 울지 못한 채 쓰러졌다 (world.bossCrowsDone 은 다음 싸움을 열 때까지 남는다)
+      if (bosses[0] === FINAL_BOSS && this.world.bossCrowsDone === 0) {
+        quiet = true;
+        this.bump('quietCheotdak', 1);
+      }
+    }
+    const stories = bosses.map((id) => `boss:${id}`);
+    // 숨은 우두머리: 끝 우두머리 뒤에 길목 하나로 이어 붙고, 이야기꾼의 두 줄 뒤에 곧바로 싸움이 선다
+    if (quiet && node !== null && this.hiddenOpen(node)) {
+      const hidden = this.appendHidden(node);
+      this.showStories(stories, () => this.enterHidden(hidden), [OMEN_STORY]);
+      return;
     }
     const after = (): void => {
-      this.showStories(bossId !== null ? [`boss:${bossId}`] : [], () => this.leaveNode());
+      this.showStories(stories, () => this.leaveNode());
     };
     // 판의 마지막 싸움 뒤에는 고를 것이 없다
     if (node !== null && this.endsRun(node)) {
       after();
       return;
     }
+    const blind = this.mods.flags.blindCards === true;
     this.openOffers(
       'offer',
       (seat, p) => {
         const coins = this.payCoins(p, rewardCoins(from, this.act));
-        const first: Offer = { kind: 'reward', options: rewardOptions(p, this.offerCtx(seat), from), coins, from, skipCoins: this.coinsFor(p, skipCoins(this.act)) };
+        const options = rewardOptions(p, this.offerCtx(seat, blind), from);
+        const first: Offer = { kind: 'reward', options, coins, from, skipCoins: this.coinsFor(p, skipCoins(this.act)) };
+        if (blind) first.blind = true;
         if (from === 'boss') {
-          first.heal = Math.round(healOutside(p, p.maxHp * BOSS_HEAL, this.mods));
+          first.heal = Math.round(healOutside(p, p.maxHp * bossHealShare(p), this.mods));
           if (eggs > 0) first.eggs = eggs;
         }
         return [first];
       },
       after,
     );
+  }
+
+  /** 숨은 우두머리를 이 길목 뒤에 이어 붙일 수 있는가: 판의 끝 길목이고, 풀려 있고, 아직 붙지 않았다 */
+  private hiddenOpen(node: MapNode): boolean {
+    if (this.config.mode === 'endless' || node.next.length > 0) return false;
+    if (!Bosses.has(HIDDEN_BOSS) || !this.unlocked.has(HIDDEN_BOSS)) return false;
+    return !this.map.nodes.some((n) => n.bossId === HIDDEN_BOSS);
+  }
+
+  private appendHidden(node: MapNode): MapNode {
+    const hidden: MapNode = {
+      id: this.map.nodes.length,
+      kind: 'boss',
+      col: node.col + 1,
+      row: node.row,
+      next: [],
+      objective: 'boss',
+      bossId: HIDDEN_BOSS,
+      visited: false,
+    };
+    this.map.nodes.push(hidden);
+    node.next.push(hidden.id);
+    return hidden;
+  }
+
+  /** 끝 우두머리 길목을 지나(보상 · 지도 없이) 숨은 우두머리 길목으로 곧장 들어선다 */
+  private enterHidden(hidden: MapNode): void {
+    this.passNode();
+    // 경은 끝 우두머리가 쓰러질 때 이미 넘었다 (숨은 우두머리 길목을 떠날 때 다시 세지 않는다)
+    this.actsCleared++;
+    this.betweenNodes();
+    this.map.at = hidden.id;
+    hidden.visited = true;
+    this.pendingFight = null;
+    this.startCombat('boss', 'boss', HIDDEN_BOSS);
   }
 
   // ── 지도 ──────────────────────────────────────────────────────────────────
@@ -653,14 +820,16 @@ export class Run implements RunState {
         this.startCombat('fight', node.objective ?? 'purge');
         break;
       case 'hunt': {
-        const elite = this.pickElite(node);
+        const elite = node.eliteId !== undefined && Enemies.has(node.eliteId) ? node.eliteId : this.pickElite(node);
         if (elite === null) this.startCombat('fight', 'purge');
         else this.startCombat('hunt', 'hunt', undefined, elite);
         break;
       }
-      case 'boss':
-        this.startCombat('boss', 'boss', node.bossId ?? this.pickBosses(this.act)[0]);
+      case 'boss': {
+        const next = node.bossNext !== undefined && Bosses.has(node.bossNext) ? node.bossNext : undefined;
+        this.startCombat('boss', 'boss', node.bossId ?? this.pickBosses(this.act)[0], undefined, next);
         break;
+      }
       case 'event':
         this.openEvent(node);
         break;
@@ -683,7 +852,9 @@ export class Run implements RunState {
   }
 
   private openEvent(node: MapNode): void {
-    const def = pickEvent(new Rng(`${this.config.seed}/event/${this.act}/${node.id}`), this.act, this.seenEvents);
+    // 지도를 지을 때 미리 정해 둔 사건이 있으면 그것 (이미 나온 것이면 들어선 이때 다시 고른다)
+    const fixed = node.eventId !== undefined && !this.seenEvents.has(node.eventId) ? Events.find(node.eventId) : undefined;
+    const def = fixed ?? pickEvent(new Rng(`${this.config.seed}/event/${this.act}/${node.id}`), this.act, this.seenEvents);
     if (def === null) {
       // 꺼낼 사건이 떨어졌다: 보따리로 갈음한다
       this.openChest();
@@ -694,7 +865,7 @@ export class Run implements RunState {
     const first = this.seats.find((s) => this.playerOf(s).local);
     this.openOffers(
       'offer',
-      (seat) => (seat === first ? [{ kind: 'event', eventId: def.id, resolved: null, after: null }] : []),
+      (seat, p) => (seat === first ? [{ kind: 'event', eventId: def.id, open: this.choicesOpen(def.id, p), resolved: null, after: null }] : []),
       () => {
         const fight = this.pendingFight;
         this.pendingFight = null;
@@ -702,7 +873,9 @@ export class Run implements RunState {
           this.leaveNode();
           return;
         }
-        const elite = fight.elite ? this.pickElite(node) : null;
+        // 사건이 집어 부른 닭이 있으면 그 닭을, 아니면 정예면 그 경의 정예 하나를 사냥한다
+        const named = fight.enemy !== undefined && Enemies.has(fight.enemy) ? fight.enemy : null;
+        const elite = named ?? (fight.elite ? this.pickElite(node) : null);
         if (elite !== null) this.startCombat('hunt', 'hunt', undefined, elite);
         else this.startCombat('fight', 'purge');
       },
@@ -711,14 +884,19 @@ export class Run implements RunState {
     );
   }
 
+  /** 사건의 말마다 지금 고를 수 있는가 (엽전 · 쥔 패) */
+  private choicesOpen(eventId: string, p: SimPlayer): boolean[] {
+    const def = Events.find(eventId);
+    return def === undefined ? [] : def.choices.map((c) => choiceOpen(c, p.coins, p.cards.length));
+  }
+
   /** 길목을 떠난다: 지나온 수를 세고, 경의 끝이면 다음 경으로(또는 판을 끝낸다) */
   private leaveNode(): void {
     const node = this.node;
-    this.depth++;
-    this.nodeFeathers += nodeFeathers(this.act);
-    if (this.config.mode === 'endless') this.bump('max:endless', this.depth);
+    this.passNode();
     if (node !== null && node.next.length === 0) {
-      this.actsCleared++;
+      // 숨은 우두머리 길목은 끝 우두머리가 쓰러질 때 이미 경을 넘은 셈이다
+      if (node.bossId !== HIDDEN_BOSS) this.actsCleared++;
       if (this.endsRun(node)) {
         this.finish(true, null);
         return;
@@ -729,26 +907,68 @@ export class Run implements RunState {
     this.enterMap();
   }
 
+  /** 길목 하나를 지나온 셈을 한다 */
+  private passNode(): void {
+    this.depth++;
+    this.nodeFeathers += nodeFeathers(this.act);
+    if (this.config.mode === 'endless') this.bump('max:endless', this.depth);
+  }
+
   private endsRun(node: MapNode): boolean {
     return this.config.mode !== 'endless' && this.act >= LAST_ACT && node.next.length === 0;
   }
 
-  private enterAct(act: number): void {
+  /** opening: 판의 첫 경이면 이야기 뒤, 지도 앞에 판을 여는 고르기(특전 startKkut)를 연다 */
+  private enterAct(act: number, opening = false): void {
     this.act = act;
     this.bump('max:act', act);
     this.biomeId = this.pickBiome(act);
     const biome = Biomes.get(this.biomeId);
+    const flags = this.mods.flags;
     this.map = generateMap(new Rng(`${this.config.seed}/map/${act}`), {
       act,
       events: eventPool(act, this.seenEvents).length,
       hunts: biome.elites.some((id) => Enemies.has(id)),
       bosses: this.pickBosses(act),
-      extraHunt: this.mods.flags.extraHunt === true,
+      extraHunt: flags.extraHunt === true,
+      cols: flags.shortActs === true ? SHORT_MAP_COLS : MAP_COLS,
+      noShops: flags.noShops === true,
+      allSilence: flags.allSilence === true,
     });
-    this.showStories([`act:${act}`], () => this.enterMap());
+    this.foresee(act);
+    this.showStories([`act:${act}`], () => (opening ? this.openOpening(() => this.enterMap()) : this.enterMap()));
   }
 
-  private enterMap(): void {
+  /**
+   * 지도를 지은 뒤 씨앗으로 미리 정해 두는 것: 사냥 길목의 정예, 사건 길목의 사건, 우두머리 둘의 둘째.
+   * 망루(scout)가 있으면 화면이 이것을 보인다. 지도의 난수와 따로 흘러 지도 모양은 그대로다.
+   */
+  private foresee(act: number): void {
+    const elites = Biomes.get(this.biomeId).elites.filter((id) => Enemies.has(id));
+    const taken = new Set(this.seenEvents);
+    for (const n of this.map.nodes) {
+      if (n.kind === 'hunt' && elites.length > 0) {
+        n.eliteId = new Rng(`${this.config.seed}/elite/${act}/${n.id}`).pick(elites);
+      } else if (n.kind === 'event') {
+        const def = pickEvent(new Rng(`${this.config.seed}/event/${act}/${n.id}`), act, taken);
+        if (def !== null) {
+          n.eventId = def.id;
+          taken.add(def.id);
+        }
+      }
+    }
+    if (this.mods.flags.doubleBoss === true) {
+      const col = actBossCol(this.map);
+      const first = this.map.nodes.find((n) => n.kind === 'boss' && n.col === col);
+      if (first !== undefined && first.bossId !== undefined) {
+        const second = this.pickPartner(act, first.bossId);
+        if (second !== null) first.bossNext = second;
+      }
+    }
+  }
+
+  /** 길목과 길목 사이: 싸움터를 비우고, 이 기기 밤손님의 구성을 정해진 차례로 다시 세운다 */
+  private betweenNodes(): void {
     this.world.paused = false;
     this.world.endCombat();
     for (const seat of this.seats) {
@@ -756,8 +976,26 @@ export class Run implements RunState {
       const p = this.playerOf(seat);
       if (p.local) this.settle(seat, p, p);
     }
+  }
+
+  private enterMap(): void {
+    this.betweenNodes();
     this.setPhase('map');
     if (this.live) this.hooks.saved();
+  }
+
+  /** 판을 여는 고르기 (반닫이 startKkut: 풀린 열끗 셋 가운데 하나. 넘길 수 있다). 고를 것이 없으면 곧장 then */
+  private openOpening(then: () => void): void {
+    this.openOffers(
+      'offer',
+      (seat, p) => {
+        if (perkRank(p.perks, 'startKkut') <= 0) return [];
+        const options = kkutOptions(p, this.offerCtx(seat));
+        return options.length > 0 ? [{ kind: 'reward', options, coins: 0, from: 'chest', opening: true }] : [];
+      },
+      then,
+      false,
+    );
   }
 
   /** 그 경의 무대. 그 경의 것이 없으면 가장 가까운 경의 것을 빌린다 (콘텐츠가 덜 찬 동안에도 판이 돈다) */
@@ -771,8 +1009,8 @@ export class Run implements RunState {
     return new Rng(`${this.config.seed}/biome/${act}`).pick(pool).id;
   }
 
-  /** 그 경의 우두머리 열. 같은 판에서 이미 만난 우두머리는 되도록 피한다 */
-  private pickBosses(act: number): string[] {
+  /** 그 경에서 고를 수 있는 우두머리 (끝 우두머리 · 숨은 우두머리 빼고, 풀린 것) */
+  private bossPool(act: number): string[] {
     const biome = Biomes.get(this.biomeId);
     const a = baseAct(act);
     const usable = (id: string): boolean => {
@@ -782,16 +1020,30 @@ export class Run implements RunState {
     let pool = biome.bosses.filter(usable);
     if (pool.length === 0) pool = Bosses.all().filter((b) => b.act === a && usable(b.id)).map((b) => b.id);
     if (pool.length === 0) pool = Bosses.ids().filter(usable);
+    return pool;
+  }
+
+  /**
+   * 그 경의 우두머리 열. 같은 판에서 이미 만난 우두머리는 되도록 피한다.
+   * 마지막 경은 끝 우두머리가 뒤따른다. 숨은 우두머리(act 0)는 지도에 미리 서지 않는다 — 끝 우두머리 싸움 뒤에 이어 붙는다.
+   */
+  private pickBosses(act: number): string[] {
+    let pool = this.bossPool(act);
     const fresh = pool.filter((id) => this.bossSeen.indexOf(id) < 0);
     if (fresh.length > 0) pool = fresh;
     const out: string[] = [];
     if (pool.length > 0) out.push(new Rng(`${this.config.seed}/boss/${act}`).pick(pool));
-    if (act === LAST_ACT && this.config.mode !== 'endless') {
-      if (Bosses.has(FINAL_BOSS)) out.push(FINAL_BOSS);
-      // 어느 경에도 속하지 않는 숨은 우두머리: 풀린 목록에 올라 있을 때만 끝 우두머리 뒤에 나온다
-      for (const b of Bosses.all()) if (b.act === 0 && b.id !== FINAL_BOSS && this.unlocked.has(b.id)) out.push(b.id);
-    }
+    if (act === LAST_ACT && this.config.mode !== 'endless' && Bosses.has(FINAL_BOSS)) out.push(FINAL_BOSS);
     return out;
+  }
+
+  /** 우두머리 둘(doubleBoss): 경의 우두머리 first 와 함께 설 다른 우두머리. 그 경에 다른 것이 없으면 null */
+  private pickPartner(act: number, first: string): string | null {
+    let pool = this.bossPool(act).filter((id) => id !== first);
+    if (pool.length === 0) return null;
+    const fresh = pool.filter((id) => this.bossSeen.indexOf(id) < 0);
+    if (fresh.length > 0) pool = fresh;
+    return new Rng(`${this.config.seed}/boss2/${act}`).pick(pool);
   }
 
   private pickElite(node: MapNode): string | null {
@@ -823,7 +1075,7 @@ export class Run implements RunState {
     if (offer.kind === 'levelup') {
       if (this.rerollsLeft(seat, p) <= 0) return false;
       seat.rerollsUsed++;
-      offer.options = levelUpOptions(p, this.offerCtx(seat), offer.options.length);
+      offer.options = levelUpOptions(p, this.offerCtx(seat, offer.blind === true), offer.options.length);
       offer.rerolls = this.rerollsLeft(seat, p);
       this.refresh();
       return true;
@@ -851,7 +1103,7 @@ export class Run implements RunState {
     seat.banishesUsed++;
     seat.banished.push(`${opt.kind}:${opt.id}`);
     const others = offer.options.filter((_, i) => i !== index);
-    offer.options[index] = replacementOption(p, this.offerCtx(seat), others);
+    offer.options[index] = replacementOption(p, this.offerCtx(seat, offer.blind === true), others);
     offer.banishes = this.banishesLeft(seat, p);
     this.refresh();
     return true;
@@ -914,9 +1166,7 @@ export class Run implements RunState {
     const offer = seat?.queue[0];
     if (!seat || !offer) return false;
     if (offer.kind === 'event' && offer.resolved === null) {
-      const def = Events.find(offer.eventId);
-      const coins = this.playerOf(seat).coins;
-      if (def !== undefined && def.choices.some((c) => (c.cost ?? 0) <= coins)) return false;
+      if (this.choicesOpen(offer.eventId, this.playerOf(seat)).some((ok) => ok)) return false;
       this.closeOffer(seat);
       return true;
     }
@@ -936,12 +1186,12 @@ export class Run implements RunState {
     const choice = def?.choices[index];
     if (def === undefined || choice === undefined) return false;
     const chooser = this.playerOf(seat);
-    const cost = choice.cost ?? 0;
-    if (chooser.coins < cost) return false;
-    chooser.coins -= cost;
+    if (!choiceOpen(choice, chooser.coins, chooser.cards.length)) return false;
+    chooser.coins -= choice.cost ?? 0;
     const node = this.node;
     const rng = new Rng(`${this.config.seed}/outcome/${this.act}/${node ? node.id : 0}/${index}`);
-    const plain = rollOutcomes(choice.outcome, rng);
+    const said: LText[] = [];
+    const plain = rollOutcomes(choice.outcome, rng, [], said);
     const gains: RunGain[] = [];
     for (const o of plain) {
       // 무리 전체의 일은 한 번만
@@ -952,8 +1202,9 @@ export class Run implements RunState {
         this.bump(`lore:${o.id}`, 1);
         gains.push({ type: 'lore', id: o.id });
       } else if (o.type === 'fight') {
-        this.pendingFight = { elite: o.elite === true };
-        gains.push({ type: 'fight', elite: o.elite === true });
+        const named = o.enemy !== undefined && Enemies.has(o.enemy);
+        this.pendingFight = named ? { elite: o.elite === true, enemy: o.enemy } : { elite: o.elite === true };
+        gains.push({ type: 'fight', elite: o.elite === true || named });
       } else {
         for (const s of this.seats) {
           const p = this.playerOf(s);
@@ -964,7 +1215,8 @@ export class Run implements RunState {
       }
     }
     offer.resolved = index;
-    offer.after = choice.after ?? null;
+    // 걸린 쪽의 한 줄(chance 의 winAfter · loseAfter)이 있으면 그것이, 없으면 그 말의 after 가 남는다
+    offer.after = said.length > 0 ? said[said.length - 1] : (choice.after ?? null);
     offer.gains = gains;
     this.bump('events', 1);
     this.refresh();
@@ -1075,8 +1327,11 @@ export class Run implements RunState {
     if (then !== null) then();
   }
 
-  private offerCtx(seat: Seat): OfferCtx {
-    return { rng: this.stream(`offer:${seat.slot}`), unlocked: this.unlocked, banished: new Set(seat.banished), act: this.act, mods: this.mods };
+  /** blind: 엎어 둔 패(blindCards)로 짓는다 — 단계 올림 · 보상 · 보따리만 (장은 그대로) */
+  private offerCtx(seat: Seat, blind = false): OfferCtx {
+    const ctx: OfferCtx = { rng: this.stream(`offer:${seat.slot}`), unlocked: this.unlocked, banished: new Set(seat.banished), act: this.act, mods: this.mods };
+    if (blind) ctx.blind = true;
+    return ctx;
   }
 
   private choiceCount(p: SimPlayer): number {
@@ -1098,10 +1353,18 @@ export class Run implements RunState {
   }
 
   private shopOffer(seat: Seat, p: SimPlayer): Offer {
+    // 곗돈(interest:n): 장에 들어서며 가진 엽전에 이자가 붙는다
+    const interest = interestOn(p.coins, perkRank(p.perks, 'interest'));
+    if (interest > 0) {
+      p.coins += interest;
+      this.bump('coins', interest);
+    }
     const ctx = this.offerCtx(seat);
     const terms = this.shopTerms(p);
     const items: ShopItem[] = [...shopGoods(p, ctx, terms), ...shopServices(ctx, terms)];
-    return { kind: 'shop', items, rerollPrice: price(REROLL_PRICE, this.act, terms.discount, terms.costly) };
+    const offer: Offer = { kind: 'shop', items, rerollPrice: price(REROLL_PRICE, this.act, terms.discount, terms.costly) };
+    if (interest > 0) offer.gains = [{ type: 'coins', n: interest }];
+    return offer;
   }
 
   private restOffer(p: SimPlayer): Offer {
@@ -1114,7 +1377,16 @@ export class Run implements RunState {
   }
 
   private chestOffer(seat: Seat, p: SimPlayer): Offer {
-    return { kind: 'reward', options: rewardOptions(p, this.offerCtx(seat), 'chest'), coins: 0, from: 'chest', skipCoins: this.coinsFor(p, skipCoins(this.act)) };
+    const blind = this.mods.flags.blindCards === true;
+    const offer: Offer = {
+      kind: 'reward',
+      options: rewardOptions(p, this.offerCtx(seat, blind), 'chest'),
+      coins: 0,
+      from: 'chest',
+      skipCoins: this.coinsFor(p, skipCoins(this.act)),
+    };
+    if (blind) offer.blind = true;
+    return offer;
   }
 
   /** 고른 것을 들인다. 통계도 여기서 센다 */
@@ -1234,14 +1506,18 @@ export class Run implements RunState {
 
   // ── 이야기 ────────────────────────────────────────────────────────────────
 
-  /** 때에 맞는 이야기 토막이 있으면 보여 주고, 다 읽으면 then 으로 간다. 이야기는 혼자일 때만 나온다 */
-  private showStories(whens: readonly string[], then: () => void): void {
+  /**
+   * 때에 맞는 이야기 토막이 있으면 보여 주고, 다 읽으면 then 으로 간다. 이야기는 혼자일 때만 나온다.
+   * omens 는 이야기꾼의 줄(OMEN_LINES 의 id)로, 본 적이 있어도 늘 토막들 뒤에 나온다.
+   */
+  private showStories(whens: readonly string[], then: () => void, omens: readonly string[] = []): void {
     if (this.solo) {
       const seen = (id: string): boolean => this.storyShown.has(id) || this.stories.indexOf(id) >= 0 || this.hooks.seenStory(id);
       for (const when of whens) {
         const id = storyDue(when, seen);
         if (id !== null) this.stories.push(id);
       }
+      this.stories.push(...omens);
     }
     if (this.stories.length === 0) {
       then();
@@ -1254,6 +1530,8 @@ export class Run implements RunState {
   // ── 세계에서 오는 일 ──────────────────────────────────────────────────────
 
   private onKill(ev: KillEvent): void {
+    // 깨진 알(ev.egg)은 닭을 잡은 것이 아니다: defId 는 그 알에서 나올 병아리의 id 다
+    if (ev.egg === true) return;
     this.kills++;
     if (ev.boss) return;
     this.bump(`kill:${ev.defId}`, 1);
@@ -1295,11 +1573,16 @@ export class Run implements RunState {
     c['max:act'] = this.act;
     c['max:level'] = this.level;
     if (config.mode === 'endless') c['max:endless'] = this.depth;
+    // 이 판에서 연 각성 · 비기의 수
+    if ((this.counters.awakens ?? 0) > 0) c['max:awakensRun'] = this.counters.awakens;
     if (won) {
       c[`win:${lp.charId}`] = 1;
       c[`weapon:${lp.weapon.defId}`] = 1;
       c['max:depthWon'] = config.depth;
       if (config.mode === 'daily') c.daily = 1;
+      const whims = this.whimCount();
+      if (whims > 0) c['max:whimsWon'] = whims;
+      if (config.players.length >= 2) c.coopWins = 1;
     }
     this.result = {
       won,
@@ -1325,6 +1608,13 @@ export class Run implements RunState {
     };
     this.setPhase('ended');
     if (this.live) this.hooks.ended(this.result);
+  }
+
+  /** 이 판에 켠 변덕의 수 (등록된 whim 만, 겹친 것은 한 번) */
+  private whimCount(): number {
+    const ids = new Set<string>();
+    for (const id of this.config.whims) if (Mutators.find(id)?.kind === 'whim') ids.add(id);
+    return ids.size;
   }
 
   // ── 저장 ──────────────────────────────────────────────────────────────────
@@ -1534,7 +1824,7 @@ function checkSaved(saved: unknown): SavedState {
   };
   if (typeof saved !== 'object' || saved === null) return bad('비어 있다');
   const s = deep(saved) as SavedState;
-  if (s.v !== RUN_SAVE_VERSION) return bad(`판 저장 꼴이 다르다 (${String(s.v)})`);
+  if (READABLE_SAVES.indexOf(s.v) < 0) return bad(`판 저장 꼴이 다르다 (${String(s.v)})`);
   const c = s.config;
   if (typeof c !== 'object' || c === null || typeof c.seed !== 'string' || !Array.isArray(c.players) || c.players.length === 0) return bad('설정이 없다');
   if (!Array.isArray(c.metaMods) || !Array.isArray(c.perks) || !Array.isArray(c.unlocked) || !Array.isArray(c.whims)) return bad('설정이 덜 찼다');
@@ -1552,6 +1842,10 @@ function checkSaved(saved: unknown): SavedState {
     if (typeof n !== 'object' || n === null || n.id !== i || !Array.isArray(n.next)) return bad(`길목 ${i} 이 깨졌다`);
     for (const id of n.next) if (!Number.isInteger(id) || id <= i || id >= map.nodes.length) return bad(`길목 ${i} 의 길이 틀렸다`);
     if (n.kind === 'boss' && (typeof n.bossId !== 'string' || !Bosses.has(n.bossId))) return bad(`없는 우두머리 ${String(n.bossId)}`);
+    // 2 에서 붙은 미리 정한 것들: 콘텐츠가 사라졌으면 들어설 때 다시 고르게 걷는다
+    if (n.bossNext !== undefined && (typeof n.bossNext !== 'string' || !Bosses.has(n.bossNext))) delete n.bossNext;
+    if (n.eliteId !== undefined && (typeof n.eliteId !== 'string' || !Enemies.has(n.eliteId))) delete n.eliteId;
+    if (n.eventId !== undefined && (typeof n.eventId !== 'string' || !Events.has(n.eventId))) delete n.eventId;
   }
   if (!Array.isArray(s.seats) || typeof s.streams !== 'object' || s.streams === null) return bad('자리가 없다');
   for (const seat of s.seats) {

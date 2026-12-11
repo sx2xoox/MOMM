@@ -26,7 +26,7 @@ import type { Meta } from '@/meta';
 import type { SavedRun } from '@/meta/types';
 import type { ChickenLook } from '@/render/look';
 import { Biomes, Bosses, Enemies, Events, Stories } from '@/sim/registry';
-import { pilotStep, Run, RUN_SAVE_VERSION, storyDue, type RunHooks } from '@/sim/run';
+import { OMEN_LINES, pilotStep, Run, RUN_SAVE_VERSION, storyDue, type RunHooks } from '@/sim/run';
 import type { BiomeDef, FxEvent, Offer, Player, RunPhase, RunResult, WorldView } from '@/sim/types';
 import { aimContext, emptyAimContext, type ScreenMap } from './aim';
 import { screen, type StartOptions } from './bridge';
@@ -316,6 +316,8 @@ export class RunSession {
     const o = this.run.offer;
     if (o === null || o.kind !== 'event') return false;
     if (o.resolved !== null) return true;
+    // 판 진행 층이 말마다 고를 수 있는지(엽전 · 쥔 패)를 적어 준다
+    if (o.open !== undefined) return !o.open.some((ok) => ok);
     const coins = this.player?.coins ?? 0;
     return !eventChoices(o.eventId).some((cost) => cost <= coins);
   }
@@ -507,7 +509,9 @@ export class RunSession {
     if (p === 'story') {
       const id = run.storyId;
       const def = id !== null ? Stories.find(id) : undefined;
-      S.story.value = id !== null ? { id, lines: def ? def.lines.slice() : [], at: 'run' } : null;
+      // 토막이 아닌 이야기꾼의 줄(어미 길목의 두 줄 따위)은 판 진행 층이 OMEN_LINES 로 준다
+      const lines = def ? def.lines.slice() : id !== null ? (OMEN_LINES[id]?.slice() ?? []) : [];
+      S.story.value = id !== null ? { id, lines, at: 'run' } : null;
     } else if (S.story.peek()?.at === 'run') {
       S.story.value = null;
     }
@@ -558,6 +562,7 @@ export class RunSession {
       mode: run.config.mode,
       depth: run.config.depth,
       steps: run.depth,
+      scout: run.scout,
     };
   }
 

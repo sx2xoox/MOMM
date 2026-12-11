@@ -1,109 +1,209 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
-import type { BossCtx, Script } from '@/sim/types';
-import { EGG_BLAST } from '../projectiles/eb-egg';
+import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
+import { ahead, beat, daze, first, step, stuck } from './_kit';
 
 /**
- * 새벽잡이 — 초경의 우두머리. 마당의 장닭.
- *  1단계: 깃 부채, 모이알 고리, 돌진. 무늬 하나하나를 따로 읽게 한다.
- *  2단계(체력 절반): 병아리 떼를 부르고 운다. 울음은 가장 위험한 순간이자 가장 큰 틈이다 —
- *  모으는 동안 체력의 5%를 깎으면 끊기고, 끊기면 한동안 비틀거린다.
+ * 새벽잡이 — 초경의 우두머리, 마당의 장닭 (docs/plan/bosses.md 2장). 소싸움이다.
+ *  고유 규칙 「박히는 돌진」: 돌진은 전조가 시작될 때 굳은 선을 따라간다. 벽이나 부서지지 않는 소품에 닿으면
+ *  거기 박혀 2.2초 비틀거린다(틈). 박히지 않으면 0.5초 미끄러지고 만다. 벽을 등지고 옆으로 비키는 것이 이 싸움이다.
+ *  단계 0 (체력 55% 까지): 땅 긁기 · 깃 뿌리기 · 날개치기 · 암탉 부르기.
+ *  단계 1: 볏을 털고 땅을 크게 한 번 긁은 뒤, 첫 무늬는 첫울음. 삼세번 · 발톱 찍기가 더해진다.
+ * 덧그림(rigs/bosses/saebyeokjabi)이 읽는 신호: windup 동안 0 / 0.3 / 0.6초에 긁힌 흙 줄이 하나씩 는다(셋이면 돌진) ·
+ * crow 게이지만큼 부리 위 빛줄 · stun 때 머리 위에 도는 빠진 깃 · 단계 1 의 선 볏과 붉은 끈.
+ * 그래서 틈은 전부 stun(daze)이고, 울음은 ctx.crow 로만 운다(게이지 없는 crow 몸짓에는 빛줄이 없다).
  */
 
-function* fans(ctx: BossCtx): Script {
+const SUN: LText = { ko: '해는 내가 부른다.' };
+const HOARSE: LText = { ko: '목이 잠겼다.' };
+const NOT_YET: LText = { ko: '날이 새려면 멀었다고? 두고 봐라.' };
+const FENCE: LText = { ko: '울타리가 왜 거기 있나.' };
+const ANYONE: LText = { ko: '게 아무도 없느냐.' };
+
+/** 돌진의 판정 폭. 몸(지름 88)과 같다 */
+const RUSH_WIDTH = 88;
+
+/** 산 졸개(우두머리가 아닌 산 닭)의 수 */
+function minions(ctx: BossCtx): number {
+  let n = 0;
+  for (const e of ctx.world.enemies) if (!e.dead && e.boss === null) n++;
+  return n;
+}
+
+interface Rush {
+  stuck: boolean;
+  angle: number;
+}
+
+/**
+ * 돌진 한 번. 표적 쪽 각도를 전조가 시작될 때 굳힌다. 전조 동안 0.3초마다 발 뒤로 흙을 긁어 낸다
+ * (덧그림의 긁힌 줄과 같은 박자: 0.9초 전조면 셋). 끝나면 박혔는지 본다.
+ */
+function* rush(ctx: BossCtx, windup: number, speed: number, dist: number): Generator<number, Rush, void> {
   const b = ctx.boss;
+  const x0 = b.x;
+  const y0 = b.y;
+  const angle = ctx.aim(b);
+  const back = angle + Math.PI;
+  yield* step(ctx.charge(angle, { windup, speed, dist, damage: 16, width: RUSH_WIDTH }), (t) => {
+    if (t < windup - 1e-6 && beat(t, 0.3)) ctx.fx('dust', b.x + Math.cos(back) * b.radius * 0.7, b.y + 12, { a: back, s: 0.8 });
+  });
+  return { stuck: stuck(x0, y0, b, dist), angle };
+}
+
+/** 박혔다: 흔들림 + 깃 + 틈 */
+function* jammed(ctx: BossCtx, sec: number): Script {
+  const b = ctx.boss;
+  ctx.fx('shake', b.x, b.y, { s: 0.6 });
+  ctx.fx('feathers', b.x, b.y - b.radius, { n: 8, c: P.henRust });
+  yield* daze(ctx, sec, FENCE);
+}
+
+/** 박히지 않았다: 달리던 쪽으로 0.5초 미끄러지고 만다 */
+function* slide(ctx: BossCtx, angle: number): Script {
+  const b = ctx.boss;
+  ctx.impulse(b, Math.cos(angle), Math.sin(angle), 300);
+  ctx.fx('dust', b.x, b.y + 12, { a: angle + Math.PI, s: 1.2 });
+  yield 0.5;
+}
+
+// ── 무늬 ───────────────────────────────────────────────────────────────────
+
+/** 땅 긁기: 세 번 긁고 달린다. 단계 1 은 더 빠르고(660) 박힌 틈이 짧다(2.0초) */
+function* ttanggeulgi(ctx: BossCtx): Script {
+  const late = ctx.phase >= 1;
+  const r = yield* rush(ctx, 0.9, late ? 660 : 620, 900);
+  if (r.stuck) yield* jammed(ctx, late ? 2.0 : 2.2);
+  else yield* slide(ctx, r.angle);
+}
+
+/** 깃 뿌리기: 날개를 들었다가(0.5초) 깃 부채를 두 번. 둘째 부채는 반 칸 어긋난다 */
+function* gitppurigi(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  const late = ctx.phase >= 1;
   ctx.setAnim(b, 'windup');
-  yield 0.55;
-  yield* ctx.patternAndWait({ shape: 'aimed', proj: 'eb.feather', count: 5, spread: 0.72, speed: 250, damage: 9, repeat: 3, interval: 0.42 });
+  yield 0.5;
+  yield* ctx.patternAndWait({
+    shape: 'fan',
+    proj: 'eb.feather',
+    angle: ctx.aim(b),
+    count: late ? 7 : 5,
+    spread: late ? 1.2 : 0.9,
+    speed: 250,
+    damage: 8,
+    repeat: late ? 3 : 2,
+    interval: 0.45,
+    rotate: 0.11,
+  });
+  ctx.setAnim(b, 'idle');
+  yield 0.4;
+}
+
+/** 날개치기: 붙어서 쏘는 밤손님을 앞쪽 부채꼴로 떼어 낸다. 뒤와 옆은 빈다 */
+function* nalgaechigi(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  const angle = ctx.aim(b);
+  ctx.setAnim(b, 'windup');
+  ctx.zone(b, { x: b.x, y: b.y, angle, shape: { kind: 'cone', r: 190, arc: 1.8 }, visual: 'slam', delay: 0.6, duration: 0, damage: 14 });
+  yield 0.6;
+  ctx.setAnim(b, 'attack');
+  ctx.fx('feathers', b.x + Math.cos(angle) * 70, b.y + Math.sin(angle) * 70, { n: 5, a: angle, c: P.henBlack });
+  yield 0.4;
+}
+
+/** 첫울음: 6초를 모은다. 3.8초쯤 쏘면 끊긴다. 다 울면 암탉 무리가 하나 더 선다 */
+function* cheotureum(ctx: BossCtx): Script {
+  ctx.bark(SUN);
+  const done = yield* ctx.crow({ charge: 6.0, damage: 24, radius: 600, cut: 0.045 });
+  if (!done) {
+    // 엔진의 비틀거림 1.4초에 이어 모두 3.0초
+    yield* daze(ctx, 1.6, HOARSE);
+    return;
+  }
+  if (minions(ctx) < 8) {
+    ctx.summonFlock([
+      { enemy: 'amtak', count: 1 },
+      { enemy: 'byeongari', count: 5 },
+    ]);
+  }
+  ctx.bark(NOT_YET);
+}
+
+/** 삼세번: 돌진 셋. 전조가 점점 짧다(0.8 / 0.6 / 0.5). 어느 것이든 박히면 남은 돌진을 버리고 틈 2.0초 */
+function* samsebeon(ctx: BossCtx): Script {
+  let last = 0;
+  for (const windup of [0.8, 0.6, 0.5]) {
+    const r = yield* rush(ctx, windup, 640, 760);
+    if (r.stuck) {
+      yield* jammed(ctx, 2.0);
+      return;
+    }
+    last = r.angle;
+    if (windup > 0.5) yield 0.25;
+  }
+  yield* slide(ctx, last);
+}
+
+/** 발톱 찍기: 표적 자리로 뛰어 내려찍고, 내려앉으며 모이 여덟 알을 사방으로 뿌린 뒤 잠깐 선다 */
+function* baltopjjikgi(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  const t = ctx.target(b);
+  const x = t !== null ? t.x : b.x;
+  const y = t !== null ? t.y : b.y;
+  yield* ctx.leap(x, y, { airtime: 0.9, radius: 120, damage: 18 });
+  ctx.pattern(b, { shape: 'ring', proj: 'eb.pellet', count: 8, speed: 200, damage: 7, angle: ctx.rng.angle() });
+  yield* daze(ctx, 0.7);
+}
+
+/** 암탉 부르기: 짧게 불러 암탉 하나와 병아리 넷을 세운다. 서열의 첫 수업: 암탉을 먼저 잡으면 병아리가 흩어진다 */
+function* amtakbureugi(ctx: BossCtx): Script {
+  if (minions(ctx) >= 4) return;
+  const b = ctx.boss;
+  ctx.stop(b);
+  ctx.setAnim(b, 'crow');
+  ctx.bark(ANYONE);
+  ctx.fx('sfx', b.x, b.y, { str: 'bawk_big' });
+  yield 0.8;
+  ctx.summonFlock([
+    { enemy: 'amtak', count: 1 },
+    { enemy: 'byeongari', count: 4 },
+  ]);
+  ctx.setAnim(b, 'idle');
   yield 0.3;
 }
 
-function* rings(ctx: BossCtx): Script {
+/** 단계 1 에 들 때(1.5초): 볏을 털고(hurt 0.5초) 땅을 한 번 크게 긁는다 */
+function* rouse(ctx: BossCtx): Script {
   const b = ctx.boss;
+  ctx.setAnim(b, 'hurt');
+  ctx.fx('feathers', b.x, b.y - b.radius * 1.6, { n: 6, c: P.henRust });
+  yield 0.5;
+  // 긁힌 줄 하나만 그어지게 짧게 웅크린다
   ctx.setAnim(b, 'windup');
-  ctx.fx('ring', b.x, b.y, { s: 90, c: P.dawn });
-  yield 0.6;
-  // 두 번째 고리는 반 칸 돌려서, 첫 고리의 빈틈에 서 있던 밤손님을 움직이게 한다
-  yield* ctx.patternAndWait({ shape: 'spiral', proj: 'eb.pellet', count: 14, speed: 165, damage: 8, repeat: 2, interval: 0.7, rotate: Math.PI / 14 });
-  yield 0.4;
-}
-
-function* rush(ctx: BossCtx): Script {
-  yield* ctx.charge(ctx.aim(ctx.boss), { windup: 0.75, speed: 640, dist: 560, damage: 16 });
-  yield 0.6;
-}
-
-function* enrage(ctx: BossCtx): Script {
-  const b = ctx.boss;
-  ctx.bark({ ko: '날이 새려면 멀었다고? 두고 봐라.' }, 3);
-  ctx.setAnim(b, 'crow');
-  ctx.fx('shake', b.x, b.y, { s: 0.5 });
-  ctx.fx('feathers', b.x, b.y, { n: 14 });
-  yield 1;
-  ctx.summonFlock([
-    { enemy: 'amtak', count: 1 },
-    { enemy: 'byeongari', count: 6 },
-  ]);
-  yield 0.6;
-}
-
-function* crow(ctx: BossCtx): Script {
-  ctx.bark({ ko: '해는 내가 부른다.' }, 3);
-  const done = yield* ctx.crow({ charge: 5.5, damage: 24, radius: 560, cut: 0.05 });
-  if (!done) ctx.bark({ ko: '목이 잠겼다.' }, 2);
-  yield 0.4;
-}
-
-function* twinRush(ctx: BossCtx): Script {
-  const b = ctx.boss;
-  yield* ctx.charge(ctx.aim(b), { windup: 0.7, speed: 680, dist: 520, damage: 16 });
+  ctx.fx('dust', b.x - b.facing * b.radius * 0.7, b.y + 12, { a: b.facing > 0 ? Math.PI : 0, s: 1.8 });
+  ctx.fx('shake', b.x, b.y, { s: 0.3 });
   yield 0.25;
-  yield* ctx.charge(ctx.aim(b), { windup: 0.5, speed: 680, dist: 520, damage: 16 });
-  yield 0.8;
+  ctx.setAnim(b, 'idle');
+  yield 0.75;
 }
 
-function* eggs(ctx: BossCtx): Script {
+/** 쓰러질 때(2.0초): 목을 길게 뺀다(소리 없는 울음 몸짓) → 옆으로 눕는다 */
+function* fall(ctx: BossCtx): Script {
   const b = ctx.boss;
-  ctx.setAnim(b, 'windup');
-  yield 0.5;
-  for (let i = 0; i < 4; i++) {
-    const t = ctx.target(b);
-    if (t === null) break;
-    // 첫 알은 발밑에, 나머지는 달아날 자리에
-    const a = ctx.rng.angle();
-    const d = i === 0 ? 0 : ctx.rng.range(50, 130);
-    const tx = t.x + Math.cos(a) * d;
-    const ty = t.y + Math.sin(a) * d;
-    ctx.zone(null, { x: tx, y: ty, shape: { kind: 'circle', r: EGG_BLAST }, visual: 'telegraph', delay: 0.9, duration: 0, damage: 0 });
-    ctx.shoot(b, { proj: 'eb.egg', angle: Math.atan2(ty - b.y, tx - b.x), speed: 0, damage: 12, tx, ty });
-    ctx.setAnim(b, 'attack');
-    yield 0.28;
-  }
-  yield 0.5;
-}
-
-function* storm(ctx: BossCtx): Script {
-  const b = ctx.boss;
-  ctx.setAnim(b, 'windup');
-  yield 0.5;
-  ctx.pattern(b, { shape: 'spiral', proj: 'eb.pellet', count: 12, speed: 150, damage: 8, repeat: 3, interval: 0.55, rotate: Math.PI / 12 });
-  yield* ctx.patternAndWait({ shape: 'aimed', proj: 'eb.feather', count: 3, spread: 0.4, speed: 270, damage: 9, repeat: 4, interval: 0.4 });
-  yield 0.4;
-}
-
-function* callFlock(ctx: BossCtx): Script {
-  const b = ctx.boss;
-  // 마당이 이미 붐비면 부르지 않는다
-  if (ctx.world.enemies.length > 12) return;
   ctx.setAnim(b, 'crow');
-  ctx.fx('feathers', b.x, b.y, { n: 8 });
-  yield 0.7;
-  ctx.summonFlock([
-    { enemy: 'amtak', count: 1 },
-    { enemy: 'byeongari', count: 5 },
-  ]);
-  yield 0.4;
+  yield 0.8;
+  ctx.setAnim(b, 'stun');
+  ctx.fx('feathers', b.x, b.y, { n: 12, c: P.henRust });
+  ctx.fx('dust', b.x, b.y + 10, { s: 1.4 });
+  yield 1.2;
 }
+
+const TTANG: BossPattern = { id: 'ttanggeulgi', weight: 3, cooldown: 2.5, range: [220, 1100], run: ttanggeulgi };
+const GIT: BossPattern = { id: 'gitppurigi', weight: 2, cooldown: 3, range: [0, 720], run: gitppurigi };
+const NALGAE: BossPattern = { id: 'nalgaechigi', weight: 3, cooldown: 3, range: [0, 230], run: nalgaechigi };
+const CROW: BossPattern = { id: 'cheotureum', weight: 1, cooldown: 16, range: [0, 700], run: cheotureum };
+const SAMSE: BossPattern = { id: 'samsebeon', weight: 3, cooldown: 6, range: [220, 1100], run: samsebeon };
+const BALTOP: BossPattern = { id: 'baltopjjikgi', weight: 2, cooldown: 5, range: [260, 900], run: baltopjjikgi };
 
 export default defineBoss({
   id: 'saebyeokjabi',
@@ -113,7 +213,7 @@ export default defineBoss({
   look: {
     body: 'rooster',
     size: 132,
-    palette: { body: P.henRust, wing: P.henBlack, tail: P.henBlack, mark: P.henBlack, comb: P.comb },
+    palette: { body: P.henRust, wing: P.henBlack, tail: P.henBlack, mark: P.henBlack },
     comb: 'crown',
     wattle: true,
     tail: 'sickle',
@@ -124,6 +224,7 @@ export default defineBoss({
     aura: { kind: 'dawn', color: P.dawn },
     gait: 0.5,
   },
+  overlay: 'saebyeokjabi',
   hp: 2600,
   speed: 84,
   radius: 44,
@@ -131,33 +232,37 @@ export default defineBoss({
   bar: { paper: P.paperAged, ink: P.cinnabar, seal: '새', edge: 'ember' },
   phases: [
     {
-      until: 0.5,
-      patterns: [
-        { id: 'fans', weight: 3, run: fans },
-        { id: 'rings', weight: 2, cooldown: 4, run: rings },
-        { id: 'rush', weight: 2, cooldown: 3, range: [160, 800], run: rush },
-      ],
-      rest: [0.9, 1.5],
-      move: { kind: 'keepRange', min: 180, max: 320, strafe: true },
+      until: 0.55,
+      patterns: [TTANG, GIT, NALGAE, { id: 'amtakbureugi', weight: 1, cooldown: 16, run: amtakbureugi }],
+      rest: [1.1, 1.7],
+      move: { kind: 'chase' },
     },
     {
       until: 0,
-      enter: enrage,
-      patterns: [
-        { id: 'crow', weight: 2, cooldown: 15, run: crow },
-        { id: 'twinRush', weight: 2, cooldown: 5, range: [160, 800], run: twinRush },
-        { id: 'eggs', weight: 2, cooldown: 6, run: eggs },
-        { id: 'storm', weight: 3, cooldown: 4, run: storm },
-        { id: 'callFlock', weight: 1, cooldown: 18, run: callFlock },
-      ],
-      rest: [0.7, 1.2],
-      move: { kind: 'keepRange', min: 160, max: 300, strafe: true },
+      enter: rouse,
+      // 단계 1 의 첫 무늬는 첫울음. 그 뒤로는 첫울음도 cd 16 의 보통 무늬다
+      patterns: ahead((c) => (first(c) ? CROW : null), [
+        TTANG,
+        GIT,
+        NALGAE,
+        { id: 'amtakbureugi', weight: 1, cooldown: 14, run: amtakbureugi },
+        CROW,
+        SAMSE,
+        BALTOP,
+      ]),
+      rest: [0.8, 1.3],
+      move: { kind: 'chase' },
       speedMul: 1.15,
     },
   ],
   intro: [{ ko: '마당 한가운데 장닭이 서 있다.' }, { ko: '비켜 줄 생각은 없어 보인다.' }],
   outro: { ko: '마당이 조용해졌다.' },
   blurb: { ko: '새벽을 제가 불러온다고 믿는 장닭이다.' },
-  lore: [{ ko: '울 때마다 날이 밝았으니 틀린 말도 아니다.' }, { ko: '밤손님들은 그 믿음부터 꺾기로 했다.' }],
+  lore: [
+    { ko: '울 때마다 날이 밝았으니 틀린 말도 아니다.' },
+    { ko: '밤손님들은 그 믿음부터 꺾기로 했다.' },
+    { ko: '달리기 전에 땅을 세 번 긁는다. 세어 두면 좋다.' },
+  ],
+  death: fall,
   theme: 0,
 });

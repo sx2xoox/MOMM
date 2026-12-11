@@ -17,6 +17,8 @@ import { meta } from '@/meta';
 import { icons } from '@/render/icons';
 import { createGameRenderer, type GameRenderer, type HudRun } from '@/render/index';
 import { P } from '@/render/palette';
+import { Cards } from '@/sim/registry';
+import { QUICK_NIGHT_PACE } from '@/sim/run';
 import type { WorldView } from '@/sim/types';
 import { keyName } from '@/ui/components/KeyCap';
 import { toast as showToast } from '@/ui/components/Toast';
@@ -81,6 +83,11 @@ export function startGame(env: GameEnv): Game {
       dawn: t('core.hud.dawn'),
       downed: t('core.hud.downed'),
     },
+    // 각성 칸의 잠긴 열쇠: 이 패가 굴에서 아직 풀리지 않았는가
+    locked: (_kind, id) => {
+      const def = Cards.find(id);
+      return def !== undefined && !meta.isUnlocked(def);
+    },
   });
   provideKeyLabel(keyName);
 
@@ -112,6 +119,11 @@ export function startGame(env: GameEnv): Game {
     held: () => {
       const s = currentSession();
       return s === null || s.held() || renderer.renderer.frozen;
+    },
+    // 빠른 밤(quickNight): 싸움 동안 화면 한 장에 1.5틱. 함께하기의 손님은 방장이 보낸 판의 규칙을 따른다
+    pace: () => {
+      const s = currentSession();
+      return s !== null && s.run.phase === 'combat' && s.run.mods.flags.quickNight === true ? QUICK_NIGHT_PACE : 1;
     },
     onError: (err, where) => {
       const s = currentSession();

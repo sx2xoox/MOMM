@@ -18,7 +18,7 @@ import { kit as baseKit } from '../kit';
 import type { DrawKit } from '../kit';
 import { fanWing, looseFeather, silhouetteOf } from './huindak';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { bodyFrame, flat, headPathOf, headPt, hullPathOf, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { bodyFrame, flat, headPathOf, headPt, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 3;
 
@@ -90,30 +90,38 @@ function rays(g: G, k: DrawKit, f: BodyFrame): void {
     const mx = lerp(x0, x1, 0.6);
     const my = lerp(y0, y1, 0.6);
     const spindle = k.poly([x0, y0, mx - sa * wide, my + ca * wide, x1, y1, mx + sa * wide, my - ca * wide]);
-    k.group(g, [{ path: spindle, fill: f.tone(P.dawn) }], f.w * 1.1, rim);
-    k.stroke(g, [lerp(x0, x1, 0.2), lerp(y0, y1, 0.2), lerp(x0, x1, 0.88), lerp(y0, y1, 0.88)], wide * 0.55, wide * 0.15, { color: f.tone(P.dawnHot), smooth: false, seed: f.seed + 20 + i, wobble: 0.1, profile: 'swell' });
+    // 테는 얇게: 굵은 주사 테가 빛을 덮으면 어둠 속에서 갈색 깃처럼 읽힌다
+    k.group(g, [{ path: spindle, fill: f.tone(P.dawn) }], f.w * 0.7, rim);
+    k.stroke(g, [lerp(x0, x1, 0.14), lerp(y0, y1, 0.14), lerp(x0, x1, 0.9), lerp(y0, y1, 0.9)], wide * 0.95, wide * 0.2, { color: f.tone(P.dawnHot), smooth: false, seed: f.seed + 20 + i, wobble: 0.1, profile: 'swell' });
   }
 }
 
 /**
- * 몸의 동쪽(+x, 세계 기준) 가장자리가 새벽빛으로 물든다: 몸과 머리의 동쪽 테두리를 따라 밝은 초승달 띠.
+ * 몸의 동쪽(+x, 세계 기준)이 새벽빛으로 물든다: 몸의 동쪽 절반에 평평한 새벽빛 한 겹, 머리의 동쪽 테두리에 밝은 초승달.
  * east = 덧그림 좌표에서 동쪽이 +1 인지 −1 인지
  */
 function eastRim(g: G, k: DrawKit, f: BodyFrame, east: number): void {
   const c = smooth(f.charge);
   if (c <= 0.01) return;
-  // 반투명한 덧칠이 아니라 평평한 빛 띠 둘(새벽빛 넓게, 흰 새벽빛 좁게)이 동쪽 테두리를 따라 굽는다
-  const body = hullPathOf(k, f);
-  const head = headPathOf(k, f);
+  // 몸의 테두리만 칠하면 서쪽을 볼 때 동쪽 테두리가 날개와 꼬리 밑에 깔려 몸 가운데를 긋는 줄이 된다.
+  // 그래서 동쪽 반에 평평한 새벽빛 한 겹을 얹고, 머리에만 밝은 초승달을 둔다
+  const sil = silhouetteOf(k, f);
+  const mid = f.a.body.x;
+  // 빛과 그늘의 경계는 몸을 따라 굽는다(곧은 세로금이 아니다)
+  const edge: number[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const y = -1.4 + i * 0.18;
+    edge.push(mid + 0.06 * Math.sin(i * 0.9 + 0.4) + 0.05 * (y + 0.5), y);
+  }
+  const far = east > 0 ? 3 : -3;
+  edge.push(far, 0.2, far, -1.4);
   g.save();
-  g.globalAlpha *= Math.min(1, c * 2.5);
-  const wide = 0.05 + 0.13 * c;
-  const thin = 0.02 + 0.05 * c;
-  k.shade(g, body, f.tone(P.dawn), -east * wide, 0.02);
-  k.shade(g, head, f.tone(P.dawn), -east * wide * 0.55, 0.012);
-  k.shade(g, body, f.tone(P.dawnHot), -east * thin, 0.01);
-  k.shade(g, head, f.tone(P.dawnHot), -east * thin * 0.6, 0.008);
+  g.clip(k.poly(edge));
+  flat(g, sil, f.tone(P.dawn), 0.34 * c);
   g.restore();
+  const head = headPathOf(k, f);
+  const d = 0.02 + 0.03 * c;
+  k.shade(g, head, f.tone(P.dawnHot), -east * d, 0.008);
 }
 
 // ═══════════════════════════════════════════════════════════════════

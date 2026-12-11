@@ -1280,8 +1280,10 @@ export interface CharacterDef {
   base?: Partial<Record<StatId, number>>;
   /** 들고 시작하는 연장 */
   weapon: string;
-  /** 숙련도로 풀리는 다른 시작 연장 */
+  /** 숙련도로 풀리는 다른 시작 연장 (최대 셋. 숙련 3 · 6 · 9 에 하나씩: altWeaponSlots) */
   altWeapons?: string[];
+  /** 숙련 12 · 15 · 20 의 칭호 (줄마다 ≤ 14자). 이름 옆 epithet 자리에 가장 높은 것이 선다 */
+  titles?: [LText, LText, LText];
   startSkill?: string;
   startCards?: string[];
   passive: Described & { mods?: StatMod[]; hooks?: PlayerHooks };
@@ -1580,6 +1582,8 @@ export interface BiomeDef {
   name: LText;
   /** 경 이름 옆 한 줄. 예: "닭장 마을" */
   place: LText;
+  /** 지도의 경 이름표 아래 한 줄 (≤ 34자). 없으면 화면이 그 경(baseAct)의 기본 줄을 쓴다 */
+  line?: LText;
   /** 바닥 그림 (src/render/ground 의 이름) */
   ground: string;
   /** 화면 분위기 색 */
@@ -1610,8 +1614,13 @@ export type EventOutcome =
   | { type: 'mods'; mods: StatMod[]; note: LText }
   | { type: 'feathers'; add: number }
   | { type: 'lore'; id: string }
-  | { type: 'fight'; elite?: boolean }
-  | { type: 'chance'; p: number; win: EventOutcome[]; lose: EventOutcome[] };
+  /**
+   * 사건 뒤에 싸움이 붙는다. elite 면 그 경의 정예 하나를 사냥한다.
+   * enemy 를 주면 그 닭(EnemyDef id)을 사냥감으로 집어 부른다 (elite 와 상관없이 사냥이 된다).
+   */
+  | { type: 'fight'; elite?: boolean; enemy?: string }
+  /** p 의 확률로 win, 아니면 lose. winAfter · loseAfter 를 주면 걸린 쪽의 한 줄이 EventChoice.after 를 대신한다 */
+  | { type: 'chance'; p: number; win: EventOutcome[]; lose: EventOutcome[]; winAfter?: LText; loseAfter?: LText };
 
 export interface EventChoice {
   /** 고를 말 (≤ 16자) */
@@ -1620,6 +1629,8 @@ export interface EventChoice {
   hint?: LText;
   /** 엽전이 이만큼 있어야 고를 수 있다 */
   cost?: number;
+  /** 'card' = 쥔 패가 한 장도 없으면 고를 수 없다 (화면은 흐리게) */
+  needs?: 'card';
   outcome: EventOutcome[];
   /** 고른 뒤 한 줄 */
   after?: LText;
@@ -1648,6 +1659,8 @@ export interface StoryDef {
    */
   when: string;
   lines: LText[];
+  /** 도감에 놓이는 순서 (작을수록 앞). 없으면 id 순으로 그 뒤에 */
+  order?: number;
 }
 
 /** 도감의 이야기 조각. 조건을 채우면 열린다. */
@@ -1657,6 +1670,8 @@ export interface LoreDef {
   lines: LText[];
   /** 여는 조건: 통계 카운터가 값 이상 */
   when: { counter: string; gte: number };
+  /** 도감에 놓이는 순서 (작을수록 앞). 없으면 id 순으로 그 뒤에 */
+  order?: number;
 }
 
 /** 판 전체에 걸리는 수치 조정 (난이도·변덕) */
@@ -1691,6 +1706,11 @@ export interface MutatorDef extends Described {
   depth?: number;
   /** whim: 켜면 깃털 보상 배율에 더해지는 값. 불리한 규칙은 +, 유리한 규칙은 − */
   bounty?: number;
+  /**
+   * whim: 여는 업적 id. 풀리기 전에는 굴의 변덕 고르기에 자물쇠로 보인다(오늘 밤 판에는 잠긴 채로도 나온다).
+   * 없으면 처음부터 열려 있다. kind 'depth' 는 쓰지 않는다(깊이는 max:depthWon 으로 연다)
+   */
+  unlock?: string;
   apply(mods: RunMods): void;
 }
 
@@ -1719,6 +1739,8 @@ export interface AchievementDef extends Described {
   /** 통계 카운터가 값 이상이면 달성 */
   goal: { counter: string; gte: number };
   reward?: { feathers?: number; eggs?: number };
+  /** 업적 장부에 놓이는 순서 (작을수록 앞). 없으면 id 순으로 그 뒤에 */
+  order?: number;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1751,6 +1773,11 @@ export interface CombatSpec {
   mods: RunMods;
   /** 판 전체에서 지나온 길목 수. AffixDef.minDepth 판정에 쓴다. 생략 시 (act − 1) × 8 + nodeIndex */
   depth?: number;
+  /**
+   * 우두머리 둘(doubleBoss): 첫 우두머리가 쓰러지면 같은 싸움터에 이 우두머리가 잇달아 선다.
+   * 싸움은 둘째까지 쓰러져야 끝난다(사이에 회복 · 보상 없음)
+   */
+  bossNext?: string;
 }
 
 export interface MapNode {
@@ -1765,6 +1792,12 @@ export interface MapNode {
   objective?: ObjectiveKind;
   /** boss: 미리 정해진 우두머리 */
   bossId?: string;
+  /** boss: 우두머리 둘(doubleBoss) 일 때 같은 싸움에 잇달아 서는 둘째 */
+  bossNext?: string;
+  /** hunt: 지도를 지을 때 씨앗으로 미리 정한 사냥감 (EnemyDef id). 없으면 들어설 때 고른다 */
+  eliteId?: string;
+  /** event: 지도를 지을 때 씨앗으로 미리 정한 사건 (EventDef id). 없거나 이미 나온 것이면 들어설 때 고른다 */
+  eventId?: string;
   visited: boolean;
 }
 
@@ -1805,7 +1838,15 @@ export type RunGain =
 
 /** 지금 이 기기의 밤손님이 골라야 하는 것 */
 export type Offer =
-  | { kind: 'levelup'; options: UpgradeOption[]; rerolls: number; banishes: number; pending: number }
+  | {
+      kind: 'levelup';
+      options: UpgradeOption[];
+      rerolls: number;
+      banishes: number;
+      pending: number;
+      /** 엎어 둔 패(blindCards): 패는 뒷면(기운 색 · 급 테두리)만 보인다 */
+      blind?: boolean;
+    }
   | {
       kind: 'reward';
       options: UpgradeOption[];
@@ -1817,11 +1858,23 @@ export type Offer =
       eggs?: number;
       /** 아무것도 챙기지 않고 넘기면(skipOffer) 받는 엽전 (배율 적용 뒤) */
       skipCoins?: number;
+      /** 엎어 둔 패(blindCards): 패는 뒷면(기운 색 · 급 테두리)만 보인다 */
+      blind?: boolean;
+      /** 판을 열 때 받는 것 (특전 startKkut: 열끗 셋 가운데 하나. 넘길 수 있다) */
+      opening?: boolean;
     }
-  | { kind: 'shop'; items: ShopItem[]; rerollPrice: number }
+  | {
+      kind: 'shop';
+      items: ShopItem[];
+      rerollPrice: number;
+      /** 장에 들면서 받은 것 (특전 interest: 곗돈 엽전) */
+      gains?: RunGain[];
+    }
   | {
       kind: 'event';
       eventId: string;
+      /** 말마다 지금 고를 수 있는가 (엽전 cost · 패 needs). 없으면 화면이 엽전만 본다 */
+      open?: boolean[];
       resolved: number | null;
       after: LText | null;
       /** 고른 뒤 실제로 일어난 일 (resolved 가 정해진 뒤에만) */

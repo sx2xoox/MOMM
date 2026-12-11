@@ -83,6 +83,9 @@ export interface DirectorState {
   escorts: Set<Flock>;
   /** 정예 마실: 이 싸움에서 이미 왔는가. 오지 않는 싸움이면 처음부터 true */
   raided: boolean;
+  /** 우두머리 둘(CombatSpec.bossNext): 첫 우두머리 뒤에 설 우두머리 · 서기까지 남은 시간(-1 = 아직 첫째가 서 있다) */
+  nextBoss: string | null;
+  nextBossT: number;
 }
 
 export function freshDirector(): DirectorState {
@@ -105,6 +108,8 @@ export function freshDirector(): DirectorState {
     escortT: -1,
     escorts: new Set(),
     raided: true,
+    nextBoss: null,
+    nextBossT: -1,
   };
 }
 
@@ -373,6 +378,7 @@ export function beginDirector(w: World, spec: CombatSpec): void {
       d.markId = boss.id;
       c.goal = 1;
       if (spec.kind === 'boss' && hasFlag(w.mods, 'bossEscort') && NO_ESCORT.indexOf(id) < 0) d.escortT = ESCORT_FIRST;
+      if (spec.kind === 'boss' && spec.bossNext !== undefined && spec.bossNext !== id) d.nextBoss = spec.bossNext;
       break;
     }
   }
@@ -427,6 +433,23 @@ export function scatterEscorts(w: World): void {
       else if (m.fleeT <= 0) m.fleeT = FLEE_TIME * w.rng.range(0.7, 1.1);
     }
   }
+}
+
+/** 우두머리 둘: 첫 우두머리가 쓰러진 뒤 둘째가 서기까지(초). 그동안은 첫째의 쓰러짐 연출처럼 밤손님이 다치지 않는다 */
+export const NEXT_BOSS_WAIT = 1.5;
+
+/** 우두머리 둘: 둘째 우두머리를 세운다. 첫째가 쓰러지며 건 휴전을 풀고, 호위 시계를 다시 건다 */
+function raiseNextBoss(w: World, d: DirectorState): void {
+  const id = d.nextBoss!;
+  d.nextBoss = null;
+  d.nextBossT = -1;
+  w.truce = false;
+  const at = bossStart(w.arena);
+  const boss = spawnBoss(w, id, at.x, at.y);
+  d.markId = boss.id;
+  d.markDown = false;
+  d.escorts.clear();
+  if (hasFlag(w.mods, 'bossEscort') && NO_ESCORT.indexOf(id) < 0) d.escortT = ESCORT_FIRST;
 }
 
 /** 우두머리 호위의 시계. 우두머리가 무적인 동안(등장 · 단계 들어서기 · 쓰러지는 연출)은 보내지 않고 기다린다 */
@@ -648,6 +671,12 @@ export function updateDirector(w: World): void {
       const boss = w.enemyById.get(d.markId);
       c.progress = boss !== undefined ? 1 - boss.hp / boss.maxHp : 1;
       c.count = d.markDown ? 1 : 0;
+      if (d.markDown && d.nextBoss !== null) {
+        // 우두머리 둘: 첫째가 쓰러지고 숨 한 번 돌린 뒤 둘째가 같은 싸움터에 선다 (사이에 회복 · 보상 없음)
+        d.nextBossT = d.nextBossT < 0 ? NEXT_BOSS_WAIT : d.nextBossT - DT;
+        if (d.nextBossT <= 0) raiseNextBoss(w, d);
+        break;
+      }
       if (d.markDown) {
         clear(w);
         break;

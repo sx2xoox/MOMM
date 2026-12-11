@@ -445,17 +445,17 @@ describe('판 하나를 끝까지', () => {
     expect(JSON.stringify([other.serialize(), other.view()])).not.toBe(a);
   });
 
-  it('풀린 숨은 우두머리는 끝 우두머리 뒤에 선다', () => {
+  it('어느 경에도 속하지 않는 우두머리(act 0)는 풀려 있어도 지도에 미리 서지 않는다', () => {
     const run = Run.create(config({ seed: 'hidden', unlocked: ['r.hidden'] }), quiet);
     while (run.phase !== 'ended' && run.act < 5) {
       if (run.phase === 'combat') winFight(run);
       else pilotStep(run);
     }
     const bosses = run.map.nodes.filter((n) => n.kind === 'boss').map((n) => n.bossId);
-    expect(bosses).toEqual(['r.boss5', 'cheotdak', 'r.hidden']);
+    expect(bosses).toEqual(['r.boss5', 'cheotdak']);
     playOut(run);
     expect(run.result!.won).toBe(true);
-    expect(run.result!.bossKills.slice(-2)).toEqual(['cheotdak', 'r.hidden']);
+    expect(run.result!.bossKills.slice(-2)).toEqual(['r.boss5', 'cheotdak']);
   });
 });
 

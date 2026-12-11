@@ -6,6 +6,7 @@
  *  - held() 가 true 인 동안(멈춤, 히트스톱) 시간을 모으지 않는다. 그림은 계속 그린다.
  *  - slow(배율, 초): 큰 순간을 느리게 (우두머리가 쓰러질 때 0.35배로 0.8초). 초는 실제 시간이다.
  *  - speed: 개발용 빨리 감기 (봇 시험). 빨리 감을 때는 한 프레임 한도도 그만큼 늘린다.
+ *  - pace(): 판의 규칙이 정하는 빠르기 (빠른 밤 quickNight: 싸움 동안 1.5). speed 와 곱한다. 한도도 그만큼 는다.
  *  - tick 이나 draw 가 던지면 루프를 세우고 onError 로 넘긴다. 같은 오류를 프레임마다 쏟지 않는다.
  *
  * 브라우저 밖(시험)에서는 start() 대신 advance(초) 를 직접 부른다.
@@ -23,6 +24,8 @@ export interface LoopHooks {
   draw(alpha: number, dt: number): void;
   /** true 인 동안 시뮬레이션을 세운다 (멈춤, 고르기, 히트스톱) */
   held?(): boolean;
+  /** 판의 규칙이 정하는 빠르기 배율 (빠른 밤: 싸움 동안 1.5). 없으면 1 */
+  pace?(): number;
   onError(err: unknown, where: 'tick' | 'draw'): void;
 }
 
@@ -111,7 +114,9 @@ export class FixedLoop {
   advance(realDt: number): number {
     const t0 = this.clock ? this.clock.now() : 0;
     const dt = Number.isFinite(realDt) ? Math.max(0, Math.min(MAX_FRAME, realDt)) : 0;
-    let scale = this.speed;
+    const paceRaw = this.hooks.pace?.() ?? 1;
+    const pace = Number.isFinite(paceRaw) && paceRaw > 0 ? paceRaw : 1;
+    let scale = this.speed * pace;
     if (this.slowLeft > 0) {
       scale *= this.slowFactor;
       this.slowLeft = Math.max(0, this.slowLeft - dt);
@@ -122,7 +127,7 @@ export class FixedLoop {
         this.acc = 0;
       } else {
         this.acc += dt * scale;
-        const limit = MAX_STEPS * Math.max(1, Math.ceil(this.speed));
+        const limit = MAX_STEPS * Math.max(1, Math.ceil(this.speed * pace));
         while (this.acc >= DT && steps < limit) {
           this.hooks.tick();
           this.acc -= DT;

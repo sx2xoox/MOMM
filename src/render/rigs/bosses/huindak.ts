@@ -346,26 +346,25 @@ function plucked(g: G, k: DrawKit, f: BodyFrame): void {
   if (ankle) spots.push([lerp(b.x, ankle.x, 0.25), b.y + b.ry * 0.78, 0.06, 0.05, -0.3]);
   k.clipped(g, hullPathOf(k, f), () => {
     spots.forEach(([cx, cy, rx, ry, rot], i) => {
-      const path = k.blob(k.jitter(k.ring(cx, cy, rx, ry, 11, rot), rx * 0.18, f.seed + 100 + i), 0.5);
-      k.group(g, [{ path, fill: f.tone(SKIN), shade: f.tone(SKIN_SHADE), shadeDx: 0, shadeDy: ry * 0.4 }], f.w * 0.55, ink);
+      // 가장자리는 깃이 뜯긴 톱니: 안팎으로 번갈아 들쭉날쭉하다
+      const n = 16;
+      const edge: number[] = [];
+      for (let j = 0; j < n; j++) {
+        const a = (j / n) * TAU;
+        const r = j % 2 ? 0.74 + 0.1 * k.hash2(j, f.seed + 103 + i) : 1;
+        const lx = Math.cos(a) * rx * r;
+        const ly = Math.sin(a) * ry * r;
+        edge.push(cx + lx * Math.cos(rot) - ly * Math.sin(rot), cy + lx * Math.sin(rot) + ly * Math.cos(rot));
+      }
+      const path = k.poly(edge);
+      k.group(g, [{ path, fill: f.tone(SKIN), shade: f.tone(SKIN_SHADE), shadeDx: 0, shadeDy: ry * 0.45 }], f.w * 0.55, ink);
       // 깃구멍: 작은 점들
       g.fillStyle = f.tone(SKIN_SHADE);
       for (let j = 0; j < 6; j++) {
-        const px = cx + (k.hash2(j, f.seed + i * 11) - 0.5) * rx * 1.2;
-        const py = cy + (k.hash2(j + 7, f.seed + i * 11) - 0.5) * ry * 1.1;
-        g.fill(k.circle(px, py, 0.007));
+        const px = cx + (k.hash2(j, f.seed + i * 11) - 0.5) * rx * 1.1;
+        const py = cy + (k.hash2(j + 7, f.seed + i * 11) - 0.5) * ry * 0.9;
+        g.fill(k.circle(px, py, 0.008));
       }
-      // 맨살 위쪽 가장자리에 덜 빠진 깃 끝(흰 톱니): 가장자리 바깥에서 맨살 쪽으로 늘어진다
-      const n = 5;
-      const fringe: Part[] = [];
-      for (let j = 0; j < n; j++) {
-        const a = rot - Math.PI + 0.3 + (j / (n - 1)) * (Math.PI - 0.6);
-        const px = cx + Math.cos(a) * rx * 1.08;
-        const py = cy + Math.sin(a) * ry * 1.08;
-        const down = lerp(a + Math.PI, Math.PI / 2, 0.45);
-        fringe.push({ path: k.feather(px, py, 0.06 + 0.015 * k.hash2(j, f.seed + 105), 0.03, down, 0.15), fill: f.tone(j % 2 ? SNOW_DIM : SNOW) });
-      }
-      k.group(g, fringe, f.w * 0.5, ink);
     });
   });
   // 등에서 뜯겨 날아가는 깃 셋: 등에 붙어 들썩이다가 뒤 위로 날린다(되풀이)

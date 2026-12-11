@@ -9,6 +9,6 @@ export default defineCard({
   detail: [{ ko: '장마다 사거리 +8%' }],
   suit: 'wind',
   rank: 'pi',
-  icon: { motif: 'swallow', variant: 2, tint: P.jade },
+  icon: { motif: 'swallow', variant: 1, tint: P.jade },
   mods: (n) => [{ stat: 'range', pct: 0.08 * n }],
 });

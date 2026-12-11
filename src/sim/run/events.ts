@@ -4,7 +4,7 @@
  */
 import type { Rng } from '@/core/rng';
 import { Events, Stories } from '../registry';
-import type { EventDef, EventOutcome } from '../types';
+import type { EventChoice, EventDef, EventOutcome, LText } from '../types';
 import { LAST_ACT } from './scaling';
 
 /** 끝없는 밤의 여섯째 경부터는 초경~오경의 무대를 다시 돈다 */
@@ -29,13 +29,27 @@ export function pickEvent(rng: Rng, act: number, seen: ReadonlySet<string>): Eve
 
 export type PlainOutcome = Exclude<EventOutcome, { type: 'chance' }>;
 
-/** 확률이 걸린 결과를 굴려, 실제로 일어날 일만 차례대로 편다 */
-export function rollOutcomes(outcomes: readonly EventOutcome[], rng: Rng, out: PlainOutcome[] = []): PlainOutcome[] {
+/**
+ * 확률이 걸린 결과를 굴려, 실제로 일어날 일만 차례대로 편다.
+ * said 를 주면 걸린 쪽의 한 줄(chance 의 winAfter · loseAfter)을 굴린 차례대로 담는다.
+ */
+export function rollOutcomes(outcomes: readonly EventOutcome[], rng: Rng, out: PlainOutcome[] = [], said?: LText[]): PlainOutcome[] {
   for (const o of outcomes) {
-    if (o.type === 'chance') rollOutcomes(rng.chance(o.p) ? o.win : o.lose, rng, out);
-    else out.push(o);
+    if (o.type === 'chance') {
+      const win = rng.chance(o.p);
+      const line = win ? o.winAfter : o.loseAfter;
+      if (line !== undefined && said !== undefined) said.push(line);
+      rollOutcomes(win ? o.win : o.lose, rng, out, said);
+    } else out.push(o);
   }
   return out;
+}
+
+/** 사건의 말 하나를 지금 고를 수 있는가: 엽전이 cost 만큼 있고, needs 'card' 면 쥔 패가 한 장 이상 */
+export function choiceOpen(choice: EventChoice, coins: number, cards: number): boolean {
+  if (coins < (choice.cost ?? 0)) return false;
+  if (choice.needs === 'card' && cards <= 0) return false;
+  return true;
 }
 
 /**

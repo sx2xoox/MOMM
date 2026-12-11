@@ -8,6 +8,7 @@
  *  - 사냥은 경마다 하나나 둘(셋째 열부터), 사건 하나나 둘, 보따리는 없거나 하나.
  *  - 싸움의 목표는 섬멸이 가장 흔하다. 초경에는 울음 끊기가 꼭 하나 있고(울음을 일찍 가르친다),
  *    이경부터는 버티기와 울음 끊기가 저마다 하나 이상 있다.
+ * 변덕이 바꾸는 것: 짧은 경(cols 4) · 장 없는 밤(장 → 쉼터) · 울음 장(싸움 길목의 목표가 늘 울음 끊기).
  */
 import type { Rng } from '@/core/rng';
 import type { MapNode, NodeKind, ObjectiveKind, RunMap } from '../types';
@@ -15,6 +16,8 @@ import type { MapNode, NodeKind, ObjectiveKind, RunMap } from '../types';
 /** 우두머리 앞의 열 수 */
 export const MAP_COLS = 7;
 export const MAP_ROWS = 3;
+/** 짧은 경(shortActs): 우두머리 앞의 열 수 */
+export const SHORT_MAP_COLS = 4;
 
 export interface MapRules {
   act: number;
@@ -26,6 +29,12 @@ export interface MapRules {
   bosses: readonly string[];
   /** 변덕: 사냥 길목이 하나 더 */
   extraHunt?: boolean;
+  /** 우두머리 앞의 열 수 (기본 MAP_COLS. 짧은 경은 SHORT_MAP_COLS) */
+  cols?: number;
+  /** 장 없는 밤: 장터 길목이 모두 쉼터가 된다 */
+  noShops?: boolean;
+  /** 울음 장: 싸움 길목의 목표가 늘 울음 끊기다 */
+  allSilence?: boolean;
 }
 
 type Link = readonly [number, number];
@@ -86,10 +95,10 @@ interface Draft {
   prev: MapNode[][];
 }
 
-function layout(rng: Rng): Draft {
+function layout(rng: Rng, count: number): Draft {
   const nodes: MapNode[] = [];
   const cols: MapNode[][] = [];
-  for (let c = 0; c < MAP_COLS; c++) {
+  for (let c = 0; c < count; c++) {
     const rows = rng.chance(0.5) ? [0, 1, 2] : rng.weighted(TWO_ROWS, TWO_ROW_WEIGHTS);
     const col: MapNode[] = [];
     for (const row of rows) {
@@ -100,7 +109,7 @@ function layout(rng: Rng): Draft {
     cols.push(col);
   }
   const prev: MapNode[][] = nodes.map(() => []);
-  for (let c = 0; c + 1 < MAP_COLS; c++) {
+  for (let c = 0; c + 1 < count; c++) {
     const a = cols[c];
     const b = cols[c + 1];
     const links = rng.pick(linkOptions(a.length, b.length));
@@ -122,7 +131,7 @@ function place(d: Draft, rng: Rng, kind: NodeKind, lo: number, hi: number, ok: (
 
 function assignKinds(d: Draft, rng: Rng, rules: MapRules): void {
   const { nodes, cols, prev } = d;
-  const last = MAP_COLS - 1;
+  const last = cols.length - 1;
   const around = (n: MapNode): MapNode[] => [...prev[n.id], ...n.next.map((id) => nodes[id])];
   const quietInCol = (n: MapNode): boolean => cols[n.col].some((o) => isQuiet(o.kind));
   const nearKind = (n: MapNode, test: (k: NodeKind) => boolean): boolean => around(n).some((o) => test(o.kind));
@@ -151,6 +160,7 @@ function assignKinds(d: Draft, rng: Rng, rules: MapRules): void {
   // 길 중간의 장터와 쉼터. 마지막 열 바로 앞에는 두지 않는다(잇달아 나오게 된다)
   if (rng.chance(0.55)) place(d, rng, 'shop', 2, last - 2, (n) => !quietInCol(n) && !nearKind(n, isBreather));
   if (rng.chance(0.3)) place(d, rng, 'rest', 3, last - 2, (n) => !quietInCol(n) && !nearKind(n, isBreather));
+  if (rules.noShops === true) for (const n of nodes) if (n.kind === 'shop') n.kind = 'rest';
 }
 
 const MIXED: readonly ObjectiveKind[] = ['purge', 'survive', 'silence'];
@@ -178,14 +188,21 @@ function assignObjectives(d: Draft, rng: Rng, rules: MapRules): void {
   for (let i = 2; i < order.length; i++) order[i].objective = rng.weighted(MIXED, MIXED_WEIGHTS);
 }
 
+/** 울음 장: 싸움 길목(첫 열까지)의 목표를 모두 울음 끊기로 */
+function allSilence(d: Draft): void {
+  for (const n of d.nodes) if (n.kind === 'fight') n.objective = 'silence';
+}
+
 /** 경 하나의 지도를 짓는다. 같은 난수 상태와 같은 규칙이면 같은 지도가 나온다 */
 export function generateMap(rng: Rng, rules: MapRules): RunMap {
-  const d = layout(rng);
+  const count = Math.max(2, Math.floor(rules.cols ?? MAP_COLS));
+  const d = layout(rng, count);
   assignKinds(d, rng, rules);
   assignObjectives(d, rng, rules);
-  // 우두머리: 일곱 열 뒤에 한 칸씩
-  let feeders = d.cols[MAP_COLS - 1];
-  let col = MAP_COLS;
+  if (rules.allSilence === true) allSilence(d);
+  // 우두머리: 마지막 열 뒤에 한 칸씩
+  let feeders = d.cols[count - 1];
+  let col = count;
   for (const bossId of rules.bosses) {
     const boss: MapNode = { id: d.nodes.length, kind: 'boss', col, row: 1, next: [], objective: 'boss', bossId, visited: false };
     d.nodes.push(boss);
@@ -194,6 +211,13 @@ export function generateMap(rng: Rng, rules: MapRules): RunMap {
     col++;
   }
   return { act: rules.act, nodes: d.nodes, at: -1 };
+}
+
+/** 경의 우두머리 길목(지도에서 가장 앞에 선 우두머리)의 열. 우두머리가 없으면 -1 */
+export function actBossCol(map: RunMap): number {
+  let col = -1;
+  for (const n of map.nodes) if (n.kind === 'boss' && (col < 0 || n.col < col)) col = n.col;
+  return col;
 }
 
 /** 지금 고를 수 있는 길목들 (출발 전이면 첫 열 전부) */
