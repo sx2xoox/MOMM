@@ -1,8 +1,8 @@
 /**
  * 부적의 재료: 종이와 먹, 그리고 닳는 가장자리의 성질(불씨·서리·먹·깃털·금가루·그림자).
  * 색은 전부 palette 의 이름 있는 색에서 섞어 만든다. 닭의 것이므로 더운 쪽으로 기울인다 (DESIGN 6장 색의 뜻):
- *  - 서리는 밤손님의 찬 빛(ice·white)을 쓰지 않는다. 잿빛 돌판(ashDark)에 닭털 흰빛·종이 흰빛의 서리꽃이다.
- *  - 금가루는 주울 것의 치자색(gardenia)을 쓰지 않는다. 닭털 구릿빛(henBrown)에 황토를 조금 섞은 금박, 반짝임은 새벽빛이다.
+ *  - 서리는 밤손님의 찬 빛(ice·white)을 쓰지 않는다. 재·닭털 흰빛·종이 흰빛의 서리, 테두리는 짙은 돌판(ashDark)이다.
+ *  - 금가루는 주울 것의 치자색(gardenia)을 쓰지 않는다. 황토(ochre)에 새벽빛을 올린 금박, 구김은 닭털 녹빛(henRust)이다.
  * 먹과 종이는 밝기 차이가 INK_GAP 보다 작으면 먹을 더 짙게(밝은 먹이면 더 밝게) 한다 — 체력이 빈 종이처럼 보이지 않게.
  */
 import type { BossBarSkin } from '@/sim/types';
@@ -152,15 +152,16 @@ export function materialOf(skin: BossBarSkin): Material {
       p3 = mix(P.ink, P.ash, 0.35);
       break;
     case 'frost':
-      // 얼어붙은 먹: 짙은 잿빛 돌판에 흰 서리꽃. 떨어질 때는 모난 조각으로 아래로 깨져 나간다
-      ghost = mix(P.ashDark, P.ink, 0.38);
+      // 얼어붙은 먹: 남은 획(짙은 잿빛)과 한눈에 갈리게 잃은 자리는 희뿌연 서리로 덮인다 (재·닭털 흰빛·종이 흰빛).
+      // 짙은 돌판 테두리와 금이 그 둘레를 긋고, 떨어질 때는 희고 모난 얼음 조각으로 아래로 깨져 나간다
+      ghost = mix(P.ash, P.henWhite, 0.42);
       ghostHi = mix(P.henWhite, P.paperLit, 0.5);
-      ghostLo = P.ink;
+      ghostLo = mix(P.ashDark, P.ink, 0.55);
       char = mix(P.ashDark, P.ink, 0.45);
       hot = P.henWhite;
       hot2 = P.paperLit;
       stain = mix(paper, P.ashDark, dark ? 0.0 : 0.26);
-      p1 = mix(P.ashDark, P.ash, 0.4);
+      p1 = mix(P.ash, P.henWhite, 0.55);
       p2 = mix(P.henWhite, P.paperLit, 0.4);
       p3 = mix(P.ashDark, P.ink, 0.3);
       crumbleDir = 1;
@@ -200,16 +201,17 @@ export function materialOf(skin: BossBarSkin): Material {
       crumbleDur = 0.34;
       break;
     case 'gold':
-      // 금박: 닭털의 구릿빛에 황토를 조금 (치자색은 주울 것의 빛이라 쓰지 않는다), 반짝임은 새벽빛
-      ghost = mix(P.henBrown, P.ochre, 0.35);
-      ghostHi = mix(P.henBrown, P.dawnHot, 0.5);
-      ghostLo = mix(P.henBrown, P.ink, 0.5);
-      char = mix(P.henBrown, P.ink, 0.42);
-      hot = mix(P.henBrown, P.persimmon, 0.45);
+      // 두드려 편 금박: 황토 바탕에 새벽빛이 도는 밝은 면, 닭털 녹빛(henRust)의 구김. 반짝임은 새벽빛.
+      // 치자색(gardenia)은 주울 것의 빛이라 쓰지 않는다
+      ghost = mix(P.ochre, P.dawn, 0.18);
+      ghostHi = mix(P.ochre, P.dawnHot, 0.68);
+      ghostLo = mix(P.henRust, P.ink, 0.3);
+      char = mix(P.henRust, P.ink, 0.38);
+      hot = mix(P.ochre, P.dawn, 0.5);
       hot2 = P.dawnHot;
-      stain = mix(paper, P.henBrown, 0.36);
-      p1 = mix(P.henBrown, P.ochre, 0.4);
-      p2 = mix(P.henBrown, P.ink, 0.35);
+      stain = mix(paper, P.ochre, 0.3);
+      p1 = mix(P.ochre, P.dawn, 0.3);
+      p2 = mix(P.henRust, P.ochre, 0.45);
       p3 = P.dawnHot;
       crumbleDir = 1;
       crumbleBias = 0.45;

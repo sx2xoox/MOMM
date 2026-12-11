@@ -87,9 +87,10 @@
     width: calc(100% - 1.2rem);
     max-width: none;
   }
+  /* 아래 귀퉁이의 낟알 단수 표시를 가리지 않게 한 줄만큼 띄운다 */
   .rguide--low {
     top: auto;
-    bottom: 0.8rem;
+    bottom: 2.4rem;
   }
   .rguide__row {
     flex-wrap: wrap;

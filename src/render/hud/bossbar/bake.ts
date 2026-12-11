@@ -788,14 +788,28 @@ function ghostGrain(cg: G2, G: Geo, sh: StrokeShape, seed: number, a: number): v
   cg.restore();
 }
 
+/** 탄 자리 바탕의 짙기와, 원래 획의 결을 어떤 빛으로 얼마나 비치게 하나 (재료마다) */
+function ghostBase(M: Material): { body: number; grainColor: string; grain: number } {
+  switch (M.edge) {
+    // 서리와 금박은 남은 획과 빛깔이 확 달라야 잃은 만큼이 읽힌다: 바탕을 꽉 채우고 붓 결은 그늘로만
+    case 'frost':
+      return { body: 0.95, grainColor: M.ghostLo, grain: 0.2 };
+    case 'gold':
+      return { body: 0.96, grainColor: M.ghostLo, grain: 0.22 };
+    default:
+      return { body: 0.6, grainColor: M.ghost, grain: 0.55 };
+  }
+}
+
 /** 탄 자리 2: 꼴 전체를 옅게 + 원래 획의 결(마른 붓 자국까지)을 짙게. 마른 끝에서도 덩어리가 되지 않는다 */
 function bakeGhostBody(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape, stroke: Tex): Tex {
   const box = strokeBox(G, sh);
   const W = box.W;
   const Hc = box.Hc;
+  const base = ghostBase(M);
   const [gc, gg] = canvas(W, Hc, dpr);
   gg.translate(sh.padL, sh.padY);
-  gg.globalAlpha = 0.6;
+  gg.globalAlpha = base.body;
   gg.fillStyle = M.ghost;
   gg.fill(sh.path);
   gg.globalAlpha = 1;
@@ -803,17 +817,17 @@ function bakeGhostBody(G: Geo, M: Material, dpr: number, seed: number, sh: Strok
   tg.setTransform(1, 0, 0, 1, 0, 0);
   tg.drawImage(stroke.c, 0, 0);
   tg.globalCompositeOperation = 'source-in';
-  tg.fillStyle = M.ghost;
+  tg.fillStyle = base.grainColor;
   tg.fillRect(0, 0, tc.width, tc.height);
   gg.save();
   gg.setTransform(1, 0, 0, 1, 0, 0);
-  gg.globalAlpha = 0.55;
+  gg.globalAlpha = base.grain;
   gg.drawImage(tc, 0, 0);
   gg.restore();
   ghostGrain(gg, G, sh, seed, 0.25);
   gg.save();
   gg.globalCompositeOperation = 'source-atop';
-  ghostDetail(gg, M, sh, G.L, G.sh, G.s, seed);
+  ghostDetail(gg, M, sh, G.L, G.s, seed, dpr);
   gg.restore();
   return { c: gc, x: box.x, y: box.y, w: W, h: Hc };
 }
@@ -837,18 +851,25 @@ function bakeGhostStage(o: GhostOut, k: number): Tex {
     if (T < lo || T >= hi) continue;
     const ci = i % cols;
     const ri = (i - ci) / cols;
-    const j = hash01(i * 7 + seed);
-    const z = cell * (1.02 + 0.22 * j);
-    const ox = (hash01(i * 13 + seed) - 0.5) * 0.3 * cell;
-    const oy = (hash01(i * 17 + seed) - 0.5) * 0.3 * cell;
-    kg.rect(ci * cell + (cell - z) / 2 + ox, ri * cell + (cell - z) / 2 + oy, z, z);
+    // 네모 칸이 그대로 보이지 않게: 칸마다 꼭짓점이 어긋난 다섯모 조각으로 떼어 낸다 (이웃 조각과 조금씩 겹친다)
+    const cx = ci * cell + cell / 2 + (hash01(i * 13 + seed) - 0.5) * 0.35 * cell;
+    const cy = ri * cell + cell / 2 + (hash01(i * 17 + seed) - 0.5) * 0.35 * cell;
+    const a0 = hash01(i * 7 + seed) * 6.283;
+    for (let q = 0; q < 5; q++) {
+      const a = a0 + (q * 6.283) / 5 + (hash01(i * 31 + q * 5 + seed) - 0.5) * 0.9;
+      const r = cell * (0.62 + 0.4 * hash01(i * 23 + q * 3 + seed));
+      if (q === 0) kg.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      else kg.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    kg.closePath();
   }
   kg.fill();
   return { c: kc, x: prevT.x, y: prevT.y, w: prevT.w, h: prevT.h };
 }
 
 /** 탄 자리의 결: 재료마다 다르다 (원래 획의 꼴 안에서만 그린다) */
-function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, H: number, s: number, seed: number): void {
+function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, s: number, seed: number, dpr: number): void {
+  const px = 1 / dpr;
   const at = (i: number, k: number): [number, number] => {
     const x = hash2(i, seed + 80 + k) * L;
     return [x, sh.top(x) + (sh.bot(x) - sh.top(x)) * hash2(i, seed + 81 + k)];
@@ -892,16 +913,40 @@ function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, H: number, 
       break;
     }
     case 'frost': {
-      // 얼어붙은 먹: 짙은 돌판 가장자리, 서릿발 별, 흰 서리 알갱이, 어두운 금
-      g.strokeStyle = alpha(M.ghostLo, 0.85);
-      g.lineWidth = 0.9 * s;
-      g.stroke(sh.path);
-      g.strokeStyle = alpha(M.ghostHi, 0.9);
-      g.lineWidth = 0.34 * s;
+      // 얼어붙은 자리: 서리가 덮어 희뿌옇다. 짙은 돌판 테두리, 모나게 갈라진 얼음 금, 흰 서리꽃과 서리 더께
+      g.fillStyle = alpha(M.ghostHi, 0.4);
       g.beginPath();
-      for (let i = 0; i < L / (3.4 * s); i++) {
+      for (let i = 0; i < L / (5 * s); i++) {
+        const [x, y] = at(i, 30);
+        const rx = (1.2 + 2.6 * hash2(i, seed + 120)) * s;
+        g.moveTo(x + rx, y);
+        g.ellipse(x, y, rx, (0.7 + 1.3 * hash2(i, seed + 121)) * s, (hash2(i, seed + 122) - 0.5) * 0.8, 0, Math.PI * 2);
+      }
+      g.fill();
+      g.strokeStyle = alpha(M.ghostLo, 0.6);
+      g.lineWidth = Math.max(px, 0.45 * s);
+      g.lineJoin = 'miter';
+      g.beginPath();
+      for (let i = 0; i < L / (5.5 * s); i++) {
+        let [x, y] = at(i, 10);
+        g.moveTo(x, y);
+        let a = (hash2(i, seed + 95) - 0.5) * 2.4;
+        for (let k = 0; k < 4; k++) {
+          const len = (1.6 + 2.4 * hash2(i * 5 + k, seed + 96)) * s;
+          x += Math.cos(a) * len;
+          y += Math.sin(a) * len;
+          g.lineTo(x, y);
+          a += (hash2(i * 5 + k, seed + 97) < 0.5 ? -1 : 1) * (0.7 + 0.6 * hash2(i * 5 + k, seed + 98));
+        }
+      }
+      g.stroke();
+      g.lineJoin = 'round';
+      g.strokeStyle = alpha(M.ghostHi, 0.95);
+      g.lineWidth = Math.max(px, 0.4 * s);
+      g.beginPath();
+      for (let i = 0; i < L / (3.6 * s); i++) {
         const [x, y] = at(i, 0);
-        const r = (0.8 + 1.6 * hash2(i, seed + 93)) * s;
+        const r = (1 + 1.4 * hash2(i, seed + 93)) * s;
         const a0 = hash2(i, seed + 94) * Math.PI;
         for (let k = 0; k < 3; k++) {
           const a = a0 + (k * Math.PI) / 3;
@@ -910,19 +955,10 @@ function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, H: number, 
         }
       }
       g.stroke();
-      g.strokeStyle = alpha(M.ghostLo, 0.75);
-      g.lineWidth = 0.34 * s;
-      g.beginPath();
-      for (let i = 0; i < L / (7 * s); i++) {
-        let [x, y] = at(i, 10);
-        g.moveTo(x, y);
-        for (let k = 0; k < 3; k++) {
-          x += (hash2(i * 5 + k, seed + 95) - 0.3) * 3 * s;
-          y += (hash2(i * 5 + k, seed + 96) - 0.5) * 3 * s;
-          g.lineTo(x, y);
-        }
-      }
-      g.stroke();
+      // 돌판 테두리: 원래 획의 꼴을 따라 (안쪽 반만 남는다)
+      g.strokeStyle = alpha(M.ghostLo, 0.9);
+      g.lineWidth = 2 * Math.max(px, 0.75 * s);
+      g.stroke(sh.path);
       break;
     }
     case 'ink': {
@@ -968,39 +1004,47 @@ function ghostDetail(g: G2, M: Material, sh: StrokeShape, L: number, H: number, 
       break;
     }
     case 'gold': {
-      // 금박: 조각조각 붙인 네모, 갈라진 금, 반짝이는 점 (치자색은 주울 것의 빛이라 쓰지 않는다)
-      for (let pass = 0; pass < 2; pass++) {
-        g.fillStyle = alpha(pass === 0 ? M.ghostHi : M.hot, 0.5);
-        for (let i = 0; i < L / (1.8 * s); i++) {
-          if ((hash2(i, seed + 102) < 0.5) !== (pass === 0)) continue;
-          const [x, y] = at(i, 0);
-          const w = (1.4 + 2.4 * hash2(i, seed + 100)) * s;
-          g.save();
-          g.translate(x, y);
-          g.rotate((hash2(i, seed + 101) - 0.5) * 0.6);
-          g.fillRect(-w / 2, -w / 2, w, w * (0.7 + 0.5 * hash2(i, seed + 103)));
-          g.restore();
-        }
-      }
-      g.strokeStyle = alpha(M.ghostLo, 0.65);
-      g.lineWidth = 0.3 * s;
+      // 두드려 편 금박: 비스듬히 빛을 받는 너른 면, 구김마다 짙은 골과 밝은 등, 작은 반짝임 (네모 조각은 없다)
+      const H = sh.bot(L * 0.5) - sh.top(L * 0.5);
+      g.fillStyle = alpha(M.ghostHi, 0.32);
       g.beginPath();
-      for (let i = 0; i < L / (5 * s); i++) {
-        let [x, y] = at(i, 10);
-        g.moveTo(x, y);
-        for (let k = 0; k < 3; k++) {
-          x += (hash2(i * 5 + k, seed + 104) - 0.2) * 2.6 * s;
-          y += (hash2(i * 5 + k, seed + 105) - 0.5) * 2.6 * s;
-          g.lineTo(x, y);
-        }
+      for (let x = (hash2(1, seed + 108) * 14 - 10) * s; x < L; x += (12 + 18 * hash2(Math.floor(x), seed + 109)) * s) {
+        const w = (3 + 5 * hash2(Math.floor(x), seed + 110)) * s;
+        const lean = 0.55 * H;
+        g.moveTo(x, -H);
+        g.lineTo(x + w, -H);
+        g.lineTo(x + w - lean * 3, 2 * H);
+        g.lineTo(x - lean * 3, 2 * H);
+        g.closePath();
       }
-      g.stroke();
+      g.fill();
+      for (let pass = 0; pass < 2; pass++) {
+        g.strokeStyle = pass === 0 ? alpha(M.ghostLo, 0.6) : alpha(M.ghostHi, 0.9);
+        g.lineWidth = Math.max(px, (pass === 0 ? 0.45 : 0.36) * s);
+        const ox = pass === 0 ? 0 : 0.55 * s;
+        const oy = pass === 0 ? 0 : -0.55 * s;
+        g.beginPath();
+        for (let i = 0; i < L / (4.5 * s); i++) {
+          let [x, y] = at(i, 10);
+          g.moveTo(x + ox, y + oy);
+          let a = (hash2(i, seed + 104) - 0.5) * 2.8;
+          for (let k = 0; k < 3; k++) {
+            const len = (1.4 + 2.2 * hash2(i * 5 + k, seed + 105)) * s;
+            x += Math.cos(a) * len;
+            y += Math.sin(a) * len;
+            g.lineTo(x + ox, y + oy);
+            a += (hash2(i * 5 + k, seed + 106) - 0.5) * 2.6;
+          }
+        }
+        g.stroke();
+      }
       g.fillStyle = M.hot2;
       g.beginPath();
-      for (let i = 0; i < L / (12 * s); i++) {
+      for (let i = 0; i < L / (9 * s); i++) {
         const [x, y] = at(i, 20);
-        g.moveTo(x + 0.4 * s, y);
-        g.arc(x, y, 0.4 * s, 0, Math.PI * 2);
+        const r = Math.max(px * 0.8, 0.45 * s);
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, Math.PI * 2);
       }
       g.fill();
       break;
@@ -1206,15 +1250,16 @@ export function halfPath(g: G2, crack: Float32Array, T: number, half: number): v
   g.closePath();
 }
 
-/** 一 二 三 亖: 붓으로 그은 가로획 */
+/** 一 二 三 亖: 붓으로 그은 가로획. 획의 너비는 인장의 0.72 쯤 (작은 인장에서도 숫자로 읽히게) */
+export const NUMERAL_W = 0.72;
 function numeralBars(g: G2, n: number, T: number, color: string, seed: number): void {
   g.fillStyle = color;
-  const gap = T * (n === 1 ? 0 : n === 2 ? 0.3 : n === 3 ? 0.22 : 0.165);
-  const bh = T * (n >= 3 ? 0.1 : 0.13);
+  const gap = T * (n === 1 ? 0 : n === 2 ? 0.3 : n === 3 ? 0.23 : 0.17);
+  const bh = T * (n >= 3 ? 0.105 : 0.135);
   for (let b = 0; b < n; b++) {
     const y = (b - (n - 1) / 2) * gap;
     // 아래 획이 조금 더 길다
-    const w = T * (0.52 + (b === n - 1 && n > 1 ? 0.1 : 0) + (hash2(b, seed) - 0.5) * 0.06);
+    const w = T * (NUMERAL_W - 0.06 + (b === n - 1 && n > 1 ? 0.06 : 0) + (hash2(b, seed) - 0.5) * 0.05);
     g.beginPath();
     g.moveTo(-w / 2, y - bh * 0.35);
     g.quadraticCurveTo(0, y - bh * 0.75, w / 2, y - bh * 0.55);

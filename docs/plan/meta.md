@@ -182,7 +182,7 @@
 - `apply`: `mods.flags.fewerChoices = true` (지금 있는 깃발. 최소 2)
 - 마지막 굵은 규칙. 고를 것이 둘이면 판마다 그림이 덜 맞는다. 다시 뽑기와 치우기가 여기서 제값을 한다.
 
-**깊이가 새로 부르는 깃발** (§6 에 다시 모았다)
+**깊이가 새로 부르는 깃발** (`INDEX.md` 의 엔진에 더할 것에 다시 모았다)
 
 | 깃발 | 깊이 | 읽는 곳 | 할 일 |
 |---|---|---|---|
@@ -196,31 +196,33 @@
 
 ## 2. 변덕 (18)
 
-변덕은 깊이 위에 얹는 규칙이다. 켠 것들의 `bounty` 를 더해 깃털에 곱한다(`max(0.1, 1 + 합)`). 고르기는 굴의 출발 화면에서 하고, 처음 밤을 지킨 뒤 열린다(`wins ≥ 1`, 화면 몫).
-어려운 것 아홉(+), 옆으로 비킨 것 여섯(0), 너그러운 것 셋(−). 하나하나가 다른 놀이가 되게 골랐다. 숫자만 다른 둘은 없다.
+변덕은 깊이 위에 얹는 규칙이다. 켠 것들의 `bounty` 를 더해 깃털에 곱한다(`max(0.1, 1 + 합)`). 고르기는 굴의 출발 화면에서 한다. 변덕마다 여는 업적이 있다(`unlock`, 표의 끝 칸과 §5.1 의 변덕 18).
+처음 밤을 지키면 여섯이 한꺼번에 열린다(너그러운 넷 · 한 우물 · 유리 밤손님). 나머지 열둘은 깊이 · 울음 · 끝없는 밤의 업적을 따라
+12시간에서 190시간 사이에 하나둘씩 열린다. 백 시간을 넘겨도 열 것이 남게 하려는 것이다. 가장 어려운 우두머리 둘은 깊이 20 을 이긴 사람의 몫이다.
+어려운 것 아홉(+), 옆으로 비킨 것 다섯(0), 너그러운 것 넷(−). 하나하나가 다른 놀이가 되게 골랐다. 숫자만 다른 둘은 없다.
 옆으로 비킨 것은 깃털을 더 주지 않는다. 대신 판이 짧아지거나(빠른 밤 · 짧은 경) 다르게 굴러간다. 시간당 깃털은 저절로 오른다.
 서열을 건드리는 것: 두 대장 · 뒤집힌 서열. 울음을 건드리는 것: 울음 장 · 울음 잔치 · 느긋한 밤. 둘 다: 알곡만(잔챙이를 버리고 대장과 큰 닭을 쫓게 한다).
 
-| id | 이름 | 갈래 | bounty | 고치는 것 |
-|---|---|---|---|---|
-| `hanumul` | 한 우물 | 어려움 | +0.15 | `skillSlots −3` · `flags.skillEcho` |
-| `dudaejang` | 두 대장 | 어려움 | +0.2 | `flags.twoLeaders` |
-| `algokman` | 알곡만 | 어려움 | +0.15 | `flags.noFodderXp` |
-| `yurisonnim` | 유리 밤손님 | 어려움 | +0.25 | `playerMods` |
-| `mukkinbalmok` | 묶인 발목 | 어려움 | +0.25 | `playerMods` |
-| `ureumjang` | 울음 장 | 어려움 | +0.15 | `flags.allSilence` |
-| `dumeori` | 우두머리 둘 | 어려움 | +0.3 | `flags.doubleBoss` |
-| `gulmeunbam` | 굶는 밤 | 어려움 | +0.3 | `healing = 0` · `playerMods` |
-| `dwijipeunseoyeol` | 뒤집힌 서열 | 어려움 | +0.05 | `flags.lowestLeads` |
-| `eopeunpae` | 엎어 둔 패 | 비킴 | 0 | `flags.blindCards` |
-| `ppareunbam` | 빠른 밤 | 비킴 | 0 | `flags.quickNight` |
-| `mugeounjeondae` | 무거운 전대 | 비킴 | 0 | `coins ×2` · `flags.heavyPurse` |
-| `jangeomneun` | 장 없는 밤 | 비킴 | 0 | `flags.noShops` |
-| `jjalbeungyeong` | 짧은 경 | 비킴 | 0 | `flags.shortActs` |
-| `ureumjanchi` | 울음 잔치 | 비킴 | 0 | `crowSpeed ×1.4` · `flags.crowBounty` |
-| `neugeutan` | 느긋한 밤 | 너그러움 | −0.3 | `enemySpeed ×0.85` · `crowSpeed ×0.75` |
-| `neongneokan` | 넉넉한 밤 | 너그러움 | −0.25 | `xp ×1.3` · `coins ×1.3` |
-| `boreumbam` | 보름밤 | 너그러움 | −0.25 | `healing ×1.5` · `playerMods` |
+| id | 이름 | 갈래 | bounty | 고치는 것 | 여는 업적 |
+|---|---|---|---|---|---|
+| `hanumul` | 한 우물 | 어려움 | +0.15 | `skillSlots −3` · `flags.skillEcho` | `ach.bamjigi` |
+| `dudaejang` | 두 대장 | 어려움 | +0.2 | `flags.twoLeaders` | `ach.gipi5` |
+| `algokman` | 알곡만 | 어려움 | +0.15 | `flags.noFodderXp` | `ach.byeondeok` |
+| `yurisonnim` | 유리 밤손님 | 어려움 | +0.25 | `playerMods` | `ach.bamjigi` |
+| `mukkinbalmok` | 묶인 발목 | 어려움 | +0.25 | `playerMods` | `ach.gipi1` |
+| `ureumjang` | 울음 장 | 어려움 | +0.15 | `flags.allSilence` | `ach.keunmok` |
+| `dumeori` | 우두머리 둘 | 어려움 | +0.3 | `flags.doubleBoss` | `ach.gipi20` |
+| `gulmeunbam` | 굶는 밤 | 어려움 | +0.3 | `healing = 0` · `playerMods` | `ach.gipi15` |
+| `dwijipeunseoyeol` | 뒤집힌 서열 | 어려움 | +0.05 | `flags.lowestLeads` | `ach.gipi10` |
+| `ppareunbam` | 빠른 밤 | 비킴 | 0 | `flags.quickNight` | `ach.gipi5` |
+| `mugeounjeondae` | 무거운 전대 | 비킴 | 0 | `coins ×2` · `flags.heavyPurse` | `ach.gipi10` |
+| `jangeomneun` | 장 없는 밤 | 비킴 | 0 | `flags.noShops` | `ach.saebyeokeomneun` |
+| `jjalbeungyeong` | 짧은 경 | 비킴 | 0 | `flags.shortActs` | `ach.gipi1` |
+| `ureumjanchi` | 울음 잔치 | 비킴 | 0 | `crowSpeed ×1.4` · `flags.crowBounty` | `ach.saebyeokdodun` |
+| `neugeutan` | 느긋한 밤 | 너그러움 | −0.3 | `enemySpeed ×0.85` · `crowSpeed ×0.75` | `ach.bamjigi` |
+| `neongneokan` | 넉넉한 밤 | 너그러움 | −0.25 | `xp ×1.3` · `coins ×1.3` | `ach.bamjigi` |
+| `boreumbam` | 보름밤 | 너그러움 | −0.25 | `healing ×1.5` · `playerMods` | `ach.bamjigi` |
+| `eopeunpae` | 엎어 둔 패 | 너그러움 | −0.1 | `flags.blindCards` | `ach.bamjigi` |
 
 어려운 것을 다 켜면 bounty 합 +1.8, 깃털 ×2.8 이다. 깊이 20(×3.4)과 겹치면 이긴 판 하나가 4,000 남짓이다. 그만큼 어려우니 막지 않는다.
 
@@ -292,14 +294,6 @@
 - 대장은 쉽게 쓰러지고, 물려받을수록 큰 닭이 체력 ×1.5 와 수식어를 얹어 선다. 마지막에 선 무거운 닭은 수식어 넷을 달 수도 있다.
   대장부터 치면 무리가 점점 무서워지고, 큰 닭부터 치면 서열이 굳지 않는다. 손이 정한다.
 
-### 엎어 둔 패 `eopeunpae` · 0
-- `desc` 「패를 엎어 놓고 고른다. 한 급 높다.」
-- `detail` 「기운만 보이고 이름은 가린다. 장은 그대로」 「급이 하나씩 오른다. 광은 광이다」 「깃털 그대로」
-- `apply`: `mods.flags.blindCards = true`
-- 엔진 `blindCards`: 단계가 오를 때와 보상에서 패를 고를 때, 급을 평소대로 굴린 뒤 한 급 올린다(피 → 띠 → 열끗 → 광, 광은 그대로).
-  올린 급에 그 기운의 패가 남아 있지 않으면 원래 급으로 둔다. 화면은 패 뒷면에 기운 색만 보이고, 고른 뒤에 앞면을 보인다. 장의 패는 그대로 보인다.
-- 기운을 맞추는 사람은 여전히 길을 만들 수 있다. 이름을 보고 고르던 버릇만 버린다.
-
 ### 빠른 밤 `ppareunbam` · 0
 - `desc` 「싸움이 1.5배로 흐른다.」
 - `detail` 「닭도 탄도 나도 1.5배 빠르다」 「깃털 그대로. 판이 짧아진다」
@@ -352,6 +346,16 @@
 - `detail` 「모든 회복 +50% · 최대 체력 +20%」 「깃털 -25%」
 - `apply`: `mods.healing *= 1.5; mods.playerMods.push({ stat: 'maxHp', pct: 0.2 })`
 
+### 엎어 둔 패 `eopeunpae` · −0.1
+- `desc` 「패를 엎어 놓고 고른다. 대신 급이 높다.」
+- `detail` 「기운 색만 보이고 이름은 가린다. 장은 그대로」 「피는 띠로, 띠는 열끗으로 오른다. 열끗 · 광은 그대로」 「깃털 -10%」
+- `apply`: `mods.flags.blindCards = true`
+- 엔진 `blindCards`: 단계가 오를 때와 보상에서 패를 고를 때, 급을 평소대로 굴린 뒤 피는 띠로, 띠는 열끗으로 올린다. 열끗과 광은 그대로 둔다.
+  올린 급에 그 기운의 패가 남아 있지 않으면 원래 급으로 둔다. 화면은 패 뒷면에 기운 색과 급의 테두리만 보이고, 고른 뒤에 앞면을 보인다. 장의 패는 그대로 보인다.
+- 고친 까닭: 예전 꼴(모든 급 +1, 열끗 → 광, 깃털 그대로)은 공짜 힘이었다. 광이 판마다 두세 장씩 들어와 변덕 중 가장 쉬운 것이 되었다.
+  이제 광은 여전히 드물고, 피가 고르기에서 사라지는 값(피 겹치기 족보는 장에서만 맞춘다)을 치른다. 그래도 남는 힘이 있으니 너그러운 쪽에 두고 깃털을 깎는다.
+- 기운을 맞추는 사람은 여전히 길을 만들 수 있다. 이름을 보고 고르던 버릇만 버린다.
+
 **겹칠 때** (막지 않는다. 엔진이 이렇게 처리하면 된다)
 - 굶는 밤 + 보름밤: 회복은 0 × 1.5 = 0, 최대 체력만 +70%. bounty 합 +0.05.
 - 장 없는 밤 + 무거운 전대: 엽전이 손에 남지 않으니 무게도 없다. 엽전 ×2 는 낟알 ×2 로 간다.
@@ -360,6 +364,7 @@
 - 짧은 경 + 사냥철(깊이 4): 짧은 지도에도 사냥 길목이 하나 더 선다.
 
 **오늘 밤의 변덕** (제안) 오늘 밤 판은 날짜 씨앗으로 어려운 것 하나와 비킨 것 하나를 골라 켠다. 사람이 더 켤 수는 없다. 매일 판의 얼굴이 바뀐다.
+아직 열리지 않은 변덕도 여기서는 나온다. 맛보기다. 이겨도 그 변덕이 열리지는 않는다.
 
 ## 3. 살림 (32)
 
@@ -595,7 +600,7 @@
 - 도안 `key`: 다락문 열쇠.
 - 가장 비싼 깃털 살림이다. 깊이 20 의 두 갈래를 셋으로 되돌린다.
 
-**새 특전** (§6 에 다시 모았다. 이름 뒤 `:n` 은 지금 규칙대로 2단계부터 붙는다)
+**새 특전** (`INDEX.md` 에 다시 모았다. 이름 뒤 `:n` 은 지금 규칙대로 2단계부터 붙는다)
 
 | 특전 | 살림 | 할 일 |
 |---|---|---|
@@ -617,7 +622,7 @@
 `playSeconds` · `daily` · `boss:<id>` · `kill:<id>` · `win:<charId>` · `set:<id>` · `max:act` · `max:level` · `max:usurpChain` · `max:noHitBoss` · `max:cardsHeld` ·
 `max:depthWon` · `max:endless`(끝없는 밤에서 지나온 길목 수).
 
-**새 카운터** (언제 오르는지. §6 에 다시 모았다)
+**새 카운터** (언제 오르는지. `INDEX.md` 에 다시 모았다)
 
 | 카운터 | 적는 곳 | 언제 |
 |---|---|---|
@@ -654,7 +659,7 @@
 | `ach.samgyeong` | 「삼경 너머」 | 「삼경에 들어선다.」 | `max:act ≥ 3` | 깃털 50 |  | 밤손님 `neoguri` · 패 `natdal` |
 | `ach.sagyeong` | 「사경 고개」 | 「사경에 들어선다.」 | `max:act ≥ 4` | 깃털 70 |  | 연장 `godeureum` · 재주 `gossaum` |
 | `ach.ogyeong` | 「오경 문턱」 | 「오경에 들어선다.」 | `max:act ≥ 5` | 깃털 90 |  | 패 `pungbaek` · 패 `naneunnom` |
-| `ach.bamjigi` | 「밤지기」 | 「처음으로 밤을 지킨다.」 | `wins ≥ 1` | 깃털 100 · 알 3 |  | 밤손님 `dukkeobi` · 패 `bigwang` |
+| `ach.bamjigi` | 「밤지기」 | 「처음으로 밤을 지킨다.」 | `wins ≥ 1` | 깃털 100 · 알 3 |  | 밤손님 `dukkeobi` · 패 `bigwang` · 변덕 여섯(§5.1) |
 
 ### 우두머리 (17)
 
@@ -676,7 +681,7 @@
 | `ach.bujeok` | 「부적 다섯 장」 | 「우두머리를 5번 쓰러뜨린다.」 | `bossKills ≥ 5` | 깃털 50 |  | 연장 `busitdol` · 재주 `ssireum` |
 | `ach.teolkkeut` | 「털끝 하나」 | 「한 대도 안 맞고 우두머리를 쓰러뜨린다.」 | `max:noHitBoss ≥ 1` | 깃털 80 |  | 연장 `geomungo` · 패 `eoduksini` |
 | `ach.baramgateun` | 「바람 같은 밤」 | 「한 판에서 우두머리 셋을 안 맞고 넘는다.」 | `max:noHitBoss ≥ 3` | 깃털 300 · 알 3 | 숨김 |  |
-| `ach.keunmok` | 「큰 목 막기」 | 「우두머리의 울음을 25번 끊는다.」 | `bossCrowCuts ≥ 25` | 깃털 120 |  |  |
+| `ach.keunmok` | 「큰 목 막기」 | 「우두머리의 울음을 25번 끊는다.」 | `bossCrowCuts ≥ 25` | 깃털 120 |  | 변덕 `ureumjang` |
 
 ### 밤손님 (9)
 
@@ -696,11 +701,11 @@
 
 | id | 이름 | desc | 조건 | 보상 | 숨김 | 풀리는 것 |
 |---|---|---|---|---|---|---|
-| `ach.gipi1` | 「한 길 물속」 | 「깊이 1에서 밤을 지킨다.」 | `max:depthWon ≥ 1` | 깃털 100 · 알 2 |  |  |
-| `ach.gipi5` | 「숨 참기」 | 「깊이 5에서 밤을 지킨다.」 | `max:depthWon ≥ 5` | 깃털 200 · 알 4 |  |  |
-| `ach.gipi10` | 「열 길 물속」 | 「깊이 10에서 밤을 지킨다.」 | `max:depthWon ≥ 10` | 깃털 400 · 알 6 |  |  |
-| `ach.gipi15` | 「바닥이 안 보인다」 | 「깊이 15에서 밤을 지킨다.」 | `max:depthWon ≥ 15` | 깃털 600 · 알 8 |  |  |
-| `ach.gipi20` | 「바닥을 쳤다」 | 「깊이 20에서 밤을 지킨다.」 | `max:depthWon ≥ 20` | 깃털 800 · 알 15 |  |  |
+| `ach.gipi1` | 「한 길 물속」 | 「깊이 1에서 밤을 지킨다.」 | `max:depthWon ≥ 1` | 깃털 100 · 알 2 |  | 변덕 `mukkinbalmok` · 변덕 `jjalbeungyeong` |
+| `ach.gipi5` | 「숨 참기」 | 「깊이 5에서 밤을 지킨다.」 | `max:depthWon ≥ 5` | 깃털 200 · 알 4 |  | 변덕 `dudaejang` · 변덕 `ppareunbam` |
+| `ach.gipi10` | 「열 길 물속」 | 「깊이 10에서 밤을 지킨다.」 | `max:depthWon ≥ 10` | 깃털 400 · 알 6 |  | 변덕 `dwijipeunseoyeol` · 변덕 `mugeounjeondae` |
+| `ach.gipi15` | 「바닥이 안 보인다」 | 「깊이 15에서 밤을 지킨다.」 | `max:depthWon ≥ 15` | 깃털 600 · 알 8 |  | 변덕 `gulmeunbam` |
+| `ach.gipi20` | 「바닥을 쳤다」 | 「깊이 20에서 밤을 지킨다.」 | `max:depthWon ≥ 20` | 깃털 800 · 알 15 |  | 변덕 `dumeori` |
 
 ### 서열 (9)
 
@@ -723,7 +728,7 @@
 | `ach.mokcheong` | 「목청 단속」 | 「울음을 100번 끊는다.」 | `crowCuts ≥ 100` | 깃털 40 |  | 재주 `neolttwigi` · 패 `jaegal` |
 | `ach.gwibalgeun` | 「귀 밝은 밤」 | 「울음을 200번 끊는다.」 | `crowCuts ≥ 200` | 깃털 60 |  | 밤손님 `bueongi` |
 | `ach.moksuin` | 「목 쉰 닭장」 | 「울음을 500번 끊는다.」 | `crowCuts ≥ 500` | 깃털 100 |  | 패 `honbul` · 연장 `dokkaebibul` |
-| `ach.saebyeokdodun` | 「새벽 도둑」 | 「울음을 3,000번 끊는다.」 | `crowCuts ≥ 3000` | 깃털 300 · 알 3 |  |  |
+| `ach.saebyeokdodun` | 「새벽 도둑」 | 「울음을 3,000번 끊는다.」 | `crowCuts ≥ 3000` | 깃털 300 · 알 3 |  | 변덕 `ureumjanchi` |
 
 ### 족보 (7)
 
@@ -757,7 +762,7 @@
 
 | id | 이름 | desc | 조건 | 보상 | 숨김 | 풀리는 것 |
 |---|---|---|---|---|---|---|
-| `ach.saebyeokeomneun` | 「새벽 없는 밤」 | 「끝없는 밤에서 길목 48개를 지난다.」 | `max:endless ≥ 48` | 깃털 200 · 알 2 |  |  |
+| `ach.saebyeokeomneun` | 「새벽 없는 밤」 | 「끝없는 밤에서 길목 48개를 지난다.」 | `max:endless ≥ 48` | 깃털 200 · 알 2 |  | 변덕 `jangeomneun` |
 | `ach.haegaijeot` | 「해가 잊었다」 | 「끝없는 밤에서 길목 120개를 지난다.」 | `max:endless ≥ 120` | 깃털 800 · 알 12 | 숨김 |  |
 
 ### 오늘 밤 (2)
@@ -786,7 +791,7 @@
 | `ach.chamgyeon` | 「길목 참견」 | 「사건을 40번 겪는다.」 | `events ≥ 40` | 깃털 80 |  | 패 `yeotjangsu` |
 | `ach.byeongari` | 「병아리한테」 | 「병아리에게 날이 밝는다.」 | `lostTo:byeongari ≥ 1` | 깃털 50 | 숨김 |  |
 | `ach.gambyeolsa` | 「병아리 감별사」 | 「병아리를 10,000마리 잡는다.」 | `kill:byeongari ≥ 10000` | 깃털 200 · 알 2 | 숨김 |  |
-| `ach.byeondeok` | 「변덕쟁이」 | 「변덕 셋을 켜고 밤을 지킨다.」 | `max:whimsWon ≥ 3` | 깃털 200 · 알 2 |  |  |
+| `ach.byeondeok` | 「변덕쟁이」 | 「변덕 셋을 켜고 밤을 지킨다.」 | `max:whimsWon ≥ 3` | 깃털 200 · 알 2 |  | 변덕 `algokman` |
 | `ach.hamkke` | 「둘이 지킨 밤」 | 「함께하기로 밤을 지킨다.」 | `coopWins ≥ 1` | 깃털 150 · 알 2 |  |  |
 | `ach.moksumahop` | 「목숨이 아홉」 | 「되살아나기를 9번 쓴다.」 | `revives ≥ 9` | 깃털 150 · 알 1 | 숨김 |  |
 | `ach.jukkkeutdeut` | 「변덕이 죽 끓듯」 | 「변덕 여섯을 켜고 밤을 지킨다.」 | `max:whimsWon ≥ 6` | 깃털 500 · 알 5 | 숨김 |  |
@@ -799,7 +804,9 @@
 
 ## 5. 풀림 지도
 
-잠긴 것 68: 밤손님 7 · 연장 16 · 재주 14 · 패 30 · 우두머리 1(어미). 업적 45개가 나눠 연다. 업적 하나가 둘을 열 때는 서로 맞물리는 둘로 짝지었다.
+잠긴 것 86: 밤손님 7 · 연장 16 · 재주 14 · 패 30 · 우두머리 1(어미) · 변덕 18. 업적 54개가 나눠 연다. 업적 하나가 둘을 열 때는 서로 맞물리는 둘로 짝지었다.
+- 변덕은 「밤지기」 가 여섯을 한꺼번에 열고(그 판을 이긴 사람에게 고를 거리를 한 번에 준다), 나머지는 깊이 · 울음 · 끝없는 밤의 업적에 하나둘씩 붙였다.
+  여기 쓰는 `MutatorDef.unlock` 은 아직 없다. `INDEX.md` 의 엔진에 더할 것에 적었다. 깊이(`gipi01`~`gipi20`)는 지금처럼 `max:depthWon` 으로 열린다.
 - 각성 열쇠(△)가 잠긴 연장은 열쇠 패와 같은 업적으로 연다: 화승총 · 달군 인두, 방울 · 굿판, 솔잎 다발 · 휘모리, 도깨비불 등 · 혼불, 호리병 · 병 주고 약 주고,
   다듬이 방망이 · 쥐도 새도 모르게. 연장을 쥔 날부터 각성이 눈에 보이는 목표가 된다. 부채만 일찍(이경) 열고 열쇠 새우 등은 바람잡이 족보로 늦게 연다.
 - 재주의 열쇠가 잠긴 패인 둘도 같다: 굴렁쇠 · 모난 돌(대장닭 400), 자치기 · 새우 등(바람잡이). 재주 설계서 §14 의 뜻대로다.
@@ -898,6 +905,31 @@
 | `yeongmasal` | 역마살 | `ach.yeokma` | `runs ≥ 300` | 180:00 |
 | `dongjitdal` | 동짓달 긴 밤 | `ach.baeksijin` | `playSeconds ≥ 720000` | 200:00 |
 
+#### 변덕 18
+
+| id | 이름 | 업적 | 조건 | 어림 |
+|---|---|---|---|---|
+| `neugeutan` | 느긋한 밤 | `ach.bamjigi` | `wins ≥ 1` | 10:00 |
+| `neongneokan` | 넉넉한 밤 | `ach.bamjigi` | `wins ≥ 1` | 10:00 |
+| `boreumbam` | 보름밤 | `ach.bamjigi` | `wins ≥ 1` | 10:00 |
+| `eopeunpae` | 엎어 둔 패 | `ach.bamjigi` | `wins ≥ 1` | 10:00 |
+| `hanumul` | 한 우물 | `ach.bamjigi` | `wins ≥ 1` | 10:00 |
+| `yurisonnim` | 유리 밤손님 | `ach.bamjigi` | `wins ≥ 1` | 10:00 |
+| `mukkinbalmok` | 묶인 발목 | `ach.gipi1` | `max:depthWon ≥ 1` | 12:00 |
+| `jjalbeungyeong` | 짧은 경 | `ach.gipi1` | `max:depthWon ≥ 1` | 12:00 |
+| `ureumjang` | 울음 장 | `ach.keunmok` | `bossCrowCuts ≥ 25` | 12:00 |
+| `algokman` | 알곡만 | `ach.byeondeok` | `max:whimsWon ≥ 3` | 14:00 |
+| `dudaejang` | 두 대장 | `ach.gipi5` | `max:depthWon ≥ 5` | 25:00 |
+| `ppareunbam` | 빠른 밤 | `ach.gipi5` | `max:depthWon ≥ 5` | 25:00 |
+| `jangeomneun` | 장 없는 밤 | `ach.saebyeokeomneun` | `max:endless ≥ 48` | 35:00 |
+| `dwijipeunseoyeol` | 뒤집힌 서열 | `ach.gipi10` | `max:depthWon ≥ 10` | 60:00 |
+| `mugeounjeondae` | 무거운 전대 | `ach.gipi10` | `max:depthWon ≥ 10` | 60:00 |
+| `ureumjanchi` | 울음 잔치 | `ach.saebyeokdodun` | `crowCuts ≥ 3000` | 75:00 |
+| `gulmeunbam` | 굶는 밤 | `ach.gipi15` | `max:depthWon ≥ 15` | 120:00 |
+| `dumeori` | 우두머리 둘 | `ach.gipi20` | `max:depthWon ≥ 20` | 190:00 |
+
+우두머리 싸움 길이(85초)와 우두머리마다 울음 한두 번을 잡아, `bossCrowCuts` 는 한 시간에 2 꼴로 셈했다. 끝없는 밤 48 길목은 이긴 판을 이어 가는 사람이 30시간 언저리에 닿는다.
+
 #### 우두머리 1
 
 | id | 이름 | 업적 | 조건 | 어림 |
@@ -907,6 +939,7 @@
 ### 5.2 시간 순서
 
 첫 한 시간에 여섯, 두 시간에 열넷, 네 시간에 서른, 여덟 시간에 마흔일곱, 열다섯 시간에 쉰일곱, 스물다섯 시간에 예순둘. 그 뒤 여섯은 50 · 65 · 100 · 180 · 200 시간에 하나씩이다.
+변덕(아래 표에서 굵게)은 10시간에 여섯, 그 뒤 12 · 14 · 25 · 35 · 60 · 75 · 120 · 190시간에 나머지 열둘이 열린다. 30시간에서 200시간 사이의 빈 곳을 변덕이 메운다.
 
 | 어림 | 업적 | 열리는 것 |
 |---|---|---|
@@ -939,21 +972,30 @@
 | 8:00 | `ach.gudeunja` | 패 석빙고 |
 | 8:00 | `ach.heundeulgi` | 연장 화승총 · 패 달군 인두 |
 | 8:00 | `ach.ogyeong` | 패 풍백 · 패 나는 놈 |
-| 10:00 | `ach.bamjigi` | 밤손님 두꺼비 · 패 비광 |
+| 10:00 | `ach.bamjigi` | 밤손님 두꺼비 · 패 비광 · **변덕 느긋한 밤 · 넉넉한 밤 · 보름밤 · 엎어 둔 패 · 한 우물 · 유리 밤손님** |
 | 10:00 | `ach.daejangsanyang` | 패 독불장군 |
 | 12:00 | `ach.dokbak` | 패 손님마마 |
+| 12:00 | `ach.gipi1` | **변덕 묶인 발목 · 짧은 경** |
+| 12:00 | `ach.keunmok` | **변덕 울음 장** |
 | 12:00 | `ach.jongson` | 패 못 먹어도 고 |
 | 12:00 | `ach.nuntteugi` | 연장 꽹과리 · 재주 말뚝박기 |
 | 12:30 | `ach.moksuin` | 패 혼불 · 연장 도깨비불 등 |
+| 14:00 | `ach.byeondeok` | **변덕 알곡만** |
 | 15:00 | `ach.win.dokkaebi` | 연장 말뚝 |
 | 18:00 | `ach.gutpan` | 연장 방울 · 패 굿판 |
 | 18:00 | `ach.win.dukkeobi` | 연장 호리병 · 패 병 주고 약 주고 |
 | 20:00 | `ach.ppurimit` | 우두머리 어미 |
+| 25:00 | `ach.gipi5` | **변덕 두 대장 · 빠른 밤** |
 | 30:00 | `ach.uneunai` | 패 우는 아이 젖 준다 |
+| 35:00 | `ach.saebyeokeomneun` | **변덕 장 없는 밤** |
 | 50:00 | `ach.ilgopsonnim` | 밤손님 호랑이 |
+| 60:00 | `ach.gipi10` | **변덕 뒤집힌 서열 · 무거운 전대** |
 | 65:00 | `ach.byeotsujip` | 패 볏 꾸러미 |
+| 75:00 | `ach.saebyeokdodun` | **변덕 울음 잔치** |
 | 100:00 | `ach.paeyoksim` | 패 쌍륙 |
+| 120:00 | `ach.gipi15` | **변덕 굶는 밤** |
 | 180:00 | `ach.yeokma` | 패 역마살 |
+| 190:00 | `ach.gipi20` | **변덕 우두머리 둘** |
 | 200:00 | `ach.baeksijin` | 패 동짓달 긴 밤 |
 
 ### 5.3 숙련 길 (밤손님마다 1~20)
@@ -988,51 +1030,9 @@
 칭호는 그 밤손님의 소개와 버릇에서 나왔다. 여우는 꼬리가 아홉에 닿고, 두꺼비는 "두껍아 두껍아"의 헌 집과 새 집을 지나 복 두꺼비가 되고,
 도깨비는 "씨름에서 진 적이 없다고 한다"던 소문이 스무 단에서 참말이 된다. 호랑이는 담배 피우던 것이 끝내 끊는다.
 
-## 6. 엔진에 더할 것 (INDEX 몫)
+## 6. 엔진에 더할 것
 
-`docs/plan/INDEX.md` 가 아직 없어서 여기 모은다. INDEX 를 만들 때 "엔진에 더할 것" 아래로 그대로 옮긴다.
-
-**깃발** (`RunMods.flags`, `RUN_FLAGS` 에 이름을 더한다)
-- `crowStubborn` (깊이 8): 맞은 울음닭의 울음 깎기 1.5 → 0.75. `damage.ts`.
-- `bossEscort` (깊이 10): 우두머리 싸움에 15초부터 30초마다 대장 있는 무리(길목 3 예산). 단계 바뀜 · 쓰러짐 연출 중엔 쉬고, 우두머리가 쓰러지면 낟알 없이 흩어진다. 어미 싸움 빼고. `director.ts`.
-- `dawnLingers` (깊이 12): `crowRelease` 뒤 그 자리에 원 110(우두머리 160) · 4초 · 초당 8 · 0.4초 전조 장판, 색 `P.dawn`. `enemies.ts`.
-- `eliteRaid` (깊이 13): `fight` 싸움, `nodeIndex ≥ 2`, 진행 0.4(버티기는 남은 시간 60%)에 biome 정예 무리, 수식어 하나, `eliteKills` 셈. `director.ts`.
-- `bossCrows` (깊이 15): 25초 동안 울지 않은 우두머리가 무늬 뒤에 `crow({ charge: 3, damage: 16, radius: 380 })`. `enter` · 죽음 연출 · 첫닭 · 어미 빼고. `boss.ts`.
-- `quickHeir` (깊이 16): `LEADER_DOWN_STUN` 0.4, `PROMOTE_DELAY` 0.9. `flocks.ts`.
-- `dawnQuick` (깊이 18): `DAWN_STEP` 1/2. `director.ts`.
-- `skillEcho` (한 우물): `cast` 0.3초 뒤 한 번 더. 알림 훅은 한 번. `cast` 없는 재주면 `skillPower +0.6`.
-- `twoLeaders` (두 대장): 넷 이상 무리의 서열 0 · 1 이 대장. 셋 이상 살아 있으면 대장 둘로 채운다. `flocks.ts`.
-- `noFodderXp` (알곡만): fodder 낟알 0, 다른 급 ×1.3. `pickups.ts`.
-- `allSilence` (울음 장): `fight` 길목의 목표를 늘 `silence`. `run.ts`.
-- `doubleBoss` (우두머리 둘): 경의 두 우두머리를 같은 싸움터에서 잇달아. 사이에 회복 · 보상 없음, 보상 고르기는 끝에 한 번. `run.ts`.
-- `lowestLeads` (뒤집힌 서열): 서열을 (급, 최대 체력) 낮은 순으로. `flocks.ts` · `director.ts`.
-- `blindCards` (엎어 둔 패): 고르기 · 보상의 패를 한 급 올리고(없으면 그대로) 뒷면에 기운 색만 보인다. 장은 그대로. `offers.ts` · 화면.
-- `quickNight` (빠른 밤): 싸움 동안 게임 고리가 화면 한 장에 1.5틱. 함께하기는 방장을 따른다. 게임 고리(`src/app` 쪽).
-- `heavyPurse` (무거운 전대): 판의 보정 `'purse'` = 걸음 −1% × floor(엽전 / 20), −30% 까지.
-- `noShops` (장 없는 밤): 장 길목 → 쉼터. 엽전 줍기 → 낟알 값 × 2. `map.ts` · `pickups.ts`.
-- `shortActs` (짧은 경): 우두머리 앞 열 7 → 4. `map.ts`.
-- `crowBounty` (울음 잔치): 울음이 끊길 때마다 그 자리에 엽전 3 · 낟알 5. `damage.ts` · `ctx.ts`.
-- 지금 있는 깃발을 쓰는 곳: `extraHunt`(깊이 4) · `costlyShop`(깊이 14) · `noRestHeal`(깊이 19) · `fewerChoices`(깊이 20).
-
-**특전** (`PERKS` 에 이름을 더한다)
-- `actHeal:n` (약탕기): 우두머리 뒤 회복 0.5 + 0.15n.
-- `scout:n` (망루): 1 우두머리를 지도에, 2 사냥 정예와 사건 이름도 지도에(지도를 만들 때 씨앗으로 미리 정한다).
-- `startSkill:n` (글방): 시작 재주가 1 + n 단계로.
-- `startWeapon` (대장간): 시작 연장이 2단계로.
-- `interest:n` (곗돈): 장에 들 때 엽전 `min(floor(coins × 0.1n), 15n)`.
-- `startKkut` (반닫이): 판을 열 때 열끗 셋 가운데 하나 고르기.
-
-**카운터**: `quietCheotdak` · `bossCrowCuts` · `max:roster` · `max:setKinds` · `max:awakensRun` · `max:dailyStreak` · `max:whimsWon` · `lostTo:<id>` · `coopWins`. 적는 곳과 때는 §4 표.
-
-**정의에 더할 칸**
-- `CharacterDef.titles?: [LText, LText, LText]`: 숙련 12 · 15 · 20 의 칭호. 콘텐츠 검사는 `epithet` 처럼 14자.
-- `CharacterDef.altWeapons` 를 셋으로 늘린다. 셋째(숙련 9)는 §5.3 표. 무기고 설계서 §3 표에 한 칸을 더한다.
-
-**판 밖 규칙**
-- 되살아나기와 부축은 `healing` 을 곱하지 않는다(굶는 밤).
-- 회피 횟수가 0 이하면 회피 단추와 칸을 끈다(묶인 발목).
-- 변덕 고르기는 `wins ≥ 1` 뒤에 열린다(화면).
-- (제안) 오늘 밤 판은 날짜 씨앗으로 어려운 변덕 하나와 비킨 변덕 하나를 켠다.
+`docs/plan/INDEX.md` 의 "엔진에 더할 것" 으로 옮겼다. 이 문서가 부르는 깃발 · 특전 · 카운터 · 정의 칸 · 판 밖 규칙과 `MutatorDef.unlock` 은 거기서 한곳에 본다.
 
 ## 7. cross-references
 

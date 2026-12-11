@@ -144,6 +144,9 @@
   .rstory__spine .upright {
     flex-direction: row;
   }
+  .rstory__spine .upright__gap {
+    width: 0.3em;
+  }
   .rstory__spine .vtitle__text {
     font-size: 1.35rem;
   }

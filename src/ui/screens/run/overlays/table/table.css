@@ -155,7 +155,7 @@
 .tb-row {
   display: flex;
   justify-content: center;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 1.75rem;
   padding: 1.1rem 0.75rem 0.25rem;
 }
@@ -241,6 +241,15 @@
   gap: 0.6rem;
   min-height: 1.9rem;
   margin-top: 0.55rem;
+}
+/* 화투와 종이 쪽은 두께가 조금 달라도 숫자 키·값은 한 줄에 맞춘다 */
+.tb-pick--lg {
+  display: flex;
+  flex-direction: column;
+}
+.tb-pick--lg .tb-pick__foot {
+  margin-top: auto;
+  padding-top: 0.55rem;
 }
 @media (hover: none) {
   .tb-pick__key {

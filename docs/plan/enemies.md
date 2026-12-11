@@ -44,15 +44,15 @@
 - 무리 하나는 대장 하나에 졸개 한두 종류다(남은 예산이 8 이상일 때 두 종류). 부름(`summon`)으로 나온 닭은 부른 닭의
   무리에 들고, 낳기(`lay`)로 나온 닭은 무리가 없다.
 
-### 이 문서가 엔진에 기대는 가정
+### 엔진과 맞춘 것
 
 1. `def.onTick` 은 걸음새(move)·공격 판단 뒤, 자리 옮기기 앞에 불린다(확인함). 그래서 onTick 안의
    `moveToward / moveAway / stop` 이 그 틱의 의도를 덮어쓴다. 덮어쓰기는 `free(e)` 일 때만 한다.
    다른 닭에게 건 `moveToward` 는 먹지 않는다(그 닭의 차례에 지워진다). 다른 닭을 움직이려면 `impulse` 를 쓴다.
    `impulse(속력 v)` 는 초당 e⁻⁵ 로 줄어 모두 v / 5 만큼 간다(360 을 보내려면 1800).
-2. **되돌려 받기**: `onHurt` 에서 `ctx.heal(e, damage × k)` 로 받는 피해를 (1 − k)배로 줄인 셈 친다.
-   반드시 `e.hp > 0` 일 때만 한다. 남은 체력보다 큰 한 방은 그대로 쓰러뜨린다(안 그러면 끝내 죽지 않는다).
-   `onHurt` 가 받는 damage 는 남은 체력에서 잘린 값이고, 쓰러졌는지는 훅이 다 돈 뒤에 본다(확인함).
+2. **덜 맞기는 `guard` 로 한다.** `EnemyDef.guard` · `AffixDef.guard` 가 들어오는 피해를 고쳐 돌려준다. 직접 맞은 피해에만 돌고
+   상태이상 틱(화상 · 중독 · 저주로 는 몫)은 지나간다. 손님 기기의 복제본에서도 돌므로 `e.anim` · `e.hp` · `e.maxHp` 처럼
+   복제되는 값만 읽고, `e.data` 는 읽지 않는다. 피해 숫자도 고친 값으로 뜬다(반숙, 무더기 뼈닭, 껍질 쓴).
 3. 닭이 스스로 쓰러지는 길은 `burst` 공격뿐이다.
 4. `follow: true` 인 닭의 장판은 주인이 쓰러지면 같이 사라진다. 그렇지 않은 장판은 남는다.
 5. 장판 모양: `line` 은 (x, y)에서 angle 쪽으로 len 만큼 뻗는다. `rect` 는 (x, y)가 중심, w 가 angle 방향.
@@ -319,8 +319,8 @@
 - 수치: hp 105 · speed 50 · radius 20 · mass 2.6 · touch 12 · xp 7 · cost 7
 - move: chase
 - attacks: **기름 털기** — zone · at self · cooldown 5.5 · range [0, 120] · windup 0.5 · recover 0.6 ·
-  zone: circle 96 · visual fire · delay 0.6 · duration 3 · tick 0.5 · damage 4 · status 화상(초당 3, 2초).
-  몸 둘레에 불붙은 기름이 3초 남는다. 가까이서 싸우는 밤손님은 물러났다 다시 들어가야 한다.
+  zone: circle 96 · visual web · color glaze · delay 0.6 · duration 3 · tick 0.5 · damage 2 · slow 0.4.
+  몸 둘레에 미끄러운 기름이 3초 남는다. 가까이서 싸우는 밤손님은 발이 느려진 채 박치기(닿는 피해 12)를 받는다. 물러났다 다시 들어가야 한다.
 - 그 밖: resist phys 0.7 · fire 0.6 · frost 1.3 (식으면 약하다)
 
 ### 14. 양념 `yangnyeom`
@@ -427,7 +427,8 @@
 - 수치: hp 80 · speed 30 · radius 18 · mass 3 · touch 8 · xp 7 · cost 6
 - move: chase (속도 30 — 기어 오는 포대)
 - 껍데기: 열림 = `e.anim` 이 `windup` 이나 `attack` 인 동안(머리가 나온다. 이것이 전조이자 틈이다). 그 밖에는 닫힘.
-  닫혀 있을 때 `onHurt` 에서 되돌려 받기 k = 0.75. 맞을 때 `fx shell`(0.3초에 한 번까지, `e.data.fxT`).
+  `guard(e, d)`: 닫혀 있으면 `d × 0.25`, 열려 있으면 `d`. 닫힌 껍데기에 맞을 때 `onHurt` 에서 `fx shell`(0.3초에 한 번까지, `e.data.fxT`).
+  화상 · 중독은 껍데기를 지난다. 열릴 때를 못 기다리는 밤손님은 불이나 독으로 굽는다.
 - attacks: **내밀고 쏘기** — script · cooldown 4.4 · warmup 2 · range [0, 480] · windup 0.6.
   run: ① pattern ring · proj eb.shard · count 10 · speed 170 · damage 8 · repeat 2 · interval 0.5 · rotate 0.314
   (두 번째 고리는 첫 고리의 틈으로 간다) ② 0.5초 뒤 두 번째 고리가 나가고, 거기서 1.0초 더 머리를 내놓고 있는다(`yield 1.5`) ③ 끝.
@@ -458,7 +459,7 @@
 - 서열 — 다시 서기 (`e.data.down`, `e.data.risen`):
   - 무너짐: `onHurt` 뒤에 `e.hp > 0` 이고 `e.hp ≤ maxHp × 0.4` 이고 `down = 0`, `risen < 2` 이며 `leaderOf(e)` 가
     자기가 아닌 산 닭이면 → `down = 1`, 무너진 시각을 적는다. `fx dust`.
-  - 무더기(2.6초): `ctx.stop` + `setAnim burrow`. 이 동안 `onHurt` 되돌려 받기 k = 0.8(무더기는 잘 안 부서진다).
+  - 무더기(2.6초): `ctx.stop` + `setAnim burrow`. `guard(e, d)`: `e.anim === 'burrow'` 면 `d × 0.2`(무더기는 잘 안 부서진다). 독은 덜 들고(저항 0.5) 불은 그대로 든다.
   - 일어남: 2.6초 뒤에도 대장이 살아 있으면 `ctx.heal(e, e.maxHp)`, `risen += 1`, `setAnim spawn`,
     `fx ring`(c dawnHot, s 30). 그 전에 대장이 쓰러졌으면(`lost`) 그 자리에서 회복 없이 일어난다(체력 40% 이하 그대로).
   - 대장인 뼈닭은 무너지지 않는다(제 손으로는 못 일으킨다). 무리 없는 뼈닭도 무너지지 않는다.
@@ -582,9 +583,9 @@
 - move: ambush (wake 220). 엔진이 깨우는 때 — 밤손님이 220 안에 들어온다 · 맞는다. 깬 뒤에는 엔진이 속도 ×1.25(120)로
   끝까지 쫓게 한다. 여기에 onTick 이 둘을 더한다: 등장한 지 10초가 지났거나 `flockWatch` 가 `lost` 를 냈으면
   `e.data.awake = 1` 로 적고, 그 뒤 `free(e)` 일 때 `moveToward(표적, 1.25)`. 숨은 닭을 찾아다니게 두지 않는다.
-- attacks: **베기** — charge · cooldown 2.8 · range [90, 220] · windup 0.4 · speed 640 · dist 250 · damage 14 · recover 0.5.
-  220 안에 들어서는 순간 깨면서 곧바로 벤다(가만히 선 채로 전조에 들어간다). 전조가 0.4초로 이 문서에서 가장 짧다.
-  대신 선이 뜨고, 볏과 눈이 붉다.
+- attacks: **베기** — charge · cooldown 2.8 · range [90, 220] · windup 0.5 · speed 640 · dist 250 · damage 14 · recover 0.5.
+  220 안에 들어서는 순간 깨면서 곧바로 벤다(가만히 선 채로 전조에 들어간다). 어두운 데서 깨는 닭이라 전조는 0.5초를 지킨다.
+  0.4초는 안개 낀 사경에서 화면 가장자리의 닭을 보고 피하기에 모자라다. 선이 뜨고, 볏과 눈이 붉다.
 - 그 밖: resist shadow 0.5 · moon 1.3
 
 ### 31. 백봉 `baekbong`
@@ -831,7 +832,9 @@
      쓸 때마다 도는 쪽이 바뀐다. windup 동안 꼬치가 도는 쪽으로 먼저 돈다(`e.facing` 을 dir 로 맞춘다).
   2. **굴러 박기** — charge · cooldown 5 · range [160, 460] · windup 0.6 · speed 560 · dist 420 · damage 15 · recover 0.7.
   3. **기름 흘리기** — zone · at target · cooldown 6 · warmup 3 · range [0, 480] · windup 0.5 · recover 0.3 ·
-     zone: circle 90 · visual fire · delay 0.8 · duration 5 · tick 0.5 · damage 4 · status 화상(초당 3, 3초).
+     zone: circle 100 · visual web · color glaze · delay 0.8 · duration 5 · damage 0 · slow 0.45.
+     불이 아니라 미끄러운 기름이다. 밟으면 발이 느려지고, 그 사이에 굴러 박기가 온다. 이경의 바닥은 끈적하고(양념) 미끄럽다(기름).
+     불바닥은 오경의 것으로 아껴 둔다.
 - 그 밖: immune stun(머리가 없다) · resist fire 0.5
 
 ### 정5. 감별사 `gambyeolsa` — 삼경
@@ -1014,9 +1017,9 @@
   visual shock · color dawn · delay 0.8 · duration 0 · damage 12. 깔 때 닭 머리 위에 `fx spark`. 서 있지만 않으면 안 맞는다.
 - **해 품은** — onTick: 0.5초마다 `enemiesInCircle(e.x, e.y, 200)` 의 다른 닭(우두머리 빼고)에게 `ctx.heal(m, m.maxHp × 0.0125)`
   (초당 2.5%). 아문 닭에게 `fx heal`(1초에 한 번까지). 제 상처는 아물지 않는다. 이 닭부터 잡는다.
-- **껍질 쓴** — onHurt: 한도 = `maxHp × 0.12`. 받은 damage 가 한도를 넘으면 `ctx.heal(e, damage − 한도)`, `fx shell`.
-  이 되돌려 받기는 `e.hp` 가 0 이 된 틱에도 한다. 한 방이 한도만큼만 먹히게 하는 것이 뜻이고, 맞을 때마다 한도만큼은
-  꼭 깎이므로 끝내 죽지 않는 일은 없다(0장의 비례 되돌려 받기와 다르다). 큰 한 방 연장에게는 벽이고 연사 연장에게는 없는 것과 같다.
+- **껍질 쓴** — `guard(e, d)` = `min(d, e.maxHp × 0.12)`. 깎였으면 `onHurt` 에서 `fx shell`.
+  한 방이 한도만큼만 먹히게 하는 것이 뜻이고, 맞을 때마다 한도만큼은 꼭 깎이므로 끝내 죽지 않는 일은 없다.
+  큰 한 방 연장에게는 벽이고 연사 연장에게는 없는 것과 같다. 정예에 붙으면 한 방에 12%, 아홉 방이 든다.
 
 ## 10. 경 (BiomeDef) 5
 
@@ -1212,8 +1215,7 @@ drop 은 항목마다 따로 굴린다. 낟알의 value 는 낟알 몇 알어치
 2. **공격에 조건을 걸 수 없다**(대장일 때만, 깨어 있을 때만). 스크립트 공격이 조건을 보고 그냥 끝나게 했다(후계란, 알바, 서자).
    잠든 후계란은 onTick 이 그림을 `idle` 로 붙들어 헛도는 전조를 가린다.
 3. **닭이 스스로 쓰러질 길이 `burst` 뿐이다.** 순장닭은 burst 로, 뼈닭은 쓰러지는 대신 무더기로 눕는 것으로 풀었다.
-4. **속도·피해·저항을 잠깐 바꿀 수 없다.** 빨라지는 것은 onTick 의 `moveToward(…, 배율)` 로, 덜 맞는 것은 `onHurt` 의
-   되돌려 받기로 했다. 되돌려 받기는 피해 숫자가 깎이기 전 값으로 뜨는 흠이 있다(반숙, 무더기 뼈닭, 껍질 쓴).
+4. **속도를 잠깐 바꿀 수 없다.** 빨라지는 것은 onTick 의 `moveToward(…, 배율)` 로 한다. 덜 맞는 것은 `guard` 가 있어 에둘러 가지 않는다.
 5. **다른 닭을 직접 걷게 할 수 없다.** 양반닭의 헛기침은 `impulse` 로 날리고, 맞는 판정은 선 장판에 맡겼다.
 6. **스크립트에서 엔진의 도약(공중 상태)을 못 쓴다.** 외발이의 삼단뛰기는 flying + 빠른 `moveToward` + 장판으로 했다.
    뛰는 동안에도 맞는다.

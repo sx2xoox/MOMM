@@ -162,6 +162,9 @@
 }
 
 @media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .shop__goods {
+    gap: 0.7rem;
+  }
   .shop__services {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.35rem;
@@ -173,7 +176,6 @@
     width: 4.5rem;
   }
   .shop__discard {
-    place-items: start center;
     padding: 0.75rem 0.6rem;
   }
   .shop__discardbody {

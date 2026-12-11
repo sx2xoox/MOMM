@@ -48,6 +48,7 @@ function BossIntroOverlay() {
     <section
       class={`rboss ${calm() ? 'is-calm' : ''} ${paused.value ? 'is-held' : ''}`}
       ref={root}
+      data-nav-scope="modal"
       aria-label={`${title} ${name}`}
       onPointerDown={(ev) => {
         if (ev.button === 0) skip();

@@ -26,7 +26,7 @@
 - `n` = 겹친 장수(`ctx.level`). 족보의 `ctx.level` 은 늘 1 이다.
 - 최대 장수는 전부 기본값이다(피 5 · 띠 3 · 열끗 2 · 광 1). `maxStacks` 를 따로 주는 패는 없다.
 - "a · b · c" 로 늘어놓은 수는 1장 · 2장 · 3장일 때의 값이다. 열끗의 "x · y" 는 1장 · 2장.
-- 고정 피해와 상태이상 세기는 `lv(x)` 로 적는다: 밤손님 레벨에 따라 자란다(§1). 닭의 체력이 경마다 불어나는데 패가 그 배율을 읽을 길이 없어서 레벨로 따라간다.
+- 고정 피해와 상태이상 세기는 `lv(x)` 로 적는다: 밤손님 레벨에 따라 자라고, 깊이와 인원이 닭에 얹은 체력 배율을 `ctx.hpMul` 로 따라간다(§1).
 - "그 피해의 몇 %", "최대 체력의 몇 %"처럼 이미 계산된 값에서 나온 피해는 `raw: true` 로 준다(스탯·치명타를 다시 타지 않는다). `lv(x)` 피해는 raw 가 아니다(피해 · 기운 스탯과 치명타를 탄다).
 - 패가 내는 둥근 범위는 `ar(r)` = `r × ctx.stat('area')`. `ctx.hitCircle` 은 범위 스탯을 곱하지 않기 때문이다. `ctx.zone` 은 엔진이 곱한다.
 - 글자 수는 공백을 넣어 센다: 이름 10자, `desc` 34자, `detail` 줄당 34자 · 3줄까지. 이 문서의 「 」 글은 전부 세어 확인했다.
@@ -35,7 +35,7 @@
 - 패·족보의 훅 안에서 낸 타격과 탄, 장판은 `noProc` 다: `onHit` · `onCrit` 을 다시 부르지 않는다. 패가 패를 부르는 고리는 생기지 않는다. `onKill` · `onUsurp` · `onCrowCut` 은 내 연장 · 재주 · 패 · 상태이상 가운데 무엇으로 쓰러뜨렸든 온다.
 - `modifyHit` 은 raw 가 아닌 모든 타격과 `ctx.applyStatus` 에 돈다. 상태이상 틱(화상 · 중독)은 어떤 훅도 지나지 않고 스탯도 다시 타지 않는다. 저주만 틱까지 늘린다.
 - 같은 기운 족보는 겹친 장수까지 센다(불똥 3장이면 불 3장). 이름 족보는 적힌 세 패를 한 장씩만 쥐면 선다.
-- 훅이 도는 순서: 밤손님 → 패(얻은 순서) → 족보.
+- 훅이 도는 순서: 밤손님 → 연장 → 재주 → 패(얻은 순서) → 족보. `modifyLast: true` 인 패·족보의 `modifyHit` · `modifyShot` · `modifyHurt` 는 그 모두가 돈 뒤에 돈다(쌍륙, 동짓달 긴 밤).
 
 **표시**
 - `서열` 14장: 대장닭 · 자리 물려받기 · 대장을 잃은 무리를 건드린다. `울음` 10장: 우는 닭 · 울음 끊기 · 거짓 새벽을 건드린다. `손해` 6장: 값을 치르는 패다.
@@ -83,7 +83,7 @@
 - **피해의 종류.** `modifyHurt` 의 넷째 인자 `kind` 로 가린다. 거짓 새벽은 `kind === 'dawn'` 하나다(낮달, 삼광).
 - **남이 고친 값을 읽는 패.** `modifyLast: true` 를 준다. 쌍륙(치명타 확률을 다 더한 뒤 두 번 굴린다)과 동짓달 긴 밤(섶 지고 불로가 키운 피해까지 보고 쓰러질 일격인지 가린다)이 그렇다.
 - **재주를 다시 쓰게 하기.** `ctx.refund(999, skillId)` 로 재사용을 끝내 다음 틱에 나가게 한다(달맞이, 굿판, 삼팔광땡). "잠깐 빨리 돈다"는 `refund(dt × 배수)` 로 만든다(새벽달).
-- **회피 횟수 돌려주기.** 회피 재사용을 직접 채우는 길은 없다. 어둑시니는 `ctx.buff` 로 0.5초 동안 `dashCooldown` 을 ×0.05 로 낮춰 한 번을 채운다. 무한 회피가 되지 않게 1.5초에 한 번만 건다(그 항목).
+- **회피 횟수 돌려주기.** 회피 재사용을 직접 채우는 길은 없다. 어둑시니는 `ctx.buff` 로 0.1초 동안 `dashCooldown` 을 ×0.05 로 낮춰 한 번을 채운다. 무한 회피가 되지 않게 1.5초에 한 번만 건다(그 항목).
 - **우두머리 기절.** 엔진은 우두머리 기절을 한 번에 0.35초로 자른다. 기절이 끝난 뒤 2초 동안 새 기절을 받지 않는 것은 엔진에 바란다(INDEX). 그 전까지 쥐 난 다리 · 날벼락 · 청단 · 옥토끼는 우두머리에게 저마다 재사용을 따로 둔다(각 항목).
 - **줍는 것과 낟알을 만들 수 없다.** 복 기운은 `ctx.addCoins` 와 스탯(`luck` · `coinGain` · `xpGain` · `rerolls`)만 쓴다. 엽전을 잃는 패는 `addCoins(음수)` 를 쓴다(엔진이 0 아래로 내리지 않는다).
 - **울음 게이지, 자리 물려받기, 걸린 상태이상을 직접 고칠 수 없다.** 울음은 피해 · 기절 · 빙결로만 건드리고, 물려받기는 후계자를 쓰러뜨리는 것으로만 건드린다(홍단).
@@ -326,7 +326,7 @@
   - `onKill(ev)`: `ev.statuses.includes('burn')` 이면 `c = ctx.counter('k', 1)`; `c % 12 === 0` 일 때 `ctx.heal(2 × n)` (2 · 4 · 6 · 8 · 10).
   - 화상 틱으로 쓰러진 닭도 센다(처치는 화상을 건 밤손님 몫으로 온다).
 - 도안: 꼬치에 꿴 작은 구이 하나. 아래 푸른 불.
-- `locked`: yes · 풀리는 조건(제안): `kills ≥ 2000`
+- `locked`: yes · `ach.bamchamgeori` (`kills ≥ 5000`, 어림 2:00)
 
 ### 들불 `deulbul`
 - 기운 · 급: 불 · 띠 (최대 3장)
@@ -347,7 +347,7 @@
 - `desc`: 「대장닭이 쓰러지면 무리에 불이 붙는다.」
 - `detail`: 「남은 무리 전체에 화상 3초」 「대장닭이 클수록 불이 굵다」 「장마다 더 굵어진다」
 - 동작:
-  - `onUsurp(ev)`: `flockOf(ctx, ev)` 전원에게 `ctx.applyStatus(e, { id: 'burn', power: clamp(ev.maxHp × (0.05 + 0.03 × n), lv(4), lv(36)), duration: 3 })` (대장닭 최대 체력의 8 · 11 · 14%).
+  - `onUsurp(ev)`: `flock(ctx, ev)` 전원에게 `ctx.applyStatus(e, { id: 'burn', power: clamp(ev.maxHp × (0.05 + 0.03 × n), lv(4), lv(36)), duration: 3 })` (대장닭 최대 체력의 8 · 11 · 14%).
   - 물려받은 대장은 체력이 1.5배라, 같은 무리에서 거듭 잡을수록 다음 불이 굵어진다.
   - fx: `ring`(ev.x, ev.y, s 160, c `P.wisp`).
 - 도안: 산마루 봉수대 하나. 푸른 불기둥이 곧게 오른다.
@@ -364,7 +364,7 @@
   - fx: `ring`(s 200, c `P.wisp`) + `ember`. 거짓 새벽이 퍼지던 자리에 푸른 고리가 대신 퍼진다.
 - 도안: 벌린 부리에서 빠져나와 떠오르는 푸른 불덩이. 꼬리가 길다.
 - 각성 열쇠: △ · 어울림: 울음 · 폭발
-- `locked`: yes · 풀리는 조건(제안): `crowCuts ≥ 120`
+- `locked`: yes · `ach.moksuin` (`crowCuts ≥ 500`, 어림 12:30)
 
 ### 섶 지고 불로 `seopjigo`
 - 기운 · 급: 불 · 띠 (최대 3장) · 표시: 손해
@@ -377,7 +377,7 @@
   - 맞은 뒤 무적 0.6초가 있어 1초에 한두 번이 한계다. 체력이 많은 밤손님일수록 값이 난다.
 - 도안: 섶단을 등에 진 작은 그림자. 발치에 벌써 불이 있다.
 - 각성 열쇠: × (권하지 않는다)
-- `locked`: yes · 풀리는 조건(제안): `dawns ≥ 15`
+- `locked`: yes · `ach.heotgeoreum` (`dawns ≥ 5`, 어림 3:00)
 
 ### 화약 주머니 `hwayak`
 - 기운 · 급: 불 · 열끗 (최대 2장)
@@ -402,7 +402,7 @@
   - 굵은 화상(느린 연장·재주)을 빠른 연장으로 쪼아 터뜨리는 패다. fx `ember`.
 - 도안: 끝이 푸르게 단 인두 하나. 손잡이는 나무.
 - 각성 열쇠: △ · 어울림: 불 · 한 마리 집중
-- `locked`: yes · 풀리는 조건(제안): `set:heundeulgi ≥ 3`
+- `locked`: yes · `ach.heundeulgi` (`set:heundeulgi ≥ 3`, 어림 8:00)
 
 ### 불씨 단지 `bulssidanji`
 - 기운 · 급: 불 · 광 (최대 1장)
@@ -492,7 +492,7 @@
 - `desc`: 「대장닭이 쓰러지면 무리가 얼어붙는다.」
 - `detail`: 「남은 무리가 그 자리에서 언다」 「서리 피해 12를 함께 준다」 「장마다 피해 +12」
 - 동작:
-  - `onUsurp(ev)`: `flockOf(ctx, ev)` 전원에게 `ctx.hit(e, { damage: lv(12) × n, element: 'frost', status: [{ id: 'chill', power: 1, duration: 2 }] })`. 서리 1 은 곧바로 빙결(1.6초)이 된다.
+  - `onUsurp(ev)`: `flock(ctx, ev)` 전원에게 `ctx.hit(e, { damage: lv(12) × n, element: 'frost', status: [{ id: 'chill', power: 1, duration: 2 }] })`. 서리 1 은 곧바로 빙결(1.6초)이 된다.
   - 대장을 잃은 기절(0.8초)이 두 배로 길어지는 셈이다. 방금 얼었다 풀린 닭(서리 면역 3초)은 피해만 받는다.
 - 도안: 서리를 맞아 고개가 꺾인 풀 한 포기.
 - 각성 열쇠: O · 어울림: 서열 · 빙결
@@ -520,7 +520,7 @@
   - 초경의 닿는 피해가 6~14 라 3장이면 잔피해가 거의 사라진다. 값은 발이다.
 - 도안: 솜을 두껍게 넣은 바지 한 벌. 통이 넓다.
 - 각성 열쇠: × (권하지 않는다)
-- `locked`: yes · 풀리는 조건(제안): `dawns ≥ 5`
+- `locked`: yes · `ach.heotgeoreum` (`dawns ≥ 5`, 어림 3:00)
 
 ### 얼음끌 `eoreumkkeul`
 - 기운 · 급: 서리 · 열끗 (최대 2장)
@@ -546,7 +546,7 @@
   - 보호막은 길목이 끝나도 남는다(엔진이 지우지 않는 한). 굳은자(서리 3장)의 보호막과 한 통에 쌓인다.
 - 도안: 돌로 쌓은 둥근 빙고 입구. 안쪽에 얼음덩이.
 - 각성 열쇠: △ · 어울림: 빙결 · 버티기
-- `locked`: yes · 풀리는 조건(제안): `set:gudeunja ≥ 3`
+- `locked`: yes · `ach.gudeunja` (`set:gudeunja ≥ 3`, 어림 8:00)
 
 ### 동짓달 긴 밤 `dongjitdal`
 - 기운 · 급: 서리 · 광 (최대 1장)
@@ -554,12 +554,13 @@
 - `desc`: 「길목마다 한 번, 쓰러질 일격을 흘려보낸다.」
 - `detail`: 「그 피해를 받지 않고 2초 동안 무적」 「둘레 400의 닭이 얼어붙는다」
 - 동작:
+  - `modifyLast: true`. 섶 지고 불로 · 핫바지처럼 받는 피해를 고치는 패가 다 돈 뒤의 값을 본다.
   - `modifyHurt(damage)`: `!mem.used && damage − ctx.stat('armor') ≥ player.hp + player.shield` 이면 `mem.used = true`; `ctx.addIframes(2)`; `ctx.enemiesIn(player.x, player.y, 400)` 전원에 `applyStatus({ id: 'chill', power: 1, duration: 2 })`; fx `flash`(c `P.ice`, s 0.5) + `ring`(s 400, c `P.ice`) + `snow`; `ctx.say({ ko: '아직 밤이다.' })`; **0 을 돌려준다**.
-  - 0 을 돌려주면 엔진이 그 타격을 없던 일로 친다. 뒤에 도는 modifyHurt 훅이 곱해도 0 이다.
+  - 0 을 돌려주면 엔진이 그 타격을 없던 일로 친다. 맨 뒤에 돌므로 다른 패가 값을 다시 키우지 않는다.
   - 되살아나기(revives)보다 먼저 쓰인다. `mem` 은 길목마다 비워지므로 길목마다 한 번이다.
   - 규칙이 바뀌는 곳: "날이 밝았다"가 한 번 미뤄진다.
 - 도안: 눈 덮인 초가지붕 위에 걸린 가는 달. 밤이 길다.
-- `locked`: yes · 풀리는 조건(제안): `dawns ≥ 40`
+- `locked`: yes · `ach.baeksijin` (`playSeconds ≥ 720000`, 어림 200:00)
 
 ## 7. 벼락 (`shock`, 색 `P.violet`)
 
@@ -613,10 +614,10 @@
 - `desc`: 「감전된 닭은 가끔 다리에 쥐가 난다.」
 - `detail`: 「감전된 닭을 맞히면 4% 확률로 기절」 「기절 0.4초. 장마다 확률 +4%」
 - 동작:
-  - `onHit(ev)`: `hasStatus(ev.target, 'shock')` 이고 `roll(ctx, 0.04 × n)` 이고 `gate(ctx, 'c', ev.target.id, 1.5)` 이면 `ctx.applyStatus(ev.target, { id: 'stun', power: 1, duration: 0.4 })`.
-  - 기절은 전조를 놓치게 하고 울음 게이지를 멈춘다. 같은 닭은 1.5초에 한 번. 우두머리는 0.35초가 한도다.
+  - `onHit(ev)`: `hasStatus(ev.target, 'shock')` 이고 `roll(ctx, 0.04 × n)` 이고 `gate(ctx, 'c', ev.target.id, ev.target.boss ? 4 : 1.5)` 이면 `ctx.applyStatus(ev.target, { id: 'stun', power: 1, duration: 0.4 })`.
+  - 기절은 전조를 놓치게 하고 울음 게이지를 멈춘다. 같은 닭은 1.5초에 한 번, 우두머리는 4초에 한 번이고 0.35초가 한도다.
 - 도안: 뻣뻣하게 뻗은 닭 다리 하나. 둘레에 찌릿한 선.
-- `locked`: yes · 풀리는 조건(제안): `eliteKills ≥ 15`
+- `locked`: yes · `ach.jeongye` (`eliteKills ≥ 15`, 어림 5:00)
 
 ### 장구 `janggu`
 - 기운 · 급: 벼락 · 띠 (최대 3장)
@@ -642,7 +643,7 @@
   - fx: `beam`(a −π/2, s 320, c `P.violet`) + `spark` + `shake`(s 0.2).
 - 도안: 모서리가 뾰족한 돌 하나. 그 위로 내리꽂히는 정과 번개.
 - 각성 열쇠: △ · 어울림: 서열 · 벼락
-- `locked`: yes · 풀리는 조건(제안): `usurps ≥ 100`
+- `locked`: yes · `ach.jeongmatneun` (`usurps ≥ 400`, 어림 1:20)
 
 ### 날벼락 `nalbyeorak`
 - 기운 · 급: 벼락 · 띠 (최대 3장) · 표시: 울음
@@ -688,12 +689,12 @@
 - `detail`: 「쏘는 동안 1초마다 쏘는 속도 +5%」 「+40%까지. 2장: +70%까지」 「맞거나 1초 쉬면 처음부터」
 - 동작:
   - `onTick`: `player.input.fire` 가 참이면 `mem.t += dt`, `mem.idle = 0`; 아니면 `mem.idle += dt`, `mem.idle ≥ 1` 일 때 `mem.t = 0`.
-  - `ctx.every('r', 0.5)`: `keep(ctx, 'ramp', [{ stat: 'fireRate', pct: min(cap, 0.05 × floor(mem.t)) }])`. cap = 0.4 · 0.7 (8초 · 14초에 닿는다).
-  - `onHurt`: `mem.t = 0`; `drop(ctx, 'ramp')`. `onNodeEnter`: `drop(ctx, 'ramp')`.
+  - `ctx.every('r', 0.5)`: 값이 바뀌었으면 `ctx.setMods('ramp', [{ stat: 'fireRate', pct: min(cap, 0.05 × floor(mem.t)) }])`. cap = 0.4 · 0.7 (8초 · 14초에 닿는다).
+  - `onHurt`: `mem.t = 0`; `ctx.setMods('ramp', [])`. `onNodeEnter`: `ctx.setMods('ramp', [])`.
   - 모으기 연장(활)은 누르고 있는 동안이 쏘는 동안이다.
 - 도안: 빠르게 겹쳐 그린 북채 넷. 잔상이 남는다.
 - 각성 열쇠: △ · 어울림: 박자 · 연사
-- `locked`: yes · 풀리는 조건(제안): `max:level ≥ 30`
+- `locked`: yes · `ach.seoreungogae` (`max:level ≥ 30`, 어림 7:00)
 
 ### 비광 `bigwang`
 - 기운 · 급: 벼락 · 광 (최대 1장)
@@ -705,7 +706,7 @@
   - `onTick`: 때가 된 항목마다 `ctx.hitCircle(x, y, ar(70), { damage: d, element: 'shock', raw: true })` + fx `ring`(s 70, c `P.violet`). 천둥 소리(`sfx`)는 1초에 8번까지만.
   - 규칙이 바뀌는 곳: 한 마리만 치던 연장도 전부 범위 피해를 얻는다. 번개가 먼저, 천둥이 나중이다.
 - 도안: 우산 쓴 나그네 그림자. 뒤로 번개와 빗줄기.
-- `locked`: yes · 풀리는 조건(제안): `wins ≥ 1`
+- `locked`: yes · `ach.bamjigi` (`wins ≥ 1`, 어림 10:00)
 
 ## 8. 독 (`poison`, 색 `P.venom`)
 
@@ -785,7 +786,7 @@
   - 졸개부터 잡는 순서에 값을 준다. 정예가 무리의 대장으로 서는 길목이라면 호위를 다 잃은 정예도 걸린다. 혼자 남은 대장은 아무에게도 물려주지 못한다.
 - 도안: 깃발 하나 든 채 혼자 선 장닭. 둘레가 비었다.
 - 각성 열쇠: △ · 어울림: 서열 · 독
-- `locked`: yes · 풀리는 조건(제안): `usurps ≥ 250`
+- `locked`: yes · `ach.daejangsanyang` (`usurps ≥ 3000`, 어림 10:00)
 
 ### 보약 한 첩 `boyak`
 - 기운 · 급: 독 · 띠 (최대 3장) · 표시: 서열
@@ -809,7 +810,7 @@
   - 우는 닭은 제자리에 서 있으니 연기를 다 마신다. 틱 피해와 중독이 울음 게이지를 꾸준히 깎는다.
 - 도안: 쑥단을 태우는 작은 불. 연기가 옆으로 눕는다.
 - 각성 열쇠: △ · 어울림: 울음 · 구름
-- `locked`: yes · 풀리는 조건(제안): `set:ssangpi ≥ 1`
+- `locked`: yes · `ach.ssangpi` (`set:ssangpi ≥ 1`, 어림 3:30)
 
 ### 씨간장 `ssiganjang`
 - 기운 · 급: 독 · 열끗 (최대 2장)
@@ -817,8 +818,8 @@
 - `desc`: 「싸움이 길어질수록 상태이상이 진해진다.」
 - `detail`: 「길목에서 1초마다 상태이상 세기 +2%」 「+60%까지. 2장: +100%까지」
 - 동작:
-  - `onTick` + `ctx.every('t', 1)`: `keep(ctx, 'age', [{ stat: 'statusPower', pct: min(cap, 0.02 × floor(world.combat.time)) }])`. cap = 0.6 · 1.0 (30초 · 50초에 닿는다).
-  - `onNodeEnter`: `drop(ctx, 'age')`. 이미 걸린 상태이상은 다시 걸릴 때 새 세기를 받는다.
+  - `onTick` + `ctx.every('t', 1)`: `ctx.setMods('age', [{ stat: 'statusPower', pct: min(cap, 0.02 × floor(world.combat.time)) }])`. cap = 0.6 · 1.0 (30초 · 50초에 닿는다).
+  - `onNodeEnter`: `ctx.setMods('age', [])`. 이미 걸린 상태이상은 다시 걸릴 때 새 세기를 받는다.
 - 도안: 검은 간장이 담긴 작은 항아리. 표면에 달빛 한 점.
 - 각성 열쇠: O · 어울림: 긴 싸움 · 우두머리
 - `locked`: no
@@ -833,7 +834,7 @@
   - `onHeal` 은 실제로 찬 만큼만 온다. 체력이 가득하면 아무 일도 없다. 다쳐야 도는 패다. 방아쇠는 보약 한 첩 · 밤참 · 홍시 · 피 빨기(`lifesteal`)다. 쑥뜸(`regen`)은 엔진이 체력을 직접 올려서 `onHeal` 을 부르지 않는다.
 - 도안: 마주 놓인 사발 둘. 하나는 맑고 하나는 검다.
 - 각성 열쇠: △ · 어울림: 회복 · 독
-- `locked`: yes · 풀리는 조건(제안): `win:dukkeobi ≥ 1`
+- `locked`: yes · `ach.win.dukkeobi` (`win:dukkeobi ≥ 1`, 어림 18:00)
 
 ### 손님마마 `sonnimmama`
 - 기운 · 급: 독 · 광 (최대 1장)
@@ -846,7 +847,7 @@
   - 옮은 닭이 3겹이 되면 그 닭도 옮긴다. 뭉친 무리는 몇 초 안에 전부 앓는다.
   - 규칙이 바뀌는 곳: 중독을 한 마리에만 걸어도 된다. 닭을 뭉치게 하는 것(호리병, 밀어내기)이 독의 연장이 된다.
 - 도안: 금줄 친 대문. 문 앞에 짚신 한 켤레가 놓였다.
-- `locked`: yes · 풀리는 조건(제안): `set:dokbak ≥ 1`
+- `locked`: yes · `ach.dokbak` (`set:dokbak ≥ 1`, 어림 12:00)
 
 ## 9. 그림자 (`shadow`, 색 `P.shade`)
 
@@ -903,7 +904,7 @@
   - `modifyHit(spec, target)`: `crowing(target)` 이면 `spec.damage *= 1 + 0.15 × n` (15 … 75%).
   - 울음 게이지는 받은 피해만큼 깎이므로(피해 ÷ 최대 체력 × 1.5) 그대로 울음을 끊는 힘이 된다.
 - 도안: 부리에 물린 재갈과 끈. 부리는 다물렸다.
-- `locked`: yes · 풀리는 조건(제안): `crowCuts ≥ 60`
+- `locked`: yes · `ach.mokcheong` (`crowCuts ≥ 100`, 어림 2:30)
 
 ### 살 `sal`
 - 기운 · 급: 그림자 · 띠 (최대 3장)
@@ -941,7 +942,7 @@
   - 대장을 잃은 무리는 0.8초 기절한다. 그 0.8초가 이 패의 장날이다. 날벼락 · 옥토끼 · 쥐 난 다리 · 청단이 장날을 더 연다. 빙결은 동태의 몫이라 여기서는 치지 않는다.
 - 도안: 발끝으로 걷는 발자국 넷. 끝에서 사라진다.
 - 각성 열쇠: △ · 어울림: 서열 · 기절
-- `locked`: yes · 풀리는 조건(제안): `max:usurpChain ≥ 3`
+- `locked`: yes · `ach.sedaejjae` (`max:usurpChain ≥ 3`, 어림 2:00)
 
 ### 등잔 밑 `deungjanmit`
 - 기운 · 급: 그림자 · 띠 (최대 3장)
@@ -962,7 +963,7 @@
 - `desc`: 「회피 뒤 잠깐 닭의 공격을 흘린다.」
 - `detail`: 「회피가 끝나고 1.2초 동안」 「흘릴 확률 +60% (60%가 한도다)」 「2장: 2초」
 - 동작:
-  - `onDashEnd`: `boost(ctx, 'cap', [{ stat: 'evade', add: 0.6 }], T)`. T = 1.2 · 2.0.
+  - `onDashEnd`: `ctx.buff('cap', [{ stat: 'evade', add: 0.6 }], T)`. T = 1.2 · 2.0.
   - fx: 시작할 때 `ink`(n 5, c `P.shade`), 켜진 동안 0.2초마다 발밑에 `ink`(n 1) 를 흘려 켜져 있음을 보인다.
   - 회피 재사용(개구멍)과 회피 횟수(밑장 빼기)를 모으면 감투를 벗을 틈이 없다. 그래도 열에 넷은 맞는다.
 - 도안: 뿔 달린 작은 감투. 윤곽이 절반만 그려졌다.
@@ -975,24 +976,25 @@
 - `desc`: 「대장닭을 쓰러뜨릴 때마다 피해가 는다.」
 - `detail`: 「한 마리에 피해 +0.5%. 이번 판 내내 간다」 「+30%까지. 2장: +50%까지」
 - 동작:
-  - `onUsurp`: `c = ctx.counter('u', 1)`; `keep(ctx, 'u', [{ stat: 'damage', pct: min(cap, 0.005 × c) }])`. cap = 0.3 · 0.5 (대장 60 · 100마리).
-  - `onAcquire` · `onNodeEnter`: 같은 식으로 다시 건다(`ctx.counter('u')` 는 판 내내 남는다).
+  - `onUsurp`: `c = ctx.counter('u', 1)`; `ctx.setMods('u', [{ stat: 'damage', pct: min(cap, 0.005 × c) }])`. cap = 0.3 · 0.5 (대장 60 · 100마리). `setMods` 는 판 내내 남고 이어하기에도 실린다.
   - 얻은 뒤부터 센다. 일찍 잡을수록 값이 크다.
 - 도안: 끈에 줄줄이 꿴 붉은 볏 다섯 개.
 - 각성 열쇠: △ · 어울림: 서열 · 쌓기
-- `locked`: yes · 풀리는 조건(제안): `usurps ≥ 500`
+- `locked`: yes · `ach.byeotsujip` (`usurps ≥ 20000`, 어림 65:00)
 
 ### 어둑시니 `eoduksini`
 - 기운 · 급: 그림자 · 광 (최대 1장)
 - 이름: 「어둑시니」
 - `desc`: 「회피가 닭을 벤다. 베어 쓰러뜨리면 또 쓴다.」
-- `detail`: 「회피로 스친 닭에 그림자 피해 45」 「저주 20%를 4초 건다」 「그 피해로 쓰러지면 회피가 돌아온다」
+- `detail`: 「회피로 스친 닭에 그림자 피해 45」 「저주 20%를 4초 건다」 「쓰러뜨리면 회피가 돌아온다. 1.5초에 한 번」
 - 동작:
   - `onDash`: `mem.hit = {}`. `onTick`: `player.dashT > 0` 인 동안 `ctx.enemiesIn(player.x, player.y, 44)` 가운데 이번 회피에서 아직 안 벤 닭마다 `ctx.hit(e, { damage: lv(45), element: 'shadow', status: [{ id: 'curse', power: 0.2, duration: 4 }] })` + fx `slash`(c `P.shade`).
-  - 그 타격 직후 `e.dead || e.hp ≤ 0` 이면 `boost(ctx, 'again', [{ stat: 'dashCooldown', mult: 0.05 }], 0.5)`. 회피 충전이 20배로 빨라져 0.1초 안에 한 번이 찬다.
-  - 규칙이 바뀌는 곳: 회피가 피하는 수에서 치는 수가 된다. 병아리 떼 속에서는 회피가 끊기지 않는다.
+  - 그 타격 직후 `e.dead || e.hp ≤ 0` 이고 `ctx.time ≥ (mem.re ?? 0)` 이면 `mem.re = ctx.time + 1.5`; `ctx.buff('again', [{ stat: 'dashCooldown', mult: 0.05 }], 0.1)`. 회피 충전이 20배로 빨라져 한 번이 찬다.
+  - 1.5초에 한 번이다. 무적 0.2초짜리 회피를 끝없이 이어 붙이지 못하게 막는 한도다. 떼 속에서 회피를 1.5초마다 공짜로 받는 것으로도 충분히 규칙이 바뀐다.
+  - 엔진에 회피 한 번을 바로 채우는 길이 생기면 `buff` 대신 그것을 쓴다(INDEX).
+  - 규칙이 바뀌는 곳: 회피가 피하는 수에서 치는 수가 된다.
 - 도안: 위로 갈수록 커지는 검은 형체. 흰 눈 둘이 내려다본다.
-- `locked`: yes · 풀리는 조건(제안): `max:noHitBoss ≥ 1`
+- `locked`: yes · `ach.teolkkeut` (`max:noHitBoss ≥ 1`, 어림 6:00)
 
 ## 10. 달 (`moon`, 색 `P.moon`)
 
@@ -1045,7 +1047,7 @@
 - `desc`: 「달이 찰수록 피해가 는다.」
 - `detail`: 「보름에 피해 +12%, 그믐에는 0」 「달은 24초에 한 번 찼다 기운다」 「장마다 +12%」
 - 동작:
-  - `onTick` + `ctx.every('m', 0.25)`: `keep(ctx, 'm', [{ stat: 'damage', pct: 0.12 × n × moonPhase(ctx) }])`. `onNodeEnter`: 0 으로 다시 건다.
+  - `onTick` + `ctx.every('m', 0.25)`: `ctx.setMods('m', [{ stat: 'damage', pct: 0.12 × n × moonPhase(ctx) }])`. `onNodeEnter`: `ctx.setMods('m', [])` (그믐에서 다시 시작한다).
   - 평균은 장당 +6%. 달이 밝을 때 큰 것을 몰아 쓰는 사람에게는 +12%다. 공산명월을 쥐면 늘 +12%다.
 - 도안: 반달 모양 떡 셋. 솔잎 한 가닥이 붙었다.
 - `locked`: no
@@ -1081,11 +1083,11 @@
 - `desc`: 「거짓 새벽이 덜 아프다.」
 - `detail`: 「거짓 새벽에 받는 피해 -50%」 「장마다 -15% 더」
 - 동작:
-  - `modifyHurt(damage, attackerId)`: `isDawnHit(ctx, attackerId)` 이면 `damage × (1 − (0.35 + 0.15 × n))` (−50 · −65 · −80%).
+  - `modifyHurt(damage, attackerId, kind)`: `kind === 'dawn'` 이면 `damage × (1 − (0.35 + 0.15 × n))` (−50 · −65 · −80%).
   - 울음을 다 끊지 못하는 깊이에서 값이 난다. 삼광(족보)이 서면 쓸모가 없어진다.
 - 도안: 밝은 하늘에 희미하게 남은 흰 달. 옆에 구름 한 점.
 - 각성 열쇠: △ · 어울림: 울음 · 버티기
-- `locked`: yes · 풀리는 조건(제안): `max:act ≥ 3`
+- `locked`: yes · `ach.samgyeong` (`max:act ≥ 3`, 어림 2:30)
 
 ### 새벽달 `saebyeokdal`
 - 기운 · 급: 달 · 띠 (최대 3장) · 표시: 울음
@@ -1120,11 +1122,11 @@
 - `detail`: 「모든 재주의 재사용이 그 자리에서 끝난다」 「2장: 4초 동안 재주 피해 +30%」
 - 동작:
   - `onActive`: `for (s of player.skills) ctx.refund(999, s.defId)` (skillId 를 꼭 준다. 주지 않으면 방금 쓴 고유 재주까지 돌아와 끝없이 돈다).
-  - n ≥ 2: `boost(ctx, 'gut', [{ stat: 'skillPower', pct: 0.3 }], 4)`.
+  - n ≥ 2: `ctx.buff('gut', [{ stat: 'skillPower', pct: 0.3 }], 4)`.
   - fx: `ring`(s 120, c `P.moon`) + `sfx`. 재주 넷이 한 박자에 터진다.
 - 도안: 방울 달린 무당 부채와 흩날리는 오색 천.
 - 각성 열쇠: △ · 어울림: 고유 재주 · 재주
-- `locked`: yes · 풀리는 조건(제안): `awakens ≥ 5`
+- `locked`: yes · `ach.gutpan` (`awakens ≥ 5`, 어림 18:00)
 
 ### 공산명월 `gongsanmyeongwol`
 - 기운 · 급: 달 · 광 (최대 1장)
@@ -1191,7 +1193,7 @@
 - 동작:
   - `mods(n)`: `[{ stat: 'dmgVsLeader', pct: 0.08 × n }]` (8 … 40%).
 - 도안: 뛰는 닭 위를 넘어가는 작은 그림자 하나.
-- `locked`: yes · 풀리는 조건(제안): `bossKills ≥ 10`
+- `locked`: yes · `ach.ogyeong` (`max:act ≥ 5`, 어림 8:00)
 
 ### 연줄 `yeonjul`
 - 기운 · 급: 바람 · 띠 (최대 3장)
@@ -1216,7 +1218,7 @@
   - fx: 부딪친 자리에 `dust` + `feathers`(n 4). 닭이 빽빽할수록, 벽을 등지게 몰수록 세다.
 - 도안: 등이 굽은 새우 한 마리. 양옆에서 고래 꼬리가 다가온다.
 - 각성 열쇠: △ · 어울림: 밀어내기 · 충돌
-- `locked`: yes · 풀리는 조건(제안): `set:baramjabi ≥ 1`
+- `locked`: yes · `ach.baramjabi` (`set:baramjabi ≥ 1`, 어림 3:00)
 
 ### 풍비박산 `pungbibaksan`
 - 기운 · 급: 바람 · 띠 (최대 3장) · 표시: 서열
@@ -1224,7 +1226,7 @@
 - `desc`: 「대장닭이 쓰러지면 무리가 흩어진다.」
 - `detail`: 「남은 무리가 사방으로 날려 간다」 「바람 피해 12를 함께 준다」 「장마다 피해 +12」
 - 동작:
-  - `onUsurp(ev)`: `flockOf(ctx, ev)` 전원에게 `ctx.hit(e, { damage: lv(12) × n, element: 'wind', knockback: 520, dirX: e.x − ev.x, dirY: e.y − ev.y })`.
+  - `onUsurp(ev)`: `flock(ctx, ev)` 전원에게 `ctx.hit(e, { damage: lv(12) × n, element: 'wind', knockback: 520, dirX: e.x − ev.x, dirY: e.y − ev.y })`.
   - 대장이 쓰러진 자리에서 바깥으로 날린다. 밀어내는 힘 스탯(키질)이 붙는다. 포위를 한 번에 푸는 패다.
   - fx: `ring`(ev.x, ev.y, s 140, c `P.jade`) + `leaf`(n 8).
 - 도안: 바람에 사방으로 흩어지는 깃털 여섯.
@@ -1237,7 +1239,7 @@
 - `desc`: 「울음을 끊으면 잠깐 신이 난다.」
 - `detail`: 「5초 동안 이동 속도와 쏘는 속도 +12%」 「장마다 +12%」
 - 동작:
-  - `onCrowCut`: `boost(ctx, 'sin', [{ stat: 'moveSpeed', pct: 0.12 × n }, { stat: 'fireRate', pct: 0.12 × n }], 5)` (12 · 24 · 36%). 켜진 동안 또 끊으면 5초로 다시 잡는다.
+  - `onCrowCut`: `ctx.buff('sin', [{ stat: 'moveSpeed', pct: 0.12 × n }, { stat: 'fireRate', pct: 0.12 × n }], 5)` (12 · 24 · 36%). 켜진 동안 또 끊으면 5초로 다시 잡는다.
   - fx: 발밑 `leaf`(n 4, c `P.jade`).
 - 도안: 어깨춤 추는 작은 그림자. 둘레에 바람 줄 둘.
 - 각성 열쇠: O · 어울림: 울음 · 빠르기
@@ -1250,11 +1252,11 @@
 - `detail`: 「움직이는 동안 피해 +25%」 「0.4초 넘게 서 있으면 피해 -25%」 「2장: +40%」
 - 동작:
   - `onTick`: 움직임 = `hypot(input.mx, input.my) > 0.1 || player.dashT > 0`. 움직이면 `mem.still = 0`, 아니면 `mem.still += dt`.
-  - 상태가 바뀔 때만 `keep(ctx, 'ym', [{ stat: 'damage', pct: v }])`: 움직이는 중 v = +0.25 · +0.40, `mem.still > 0.4` 이면 v = −0.25(2장이어도 −0.25), 그 사이는 0.
+  - 상태가 바뀔 때만 `ctx.setMods('ym', [{ stat: 'damage', pct: v }])`: 움직이는 중 v = +0.25 · +0.40, `mem.still > 0.4` 이면 v = −0.25(2장이어도 −0.25), 그 사이는 0.
   - 서서 모아 쏘는 연장(활, 화승총)에는 독이다. 그래서 각성 열쇠로 쓰지 않는다.
 - 도안: 봇짐 멘 나그네 그림자와 길게 이어진 발자국.
 - 각성 열쇠: × (권하지 않는다)
-- `locked`: yes · 풀리는 조건(제안): `playSeconds ≥ 36000`
+- `locked`: yes · `ach.yeokma` (`runs ≥ 300`, 어림 180:00)
 
 ### 솔개 `solgae`
 - 기운 · 급: 바람 · 열끗 (최대 2장)
@@ -1279,7 +1281,7 @@
   - fx: 0.25초마다 부채꼴 안에 `leaf`(n 2, a aim, c `P.jade`). 바람 줄기가 늘 보여야 규칙이 읽힌다.
   - 규칙이 바뀌는 곳: 겨누는 쪽이 곧 벽이다. 닭은 옆과 뒤로만 온다.
 - 도안: 볼을 부풀려 바람을 부는 얼굴 옆모습. 입에서 세 줄기.
-- `locked`: yes · 풀리는 조건(제안): `max:act ≥ 5`
+- `locked`: yes · `ach.ogyeong` (`max:act ≥ 5`, 어림 8:00)
 
 ## 12. 복 (`luck`, 색 `P.gardenia`)
 
@@ -1335,7 +1337,7 @@
   - `onCrowCut(x, y)`: `ctx.addCoins(3 × n)` (3 … 15); fx `spark`(x, y, c `P.gardenia`).
   - addCoins 는 엽전 배율(coinGain)을 타지 않는 값으로 본다(엔진이 곱한다면 그대로 둔다).
 - 도안: 다문 부리 앞에 놓인 엽전 한 닢.
-- `locked`: yes · 풀리는 조건(제안): `crowCuts ≥ 25`
+- `locked`: yes · `ach.ipdansok` (`crowCuts ≥ 25`, 어림 0:40)
 
 ### 판돈 `pandon`
 - 기운 · 급: 복 · 띠 (최대 3장) · 표시: 서열
@@ -1355,24 +1357,25 @@
 - `desc`: 「대장닭을 잡을수록 세진다. 맞으면 날린다.」
 - `detail`: 「대장닭 하나에 피해 +6%, 5번까지」 「맞으면 전부 잃고, 쌓은 번마다 엽전 -3」 「길목이 끝나면 처음부터. 장마다 +6%」
 - 동작:
-  - `onUsurp`: `mem.go = min(5, (mem.go ?? 0) + 1)`; `keep(ctx, 'go', [{ stat: 'damage', pct: 0.06 × n × mem.go }])`; `ctx.say({ ko: '고.' })` (1장 최대 +30%, 3장 +90%).
-  - `onHurt`: `mem.go > 0` 이면 `ctx.addCoins(−3 × mem.go)`; `mem.go = 0`; `keep(ctx, 'go', [])`; `ctx.say({ ko: '판이 깨졌다.' })`; fx `shell`(c `P.gardenia`).
-  - `onNodeEnter`: `mem` 이 비워지므로 `keep(ctx, 'go', [])` 로 맞춘다. 흘린 공격과 무적 중의 공격은 맞은 것이 아니다.
+  - `onUsurp`: `mem.go = min(5, (mem.go ?? 0) + 1)`; `ctx.setMods('go', [{ stat: 'damage', pct: 0.06 × n × mem.go }])`; `ctx.say({ ko: '고.' })` (1장 최대 +30%, 3장 +90%).
+  - `onHurt`: `mem.go > 0` 이면 `ctx.addCoins(−3 × mem.go)`; `mem.go = 0`; `ctx.setMods('go', [])`; `ctx.say({ ko: '판이 깨졌다.' })`; fx `shell`(c `P.gardenia`).
+  - `onNodeEnter`: `mem` 이 비워지므로 `ctx.setMods('go', [])` 로 맞춘다. 흘린 공격과 무적 중의 공격은 맞은 것이 아니다.
 - 도안: 바닥에 내리치는 화투 한 장. 둘레에 먼지.
 - 각성 열쇠: × (권하지 않는다)
-- `locked`: yes · 풀리는 조건(제안): `max:usurpChain ≥ 5`
+- `locked`: yes · `ach.jongson` (`max:usurpChain ≥ 5`, 어림 12:00)
 
 ### 우는 아이 젖 준다 `uneunai`
 - 기운 · 급: 복 · 띠 (최대 3장) · 표시: 울음
 - 이름: 「우는 아이 젖 준다」
 - `desc`: 「거짓 새벽이 터질 때마다 엽전이 생긴다.」
-- `detail`: 「닭이 끝까지 울면 엽전 +8」 「새벽 빛은 그대로 아프다」 「길목마다 6번까지. 장마다 +8」
+- `detail`: 「닭이 끝까지 울면 엽전 +6」 「새벽 빛은 그대로 아프다」 「길목마다 4번까지. 장마다 +6」
 - 동작:
-  - `onTick` + `ctx.every('d', 0.1)`: `world.zones` 에서 `team === 1 && visual === 'dawn'` 인 새 장판(id 를 `mem.seen` 에 적는다)마다, 그리고 `combat.dawn` 이 1 에 닿는 순간마다, `mem.paid < 6` 이면 `mem.paid++`; `ctx.addCoins(8 × n)`; fx `spark`(c `P.gardenia`).
+  - `onTick` + `ctx.every('d', 0.1)`: `world.zones` 에서 `team === 1 && visual === 'dawn'` 인 새 장판(id 를 `mem.seen` 에 적는다)마다, 그리고 `combat.dawn` 이 1 에 닿는 순간마다, `mem.paid < 4` 이면 `mem.paid++`; `ctx.addCoins(6 × n)`; fx `spark`(c `P.gardenia`).
   - 울음을 끊는 패들과 정반대로 간다. 끊으면 안전하고, 두면 돈이 된다. 새벽 빛은 무적과 흘리기로 피할 수 있다.
+  - 길목에 4번, 3장이면 72닢이 한도다. 울음 장 변덕에서 일부러 울려 장을 털어 버리는 길을 막았다(장 한 번에 쓰는 엽전이 60~90닢이다).
 - 도안: 크게 벌린 부리 앞에 내민 젖병 대신 엽전 주머니.
 - 각성 열쇠: × (권하지 않는다)
-- `locked`: yes · 풀리는 조건(제안): `dawns ≥ 25`
+- `locked`: yes · `ach.uneunai` (`dawns ≥ 25`, 어림 30:00)
 
 ### 모 아니면 도 `moanimyeondo`
 - 기운 · 급: 복 · 띠 (최대 3장) · 표시: 손해
@@ -1392,7 +1395,7 @@
 - `desc`: 「엽전을 쥐고 있을수록 피해가 는다.」
 - `detail`: 「가진 엽전 5닢마다 피해 +1%」 「+40%까지. 2장: +70%까지」
 - 동작:
-  - `onTick` + `ctx.every('c', 0.5)`: `keep(ctx, 'c', [{ stat: 'damage', pct: min(cap, 0.01 × floor(player.coins / 5)) }])`. cap = 0.4 · 0.7 (200닢 · 350닢).
+  - `onTick` + `ctx.every('c', 0.5)`: 값이 바뀌었으면 `ctx.setMods('c', [{ stat: 'damage', pct: min(cap, 0.01 × floor(player.coins / 5)) }])`. cap = 0.4 · 0.7 (200닢 · 350닢).
   - 가게에서 쓰면 그만큼 약해진다. 살 것인가 쥘 것인가를 길목마다 묻는 패다.
 - 도안: 엽전을 쌓아 만든 작은 산. 꼭대기에 한 닢이 섰다.
 - 각성 열쇠: O · 어울림: 엽전 · 모으기
@@ -1404,13 +1407,13 @@
 - `desc`: 「길목마다 하나가 크게 오르고 하나가 내린다.」
 - `detail`: 「피해·쏘는 속도·걸음·재주·범위·치명타」 「오르면 +30%, 내리면 -15%쯤이다」 「2장: 둘이 오른다」
 - 동작:
-  - `onNodeEnter`: 여섯 갈래에서 `ctx.rng` 로 오를 것 1개(2장: 2개)와 내릴 것 1개를 겹치지 않게 뽑아 `keep(ctx, 'yeot', mods)`.
+  - `onNodeEnter`: 여섯 갈래에서 `ctx.rng` 로 오를 것 1개(2장: 2개)와 내릴 것 1개를 겹치지 않게 뽑아 `ctx.setMods('yeot', mods)`.
   - 오를 때 / 내릴 때: 피해 `damage` pct +0.30 / −0.15 · 쏘는 속도 `fireRate` pct +0.30 / −0.15 · 걸음 `moveSpeed` pct +0.20 / −0.10 · 재주 `skillHaste` add +0.40 / −0.20 · 범위 `area` pct +0.30 / −0.15 · 치명타 `critChance` add +0.20 / −0.05.
   - 뽑은 결과를 한 줄로 말한다: `ctx.say({ ko: 오름말 + ' ' + 내림말 })`. 오름말 「주먹이 맵고」「손이 빠르고」「발이 가볍고」「재주가 잘 돌고」「품이 넓고」「눈이 밝고」, 내림말 「주먹이 무르다.」「손이 굼뜨다.」「발이 무겁다.」「재주가 더디다.」「품이 좁다.」「눈이 침침하다.」 (2장은 오름말 둘을 잇는다. 가장 긴 조합이 24자).
   - 싸움이 없는 길목(가게·쉼터)에서도 새로 뽑힌다. 다음 길목에 들어설 때까지 간다.
 - 도안: 엿판 위에 큰 엿가위 하나. 날이 벌어졌다.
 - 각성 열쇠: × (권하지 않는다)
-- `locked`: yes · 풀리는 조건(제안): `events ≥ 30`
+- `locked`: yes · `ach.chamgyeon` (`events ≥ 40`, 어림 5:00)
 
 ### 쌍륙 `ssangnyuk`
 - 기운 · 급: 복 · 광 (최대 1장)
@@ -1418,13 +1421,14 @@
 - `desc`: 「확률은 전부 두 번 굴려 좋은 쪽을 쓴다.」
 - `detail`: 「치명타, 상태이상, 패의 확률에 듣는다」 「공격을 흘릴 확률은 그대로다」 「패를 고를 때도 그대로다」
 - 동작:
+  - `modifyLast: true`. 부지깽이 · 벼락 맞을 놈처럼 `modifyHit` 에서 치명타 확률을 더하는 패가 다 돈 뒤에 돈다.
   - `modifyHit(spec, target)`: `c = clamp(ctx.stat('critChance') + (spec.critAdd ?? 0), 0, 1)`; `spec.critAdd = (spec.critAdd ?? 0) + c × (1 − c)`. 두 번 굴린 것과 같은 확률 `1 − (1 − c)²` 이 된다.
   - 같은 훅에서 `spec.status` 의 `chance < 1` 인 항목을 복사해 `p = clamp(chance + ctx.stat('statusChance'), 0, 1)`, `chance = 1 − (1 − p)² − ctx.stat('statusChance')` 로 바꾼다(원본 배열은 고치지 않는다).
   - `_lib.roll(ctx, p)` 는 `holds(player, 'ssangnyuk')` 이면 `1 − (1 − p)²` 로 굴린다(쥐 난 다리, 따닥).
   - 치명타 5% → 9.75%, 20% → 36%, 50% → 75%. 불똥 3장(24%) → 42%. 확률이 어중간할수록 크게 오른다.
   - 규칙이 바뀌는 곳: "가끔"이 "자주"가 된다. 확률에 기대는 패 전부의 값이 달라진다.
 - 도안: 주사위 둘. 둘 다 여섯 눈이 위로 왔다.
-- `locked`: yes · 풀리는 조건(제안): `cards ≥ 500`
+- `locked`: yes · `ach.paeyoksim` (`cards ≥ 2500`, 어림 100:00)
 
 ## 13. 기운 족보 (16)
 
@@ -1482,8 +1486,8 @@
 - `desc`: 「닭을 쓰러뜨릴수록 손이 빨라진다.」
 - `detail`: 「한 마리에 쏘는 속도 +2%, +40%까지」 「3초 동안 못 쓰러뜨리면 처음부터」
 - 동작:
-  - `onKill`: `mem.k = min(20, (mem.k ?? 0) + 1)`; `mem.until = ctx.time + 3`; `keep(ctx, 'go', [{ stat: 'fireRate', pct: 0.02 × mem.k }])`. 5 · 10 · 20마리째에 `ctx.say` 로 「고.」「투고.」「쓰리고.」.
-  - `onTick`: `mem.k > 0 && ctx.time > mem.until` 이면 `mem.k = 0`; `drop(ctx, 'go')`. `onNodeEnter`: `drop(ctx, 'go')`.
+  - `onKill`: `mem.k = min(20, (mem.k ?? 0) + 1)`; `mem.until = ctx.time + 3`; `ctx.buff('go', [{ stat: 'fireRate', pct: 0.02 × mem.k }], 3)`. 5 · 10 · 20마리째에 `ctx.say` 로 「고.」「투고.」「쓰리고.」.
+  - `onTick`: `mem.k > 0 && ctx.time > mem.until` 이면 `mem.k = 0` (보정은 `buff` 가 3초 뒤 스스로 걷힌다).
 
 ### 쌍피 `ssangpi`
 - 조건: `need: { suit: 'poison', count: 3 }` (독 3장)
@@ -1544,7 +1548,7 @@
 - `desc`: 「움직이는 동안 연장을 더 빨리 쏜다.」
 - `detail`: 「움직이는 동안 쏘는 속도 +12%」
 - 동작:
-  - `onTick`: 움직임(`hypot(input.mx, input.my) > 0.1 || player.dashT > 0`)이 바뀔 때만 `keep(ctx, 'mv', 움직임 ? [{ stat: 'fireRate', pct: 0.12 }] : [])`.
+  - `onTick`: 움직임(`hypot(input.mx, input.my) > 0.1 || player.dashT > 0`)이 바뀔 때만 `ctx.setMods('mv', 움직임 ? [{ stat: 'fireRate', pct: 0.12 }] : [])`.
 
 ### 싹쓸이 `ssaksseuri`
 - 조건: `need: { suit: 'wind', count: 6 }` (바람 6장)
@@ -1552,7 +1556,7 @@
 - `desc`: 「닭 스무 마리마다 돌풍이 판을 쓴다.」
 - `detail`: 「둘레 420에 바람 피해 40, 멀리 밀어낸다」 「떨어진 것이 전부 끌려온다」
 - 동작:
-  - `onKill`: `ctx.counter('k', 1) % 20 === 0` 이면 `ctx.hitCircle(player.x, player.y, ar(420), { damage: lv(40), element: 'wind', knockback: 600 })`; `boost(ctx, 'pick', [{ stat: 'pickupRadius', add: 2000 }], 1)`.
+  - `onKill`: `ctx.counter('k', 1) % 20 === 0` 이면 `ctx.hitCircle(player.x, player.y, ar(420), { damage: lv(40), element: 'wind', knockback: 600 })`; `ctx.buff('pick', [{ stat: 'pickupRadius', add: 2000 }], 1)`.
   - fx: `ring`(s 420, c `P.jade`) + `leaf`(n 12) + `dust`. 낟알과 엽전이 한꺼번에 날아와 붙는 것이 이 족보의 얼굴이다.
 
 ### 끗발 `kkeutbal`
@@ -1561,7 +1565,7 @@
 - `desc`: 「운이 좋을수록 치명타가 자주 난다.」
 - `detail`: 「치명타 확률 +4%」 「운 1마다 +4% 더」
 - 동작:
-  - `onAcquire` · `onNodeEnter` · `onTick` + `ctx.every('l', 1)`: `keep(ctx, 'kb', [{ stat: 'critChance', add: 0.04 + 0.04 × max(0, ctx.stat('luck')) }])`.
+  - `onTick` + `ctx.every('l', 1)`: 값이 바뀌었으면 `ctx.setMods('kb', [{ stat: 'critChance', add: 0.04 + 0.04 × max(0, ctx.stat('luck')) }])`.
   - 까치 5장(운 +1)이면 +8%p. 운을 올리는 살림과 밤손님에게도 듣는다.
 
 ### 장땡 `jangttaeng`
@@ -1571,7 +1575,7 @@
 - `detail`: 「싸움이 있는 길목만 센다」 「운 +0.5」
 - 동작:
   - `mods`: `[{ stat: 'luck', add: 0.5 }]`.
-  - `onNodeClear`: `c = ctx.counter('n', 1)`; `keep(ctx, 'jt', [{ stat: 'rerolls', add: c }])`. `onAcquire` · `onNodeEnter`: `ctx.counter('n')` 값으로 다시 건다.
+  - `onNodeClear`: `c = ctx.counter('n', 1)`; `ctx.setMods('jt', [{ stat: 'rerolls', add: c }])`.
   - 판 진행 쪽이 "남은 다시 뽑기 = rerolls 스탯 − 쓴 횟수"로 센다고 보고 쓴 식이다. 다르게 센다면 길목마다 한 번을 채워 주는 쪽으로 맞춘다.
 
 ## 14. 이름 족보 (8)
@@ -1597,7 +1601,7 @@
 - `desc`: 「대장닭이 쓰러지면 다음 서열도 함께 쓰러진다.」
 - `detail`: 「자리를 물려받을 닭이 그 자리에서 쓰러진다」 「정예와 우두머리는 버틴다」 「그 닭의 엽전과 낟알은 그대로 떨어진다」
 - 동작:
-  - `onUsurp(ev)`: `flockOf(ctx, ev)` 가운데 `rank` 가 가장 낮은(서열이 가장 높은) 산 닭 `h`. `!h.elite && !h.boss` 이면 `ctx.hit(h, { damage: h.hp + 1, element: 'fire', raw: true })` + fx `slash`(c `P.gardenia`) + `feathers`.
+  - `onUsurp(ev)`: `flock(ctx, ev)` 가운데 `rank` 가 가장 낮은(서열이 가장 높은) 산 닭 `h`. `!h.elite && !h.boss` 이면 `ctx.hit(h, { damage: h.hp + 1, element: 'fire', raw: true })` + fx `slash`(c `P.gardenia`) + `feathers`.
   - 후계자는 아직 대장이 아니라서 이 처치는 onUsurp 를 다시 부르지 않는다. 1.6초 뒤에는 그다음 서열이 자리를 잇는다.
   - 세 장이 각각 무리에 불을 붙이고, 흩고, 엽전을 낸 다음에 후계자가 쓰러진다(훅 순서: 패 → 족보).
 - 메모: 서열 띠 셋(불 · 바람 · 복). 대장을 한 번 잡는 일이 두 번 잡는 일이 된다.
@@ -1606,9 +1610,10 @@
 - 조건: `need: { cards: ['goppul', 'nalbyeorak', 'mogitbul'] }` (고뿔 · 날벼락 · 모깃불)
 - 이름: 「청단」
 - `desc`: 「울음을 끊으면 싸움터의 닭이 전부 멎는다.」
-- `detail`: 「모든 닭이 1.2초 기절한다」 「6초 동안 피해 +25%」
+- `detail`: 「모든 닭이 1.2초 기절한다」 「6초 동안 피해 +25%」 「한 번 멎게 하면 8초 쉰다」
 - 동작:
-  - `onCrowCut(x, y)`: `world.enemies` 전원에 `ctx.applyStatus(e, { id: 'stun', power: 1, duration: 1.2 })` (우두머리 한도 0.35초); `boost(ctx, 'cd', [{ stat: 'damage', pct: 0.25 }], 6)`.
+  - `onCrowCut(x, y)`: `ctx.time ≥ (mem.next ?? 0)` 일 때만 `mem.next = ctx.time + 8`; `world.enemies` 전원에 `ctx.applyStatus(e, { id: 'stun', power: 1, duration: 1.2 })` (우두머리 한도 0.35초); `ctx.buff('cd', [{ stat: 'damage', pct: 0.25 }], 6)`.
+  - 8초 쉬는 까닭: 울음 길목과 울음 장 변덕에서는 끊기가 1~2초마다 온다. 쉬지 않으면 싸움터 전체가 내내 멎어 닭의 전조가 뜻을 잃는다. 쉬는 동안의 끊기는 피해 +25% 의 시간만 다시 잡는다.
   - fx: `flash`(c `P.ice`, s 0.2) + `ring`(x, y, s 900, c `P.ice`) + `sfx`. 소리가 뚝 끊기는 한 박자를 준다(배경음 0.3초 줄임은 소리 쪽 약속).
 - 메모: 울음 띠 셋(서리 · 벼락 · 독). 모깃불이 잠겨 있어 중반 뒤에 선다.
 
@@ -1619,7 +1624,7 @@
 - `detail`: 「풀은 3초. 밟은 닭은 35% 느려진다」 「길목을 지날 때마다 최대 체력 +2」
 - 동작:
   - `onTick` + `ctx.every('g', 0.4)`: 마지막 풀 자리(`mem.x, mem.y`)에서 30 넘게 움직였으면 `ctx.zone({ x: player.x, y: player.y, shape: { kind: 'circle', r: 44 }, visual: 'wind', color: P.jade, duration: 3, tick: 0.5, damage: lv(2), element: 'wind', slow: 0.35, raw: true })` + fx `leaf`(n 2).
-  - `onNodeClear`: `c = ctx.counter('n', 1)`; `keep(ctx, 'hp', [{ stat: 'maxHp', add: 2 × c }])`; `ctx.heal(2)`. `onAcquire` · `onNodeEnter`: `ctx.counter('n')` 값으로 다시 건다.
+  - `onNodeClear`: `c = ctx.counter('n', 1)`; `ctx.setMods('hp', [{ stat: 'maxHp', add: 2 × c }])`; `ctx.heal(2)`.
   - 풀 장판은 살아 있는 것이 8개쯤이다. 쫓아오는 닭 떼의 앞줄이 늘 느리다.
 - 메모: 풀 셋(관솔 · 쑥 · 갈대). 피 석 장이라 가장 먼저 서는 이름 족보다.
 
@@ -1629,7 +1634,7 @@
 - `desc`: 「거짓 새벽이 나 대신 닭을 태운다.」
 - `detail`: 「새벽 빛에 피해를 받지 않는다」 「빛이 퍼질 때 싸움터의 닭이 피해 150」 「맞은 닭은 1초 기절한다」
 - 동작:
-  - `modifyHurt(damage, attackerId)`: `isDawnHit(ctx, attackerId)` 이면 0 을 돌려준다.
+  - `modifyHurt(damage, attackerId, kind)`: `kind === 'dawn'` 이면 0 을 돌려준다.
   - `onTick` + `ctx.every('d', 0.1)`: 새 거짓 새벽 장판(`team === 1 && visual === 'dawn'`, id 를 `mem.seen` 에)마다, 그리고 `combat.dawn` 이 1 에 닿는 순간마다 `ctx.hitCircle(z.x, z.y, 900, { damage: lv(150), element: 'moon', status: [{ id: 'stun', power: 1, duration: 1 }] })`.
   - fx: `flash`(c `P.moon`, s 0.4) + `ring`(s 900, c `P.moon`). 닭의 빛(더운 색)이 달빛(찬 색)으로 뒤집히는 순간이 보여야 한다.
 - 메모: 광 석 장. 한 판에 광은 드물다(뽑기 2%). 평생 몇 번 못 보는 족보로 둔다.
@@ -1641,7 +1646,7 @@
 - `detail`: 「재주를 다섯 개까지 든다」
 - 동작:
   - `mods`: `[{ stat: 'skillSlots', add: 1 }]`.
-  - 족보가 깨지면(패를 잃으면) 칸은 줄지만 이미 든 다섯째 재주를 어떻게 할지는 엔진이 정한다. 권장: 그 판이 끝날 때까지 둔다.
+  - 족보가 깨지면(패를 잃으면) 칸은 줄지만 이미 든 다섯째 재주는 그 판이 끝날 때까지 둔다. 새로 다섯째를 들지는 못한다(INDEX).
 - 메모: 시끄러운 열끗 셋(굿 · 장단 · 엿가위). 셋 다 잠겨 있다. 오래 한 사람의 목표다.
 
 ### 피박 `pibak`
@@ -1650,7 +1655,7 @@
 - `desc`: 「쥔 피가 많을수록 피해가 는다.」
 - `detail`: 「피 한 장마다 피해 +1.5%」 「겹친 장수까지 센다」
 - 동작:
-  - `onAcquire` · `onNodeEnter` · `onTick` + `ctx.every('p', 1)`: `c = Σ stacks` (`player.cards` 중 `Cards.get(defId).rank === 'pi'`); `keep(ctx, 'pi', [{ stat: 'damage', pct: 0.015 × c }])`.
+  - `onAcquire` · `onTick` + `ctx.every('p', 1)`: `c = Σ stacks` (`player.cards` 중 `Cards.get(defId).rank === 'pi'`); 값이 바뀌었으면 `ctx.setMods('pi', [{ stat: 'damage', pct: 0.015 × c }])`.
   - 판 끝 무렵 피는 스물에서 서른 장이다(+30 ~ +45%). 띠와 광을 고르지 않고 피를 고를 까닭이 생긴다.
 - 메모: 흔한 피 셋(짚신 · 솜이불 · 떡고물). 피로 나는 판.
 
@@ -1722,44 +1727,44 @@
 
 열쇠로 권하지 않는 패(×): 섶 지고 불로 `seopjigo` · 핫바지 `hatbaji` · 역마살 `yeongmasal` · 못 먹어도 고 `motmeogeodogo` · 우는 아이 젖 준다 `uneunai` · 모 아니면 도 `moanimyeondo` · 엿장수 맘대로 `yeotjangsu`.
 
-## 17. 잠긴 패 30장과 풀리는 조건(제안)
+## 17. 잠긴 패 30장과 풀리는 업적
 
-조건은 `MetaSave.counters` 의 키로 적었다. 업적 쪽이 이름과 글을 붙여 업적으로 만들고, 그 업적 id 를 패의 `unlock` 에 적는다. 뜻: 처음 몇 판에 풀리는 것(입막음 값, 핫바지, 비광)부터 수십 시간 뒤의 것(역마살, 쌍륙, 볏 꾸러미)까지 고르게 늘어놓았다. 잠긴 패는 대체로 그 패가 건드리는 규칙을 이미 겪어 본 사람에게 풀린다.
+기준은 `docs/plan/meta.md` §5.1 이다. 이 표는 그것을 패 쪽에서 본 것이고, 둘이 어긋나면 meta 가 이긴다. 업적 id 를 그대로 `CardDef.unlock` 에 적는다. 어림은 처음 한 사람이 그만큼 놀았을 때 열린다는 뜻이다(meta §0 의 곡선).
 
-| 패 | id | 기운 · 급 | 조건 |
-|---|---|---|---|
-| 밤참 | `bamcham` | 불 · 피 | `kills ≥ 2000` |
-| 혼불 | `honbul` | 불 · 띠 | `crowCuts ≥ 120` |
-| 섶 지고 불로 | `seopjigo` | 불 · 띠 | `dawns ≥ 15` |
-| 달군 인두 | `dalgunindu` | 불 · 열끗 | `set:heundeulgi ≥ 3` |
-| 핫바지 | `hatbaji` | 서리 · 띠 | `dawns ≥ 5` |
-| 석빙고 | `seokbinggo` | 서리 · 열끗 | `set:gudeunja ≥ 3` |
-| 동짓달 긴 밤 | `dongjitdal` | 서리 · 광 | `dawns ≥ 40` |
-| 쥐 난 다리 | `jwinandari` | 벼락 · 피 | `eliteKills ≥ 15` |
-| 모난 돌 | `monandol` | 벼락 · 띠 | `usurps ≥ 100` |
-| 휘모리 | `hwimori` | 벼락 · 열끗 | `max:level ≥ 30` |
-| 비광 | `bigwang` | 벼락 · 광 | `wins ≥ 1` |
-| 독불장군 | `dokbuljanggun` | 독 · 띠 | `usurps ≥ 250` |
-| 모깃불 | `mogitbul` | 독 · 띠 | `set:ssangpi ≥ 1` |
-| 병 주고 약 주고 | `byeongjugo` | 독 · 열끗 | `win:dukkeobi ≥ 1` |
-| 손님마마 | `sonnimmama` | 독 · 광 | `set:dokbak ≥ 1` |
-| 재갈 | `jaegal` | 그림자 · 피 | `crowCuts ≥ 60` |
-| 쥐도 새도 모르게 | `jwidosaedo` | 그림자 · 띠 | `max:usurpChain ≥ 3` |
-| 볏 꾸러미 | `byeotkkureomi` | 그림자 · 열끗 | `usurps ≥ 500` |
-| 어둑시니 | `eoduksini` | 그림자 · 광 | `max:noHitBoss ≥ 1` |
-| 낮달 | `natdal` | 달 · 띠 | `max:act ≥ 3` |
-| 굿판 | `gutpan` | 달 · 열끗 | `awakens ≥ 5` |
-| 나는 놈 | `naneunnom` | 바람 · 피 | `bossKills ≥ 10` |
-| 새우 등 | `saeudeung` | 바람 · 띠 | `set:baramjabi ≥ 1` |
-| 역마살 | `yeongmasal` | 바람 · 열끗 | `playSeconds ≥ 36000` |
-| 풍백 | `pungbaek` | 바람 · 광 | `max:act ≥ 5` |
-| 입막음 값 | `immageum` | 복 · 피 | `crowCuts ≥ 25` |
-| 못 먹어도 고 | `motmeogeodogo` | 복 · 띠 | `max:usurpChain ≥ 5` |
-| 우는 아이 젖 준다 | `uneunai` | 복 · 띠 | `dawns ≥ 25` |
-| 엿장수 맘대로 | `yeotjangsu` | 복 · 열끗 | `events ≥ 30` |
-| 쌍륙 | `ssangnyuk` | 복 · 광 | `cards ≥ 500` |
+| 어림 | 패 | id | 기운 · 급 | 업적 | 조건 |
+|---|---|---|---|---|---|
+| 0:40 | 입막음 값 | `immageum` | 복 · 피 | `ach.ipdansok` | `crowCuts ≥ 25` |
+| 1:20 | 모난 돌 | `monandol` | 벼락 · 띠 | `ach.jeongmatneun` | `usurps ≥ 400` |
+| 2:00 | 밤참 | `bamcham` | 불 · 피 | `ach.bamchamgeori` | `kills ≥ 5000` |
+| 2:00 | 쥐도 새도 모르게 | `jwidosaedo` | 그림자 · 띠 | `ach.sedaejjae` | `max:usurpChain ≥ 3` |
+| 2:30 | 재갈 | `jaegal` | 그림자 · 피 | `ach.mokcheong` | `crowCuts ≥ 100` |
+| 2:30 | 낮달 | `natdal` | 달 · 띠 | `ach.samgyeong` | `max:act ≥ 3` |
+| 3:00 | 섶 지고 불로 | `seopjigo` | 불 · 띠 | `ach.heotgeoreum` | `dawns ≥ 5` |
+| 3:00 | 핫바지 | `hatbaji` | 서리 · 띠 | `ach.heotgeoreum` | `dawns ≥ 5` |
+| 3:00 | 새우 등 | `saeudeung` | 바람 · 띠 | `ach.baramjabi` | `set:baramjabi ≥ 1` |
+| 3:30 | 모깃불 | `mogitbul` | 독 · 띠 | `ach.ssangpi` | `set:ssangpi ≥ 1` |
+| 5:00 | 쥐 난 다리 | `jwinandari` | 벼락 · 피 | `ach.jeongye` | `eliteKills ≥ 15` |
+| 5:00 | 엿장수 맘대로 | `yeotjangsu` | 복 · 열끗 | `ach.chamgyeon` | `events ≥ 40` |
+| 6:00 | 어둑시니 | `eoduksini` | 그림자 · 광 | `ach.teolkkeut` | `max:noHitBoss ≥ 1` |
+| 7:00 | 휘모리 | `hwimori` | 벼락 · 열끗 | `ach.seoreungogae` | `max:level ≥ 30` |
+| 8:00 | 달군 인두 | `dalgunindu` | 불 · 열끗 | `ach.heundeulgi` | `set:heundeulgi ≥ 3` |
+| 8:00 | 석빙고 | `seokbinggo` | 서리 · 열끗 | `ach.gudeunja` | `set:gudeunja ≥ 3` |
+| 8:00 | 나는 놈 | `naneunnom` | 바람 · 피 | `ach.ogyeong` | `max:act ≥ 5` |
+| 8:00 | 풍백 | `pungbaek` | 바람 · 광 | `ach.ogyeong` | `max:act ≥ 5` |
+| 10:00 | 비광 | `bigwang` | 벼락 · 광 | `ach.bamjigi` | `wins ≥ 1` |
+| 10:00 | 독불장군 | `dokbuljanggun` | 독 · 띠 | `ach.daejangsanyang` | `usurps ≥ 3000` |
+| 12:00 | 손님마마 | `sonnimmama` | 독 · 광 | `ach.dokbak` | `set:dokbak ≥ 1` |
+| 12:00 | 못 먹어도 고 | `motmeogeodogo` | 복 · 띠 | `ach.jongson` | `max:usurpChain ≥ 5` |
+| 12:30 | 혼불 | `honbul` | 불 · 띠 | `ach.moksuin` | `crowCuts ≥ 500` |
+| 18:00 | 병 주고 약 주고 | `byeongjugo` | 독 · 열끗 | `ach.win.dukkeobi` | `win:dukkeobi ≥ 1` |
+| 18:00 | 굿판 | `gutpan` | 달 · 열끗 | `ach.gutpan` | `awakens ≥ 5` |
+| 30:00 | 우는 아이 젖 준다 | `uneunai` | 복 · 띠 | `ach.uneunai` | `dawns ≥ 25` |
+| 65:00 | 볏 꾸러미 | `byeotkkureomi` | 그림자 · 열끗 | `ach.byeotsujip` | `usurps ≥ 20000` |
+| 100:00 | 쌍륙 | `ssangnyuk` | 복 · 광 | `ach.paeyoksim` | `cards ≥ 2500` |
+| 180:00 | 역마살 | `yeongmasal` | 바람 · 열끗 | `ach.yeokma` | `runs ≥ 300` |
+| 200:00 | 동짓달 긴 밤 | `dongjitdal` | 서리 · 광 | `ach.baeksijin` | `playSeconds ≥ 720000` |
 
-급별 잠금: 피 5 · 띠 11 · 열끗 8 · 광 6. 기운별: 불 4 · 서리 3 · 벼락 4 · 독 4 · 그림자 4 · 달 2 · 바람 4 · 복 5.
+급별 잠금: 피 5 · 띠 11 · 열끗 8 · 광 6. 기운별: 불 4 · 서리 3 · 벼락 4 · 독 4 · 그림자 4 · 달 2 · 바람 4 · 복 5. 첫 여덟 시간에 열여덟 장, 스물다섯 시간까지 스물다섯 장이 열리고, 나머지 다섯은 30 · 65 · 100 · 180 · 200시간의 꼬리다.
 
 ## 18. 굴러가는 조합 몇 가지
 

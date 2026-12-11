@@ -165,7 +165,7 @@ function ResultsOverlay() {
     fn();
   };
 
-  useFirstFocus(root, hold ? 'hold' : 'open');
+  useFirstFocus(root, 'open', !hold);
   useEffect(
     () =>
       pushBack(() => {
@@ -204,6 +204,7 @@ function ResultsOverlay() {
     <section
       class={`rres rres--${r.won ? 'won' : 'lost'} ${calm() ? 'is-calm' : ''} ${hold ? 'is-held' : ''}`}
       data-surface={r.won ? 'night' : 'paper'}
+      data-nav-scope="modal"
       ref={root}
       aria-label={titleText}
       onClick={(ev) => {
@@ -280,8 +281,8 @@ function ResultsOverlay() {
                 <Meter value={eye.fill} max={1} label={t('res.account')} class="rres__bar" />
                 <span class="rres__xp num">+{comma(w.accountXp)}</span>
               </div>
-              {eyeUp && r.gains.length > 0 && (
-                <ul class="rres__gains">
+              {leveled && r.gains.length > 0 && (
+                <ul class={`rres__gains ${eyeUp ? 'is-in' : ''}`}>
                   {r.gains.map((g, i) => (
                     <li key={i}>{g}</li>
                   ))}

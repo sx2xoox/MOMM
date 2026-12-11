@@ -125,11 +125,12 @@ export function advanceKey(ev: KeyboardEvent): boolean {
 /**
  * 덧판이 뜨면 그 안의 첫 자리(data-nav-default)에 초점을 둔다. key 가 바뀌어도 다시 둔다.
  * 마우스·터치로 하던 중이면 미리 두지 않는다 — 초점에 붙는 풍선이 길을 가린다. 키나 패드를 한 번 누르면 그때 둔다.
+ * on 이 false 인 동안(위에 다른 덧판이 떠 있는 동안)은 두지 않는다.
  */
-export function useFirstFocus(ref: RefObject<HTMLElement | null>, key: unknown = 0): void {
+export function useFirstFocus(ref: RefObject<HTMLElement | null>, key: unknown = 0, on = true): void {
   const keys = inputMode.value === 'keys';
   useEffect(() => {
-    if (!keys) return;
+    if (!keys || !on) return;
     const id = requestAnimationFrame(() => {
       const el = ref.current;
       if (!el) return;
@@ -139,7 +140,7 @@ export function useFirstFocus(ref: RefObject<HTMLElement | null>, key: unknown =
       focusFirst(el);
     });
     return () => cancelAnimationFrame(id);
-  }, [ref, key, keys]);
+  }, [ref, key, keys, on]);
 }
 
 // ── 구성 띠 ─────────────────────────────────────────────────────────────────

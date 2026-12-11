@@ -22,8 +22,8 @@
 /* 각성: 칸 오른쪽 위 귀퉁이에 작은 주문 인장 */
 .nbuild__awake {
   position: absolute;
-  top: -0.45rem;
-  right: -0.5rem;
+  top: -0.3rem;
+  right: -0.4rem;
   z-index: 1;
 }
 .nbuild__cards {

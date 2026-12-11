@@ -72,6 +72,7 @@ function StoryOverlay() {
     <section
       class={`rstory rstory--${s.at} ${calm() ? 'is-calm' : ''}`}
       data-surface="night"
+      data-nav-scope="modal"
       ref={root}
       aria-label={taleName(s.id)}
       onClick={(ev) => {

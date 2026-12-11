@@ -81,8 +81,9 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   G.titleInline = G.titleY - 0.44 * G.titleSize < r.y - 2;
   if (G.titleInline) G.titleY = G.nameY + 0.12 * G.nameSize;
   // 단계 인장은 획의 발치와 종이 아랫자락에 걸쳐 찍는다 (두 장에 걸쳐 찍는 騎縫印처럼).
-  // 11px 아래로는 글자(一 二 三)가 읽히지 않는다
-  G.tickSize = Math.max(11, 11 * s);
+  // 숫자 획(一 二 三)의 너비가 1280 화면(s = 1)에서 12px 넘게 (인장 너비의 0.72 → 인장 17px).
+  // 칸이 아주 작아도 11px 아래로는 내리지 않는다 (그보다 작으면 숫자가 읽히지 않는다)
+  G.tickSize = Math.max(11, Math.min(17, 18 * s), 13 * s);
   G.tickY = Math.min(G.py + G.ph - 0.5 * s, r.y + r.h - 0.6 * G.tickSize);
   G.barkSize = Math.max(11, 12 * s);
   G.barkY = r.y + r.h + 7.5 * s;

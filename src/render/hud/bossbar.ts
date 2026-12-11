@@ -69,7 +69,7 @@ export interface BossBarView extends BossBarLayer {
   readonly stats: { ms: number; parts: number; bakes: number; bakeMs: number };
 }
 
-/** 흔들림 설정을 함께 넘겨 주는 자리 (BossBarEnv 에 아직 없다. 있으면 0..1 로 곱한다) */
+/** 설정의 화면 흔들림 (Settings.shake, 0..1). BossBarEnv 에 아직 없다: 넘어오면 움찔하는 폭에 곱한다 (0..1 밖은 자른다, 없으면 1) */
 type EnvShake = Readonly<BossBarEnv> & { readonly shake?: number };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -80,11 +80,14 @@ const smoothstep = (t: number): number => {
 };
 
 /** 불씨 선의 꼭짓점 수 (획의 띠를 위에서 아래로) */
-const EDGE_N = 20;
+const EDGE_N = 32;
 const V0 = -0.62;
 const V1 = 1.62;
 /** 무적의 접힘: 종이 높이의 이만큼이 꺾여 내려와 그만큼을 덮는다 */
 const FOLD_DEPTH = 0.25;
+/** 붓이 긋는 동안 초당 튀는 먹방울 (붓이 빠르고 먹이 많을 때), 붓끝 앞에 함께 보이는 방울의 수 */
+const DROP_RATE = 16;
+const DROPS_AHEAD = 4;
 /** 떨어져 나가는 탄 자리 알갱이 하나가 재료 조각 하나가 될 몫 */
 const CELL_EMIT: Record<string, number> = { ember: 0.42, frost: 0.5, ink: 0.22, feather: 0.09, gold: 0.38, shadow: 0.16 };
 
@@ -157,7 +160,8 @@ export function createBossBar(): BossBarView {
   /** 탄 끝의 들쭉날쭉: v = 획 띠 안의 높이(0 위 … 1 아래), x = 끝의 자리. 끝이 움직이면 꼴도 천천히 바뀐다 */
   function burntOff(v: number, x: number): number {
     const A = G.sh * 0.34;
-    return A * ((vnoise(v * 1.7 + x * (0.04 / G.s), seed + 5) - 0.5) * 1.55 + (vnoise(v * 3.9 + x * (0.09 / G.s), seed + 6) - 0.5) * 0.6);
+    const u = x / G.s;
+    return A * ((vnoise(v * 1.7 + u * 0.04, seed + 5) - 0.5) * 1.3 + (vnoise(v * 3.9 + u * 0.09, seed + 6) - 0.5) * 0.7 + (vnoise(v * 8.5 + u * 0.21, seed + 7) - 0.5) * 0.45);
   }
 
   /** 붓을 뗀 끝: 둥근 머리에 털이 갈라진 홈 */
@@ -220,6 +224,37 @@ export function createBossBar(): BossBarView {
       if (k === 0) g.moveTo(px, y);
       else g.lineTo(px, y);
     }
+  }
+
+  /**
+   * 탄 끝의 그을음 띠: 굵기가 군데군데 다르고 위아래 끝으로 가늘어진다 (한 굵기의 선을 그으면 끝마다 같은 갈고리 글자처럼 보인다).
+   * 띠의 바깥 35% 는 탄 끝 너머(잃은 쪽), 65% 는 남은 획 안쪽. ext = 획 위아래로 넘는 몫
+   */
+  function charBand(g: G2, x: number, wMin: number, wMax: number, ext: number, sd: number): void {
+    const b = B!;
+    const i = profIndex(x);
+    const yt = b.profTop[i]!;
+    const yb = b.profBot[i]!;
+    const y0 = yt - ext * (yb - yt);
+    const y1 = yb + ext * (yb - yt);
+    const n = 16;
+    const u = x / G.s;
+    g.beginPath();
+    for (let k = 0; k <= n; k++) {
+      const f = k / n;
+      const y = y0 + (y1 - y0) * f;
+      const w = (wMin + (wMax - wMin) * vnoise(f * 5.3 + u * 0.07, seed + sd)) * Math.pow(Math.sin(Math.PI * f), 0.6);
+      const px = x + burntOff((y - G.sy) / G.sh, x) + w * 0.35;
+      if (k === 0) g.moveTo(px, y);
+      else g.lineTo(px, y);
+    }
+    for (let k = n; k >= 0; k--) {
+      const f = k / n;
+      const y = y0 + (y1 - y0) * f;
+      const w = (wMin + (wMax - wMin) * vnoise(f * 5.3 + u * 0.07, seed + sd)) * Math.pow(Math.sin(Math.PI * f), 0.6);
+      g.lineTo(x + burntOff((y - G.sy) / G.sh, x) - w * 0.65, y);
+    }
+    g.closePath();
   }
 
   /** 구운 그림의 x0..x1 (CSS) 만 찍는다 */
@@ -351,19 +386,24 @@ export function createBossBar(): BossBarView {
         parts.add(K.CHIP, x, y, r.range(-15, 60) * s * power, -r.range(15, 80) * s * power, r.range(0.5, 0.95), r.range(0.9, 1.9) * s, C.P1, r.range(0, 6.3), r.range(-14, 14));
         break;
       case 'ink':
-        parts.add(K.DRIP, x, y, r.range(-6, 6) * s, r.range(5, 40) * s * power, r.range(0.5, 0.9), r.range(0.5, 0.95) * s, r.next() < 0.6 ? C.P1 : C.P2);
+        parts.add(K.DRIP, x, y, r.range(-6, 6) * s, r.range(5, 40) * s * power, r.range(0.5, 0.9), r.range(0.5, 0.95) * s, r.next() < 0.6 ? C.P1 : C.P2, 0, 0, dripFloor(y));
         break;
       case 'feather':
         parts.add(K.FEATHER, x, y, r.range(0, 45) * s * power, -r.range(10, 45) * s * power * up, r.range(0.9, 1.5), B!.featherLen * r.range(0.7, 1.05), r.next() < 0.5 ? 0 : 1, 0, 0, r.range(0, 6.3), r.range(-0.7, 0.7));
         break;
       case 'gold':
-        parts.add(K.LEAF, x, y, r.range(-10, 45) * s * power, -r.range(20, 70) * s * power, r.range(0.8, 1.4), r.range(0.8, 1.5) * s, C.P1, r.range(0, 6.3), r.range(-11, 11), r.range(-1, 1));
+        parts.add(K.LEAF, x, y, r.range(-10, 45) * s * power, -r.range(20, 70) * s * power, r.range(0.8, 1.4), r.range(0.8, 1.5) * s, C.P1, r.range(0, 6.3), r.sign() * r.range(6, 13), r.range(-1, 1), r.next());
         break;
       case 'shadow':
       default:
         parts.add(K.WISP, x, y, r.range(-6, 26) * s * power, -r.range(10, 34) * s * power * up, r.range(0.7, 1.2), r.range(2.6, 4.4) * s, C.P1, 0, 0, r.range(0, 6.3));
         break;
     }
+  }
+
+  /** 흐르는 먹이 멈추는 높이: 종이 아래 끝 언저리 (조금은 끝에 매달린다). 종이를 떠나 허공으로 떨어지지 않는다 */
+  function dripFloor(y: number): number {
+    return Math.max(y, G.py + G.ph - 0.6 * G.s + dice.range(-0.8, 1.4) * G.s);
   }
 
   /** 떨어져 나간 탄 자리 알갱이 하나 */
@@ -380,7 +420,7 @@ export function createBossBar(): BossBarView {
         parts.add(K.CHIP, x, y, r.range(-12, 12) * s, r.range(-10, 20) * s, r.range(0.45, 0.8), r.range(0.8, 1.6) * s, r.next() < 0.7 ? C.P1 : C.P3, r.range(0, 6.3), r.range(-14, 14));
         break;
       case 'ink':
-        parts.add(K.DRIP, x, y, 0, r.range(10, 40) * s, r.range(0.45, 0.8), r.range(0.5, 0.95) * s, r.next() < 0.5 ? C.P1 : C.P3);
+        parts.add(K.DRIP, x, y, 0, r.range(10, 40) * s, r.range(0.45, 0.8), r.range(0.5, 0.95) * s, r.next() < 0.5 ? C.P1 : C.P3, 0, 0, dripFloor(y));
         break;
       default:
         emitMaterial(x, y, 0.7, 1);
@@ -401,6 +441,31 @@ export function createBossBar(): BossBarView {
   let emitAcc = 0;
   let dropAcc = 0;
   let deathAcc = 0;
+  /** 부서지는 탄 자리가 날리는 조각의 몫 (초당으로 채운다: 프레임이 잦아도 드물어도 같은 만큼) */
+  let cellTok = 0;
+  /** 지난 프레임의 붓끝 (CSS x) 과 긋기 */
+  let lastTipX = -1;
+  let lastPaintT = 0;
+  let wasPainting = false;
+
+  /** 붓끝에서 먹방울 하나를 튀긴다: 붓끝보다 앞, 종이 위 어딘가에 겨눠 떨어진다 */
+  function flick(xV: number, mid: number, tipV: number): void {
+    const s = G.s;
+    const T = dice.range(0.05, 0.11);
+    const x0 = xV + 0.12 * G.sh;
+    const y0 = mid + dice.range(-0.3, 0.3) * G.sh;
+    // 붓끝이 떨어질 때쯤 가 있을 자리보다 앞에 (긋기를 마칠 자리를 조금 넘을 수는 있어도 인장에는 닿지 않게)
+    const lim = Math.min(xAt(model.paintTo) + 24 * s, G.sealX - G.sealSize * 0.6);
+    let lx = xV + tipV * T + dice.range(4, 20) * s;
+    if (lx > lim) lx = lim - dice.range(0, 5) * s;
+    if (lx < x0 + 2 * s) return;
+    const ly = G.py + G.ph * dice.range(0.1, 0.9);
+    const grav = 820 * s;
+    const vx = (lx - x0) / T;
+    const vy = (ly - y0 - 0.5 * grav * T * T) / T;
+    const r = dice.range(0.75, 1.5) * Math.max(1, s * 0.85);
+    parts.add(K.DROP, x0, y0, vx, vy, T + 0.05, r, C.WET, lx, dice.range(0.9, 1.4), ly, T);
+  }
 
   function emitFrame(dt: number, env: Readonly<BossBarEnv>): void {
     const m = M!;
@@ -420,26 +485,42 @@ export function createBossBar(): BossBarView {
     } else {
       emitAcc = 0;
     }
-    // 붓이 긋는 동안: 붓끝 앞으로 먹이 튀어 종이에 떨어진다 (한 번 긋는 데 몇 방울, 눈에 보이는 크기로)
-    if (model.mode === MODE_PAINT) {
-      const speed = (model.paintTo - model.paintFrom) / Math.max(0.05, model.paintDur);
-      dropAcc += (3 + 9 * Math.min(1, speed)) * dt * (1 - 0.7 * dryness(model.vis));
-      const i = profIndex(xV);
-      const mid = (b.profTop[i]! + b.profBot[i]!) * 0.5;
-      const zs = Math.max(0.85, s);
-      while (dropAcc >= 1) {
-        dropAcc -= 1;
-        const land = G.py + G.ph * dice.range(0.12, 0.88);
-        parts.add(K.DROP, xV + G.sh * 0.1, mid + dice.range(-0.3, 0.3) * G.sh, dice.range(50, 170) * s, -dice.range(20, 90) * s, 1.4, dice.range(0.6, 1.25) * zs, C.WET, 0, 0, land, dice.range(0.2, 1));
+    // 붓이 긋는 동안: 붓끝 앞으로 먹이 튀어 종이에 떨어진다. 초당 몇 방울 (붓이 빠를수록, 먹이 많을수록 잦다),
+    // 붓끝 앞에 떠 있거나 떨어져 있는 방울은 넷까지
+    const painting = model.mode === MODE_PAINT;
+    if (painting) {
+      const tipV = lastTipX >= 0 && dt > 0 ? Math.max(0, (xV - lastTipX) / dt) : 0;
+      // 새로 붓을 대면 첫 방울이 곧 튄다 (짧은 회복에도 한두 방울은 보이게)
+      if (!wasPainting || model.paintT < lastPaintT) dropAcc = Math.max(dropAcc, 0.7);
+      const fast = Math.min(1, tipV / (0.8 * G.L));
+      dropAcc += DROP_RATE * (0.45 + 0.55 * fast) * (1 - 0.5 * dryness(model.vis)) * dt;
+      if (dropAcc >= 1) {
+        let ahead = 0;
+        for (let i = 0; i < parts.n; i++) {
+          const k = parts.kind[i];
+          if (k === K.DROP || (k === K.SPLAT && parts.x[i]! > xV)) ahead++;
+        }
+        const i = profIndex(xV);
+        const mid = (b.profTop[i]! + b.profBot[i]!) * 0.5;
+        while (dropAcc >= 1) {
+          dropAcc -= 1;
+          if (ahead >= DROPS_AHEAD) continue;
+          flick(xV, mid, tipV);
+          ahead++;
+        }
       }
+      lastPaintT = model.paintT;
     } else {
       dropAcc = 0;
     }
-    // 부서지는 탄 자리: 이번 프레임에 떨어져 나간 알갱이마다 재료 조각 하나
+    wasPainting = painting;
+    lastTipX = xV;
+    // 부서지는 탄 자리: 이번 프레임에 떨어져 나간 알갱이마다 재료 조각 하나. 조각의 몫은 초당으로 채운다
     const pe = CELL_EMIT[m.edge] ?? 0.3;
-    // 먹물 방울은 길게 떨어져 남는다: 한 프레임에 몇 방울만 (넓게 탄 자리에서 비처럼 쏟아지지 않게)
-    let budget = m.edge === 'ink' ? (model.deathT >= 0 ? 1 : 6) : 36;
-    for (let gi = 0; gi < model.ghosts.length && budget > 0; gi++) {
+    // 흐르는 먹은 오래 남는다: 초당 몇 방울만 (넓게 탄 자리에서 줄줄이 쏟아지지 않게)
+    const rate = m.edge === 'ink' ? (model.deathT >= 0 ? 12 : 70) : 2400;
+    cellTok = Math.min(rate * 0.12, cellTok + rate * dt);
+    for (let gi = 0; gi < model.ghosts.length && cellTok >= 1; gi++) {
       const gh = model.ghosts[gi]!;
       if (!gh.on || gh.crumble < 0) continue;
       const c0 = Math.max(0, gh.crumble0);
@@ -451,13 +532,13 @@ export function createBossBar(): BossBarView {
       const cs = b.cell;
       const ci0 = Math.max(0, Math.floor((xa - b.cellX0) / cs));
       const ci1 = Math.min(b.cols - 1, Math.ceil((xb - b.cellX0) / cs));
-      for (let ci = ci0; ci <= ci1 && budget > 0; ci++) {
+      for (let ci = ci0; ci <= ci1 && cellTok >= 1; ci++) {
         for (let ri = 0; ri < b.rows; ri++) {
           const T = b.cellT[ri * b.cols + ci]!;
           if (T < c0 || T >= c1) continue;
           if (dice.next() > pe) continue;
           emitCell(b.cellX0 + (ci + 0.5) * cs, b.cellY0 + (ri + 0.5) * cs);
-          if (--budget <= 0) break;
+          if ((cellTok -= 1) < 1) break;
         }
       }
     }
@@ -763,7 +844,7 @@ export function createBossBar(): BossBarView {
     }
   }
 
-  function drawGhost(g: G2, gh: Ghost): void {
+  function drawGhost(g: G2, gh: Ghost, reduce: boolean): void {
     const b = B!;
     const m = M!;
     const xa = xAt(Math.max(gh.x0, model.vis));
@@ -776,6 +857,26 @@ export function createBossBar(): BossBarView {
     pathBetween(g, xa, xb);
     g.clip();
     blitRange(g, tex, xa - G.sh, xb + G.sh);
+    if (m.edge === 'gold' && c < 0) {
+      // 두드려 편 금박 위로 빛이 한 번 비스듬히 쓸고 지나간다 (쇠붙이로 읽히게)
+      const p = (gh.age - 0.04) / 0.38;
+      if (p > 0 && p < 1) {
+        const span = xb - xa + 2 * G.sh;
+        const bx = xa - G.sh + span * p;
+        const bw = 0.45 * G.sh;
+        const lean = 0.5 * G.sh;
+        g.globalAlpha = (reduce ? 0.35 : 0.7) * Math.sin(Math.PI * p);
+        g.fillStyle = m.hot2;
+        g.beginPath();
+        g.moveTo(bx + lean, G.sy - 0.6 * G.sh);
+        g.lineTo(bx + lean + bw, G.sy - 0.6 * G.sh);
+        g.lineTo(bx - lean + bw, G.sy + 1.6 * G.sh);
+        g.lineTo(bx - lean, G.sy + 1.6 * G.sh);
+        g.closePath();
+        g.fill();
+        g.globalAlpha = 1;
+      }
+    }
     g.restore();
 
     if (m.edge === 'ink') {
@@ -813,6 +914,11 @@ export function createBossBar(): BossBarView {
     }
   }
 
+  /** 서리 끝의 이빨 하나 (홀수 자리만 돋는다). ts = 끝이 있는 자리의 칸 번호 */
+  function frostTooth(k: number, ts: number, zs: number): number {
+    return k % 2 === 1 ? (1.8 + 2 * hash2(k + ts * 13, seed + 33)) * zs : 0.15 * zs;
+  }
+
   function drawEdge(g: G2, env: Readonly<BossBarEnv>): void {
     const m = M!;
     const b = B!;
@@ -824,11 +930,11 @@ export function createBossBar(): BossBarView {
     g.lineCap = 'round';
     switch (m.edge) {
       case 'ember': {
-        edgePath(g, xV, -0.04, 1.04);
-        g.strokeStyle = m.char;
-        g.lineWidth = 3.4 * s;
+        charBand(g, xV, 1.6 * s, 4.4 * s, 0.05, 12);
+        g.fillStyle = m.char;
         g.globalAlpha = 0.92;
-        g.stroke();
+        g.fill();
+        edgePath(g, xV, 0.04, 0.96);
         if (heat > 0.01) {
           // 타 들어가는 띠: 붉은 테 안에 밝은 심
           g.strokeStyle = P.henRust;
@@ -847,50 +953,53 @@ export function createBossBar(): BossBarView {
         break;
       }
       case 'frost': {
-        // 얼어붙은 끝: 모나게 꺾인 돌판 테, 흰 서리 선, 세 갈래로 돋은 서릿발 (2~4px)
-        edgePath(g, xV, -0.02, 1.02, 0.9 * s);
-        g.strokeStyle = m.char;
-        g.lineWidth = 2.6 * s;
-        g.globalAlpha = 0.95;
-        g.stroke();
-        g.lineJoin = 'miter';
-        g.strokeStyle = m.hot2;
-        g.lineWidth = Math.max(0.8, 0.75 * s);
-        g.globalAlpha = 0.6 + 0.4 * heat;
-        g.stroke();
+        // 얼어붙은 끝: 남은 획 끝에 흰 서리 더께가 앉고, 잃은 쪽으로 모난 얼음 이빨이 돋았다 (1배에서 2~4px).
+        // 이빨의 바깥 테는 짙은 돌판빛이라 옅은 서리 자리 위에서도 보인다. 끝이 움직이면 이빨도 새로 돋는다
         const i = profIndex(xV);
-        const yt = b.profTop[i]!;
-        const yb = b.profBot[i]!;
+        const yt = b.profTop[i]! - 0.4 * s;
+        const yb = b.profBot[i]! + 0.4 * s;
         const zs = Math.max(1, s);
+        const nT = 10;
+        const ts = Math.floor(xV / (3 * s));
+        charBand(g, xV, 1.2 * s, 2.6 * s, 0.02, 14);
+        g.fillStyle = m.char;
+        g.globalAlpha = 0.95;
+        g.fill();
         g.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const y = yt + ((yb - yt) * (k + 0.5)) / 6;
-          const x = xV + burntOff((y - G.sy) / G.sh, xV);
-          const len = (2 + 2 * hash2(k, seed + Math.floor(xV / 3))) * zs;
-          const a = (hash2(k, seed + 3) - 0.5) * 0.7;
-          g.moveTo(x, y);
-          g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
-          // 곁가지 둘
-          const mx = x + Math.cos(a) * len * 0.45;
-          const my = y + Math.sin(a) * len * 0.45;
-          g.moveTo(mx, my);
-          g.lineTo(mx + Math.cos(a - 0.9) * len * 0.45, my + Math.sin(a - 0.9) * len * 0.45);
-          g.moveTo(mx, my);
-          g.lineTo(mx + Math.cos(a + 0.9) * len * 0.45, my + Math.sin(a + 0.9) * len * 0.45);
+        for (let k = 0; k <= 8; k++) {
+          const y = yt + ((yb - yt) * k) / 8;
+          const x = xV + burntOff((y - G.sy) / G.sh, xV) - 1.5 * zs;
+          if (k === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
         }
-        g.strokeStyle = m.hot;
-        g.lineWidth = Math.max(0.7, 0.45 * s);
+        for (let k = nT; k >= 0; k--) {
+          const y = yt + ((yb - yt) * k) / nT;
+          g.lineTo(xV + burntOff((y - G.sy) / G.sh, xV) + frostTooth(k, ts, zs), y);
+        }
+        g.closePath();
+        g.fillStyle = m.hot;
+        g.globalAlpha = 0.6 + 0.35 * Math.max(heat, 0.3);
+        g.fill();
+        g.lineJoin = 'miter';
+        g.beginPath();
+        for (let k = 0; k <= nT; k++) {
+          const y = yt + ((yb - yt) * k) / nT;
+          const x = xV + burntOff((y - G.sy) / G.sh, xV) + frostTooth(k, ts, zs);
+          if (k === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        }
+        g.strokeStyle = m.ghostLo;
+        g.lineWidth = Math.max(1, 0.6 * s);
         g.globalAlpha = 0.95;
         g.stroke();
         g.lineJoin = 'round';
         break;
       }
       case 'ink': {
-        edgePath(g, xV, -0.05, 1.05);
-        g.strokeStyle = m.wetRim;
-        g.lineWidth = 2.8 * s;
+        charBand(g, xV, 1.3 * s, 3.6 * s, 0.05, 18);
+        g.fillStyle = m.wetRim;
         g.globalAlpha = 0.7 + 0.3 * heat;
-        g.stroke();
+        g.fill();
         // 번진 먹
         g.beginPath();
         const i = profIndex(xV);
@@ -934,11 +1043,11 @@ export function createBossBar(): BossBarView {
         break;
       }
       case 'gold': {
-        edgePath(g, xV);
-        g.strokeStyle = m.char;
-        g.lineWidth = 2.1 * s;
+        charBand(g, xV, 1.2 * s, 3 * s, 0.02, 16);
+        g.fillStyle = m.char;
         g.globalAlpha = 0.9;
-        g.stroke();
+        g.fill();
+        edgePath(g, xV);
         g.strokeStyle = m.hot;
         g.lineWidth = 0.95 * s;
         g.globalAlpha = 0.55 + 0.45 * heat;
@@ -951,11 +1060,11 @@ export function createBossBar(): BossBarView {
       }
       case 'shadow':
       default: {
-        edgePath(g, xV, -0.08, 1.08);
-        g.strokeStyle = m.char;
-        g.lineWidth = 3.4 * s;
+        charBand(g, xV, 1.8 * s, 4.6 * s, 0.08, 20);
+        g.fillStyle = m.char;
         g.globalAlpha = 0.5;
-        g.stroke();
+        g.fill();
+        edgePath(g, xV, 0.02, 0.98);
         g.strokeStyle = m.ghostLo;
         g.lineWidth = 1.4 * s;
         g.globalAlpha = 0.75;
@@ -1416,7 +1525,7 @@ export function createBossBar(): BossBarView {
     const burnedOut = model.deathT >= TIMING.DEATH_WAIT + TIMING.DEATH_BURN;
     const unroll = model.clock < TIMING.UNROLL ? easeOut3(model.clock / TIMING.UNROLL) : 1;
     const shake = (env as EnvShake).shake;
-    const jk = typeof shake === 'number' && Number.isFinite(shake) ? Math.max(0, Math.min(1.5, shake)) : 1;
+    const jk = typeof shake === 'number' && Number.isFinite(shake) ? Math.max(0, Math.min(1, shake)) : 1;
 
     g.save();
     g.globalCompositeOperation = 'source-over';
@@ -1457,7 +1566,8 @@ export function createBossBar(): BossBarView {
       }
       parts.drawUnder(g, m.colors);
       drawStroke(g);
-      for (let gi = 0; gi < model.ghosts.length; gi++) if (model.ghosts[gi]!.on) drawGhost(g, model.ghosts[gi]!);
+      parts.drawSplats(g, m.colors);
+      for (let gi = 0; gi < model.ghosts.length; gi++) if (model.ghosts[gi]!.on) drawGhost(g, model.ghosts[gi]!, env.reduceFlash);
       if (model.end === END_BURNT && model.mode !== MODE_PAINT && model.vis > 0.0005) drawEdge(g, env);
       drawCrow(g, env, 2);
       if (fold.on) g.restore();

@@ -1,5 +1,5 @@
 /**
- * 체력바 둘레의 작은 것들: 재, 불티, 얼음 조각, 먹물 방울, 깃털, 금박, 그림자 김, 튄 먹, 타는 종이 조각.
+ * 체력바 둘레의 작은 것들: 재, 불티, 얼음 조각, 흐르는 먹, 깃털, 금박, 그림자 김, 붓이 튀긴 먹방울, 타는 종이 조각.
  * 자리를 미리 잡아 둔 배열 하나로 돈다(프레임마다 새 객체를 만들지 않는다). 좌표는 CSS 픽셀.
  * 같은 색끼리 경로 하나에 모아 한 번에 칠한다.
  */
@@ -73,8 +73,14 @@ export class Parts {
       this.vx[i]! *= kx;
       this.vy[i]! *= ky;
       this.size[i]! *= ks;
-      // 먹방울이 떨어질 높이
-      if (this.kind[i] === K.DROP) this.a[i] = ny + (this.a[i]! - oy) * ky;
+      // 먹방울이 떨어질 자리, 흐르는 먹이 멈출 종이 끝
+      const k = this.kind[i];
+      if (k === K.DROP) {
+        this.a[i] = ny + (this.a[i]! - oy) * ky;
+        this.rot[i] = nx + (this.rot[i]! - ox) * kx;
+      } else if (k === K.DRIP && this.a[i]! > 0) {
+        this.a[i] = ny + (this.a[i]! - oy) * ky;
+      }
     }
   }
 
@@ -143,9 +149,20 @@ export class Parts {
           vx *= 1 - 0.6 * dt;
           this.rot[i]! += this.vr[i]! * dt;
           break;
-        case K.DRIP:
-          vy += 520 * s * dt;
+        case K.DRIP: {
+          // 먹은 종이를 타고 끈끈하게 흘러내려 종이 아래 끝(a)에 맺힌다. 허공으로 떨어지지 않는다
+          const floor = this.a[i]!;
+          if (floor > 0 && this.y[i]! >= floor) {
+            this.y[i] = floor;
+            vx = vy = 0;
+          } else {
+            vy += 520 * s * dt;
+            if (vy > 70 * s) vy = 70 * s;
+            vx *= 1 - 6 * dt;
+            if (floor > 0 && this.y[i]! + vy * dt > floor) vy = (floor - this.y[i]!) / Math.max(dt, 1e-4);
+          }
           break;
+        }
         case K.FEATHER:
           vy += 20 * s * dt;
           vy *= 1 - 2.6 * dt;
@@ -169,14 +186,16 @@ export class Parts {
           break;
         case K.DROP:
           vy += 820 * s * dt;
-          if (vy > 0 && this.b[i]! > 0 && this.y[i]! + vy * dt >= this.a[i]!) {
-            // 종이에 떨어졌다: 그 자리에 번진 점으로 남는다
+          if (this.b[i]! > 0 && life >= this.b[i]!) {
+            // 종이에 떨어졌다: 겨눈 자리(rot, a)에 번진 점으로 남는다. 날아온 쪽으로 잔방울이 튄다
+            const lx = this.rot[i]!;
             this.kind[i] = K.SPLAT;
+            this.rot[i] = Math.atan2(vy, vx);
+            this.x[i] = lx;
             this.y[i] = this.a[i]!;
             this.life[i] = 0;
-            this.max[i] = 0.9 + 0.3 * this.b[i]!;
+            this.max[i] = this.vr[i]! > 0 ? this.vr[i]! : 1;
             this.vx[i] = this.vy[i] = 0;
-            this.size[i]! *= 1.35;
             continue;
           }
           break;
@@ -205,30 +224,77 @@ export class Parts {
     }
   }
 
-  /** 종이 위에 머무는 것 (획보다 먼저 그린다: 붓이 지나가면 덮인다) */
+  /** 종이 위에 머무는 붉은 먹 부스러기 (획보다 먼저 그린다: 붓이 지나가면 덮인다) */
   drawUnder(g: G2, colors: readonly string[]): void {
     if (this.n === 0) return;
-    for (let pass = 0; pass < 2; pass++) {
-      const slot = pass === 0 ? C.WET : C.SEAL;
-      let any = false;
-      for (let i = 0; i < this.n; i++) {
-        const k = this.kind[i];
-        if ((k !== K.SPLAT && k !== K.SPECK) || this.col[i] !== slot) continue;
-        const t = this.life[i]! / this.max[i]!;
-        const r = this.size[i]! * (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45);
-        if (r <= 0.05) continue;
-        if (!any) {
-          g.beginPath();
-          any = true;
-        }
-        g.moveTo(this.x[i]! + r, this.y[i]!);
-        g.arc(this.x[i]!, this.y[i]!, r, 0, 6.2832);
+    let any = false;
+    for (let i = 0; i < this.n; i++) {
+      if (this.kind[i] !== K.SPECK || this.col[i] !== C.SEAL) continue;
+      const t = this.life[i]! / this.max[i]!;
+      const r = this.size[i]! * (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45);
+      if (r <= 0.05) continue;
+      if (!any) {
+        g.beginPath();
+        any = true;
       }
-      if (any) {
-        g.fillStyle = colors[slot]!;
-        g.fill();
-      }
+      g.moveTo(this.x[i]! + r, this.y[i]!);
+      g.arc(this.x[i]!, this.y[i]!, r, 0, 6.2832);
     }
+    if (any) {
+      g.fillStyle = colors[C.SEAL]!;
+      g.fill();
+    }
+  }
+
+  /**
+   * 붓끝이 튀긴 먹방울: 나는 동안은 짧은 줄, 떨어진 뒤에는 번진 점 하나와 날아온 쪽으로 튄 잔방울 둘.
+   * 획 위에 그린다 (붓이 그 자리를 지나가도 갓 떨어진 먹은 조금 더 짙게 남았다가 마른다)
+   */
+  drawSplats(g: G2, colors: readonly string[]): void {
+    if (this.n === 0) return;
+    g.lineCap = 'round';
+    for (let i = 0; i < this.n; i++) {
+      const k = this.kind[i];
+      if (k !== K.DROP && k !== K.SPLAT) continue;
+      const x = this.x[i]!;
+      const y = this.y[i]!;
+      const r = this.size[i]!;
+      const col = colors[this.col[i]!]!;
+      if (k === K.DROP) {
+        g.globalAlpha = 1;
+        g.strokeStyle = col;
+        g.lineWidth = r * 2;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x - this.vx[i]! * 0.01, y - this.vy[i]! * 0.01);
+        g.stroke();
+        continue;
+      }
+      const t = this.life[i]! / this.max[i]!;
+      const a = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+      if (a <= 0.01) continue;
+      const dir = this.rot[i]!;
+      const cx = Math.cos(dir);
+      const sy = Math.sin(dir);
+      g.fillStyle = col;
+      // 종이로 번진 둘레
+      g.globalAlpha = a * 0.22;
+      g.beginPath();
+      g.arc(x, y, r * 1.9, 0, 6.2832);
+      g.fill();
+      g.globalAlpha = a;
+      g.beginPath();
+      g.ellipse(x, y, r * 1.3, r * 1.02, dir, 0, 6.2832);
+      const j = (this.vr[i]! * 7.3) % 1;
+      const ox = -sy * (j - 0.5) * r;
+      const oy = cx * (j - 0.5) * r;
+      g.moveTo(x + cx * r * 2.5 + ox + r * 0.5, y + sy * r * 2.5 + oy);
+      g.arc(x + cx * r * 2.5 + ox, y + sy * r * 2.5 + oy, r * 0.5, 0, 6.2832);
+      g.moveTo(x + cx * r * 3.9 - ox + r * 0.32, y + sy * r * 3.9 - oy);
+      g.arc(x + cx * r * 3.9 - ox, y + sy * r * 3.9 - oy, r * 0.32, 0, 6.2832);
+      g.fill();
+    }
+    g.globalAlpha = 1;
   }
 
   /** 날리는 것 */
@@ -291,31 +357,47 @@ export class Parts {
         g.fill();
       }
     }
-    // 금박: 뒤집힐 때마다 폭이 줄었다 늘고, 앞면이 빛을 받으면 반짝인다
+    // 금박: 얇고 들쭉날쭉한 조각이 뒤집히며 폭이 줄었다 는다. 앞면이 빛 쪽으로 똑바로 설 때 한 번 번쩍인다
     for (let pass = 0; pass < 3; pass++) {
       let any = false;
       for (let i = 0; i < n; i++) {
         if (this.kind[i] !== K.LEAF) continue;
         const f = Math.cos(this.rot[i]!);
-        const bucket = f > 0.8 ? 2 : f > 0 ? 0 : 1;
+        const bucket = f > 0.985 ? 2 : f > 0 ? 0 : 1;
         if (bucket !== pass) continue;
         const t = this.life[i]! / this.max[i]!;
-        const z = this.size[i]! * (t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25);
-        const w = z * Math.max(0.12, Math.abs(f));
-        const h = z * 0.8;
-        const tilt = this.a[i]! * 0.3;
+        const z = this.size[i]! * (t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25) * (bucket === 2 ? 1.2 : 1);
+        if (z < 0.08) continue;
+        const w = z * Math.max(0.1, Math.abs(f));
+        const h = z * 0.42;
+        const tilt = this.a[i]! * 0.6;
         const ct = Math.cos(tilt);
         const st = Math.sin(tilt);
+        // 조각마다 다른 꼴 (b = 0..1 씨앗)
+        const q = this.b[i]!;
+        const j0 = 0.65 + 0.35 * ((q * 7.13) % 1);
+        const j1 = 0.7 + 0.5 * ((q * 13.7) % 1);
+        const j2 = 0.7 + 0.35 * ((q * 29.3) % 1);
+        const j3 = 0.6 + 0.5 * ((q * 41.9) % 1);
         if (!any) {
           g.beginPath();
           any = true;
         }
         const x = this.x[i]!;
         const y = this.y[i]!;
-        g.moveTo(x - w * ct + h * st, y - w * st - h * ct);
-        g.lineTo(x + w * ct + h * st, y + w * st - h * ct);
-        g.lineTo(x + w * ct - h * st, y + w * st + h * ct);
-        g.lineTo(x - w * ct - h * st, y - w * st + h * ct);
+        // 마름모를 비튼 네 꼭짓점 (u 는 뒤집히는 축, v 는 그 직각)
+        let u = -w * j0;
+        let v = -h * 0.25;
+        g.moveTo(x + u * ct - v * st, y + u * st + v * ct);
+        u = w * 0.25;
+        v = -h * j1;
+        g.lineTo(x + u * ct - v * st, y + u * st + v * ct);
+        u = w * j2;
+        v = h * 0.3;
+        g.lineTo(x + u * ct - v * st, y + u * st + v * ct);
+        u = -w * 0.3;
+        v = h * j3;
+        g.lineTo(x + u * ct - v * st, y + u * st + v * ct);
         g.closePath();
       }
       if (any) {
@@ -323,14 +405,15 @@ export class Parts {
         g.fill();
       }
     }
-    // 먹물 방울: 떨어지며 길어진다 / 튀는 먹
+    // 흐르는 먹: 흐르는 동안은 길쭉하고, 종이 끝에 맺히면 둥근 방울. 끝에 가서 줄어든다
     for (let slot = 0; slot < colors.length; slot++) {
       let any = false;
       for (let i = 0; i < n; i++) {
-        const k = this.kind[i];
-        if ((k !== K.DRIP && k !== K.DROP) || this.col[i] !== slot) continue;
-        const z = this.size[i]!;
-        const len = k === K.DRIP ? Math.min(6 * this.s, Math.max(0, this.vy[i]!) * 0.022) : 0;
+        if (this.kind[i] !== K.DRIP || this.col[i] !== slot) continue;
+        const t = this.life[i]! / this.max[i]!;
+        const z = this.size[i]! * (t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+        if (z < 0.08) continue;
+        const len = Math.min(6 * this.s, Math.max(0, this.vy[i]!) * 0.03);
         if (!any) {
           g.beginPath();
           any = true;

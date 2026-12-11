@@ -94,7 +94,7 @@ function PauseOverlay() {
 
   return (
     <section class={`rpause ${calm() ? 'is-calm' : ''}`} data-nav-scope="modal" ref={root} aria-label={t('night.pause.title')} role="dialog" aria-modal="true">
-      <Paper class="rpause__sheet" seed={33} lift={3} rough={1.6} step={34}>
+      <Paper class={`rpause__sheet ${view === 'settings' ? 'rpause__sheet--set' : ''}`} seed={33} lift={3} rough={1.6} step={34}>
         <div class="rpause__frame">
           <div class="rpause__main">
             {view === 'main' ? (

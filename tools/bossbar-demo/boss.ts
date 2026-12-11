@@ -18,7 +18,10 @@ export interface DemoSkin {
   barks: string[];
 }
 
-/** 재료 여섯: 우두머리 설계서(docs/plan/bosses.md)의 체력바를 따른다. 금가루만 설계서에 없어 가짜 봉황에게 입혔다 */
+/**
+ * 재료 여섯: 우두머리 설계서(docs/plan/bosses.md)의 체력바를 따른다.
+ * 인장 글자는 한글 한 음절이다 (실어 보내는 표시 글꼴에 한자가 없다. 한자를 쓰면 기기마다 다른 글꼴로 찍힌다)
+ */
 export const SKINS: DemoSkin[] = [
   {
     key: 'ember',
@@ -26,7 +29,7 @@ export const SKINS: DemoSkin[] = [
     id: 'saebyeokjabi',
     name: '새벽잡이',
     title: '초경의 문지기',
-    skin: { paper: P.paperAged, ink: P.cinnabar, seal: '曉', edge: 'ember' },
+    skin: { paper: P.paperAged, ink: P.cinnabar, seal: '새', edge: 'ember' },
     thresholds: [0.66, 0.33],
     barks: ['해는 내가 부른다.', '목이 잠겼다.', '울타리가 왜 거기 있나.', '날이 새려면 멀었다고? 두고 봐라.'],
   },
@@ -36,7 +39,7 @@ export const SKINS: DemoSkin[] = [
     id: 'mujeongran',
     name: '무정란',
     title: '아무도 품지 않은 알',
-    skin: { paper: P.bone, ink: P.ashDark, seal: '空', edge: 'frost' },
+    skin: { paper: P.bone, ink: P.ashDark, seal: '빈', edge: 'frost' },
     thresholds: [0.66, 0.33],
     barks: ['껍질이 돈다.', '금이 간다.', '속이 울린다.', '다시 굳는다.'],
   },
@@ -46,7 +49,7 @@ export const SKINS: DemoSkin[] = [
     id: 'banban',
     name: '반반',
     title: '한 마리 값에 두 마리',
-    skin: { paper: P.batter, ink: P.glaze, seal: '半', edge: 'ink' },
+    skin: { paper: P.batter, ink: P.glaze, seal: '반', edge: 'ink' },
     thresholds: [0.5],
     barks: ['이번엔 네가 나가라.', '옷 좀 똑바로 입어라.', '남기지 마라.', '같이 울자.'],
   },
@@ -56,7 +59,7 @@ export const SKINS: DemoSkin[] = [
     id: 'alhalmeom',
     name: '알할멈',
     title: '둥지에서 안 나오는 이',
-    skin: { paper: P.henCream, ink: P.henBrown, seal: '卵', edge: 'feather' },
+    skin: { paper: P.henCream, ink: P.henBrown, seal: '알', edge: 'feather' },
     thresholds: [0.6, 0.3],
     barks: ['한 배 더 낳아야겠다.', '아이고 허리야.', '이건 아껴 둔 거다.', '맏이부터 깨는 놈이 어디 있나.'],
   },
@@ -65,8 +68,8 @@ export const SKINS: DemoSkin[] = [
     label: '금가루',
     id: 'gajjabonghwang',
     name: '가짜 봉황',
-    title: '오경의 불새 흉내',
-    skin: { paper: P.paper, ink: P.vermilion, seal: '鳳', edge: 'gold' },
+    title: '재에서 일어나는 닭',
+    skin: { paper: P.paperLit, ink: P.cinnabar, seal: '척', edge: 'gold' },
     thresholds: [0.75, 0.5, 0.25],
     barks: ['날개를 보아라.', '불이 모자라다.', '봉황은 지지 않는다.', '꼬리가 탔다.'],
   },
@@ -76,7 +79,7 @@ export const SKINS: DemoSkin[] = [
     id: 'ogol',
     name: '오골',
     title: '말수가 적은 칼',
-    skin: { paper: P.ink, ink: P.bone, seal: '烏', edge: 'shadow' },
+    skin: { paper: P.ink, ink: P.bone, seal: '검', edge: 'shadow' },
     thresholds: [0.5],
     barks: ['서둘렀다.', '차례를 지켜라.', '이제 보고 벤다.', '서둘렀다.'],
   },
