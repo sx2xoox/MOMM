@@ -1,0 +1,526 @@
+/*
+ * 고르기 판(단계 올림·보상·장터·쉼터·사건)이 함께 쓰는 꼴.
+ * 색은 전부 theme.ts 가 적은 변수에서 온다. 그라데이션·유리 효과·둥근 모서리는 쓰지 않는다.
+ * 움직임은 transform·opacity 만, 판이 깔리는 데 250ms 를 넘기지 않는다.
+ */
+
+/* ── 뿌리 ─────────────────────────────────────────────────────────────────── */
+
+.tb {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tb::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--tex-night);
+}
+/* 멈춘 싸움터 위: 밤빛으로 한 겹 덮는다 */
+.tb--dim {
+  background: var(--night-a70);
+  animation: tb-fade var(--t-quick) ease-out;
+}
+.tb--dim::before {
+  opacity: 0.35;
+}
+/* 싸움터가 없는 길목: 밤 바탕 */
+.tb--night {
+  background-color: var(--c-night);
+}
+.tb--night::before {
+  opacity: 0.55;
+}
+@keyframes tb-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── 종이 ─────────────────────────────────────────────────────────────────── */
+
+.tb-sheet {
+  position: relative;
+  max-width: 100%;
+  animation: tb-sheet-in var(--t-base) var(--e-out);
+}
+@keyframes tb-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+.tb-sheet > .paper__face {
+  padding: 0.75rem;
+}
+/* 광곽: 굵은 줄과 가는 줄이 나란히 두른다 */
+.tb-sheet__frame {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 100%;
+  padding: 0.3rem;
+  border: var(--ln-bold) solid var(--c-ink);
+}
+.tb-sheet__frame::before {
+  content: '';
+  position: absolute;
+  inset: 0.2rem;
+  border: var(--ln-hair) solid var(--c-ink);
+  pointer-events: none;
+}
+.tb-sheet__body {
+  position: relative;
+  min-width: 0;
+  padding: 1.1rem 1.6rem 1.1rem;
+}
+/* 판심: 제목이 세로로 선다 */
+.tb-sheet__spine {
+  display: flex;
+  justify-content: center;
+  width: 5.75rem;
+  padding: 1.4rem 0.4rem 1.2rem;
+  border-left: var(--ln-hair) solid var(--c-ink);
+  box-shadow:
+    inset 0.22rem 0 0 var(--c-paper),
+    inset calc(0.22rem + var(--ln-hair)) 0 0 var(--c-ink);
+}
+.tb-sheet__spine .vtitle {
+  column-gap: 0.4rem;
+}
+.tb-sheet__spine .vtitle__sub {
+  margin-top: 2.6rem;
+  font-size: var(--fs-label);
+}
+/* 좁은 화면의 머리: 제목이 눕는다 */
+.tb-sheet__head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.85rem 1rem 0.7rem;
+  border-bottom: var(--ln) solid var(--c-ink);
+}
+.tb-sheet__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: var(--fs-head);
+  line-height: 1.15;
+}
+.tb-sheet__sub {
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  color: var(--u-text-muted);
+}
+
+/* 판 위의 한 줄: 몇 번 더 고르는지, 치울 것을 고르는 중인지, 챙긴 엽전 */
+.tb-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  min-height: 1.75rem;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.tb-status__alert {
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  color: var(--u-seal);
+}
+.tb-status__gain {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  font-size: var(--fs-body);
+  color: var(--c-ink);
+}
+.tb-status__gain .icon-canvas {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* ── 패가 깔리는 줄 ───────────────────────────────────────────────────────── */
+
+.tb-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1.75rem;
+  padding: 1.1rem 0.75rem 0.25rem;
+}
+
+.tb-pick {
+  --deal-x: 5rem;
+  --deal-y: -1.5rem;
+  position: relative;
+  flex: none;
+  transform: rotate(var(--tilt, 0deg));
+  animation: tb-deal calc(var(--t-quick) * 1.5) var(--e-out) both;
+  animation-delay: calc(var(--i, 0) * 25ms);
+}
+@keyframes tb-deal {
+  from {
+    opacity: 0;
+    transform: translate(var(--deal-x), var(--deal-y)) rotate(calc(var(--tilt, 0deg) + 10deg)) scale(0.94);
+  }
+}
+.tb-pick__btn {
+  position: relative;
+  display: block;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tb-pick__face {
+  display: block;
+  transition: transform var(--t-quick) var(--e-out);
+}
+.tb-pick__btn:hover .tb-pick__face,
+.tb-pick__btn:focus-visible .tb-pick__face {
+  transform: translateY(-0.45rem);
+}
+.tb-pick__btn:active .tb-pick__face {
+  transform: translateY(-0.15rem);
+}
+.tb-pick.is-disabled .tb-pick__btn {
+  cursor: default;
+}
+.tb-pick.is-disabled .tb-pick__btn:hover .tb-pick__face,
+.tb-pick.is-disabled .tb-pick__btn:focus-visible .tb-pick__face {
+  transform: none;
+}
+.tb-pick.is-dim .tb-pick__face,
+.tb-pick.is-off .tb-pick__face {
+  opacity: 0.45;
+}
+.tb-pick.is-off .tb-pick__btn {
+  cursor: default;
+}
+
+/* 표식 인장: 패의 오른쪽 위 귀에 찍힌다 */
+.tb-pick__mark {
+  position: absolute;
+  top: -0.85rem;
+  right: -0.9rem;
+  z-index: 2;
+  pointer-events: none;
+}
+.tb-pick__mark .seal--in {
+  animation-duration: 220ms;
+  animation-delay: calc(var(--i, 0) * 25ms + 110ms);
+}
+.tb-pick.is-dim .tb-pick__mark,
+.tb-pick.is-off .tb-pick__mark {
+  opacity: 0.5;
+}
+
+.tb-pick__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 1.9rem;
+  margin-top: 0.55rem;
+}
+@media (hover: none) {
+  .tb-pick__key {
+    display: none;
+  }
+}
+
+/* 치우기: 붓으로 한 번 그어 지운다 */
+.tb-pick__strike {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  top: 46%;
+  height: 0.85rem;
+  background: var(--c-ink);
+  clip-path: polygon(0 40%, 4% 8%, 52% 22%, 96% 0, 100% 46%, 95% 88%, 48% 72%, 3% 100%);
+  transform: rotate(-16deg) scaleX(0.35);
+  transform-origin: left center;
+  opacity: 0;
+  transition:
+    transform var(--t-base) var(--e-brush),
+    opacity var(--t-quick) ease-out;
+  pointer-events: none;
+}
+.tb-pick.is-strike .tb-pick__strike {
+  opacity: 0.32;
+  transform: rotate(-16deg) scaleX(1);
+}
+.tb-pick.is-strike .tb-pick__btn:hover .tb-pick__strike,
+.tb-pick.is-strike .tb-pick__btn:focus-visible .tb-pick__strike {
+  opacity: 0.9;
+}
+
+/* ── 패가 아닌 것: 화투와 같은 크기의 종이 쪽 ────────────────────────────── */
+
+.tb-slip {
+  --w: 10.5rem;
+  --edge: max(2px, calc(var(--w) * 0.034));
+  --thick: max(2px, calc(var(--w) * 0.04));
+  position: relative;
+  display: block;
+  width: var(--w);
+  aspect-ratio: 35 / 53;
+  margin-bottom: var(--thick);
+}
+.tb-slip__face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--c-paper-lit);
+  background-image: var(--tex-paper);
+  border: var(--edge) solid var(--c-black);
+  border-radius: var(--radius);
+  /* 두께: 먹빛 옆면 (화투의 붉은 옆면과 갈린다) */
+  box-shadow:
+    0 var(--thick) 0 var(--c-ink-soft),
+    0 var(--thick) 0 1px var(--c-black);
+}
+.tb-slip__art {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding-top: calc(var(--w) * 0.06);
+}
+.tb-slip__text {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 38%;
+  padding: calc(var(--w) * 0.05) calc(var(--w) * 0.07) calc(var(--w) * 0.07);
+  border-top: max(1px, calc(var(--w) * 0.012)) solid var(--c-black);
+}
+.tb-slip__name {
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: max(15px, calc(var(--w) * 0.112));
+  line-height: 1.2;
+}
+.tb-slip__line {
+  font-size: var(--fs-body);
+  line-height: 1.4;
+}
+/* 각성·비기: 치자빛 바탕 (광패처럼 귀하다) */
+.tb-slip.is-bright .tb-slip__art,
+.tb-tile.is-bright .tile__face {
+  background-color: var(--c-gardenia-lit);
+}
+.tb-tile .tile__face {
+  background-color: var(--c-paper);
+}
+
+/* ── 누르고 있을 때의 자세한 줄 ───────────────────────────────────────────── */
+
+.tb-note {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: min(17.5rem, calc(100vw - 2rem));
+  min-width: 10rem;
+  padding: 0.5rem 0.7rem 0.6rem;
+  transform: translateX(-50%) rotate(calc(var(--tilt, 0deg) * -1));
+  background-color: var(--c-paper-lit);
+  background-image: var(--tex-paper);
+  border: var(--ln) solid var(--c-ink);
+  border-radius: var(--radius);
+  box-shadow: var(--lift-2) var(--lift-3) 0 var(--ink-a30);
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  pointer-events: none;
+  animation: tb-fade var(--t-quick) ease-out;
+}
+.tb-note li {
+  position: relative;
+  padding-left: 0.8rem;
+}
+.tb-note li::before {
+  content: '';
+  position: absolute;
+  left: 0.1rem;
+  top: 0.62em;
+  width: 0.3rem;
+  height: 0.3rem;
+  background: var(--c-ink);
+  transform: rotate(45deg);
+}
+
+/* ── 아래 줄: 다시 뽑기 · 치우기 · 넘긴다 ─────────────────────────────────── */
+
+.tb-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.tb-acts__gap {
+  flex: 1 1 auto;
+}
+.tb-acts .btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.tb-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  padding: 0 0.2rem;
+  border: var(--ln-hair) solid currentColor;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: 1;
+}
+.tb-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+
+/* ── 엽전 ────────────────────────────────────────────────────────────────── */
+
+.tb-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  line-height: 1;
+}
+.tb-coins__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+}
+.tb-coins b {
+  font-weight: 600;
+  font-size: var(--fs-body);
+}
+
+/* ── 기다리는 쪽지 (함께하기: 남이 아직 고른다) ───────────────────────────── */
+
+.tb-wait {
+  padding: 0.9rem 1.4rem;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+}
+
+/* ── 좁은 화면: 패를 한 줄에 하나씩 눕힌다 ───────────────────────────────── */
+
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .tb {
+    place-items: start center;
+    padding: 0.75rem 0.6rem;
+  }
+  .tb-sheet {
+    width: 100%;
+  }
+  .tb-sheet > .paper__face {
+    padding: 0.45rem;
+  }
+  .tb-sheet__frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tb-sheet__body {
+    padding: 0.7rem 0.85rem 0.9rem;
+  }
+  .tb-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.7rem;
+    padding: 0.5rem 0 0.25rem;
+  }
+  .tb-pick {
+    --deal-x: 2.5rem;
+    --deal-y: 0rem;
+  }
+  .tb-acts {
+    gap: 0.2rem 1.1rem;
+  }
+}
+
+/* 한 줄로 눕힌 고를 것 */
+.tb-pick--row {
+  --tilt: 0deg !important;
+}
+.tb-pick--row .tb-pick__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  min-height: 4.6rem;
+  padding: 0.6rem 2.2rem 0.6rem 0.7rem;
+  background-color: var(--c-paper-lit);
+  background-image: var(--tex-paper);
+  border: var(--ln) solid var(--c-ink);
+  border-radius: var(--radius);
+  box-shadow: var(--lift-1) var(--lift-2) 0 var(--ink-a30);
+}
+.tb-pick--row .tb-pick__face {
+  flex: none;
+}
+.tb-pick--row .tb-pick__btn:hover .tb-pick__face,
+.tb-pick--row .tb-pick__btn:focus-visible .tb-pick__face {
+  transform: none;
+}
+.tb-pick--row .tb-pick__btn:active {
+  transform: translateY(1px);
+}
+.tb-pick--row .tb-pick__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.tb-pick--row .tb-pick__name {
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-lead);
+  line-height: 1.25;
+}
+.tb-pick--row .tb-pick__line {
+  font-size: var(--fs-body);
+  line-height: 1.4;
+}
+.tb-pick--row .tb-pick__mark {
+  top: 0.55rem;
+  right: 0.55rem;
+}
+.tb-pick--row .tb-pick__foot {
+  justify-content: flex-end;
+  margin-top: 0.3rem;
+  min-height: 0;
+}
+.tb-pick--row .tb-note {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.tb-pick--row.is-dim .tb-pick__text,
+.tb-pick--row.is-off .tb-pick__text {
+  opacity: 0.55;
+}

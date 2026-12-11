@@ -1,0 +1,28 @@
+/*
+ * 쉼터: 체력 한 줄 · 두 갈래(쉰다 · 단련한다) · 그냥 지나가는 글 단추.
+ */
+.rest__k {
+  font-weight: 400;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.rest__hp b {
+  font-weight: 600;
+  font-size: var(--fs-body);
+}
+.rest__meter {
+  width: 8rem;
+}
+.rest__row {
+  gap: 3rem;
+  padding-inline: 2rem;
+}
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .rest__row {
+    gap: 0.7rem;
+    padding-inline: 0;
+  }
+  .rest__meter {
+    width: 5.5rem;
+  }
+}

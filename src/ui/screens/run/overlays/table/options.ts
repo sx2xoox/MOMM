@@ -10,7 +10,7 @@ import { ELEMENT_COLOR } from '@/render/palette';
 import type { IconSpec } from '@/render/look';
 import { MAX_LEVEL } from '@/sim/build';
 import { Cards, Events, Lores, Skills, Weapons } from '@/sim/registry';
-import type { CardDef, EventDef, LText, NodeKind, RunGain, ShopItem, UpgradeOption, WeaponLevel } from '@/sim/types';
+import type { CardDef, EventDef, LText, NodeKind, Offer, RunGain, ShopItem, UpgradeOption, WeaponLevel } from '@/sim/types';
 
 /** 패 모서리에 찍는 표식. fill = 새것(붉은 바탕), line = 오른 것(붉은 테) */
 export interface Mark {
@@ -314,6 +314,36 @@ export function rewardLine(from: NodeKind): string {
     default:
       return t('table.reward.other');
   }
+}
+
+// ── 쉼터 ────────────────────────────────────────────────────────────────────
+
+type RestOffer = Extract<Offer, { kind: 'rest' }>;
+
+/** 쉼터의 두 갈래를 고르기 판의 꼴로 */
+export function restViews(o: RestOffer, hp: number, maxHp: number): { heal: OptionView; train: OptionView } {
+  const blank = { kind: 'heal' as const, card: null, detail: [], mark: null, pips: null, band: null, bright: false, banishable: false };
+  const full = hp >= maxHp;
+  const heal: OptionView = {
+    ...blank,
+    key: 'rest:heal',
+    icon: { motif: 'persimmon' },
+    name: t('table.rest.heal'),
+    line: o.canHeal ? t('table.rest.healLine') : full ? t('table.rest.full') : t('table.rest.barred'),
+  };
+  const up = o.train ? viewOption(o.train) : null;
+  const train: OptionView = {
+    ...blank,
+    kind: 'weaponUp',
+    key: 'rest:train',
+    icon: up?.icon ?? { motif: 'crossedtools' },
+    name: t('table.rest.train'),
+    line: o.canTrain && up && o.train ? t('table.rest.trainLine', { name: up.name, n: o.train.level }) : t('table.rest.none'),
+    detail: o.canTrain && up ? [up.line] : [],
+    pips: up?.pips ?? null,
+    band: up?.band ?? null,
+  };
+  return { heal, train };
 }
 
 // ── 키 ──────────────────────────────────────────────────────────────────────

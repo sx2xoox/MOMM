@@ -62,7 +62,13 @@ const night = {
   boss: {
     skip: '누르면 넘긴다',
   },
+  guide: {
+    label: '첫 밤 안내',
+  },
   pause: {
+    title: '멈춤',
+    where: '지금 선 곳',
+    build: '지금 쥔 것',
     sub: '닭도 숨을 고른다.',
     resume: '계속',
     settings: '설정',
@@ -98,6 +104,15 @@ const night = {
     fresh: '새로 풀렸다.',
     loreOpen: '이야기 조각이 열렸다.',
     nothing: '이번에는 굴에 든 것이 깃털뿐이다.',
+    seal: {
+      first: '첫',
+      feat: '업적',
+      fresh: '새',
+      lore: '조각',
+      depth: '깊이',
+      mastery: '숙련',
+      eye: '밤눈',
+    },
     again: '다시',
     home: '굴로',
     mode: {

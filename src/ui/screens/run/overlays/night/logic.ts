@@ -51,7 +51,7 @@ export function layoutMap(nodes: readonly MapNode[], w: number, h: number, axis:
     if (i > 0) at += ((spans[i - 1]! + spans[i]!) / 2) * step;
     centers.push(pad + at);
   }
-  const rowGap = Math.min(step * 1.05, (across - pad * 2) / 2);
+  const rowGap = Math.min(step * 1.2, (across - pad * 2) / 2);
   const mid = across / 2;
   const place = (a: number, b: number): Spot => (axis === 'across' ? { x: a, y: b } : { x: b, y: h - a });
 
@@ -223,4 +223,32 @@ export function pickLine(f: LineFacts, last: string | null): DawnKey | WinKey {
   const roll = rng.next();
   if (special.length > 0 && roll < 0.5) return rng.pick(special);
   return rng.pick(plain.length > 0 ? plain : f.won ? WIN_PLAIN : DAWN_PLAIN);
+}
+
+// ── 아무 키나 ────────────────────────────────────────────────────────────────
+
+/** 키 누름에서 읽는 것만 (DOM 없이 시험할 수 있게) */
+export interface KeyLike {
+  key: string;
+  repeat: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  /** 길잡이(화살표)·입력 관리자(WASD, 멈춤 키)가 이미 쓴 누름 */
+  defaultPrevented: boolean;
+}
+
+/** "아무 키나"에서 빼는 키: 더 보기·뒤로·홀로 누른 바꿈 키·기능 키 */
+const NOT_ANY: ReadonlySet<string> = new Set(['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'ContextMenu', 'NumLock', 'ScrollLock', 'Fn', 'Dead', 'Process', 'Unidentified']);
+
+/**
+ * 이야기·우두머리 쪽지·결과에서 "아무 키나 누르면 넘어간다"에 드는 누름인가.
+ * 단추에 초점이 있을 때의 Enter·Space 는 단추가 받는다(두 번 넘어가지 않게).
+ */
+export function isAnyKey(ev: KeyLike, onButton: boolean): boolean {
+  if (ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey || ev.defaultPrevented) return false;
+  if (NOT_ANY.has(ev.key)) return false;
+  if (/^F\d{1,2}$/.test(ev.key)) return false;
+  if (onButton && (ev.key === 'Enter' || ev.key === ' ')) return false;
+  return true;
 }
