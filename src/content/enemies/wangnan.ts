@@ -1,6 +1,6 @@
 import { P } from '@/render/palette';
 import { defineEnemy } from '@/sim/registry';
-import { brood, eggBroken, eggHatches, eggStill, hatchClock } from './pumeunal';
+import { brood, eggBroken, eggHatches, eggStill, hatchClock } from './_egg';
 
 const HATCH = 10.5;
 

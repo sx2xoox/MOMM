@@ -93,14 +93,14 @@ function scarLine(ctx: BossCtx, x0: number, y0: number, angle: number, len: numb
   });
 }
 
-/** 벤다: charge 를 돌리고 단계 2 면 지나온 선을 남긴다 */
-function* cut(ctx: BossCtx, angle: number, o: { windup: number; speed: number; dist: number; damage: number; width: number }): Script {
+/** 벤다: charge 를 돌린다. scar 면(한 칼 · 늦은 칼 · 발도) 단계 2 에서 지나온 선을 남긴다 */
+function* cut(ctx: BossCtx, angle: number, o: { windup: number; speed: number; dist: number; damage: number; width: number }, scar = false): Script {
   const b = ctx.boss;
   const x0 = b.x;
   const y0 = b.y;
   yield* ctx.charge(angle, o);
   ctx.fx('slash', b.x, b.y, { a: angle, s: 70 });
-  scarLine(ctx, x0, y0, angle, Math.hypot(b.x - x0, b.y - y0), o.width);
+  if (scar) scarLine(ctx, x0, y0, angle, Math.hypot(b.x - x0, b.y - y0), o.width);
 }
 
 // ── 무늬 ───────────────────────────────────────────────────────────────────
@@ -110,7 +110,7 @@ function* hankal(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   const o = { windup: late(ctx) ? ONE.windup2 : ONE.windup, speed: ONE.speed, dist: ONE.dist, damage: ONE.damage, width: ONE.width };
-  yield* cut(ctx, ctx.aim(b), o);
+  yield* cut(ctx, ctx.aim(b), o, true);
   yield* daze(ctx, ONE.gap);
 }
 
@@ -136,7 +136,7 @@ function* neujeunkal(ctx: BossCtx): Script {
   ctx.fx('spark', b.x + Math.cos(a0) * b.radius, b.y + Math.sin(a0) * b.radius, { s: 1.4 });
   ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
   const o = { windup: late(ctx) ? LATE.windup2 : LATE.windup, speed: ONE.speed, dist: ONE.dist, damage: ONE.damage, width: ONE.width };
-  yield* cut(ctx, ctx.aim(b), o);
+  yield* cut(ctx, ctx.aim(b), o, true);
   yield* daze(ctx, ONE.gap);
 }
 
@@ -221,7 +221,7 @@ function* baldo(ctx: BossCtx): Script {
   yield* hold(ctx, DRAW.first, () => ctx.stop(b));
   const x0 = b.x;
   const y0 = b.y;
-  yield* cut(ctx, a, { windup: DRAW.windup, speed: DRAW.speed, dist: DRAW.dist, damage: DRAW.damage, width: DRAW.width });
+  yield* cut(ctx, a, { windup: DRAW.windup, speed: DRAW.speed, dist: DRAW.dist, damage: DRAW.damage, width: DRAW.width }, true);
   const len = Math.hypot(b.x - x0, b.y - y0);
   ctx.setAnim(b, 'idle');
   yield* hold(ctx, DRAW.after, () => ctx.stop(b));

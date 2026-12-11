@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { DT } from '@/sim/types';
-import { EGG_IDS, eggsAlive } from '../enemies/pumeunal';
+import { EGG_IDS, eggsAlive } from '../enemies/_egg';
 import { EGG_BLAST } from '../projectiles/eb-egg';
 import { ahead, daze, first, hold, mates } from './_kit';
 
@@ -244,7 +244,7 @@ function* albi(ctx: BossCtx): Script {
   if (t === null) return;
   const spots = scatter(ctx, t.x, t.y, n);
   const kinds = ctx.rng.shuffle(spots.map((_, i) => i < lays));
-  const late2: Array<{ at: number; x: number; y: number }> = [];
+  const queued: Array<{ at: number; x: number; y: number }> = [];
   const lag = ALBI_AIR - EGG_AIR;
   let i = 0;
   ctx.setAnim(b, 'attack');
@@ -266,14 +266,14 @@ function* albi(ctx: BossCtx): Script {
         damage: 0,
       });
       if (lay) fling(s.x, s.y, true, 0);
-      else late2.push({ at: tt + lag, x: s.x, y: s.y });
+      else queued.push({ at: tt + lag, x: s.x, y: s.y });
     }
-    while (late2.length > 0 && tt >= late2[0]!.at - 1e-6) {
-      const q = late2.shift()!;
+    while (queued.length > 0 && tt >= queued[0]!.at - 1e-6) {
+      const q = queued.shift()!;
       fling(q.x, q.y, false, 10);
     }
   });
-  for (const q of late2) fling(q.x, q.y, false, 10);
+  for (const q of queued) fling(q.x, q.y, false, 10);
   ctx.setAnim(b, 'idle');
   yield 0.4;
 }

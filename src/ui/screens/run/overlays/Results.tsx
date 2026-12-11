@@ -18,9 +18,11 @@ import { Achievements, Biomes, Bosses, Cards, Characters, Lores, MetaUpgrades, M
 import type { LText } from '@/sim/types';
 import { Button, IconCanvas, Meter, Paper, Seal, VTitle, dialogOpen, tipProps } from '../../../components';
 import type { TipContent } from '../../../components';
+import { accountTip } from '../../../accountTip';
 import { comma } from '../../../logic/codex';
 import { pushBack } from '../../../nav';
 import { uiSound } from '../../../sound';
+import { TeamTally, inCoop, toLobby } from '../coop/parts';
 import { ORDER, defineOverlay } from '../overlay';
 import { accountLegs, clock, countAt, legAt, pickLine, resultsTimeline } from './night/logic';
 import { BuildStrip, actName, advanceKey, buildOfResult, calm, useArmed, useFirstFocus } from './night/parts';
@@ -132,6 +134,8 @@ function ResultsOverlay() {
   const root = useRef<HTMLElement>(null);
   const hold = story.value !== null;
   const armed = useArmed();
+  // 함께하기의 판인가 (결과가 뜬 순간의 것: 방이 닫혀도 단추는 그대로)
+  const coop = useMemo(() => inCoop(), [r]);
 
   const line = useMemo(() => {
     const k = pickLine({ won: r.won, result: res, depth: r.depth, byBoss: !!res.killedBy && Bosses.find(res.killedBy) !== undefined }, lastLine);
@@ -140,6 +144,8 @@ function ResultsOverlay() {
   }, [r]);
 
   const legs = useMemo(() => accountLegs(r.accountXpBefore, r.accountXpBefore + w.accountXp), [r]);
+  // 굴은 판 결과를 이미 받았다: 풍선은 판 뒤의 밤눈(다음 단계까지 남은 것, 지금까지 는 것)을 적는다
+  const eyeTip = useMemo(() => accountTip(), [r]);
   const stamps = useMemo(() => stampsOf(r), [r]);
   const leveled = w.levelAfter > w.levelBefore;
   const time = useMemo(() => resultsTimeline(w.feathers, legs.length, stamps.length + (leveled ? 1 : 0)), [w.feathers, legs.length, stamps.length, leveled]);
@@ -264,6 +270,7 @@ function ResultsOverlay() {
               </dl>
               <h3 class="rres__sub">{t('night.results.build')}</h3>
               <BuildStrip build={buildOfResult(res.build)} />
+              <TeamTally />
             </section>
 
             <section class="rres__den" aria-label={t('night.results.den')}>
@@ -287,7 +294,7 @@ function ResultsOverlay() {
                 )}
               </div>
 
-              <div class="rres__eye" tabIndex={0} {...tipProps({ name: t('res.account'), desc: t('res.accountTip') })}>
+              <div class="rres__eye" tabIndex={0} {...tipProps(eyeTip)}>
                 <span class="rres__eyename">{t('night.results.account', { n: eyeUp ? w.levelAfter : eyeLevel })}</span>
                 <Meter value={eye.fill} max={1} label={t('res.account')} class="rres__bar" />
                 <span class="rres__xp num">+{comma(w.accountXp)}</span>
@@ -315,9 +322,16 @@ function ResultsOverlay() {
             </section>
 
             <footer class="rres__acts">
-              <Button variant="primary" onPress={act(() => session.again())} autoFocus sealSize="md">
-                {t('night.results.again')}
-              </Button>
+              {coop ? (
+                // 함께하기의 판은 같은 판을 혼자 다시 열 수 없다: 함께하기 장으로 돌아가 방을 새로 연다
+                <Button variant="primary" onPress={act(() => toLobby())} autoFocus sealSize="md">
+                  {t('coop.run.toLobby')}
+                </Button>
+              ) : (
+                <Button variant="primary" onPress={act(() => session.again())} autoFocus sealSize="md">
+                  {t('night.results.again')}
+                </Button>
+              )}
               <Button onPress={act(() => session.toHub())}>{t('night.results.home')}</Button>
             </footer>
           </div>

@@ -17,11 +17,22 @@ export function fireParts(k: MotifKit, x: number, y: number, w: number, h: numbe
   ];
 }
 
-/** 반짝임 몇 개. pts = [x, y, r, …]. 색 면이라 밤 바탕에서도 보인다 */
+/**
+ * 튀는 불티 몇 점. pts = [x, y, r, …]. 색 면이라 밤 바탕에서도 보인다.
+ * 네 갈래 반짝임(✦)은 흔한 "마법" 표시라 쓰지 않는다: 먹 테를 두른 둥근 불티 하나와, 그 아래 더 작은 티 하나.
+ */
 export function glints(g: IconG, k: MotifKit, pts: Pts, c: string): void {
   if (!k.fine) return;
   const parts: Part[] = [];
-  for (let i = 0; i + 2 < pts.length; i += 3) parts.push(k.part(k.spark(pts[i]!, pts[i + 1]!, pts[i + 2]!), c, 0));
+  for (let i = 0, n = 0; i + 2 < pts.length; i += 3, n++) {
+    const x = pts[i]!;
+    const y = pts[i + 1]!;
+    const r = pts[i + 2]!;
+    // 티끌은 점마다 조금 다른 쪽으로 처진다 (한 손으로 튄 먹점처럼)
+    const side = n % 2 === 0 ? -1 : 1;
+    parts.push(k.part(k.disc(x, y, r * 0.5, n + 1, 0.08), c, 0));
+    parts.push(k.part(k.disc(x + side * r * 0.55, y + r * 0.95, r * 0.26, n + 3, 0.08), c, 0));
+  }
   k.put(g, parts, k.w * 0.7);
 }
 

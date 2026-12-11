@@ -15,6 +15,8 @@ const BURN: StatusApply[] = [{ id: 'burn', power: 3, duration: 2.5 }];
  * 딱총의 알. 짧게 퍼져 날아간다. args = [딱총 단계, 각성이면 1].
  * 바짝 붙어 쏘면 더 아프고 멀리 밀린다(2단계). 닭을 쓰러뜨린 알은 뚫고 나간다(4단계).
  * 각성하면 맞아서 사라질 때도, 사거리 끝에서도 터지며 불을 붙인다.
+ * 터짐은 작은 고리와 불티로 그린다. 설계서의 explode 는 터질 때마다 그을음을 바닥에 남겨,
+ * 한 번 당길 때 열셋씩 터지는 이 알로 15초를 싸우면 밤손님 둘레 230 에 검은 고리가 앉았다.
  */
 export default defineProjectile({
   id: 'p.cap',
@@ -33,6 +35,7 @@ export default defineProjectile({
     if (p.args[1] !== 1) return;
     const r = ar(ctx, BLAST);
     ctx.hitCircle(p.x, p.y, r, { damage: 3, element: 'fire', status: BURN, noProc: true });
-    ctx.fx('explode', p.x, p.y, { s: r, c: P.wisp });
+    ctx.fx('ring', p.x, p.y, { s: r, c: P.wisp });
+    ctx.fx('ember', p.x, p.y, { n: 3, s: 0.7 });
   },
 });

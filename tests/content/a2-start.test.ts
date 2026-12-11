@@ -430,17 +430,28 @@ describe('딱총', () => {
 
   it('각성(화약 딱총): 알이 사라지는 자리마다 터지며 불을 붙인다', () => {
     const { world, player } = arm('ttakchong', 5, true);
-    const e = post(world, 70, 0);
+    // 닭을 조금 비껴 세워 몇 알은 맞고 몇 알은 사거리 끝까지 간다
+    const e = post(world, 70, 18);
     pull(world, player);
     idle(world, 0.6);
-    expect(countFx(world, 'explode')).toBe(13);
+    // 알 열셋(8 + 0.14초 뒤 5)이 저마다 한 번 터진다: 푸른 고리 하나씩, 바닥에 그을음은 남기지 않는다
+    const blasts = world.fx.filter((f) => f.kind === 'ring' && f.c === P.wisp);
+    expect(blasts).toHaveLength(13);
+    for (const b of blasts) expect(b.s).toBeCloseTo(38);
+    expect(countFx(world, 'explode')).toBe(0);
+    // 닭에 맞아 사라진 알도, 닭을 비껴 사거리 끝까지 간 알도 터진다
+    const reach = blasts.map((b) => Math.hypot(b.x - player.x, b.y - player.y));
+    expect(reach.some((d) => d < 90)).toBe(true);
+    expect(reach.some((d) => d > 200)).toBe(true);
     expect(has(e, 'burn')).toBe(true);
     expect(hits(world, e).filter((x) => Math.abs(x - 3) < 1e-6).length).toBeGreaterThan(0);
     // 각성 전에는 터지지 않는다
     const { world: w2, player: p2 } = arm('ttakchong', 5);
+    const e2 = post(w2, 70, 0);
     pull(w2, p2);
     idle(w2, 0.6);
-    expect(countFx(w2, 'explode')).toBe(0);
+    expect(w2.fx.filter((f) => f.kind === 'ring' && f.c === P.wisp)).toHaveLength(0);
+    expect(has(e2, 'burn')).toBe(false);
   });
 });
 
@@ -853,6 +864,8 @@ describe('여우구슬', () => {
 
   it('5단계: 짝 구슬이 큰 구슬 둘레 50 을 돌며 60% 로 치고, 큰 구슬이 사라지면 같이 사라진다', () => {
     const { world, player } = arm('yeouguseul', 5);
+    // 큰 구슬은 닿지 않고(가운데끼리 50) 짝 구슬만 도는 길에 걸리는 닭
+    const ring = post(world, 250, 50);
     const shot = pull(world, player, 0, 250);
     expect(shot.map((p) => p.defId).sort()).toEqual(['p.foxorb', 'p.foxtwin']);
     const orb = shot.find((p) => p.defId === 'p.foxorb')!;
@@ -864,6 +877,10 @@ describe('여우구슬', () => {
       expect(Math.hypot(twin.x - orb.x, twin.y - orb.y)).toBeCloseTo(50, 3);
       return false;
     });
+    runTicks(world, 60, { fire: true, aim: 0, aimDist: 250 });
+    const got = hits(world, ring);
+    expect(got.length).toBeGreaterThanOrEqual(1);
+    for (const x of got) expect(x).toBeCloseTo(6 * 0.6);
     // 1초에 5 rad 를 돈다
     const turned = seen.slice(1).reduce((acc, a, i) => acc + Math.abs(Math.atan2(Math.sin(a - seen[i]!), Math.cos(a - seen[i]!))), 0);
     expect(turned).toBeCloseTo(5 * (59 / 60), 1);

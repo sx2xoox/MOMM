@@ -570,10 +570,15 @@ describe('무정란: 틈', () => {
     const shell = shellOf(world, 0);
     expect(shell.every((g) => g !== null)).toBe(true);
     for (const g of shell) expect(Math.hypot(g!.x - boss.x, g!.y - boss.y)).toBeCloseTo(SHELL_R, -1);
-    hold(world, player, px, py, sec(0.3), () => runOf(boss).mode === M_PATTERN);
+    // 들어서는 연출 뒤 엔진이 무적을 풀어 두는 쉼(0.6초)에도 막기가 막는다
+    expect(runOf(boss).mode).toBe(M_REST);
+    expect(boss.boss!.invuln).toBe(false);
+    const hp0 = boss.hp;
+    playerCtx(player).hit(boss, { damage: 100, raw: true });
+    expect(boss.hp).toBe(hp0);
+    hold(world, player, px, py, sec(1), () => runOf(boss).mode === M_PATTERN);
     hold(world, player, px, py, 2);
     expect(boss.boss!.invuln).toBe(true);
-    const hp0 = boss.hp;
     playerCtx(player).hit(boss, { damage: 100, raw: true });
     expect(boss.hp).toBe(hp0);
     const i = breakToward(world, player, boss);
@@ -758,7 +763,8 @@ describe('무정란: 틈', () => {
     breakToward(world, player, boss);
     hold(world, player, px, py, 3, () => !boss.boss!.invuln);
     (boss as SimEnemy).boss!.invuln = false;
-    playerCtx(player).hit(boss, { damage: boss.hp + 10, raw: true });
+    // 껍질이라 물리 피해를 0.9 만 받는다
+    playerCtx(player).hit(boss, { damage: boss.hp * 2 + 10, raw: true });
     runTicks(world, 2);
     expect(boss.anim).toBe('spawn');
     runTicks(world, sec(3.4));

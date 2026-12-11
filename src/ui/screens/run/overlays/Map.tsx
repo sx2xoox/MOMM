@@ -23,6 +23,7 @@ import { meta } from '../../../meta';
 import { inputMode } from '../../../nav';
 import { uiSound } from '../../../sound';
 import { deckle, isNarrow } from '../../../theme';
+import { mapHint, WishMarks } from '../coop/parts';
 import { ORDER, defineOverlay } from '../overlay';
 import { brushPath, choiceOrder, layoutMap, linkState } from './night/logic';
 import type { LinkState, MapAxis, Spot } from './night/logic';
@@ -42,11 +43,14 @@ function NodeGlyph({ kind }: { kind: MapNode['kind'] }) {
       body = <path d="M12.2 14.6 6.3 5.6M12.2 14.6l-.3-10.4M12.2 14.6l5.6-8.7M12.2 14.6l.2 5.8" {...STROKE} stroke-width="2.5" />;
       break;
     case 'hunt':
-      // 대장닭의 볏
+      // 대장닭의 볏: 싸움터에서 대장닭 머리 위에 뜨는 표식과 같은 둥근 세 갈래 (뾰족한 왕관이 아니다)
       body = (
         <>
-          <path d="M4.3 17.6 5.6 9.4l3.6 3.7 2.9-8.2 2.9 8.2 3.6-3.7 1.2 8.2Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
-          <path d="M4 20.3c5.4-.6 10.7-.6 16 0" {...STROKE} stroke-width="2.1" />
+          <circle cx="8" cy="12.4" r="3" fill="currentColor" />
+          <circle cx="12.1" cy="9.5" r="3.6" fill="currentColor" />
+          <circle cx="16.2" cy="12.4" r="3" fill="currentColor" />
+          <path d="M5 12.4h14.2v5H5Z" fill="currentColor" />
+          <path d="M4.4 20.3c5.2-.5 10.4-.5 15.6 0" {...STROKE} stroke-width="2.1" />
         </>
       );
       break;
@@ -298,6 +302,9 @@ function MapChart({ m, axis }: { m: MapView; axis: MapAxis }) {
             );
           })}
 
+          {/* 함께하기: 동무가 바라는 길목 */}
+          <WishMarks spot={(id) => lay.spots.get(id)} stamp={stamp} />
+
           {tokenAt && charId && (
             <span class={`rmap__token ${m.at < 0 ? 'rmap__token--start' : ''}`} style={{ left: `${tokenAt.x}px`, top: `${tokenAt.y}px` }} aria-label={t('night.map.here')} role="img">
               <IconCanvas icon={{ motif: charId }} fill={0.96} />
@@ -396,7 +403,7 @@ function MapOverlay() {
               <p class="rmap__epigraph">{epigraph}</p>
               <MapChart m={m} axis={narrow ? 'up' : 'across'} />
               <p class="rmap__hint" aria-live="polite">
-                {t('night.map.pick')}
+                {mapHint() ?? t('night.map.pick')}
               </p>
             </main>
             <aside class="rmap__spine">

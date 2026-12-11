@@ -17,6 +17,7 @@ import { detailHeld, detailKey, inputDevice, noteHover, pointerMoved, setTouchDe
 import { meta } from '@/ui/meta';
 import { inputMode } from '@/ui/nav';
 import { uiSound } from '@/ui/sound';
+import { WaitingFor } from '../../coop/parts';
 import { digitIndex } from './options';
 import type { OptionView } from './options';
 import './table.css';
@@ -346,7 +347,8 @@ export function Waiting() {
   return (
     <Board tone="dim" label={t('table.waiting')}>
       <Paper class="tb-sheet" tone="paper" lift={2} seed={3}>
-        <p class="tb-wait">{t('table.waiting')}</p>
+        {/* 함께하기: 아직 고르는 밤손님의 이름까지 (src/ui/screens/run/coop) */}
+        <WaitingFor />
       </Paper>
     </Board>
   );

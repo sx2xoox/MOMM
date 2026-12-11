@@ -291,8 +291,8 @@ export function startGame(env: GameEnv): Game {
 
 /** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
 const INTRO_EASE_BACK = 0.7;
-/** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위): 위는 우두머리 체력바와 목표표, 아래는 HUD 줄, 옆은 조금 */
-const INTRO_PAD_TOP = 110;
+/** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위): 위는 우두머리 체력바(아래 끝이 65px 쯤), 아래는 HUD 줄, 옆은 조금 */
+const INTRO_PAD_TOP = 80;
 const INTRO_PAD_BOTTOM = 95;
 const INTRO_PAD_X = 60;
 
@@ -305,11 +305,11 @@ function introFrame(w: WorldView, viewW: number, viewH: number): { x: number; y:
   if (!b) return null;
   const p = w.localPlayer();
   if (!p) return b;
-  // 화면에 담을 상자: 우두머리는 발 자리 위로 몸이 서고, 밤손님은 작다
+  // 화면에 담을 상자: 우두머리는 발 자리 위로 몸이 선다(볏 끝까지 둘레의 세 배쯤), 밤손님은 작다
   const r = b.r;
   const bx0 = b.x - r * 1.2;
   const bx1 = b.x + r * 1.2;
-  const by0 = b.y - r * 1.9;
+  const by0 = b.y - r * 2.8;
   const by1 = b.y + r * 0.5;
   const px0 = p.x - 40;
   const px1 = p.x + 40;

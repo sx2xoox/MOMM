@@ -410,7 +410,17 @@ export interface CoopView {
   room: string;
   isHost: boolean;
   slot: number;
-  players: Array<{ slot: number; name: string; charId: string; here: boolean; rtt: number | null }>;
+  players: Array<{
+    slot: number;
+    name: string;
+    charId: string;
+    here: boolean;
+    rtt: number | null;
+    /** 쓰러져 부축을 기다린다 */
+    down: boolean;
+    /** 이 판에서 잡은 닭 (무리가 함께 센 것 가운데 이 자리의 몫) */
+    kills: number;
+  }>;
   /** 자리 → 바라는 길목 */
   wishes: Record<number, number>;
 }
@@ -456,12 +466,21 @@ export function startNetRun(b: NetBegin): NetRun {
       publish();
     },
     closed: (reason: string) => {
-      if (reason !== 'closed') notify(NET_TEXT.lost.ko);
+      // 판이 끝난 뒤(결과를 보는 중) 방이 닫힌 것은 알릴 일이 아니다
+      if (reason !== 'closed' && coop.run.result === null) notify(NET_TEXT.lost.ko);
       publish();
     },
   };
   const opts = { transport: b.transport, config: b.config, peers: b.peers, hooks: link.hooks, events };
   const coop = b.isHost ? new CoopHost(opts) : new CoopGuest(opts);
+  // 자리마다 잡은 닭: 세계는 누가 잡았든 판의 셈(hooks.kill)에 자리를 붙여 알린다 (방장은 제 판에서, 손님은 방장의 쓰러짐 편지로)
+  const kills = b.config.players.map(() => 0);
+  const w = coop.run.world;
+  const countKill = w.hooks.kill;
+  w.hooks.kill = (ev, slot) => {
+    if (ev.egg !== true && slot >= 0 && slot < kills.length) kills[slot]!++;
+    countKill(ev, slot);
+  };
   const session = new RunSession(coop.run, p, { link, start: b.start, coop: true });
   session.onTick(
     () => coop.beforeTick(),
@@ -474,13 +493,18 @@ export function startNetRun(b: NetBegin): NetRun {
       room: b.transport.room,
       isHost: b.isHost,
       slot: coop.slot,
-      players: b.config.players.map((pl) => ({
-        slot: pl.slot,
-        name: pl.name,
-        charId: pl.charId,
-        here: here[pl.slot] === true,
-        rtt: pl.slot === coop.slot ? null : (coop.rtt.get(pl.slot) ?? null),
-      })),
+      players: b.config.players.map((pl) => {
+        const body = w.players.find((x) => x.slot === pl.slot);
+        return {
+          slot: pl.slot,
+          name: pl.name,
+          charId: pl.charId,
+          here: here[pl.slot] === true,
+          rtt: pl.slot === coop.slot ? null : (coop.rtt.get(pl.slot) ?? null),
+          down: body !== undefined && body.alive && body.downed,
+          kills: kills[pl.slot] ?? 0,
+        };
+      }),
       wishes: { ...wishes },
     };
     // 지도를 떠나면 바람은 지운다
@@ -496,7 +520,8 @@ export function startNetRun(b: NetBegin): NetRun {
   const timer = setInterval(() => {
     try {
       coop.update();
-      if (++ticks % 10 === 0) publish();
+      // 쓰러짐 · 부축 알림이 늦지 않게 0.2초마다 (값이 같으면 신호를 갈지 않는다)
+      if (++ticks % 4 === 0) publish();
     } catch (err) {
       session.fail(err, 'net');
     }

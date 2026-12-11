@@ -1,0 +1,159 @@
+/*
+ * 판 안 덧판의 함께하기 몫: 기다림 · 지도의 바람 · 부축 알림 · 결과의 동무 줄.
+ * 동무의 표시는 찬 색(밤손님의 것)이 아니라 먹과 종이로만 한다 — 닭의 더운 색과 섞이지 않게.
+ */
+
+/* ── 기다림 (고르기 판 안) ── */
+.cwait {
+  padding: 0.9rem 1.4rem 1rem;
+}
+.cwait__line {
+  margin: 0;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+}
+.cwait__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin: 0.7rem 0 0;
+  padding: 0.6rem 0 0;
+  list-style: none;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.cwait__who li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  animation: cwait-blink 1.6s steps(2, jump-none) infinite;
+}
+@keyframes cwait-blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+.cwait__face,
+.cwish__face,
+.crev__face,
+.cteam__face {
+  display: inline-block;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: var(--ln) solid var(--c-ink);
+  border-radius: var(--radius);
+  background-color: var(--c-paper-lit);
+  line-height: 0;
+}
+.cwait__face canvas,
+.cwish__face canvas,
+.crev__face canvas,
+.cteam__face canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── 지도: 동무가 바라는 길목 ── */
+.cwish {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  gap: 0.15rem;
+  transform: translate(-10%, -50%);
+  pointer-events: auto;
+}
+.cwish__face {
+  width: 1.55rem;
+  height: 1.55rem;
+  box-shadow: var(--lift-1) var(--lift-2) 0 var(--ink-a30);
+  animation: cwish-in var(--t-base) var(--e-stamp);
+}
+.cwish__face.is-me {
+  border-style: dashed;
+}
+@keyframes cwish-in {
+  from {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* ── 부축 알림: 위 가운데, 목표 칸 아래 ── */
+.crev {
+  position: absolute;
+  left: 50%;
+  top: 5.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: max-content;
+  max-width: min(40rem, calc(100% - 2rem));
+  transform: translateX(-50%);
+}
+.crev__note {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0.4rem 0.9rem 0.4rem 0.45rem;
+  border: var(--ln) solid var(--c-ink);
+  border-radius: var(--radius);
+  background-color: var(--c-paper);
+  color: var(--c-ink);
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  box-shadow: var(--lift-2) var(--lift-3) 0 var(--ink-a30);
+  animation: crev-in var(--t-base) var(--e-out);
+}
+.crev__note b {
+  font-weight: 700;
+}
+.crev__note--me {
+  padding-left: 0.9rem;
+}
+@keyframes crev-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4rem);
+  }
+}
+
+/* ── 결과: 함께한 밤손님 ── */
+.cteam__list {
+  display: grid;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.cteam__list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.25rem 0;
+  border-bottom: var(--ln-hair) solid var(--u-rule);
+  font-size: var(--fs-body);
+}
+.cteam__list li.is-me .cteam__name {
+  font-weight: 700;
+}
+.cteam__list li.is-gone {
+  color: var(--u-text-muted);
+}
+.cteam__face {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.cteam__name {
+  overflow: hidden;
+  font-family: var(--font-read);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cteam__val {
+  font-family: var(--font-num);
+}

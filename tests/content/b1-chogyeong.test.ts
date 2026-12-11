@@ -11,10 +11,23 @@ import type { ContentSet } from '@/content/_lib/gate';
 import { P } from '@/render/palette';
 import { Bosses } from '@/sim/registry';
 import type { SimEnemy } from '@/sim/internal';
-import { countFx, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import {
+  countFx,
+  giveSkill,
+  makeTestWorld,
+  playerCtx,
+  removeSkill,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+  upgradeSkill,
+  upgradeWeapon,
+} from '@/sim/testkit';
+import type { InputFrame } from '@/input/types';
 import type { BossCtx, BossDef, Enemy, Player, Projectile, Zone } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
+import { botInputs } from '../../tools/bot/bot';
 import { BOSS_LOOKS } from '../../tools/gallery/sections/boss-art-a';
 import { gateEnv } from './_gate';
 
@@ -28,6 +41,7 @@ const SOURCES = import.meta.glob(
     '/src/content/enemies/pumeunal.ts',
     '/src/content/enemies/majial.ts',
     '/src/content/enemies/wangnan.ts',
+    '/src/content/enemies/_egg.ts',
     '/src/content/projectiles/eb-roll.ts',
     '/src/content/projectiles/eb-layegg.ts',
   ],
@@ -672,4 +686,312 @@ describe('B1 탄', () => {
     runTicks(world, sec(4.5), {}, () => shots(world, 'eb.roll').length === 0);
     expect(countFx(world, 'shell')).toBe(shells + 1);
   });
+});
+
+// ── 검토에서 더한 것: 빠졌던 무늬 · 조건 · 다른 콘텐츠와 함께 ───────────────────────
+
+/** hp 가 줄었는지만 보는 밤손님(재주 없음, 피격 무적 없음) */
+function exposed(player: Player): void {
+  player.iframes = 0;
+  player.maxHp = 1e6;
+  player.hp = 1e6;
+}
+
+describe('새벽잡이: 검토', () => {
+  it('땅 긁기: 박히지 않은 돌진은 끝난 뒤에도 0.5초 미끄러지며 흙을 튀긴다', () => {
+    const { world, player, boss } = bossWorld('saebyeokjabi');
+    boss.x = -320;
+    boss.y = 0;
+    player.x = 0;
+    player.y = 0;
+    force(boss, 'ttanggeulgi');
+    runTicks(world, sec(3), {}, () => boss.anim !== 'windup' && boss.anim !== 'attack' && boss.anim !== 'walk');
+    const x0 = boss.x;
+    const dust = countFx(world, 'dust');
+    runTicks(world, sec(0.5));
+    expect(boss.x - x0).toBeGreaterThan(30);
+    expect(countFx(world, 'dust')).toBeGreaterThan(dust - 1);
+    expect(boss.anim).not.toBe('stun');
+  });
+
+  it('날개치기: 앞에 붙은 밤손님만 맞는다. 등 뒤는 빈다', () => {
+    for (const [px, hurt] of [
+      [120, true],
+      [-120, false],
+    ] as const) {
+      const { world, player, boss } = bossWorld('saebyeokjabi');
+      boss.x = 0;
+      boss.y = 0;
+      player.x = 120;
+      player.y = 0;
+      force(boss, 'nalgaechigi');
+      runTicks(world, 2);
+      // 부채꼴이 굳은 뒤 밤손님이 등 뒤로 돈다
+      player.x = px;
+      exposed(player);
+      runTicks(world, sec(0.7));
+      expect(player.hp < 1e6, `x ${px}`).toBe(hurt);
+    }
+  });
+
+  it('깃 뿌리기: 단계 1 은 일곱씩 세 부채', () => {
+    const { world, player, boss } = bossWorld('saebyeokjabi');
+    toPhase(world, player, boss, 1);
+    boss.data.kit_first = 1;
+    boss.x = 0;
+    boss.y = -300;
+    player.x = 0;
+    player.y = 100;
+    force(boss, 'gitppurigi');
+    const ids = new Set<number>();
+    runTicks(world, sec(2.6), {}, () => {
+      for (const p of shots(world, 'eb.feather')) ids.add(p.id);
+      return false;
+    });
+    expect(ids.size).toBe(21);
+  });
+
+  it('암탉 부르기 · 첫울음: 졸개가 넉넉하면 부르지 않는다(넷 · 여덟)', () => {
+    const { world, player, boss } = bossWorld('saebyeokjabi');
+    player.x = 0;
+    player.y = 300;
+    for (let i = 0; i < 4; i++) spawnTestEnemy(world, 'byeongari', -400 + i * 40, 300);
+    force(boss, 'amtakbureugi');
+    runTicks(world, sec(1.3));
+    expect(alive(world, 'amtak').length).toBe(0);
+    expect(alive(world, 'byeongari').length).toBe(4);
+    expect(barkOf(boss)).not.toBe('게 아무도 없느냐.');
+
+    const w2 = bossWorld('saebyeokjabi');
+    w2.player.x = 0;
+    w2.player.y = 200;
+    toPhase(w2.world, w2.player, w2.boss, 1);
+    for (let i = 0; i < 8; i++) spawnTestEnemy(w2.world, 'byeongari', -500 + i * 40, 400);
+    runTicks(w2.world, sec(9), {}, () => barkOf(w2.boss) === '날이 새려면 멀었다고? 두고 봐라.');
+    expect(runOf(w2.boss).crowsDone).toBe(1);
+    expect(alive(w2.world, 'amtak').length).toBe(0);
+  });
+
+  it('삼세번: 첫 돌진이 벽에 박히면 남은 둘을 버리고 2초 비틀거린다', () => {
+    const { world, player, boss } = bossWorld('saebyeokjabi');
+    player.x = 0;
+    player.y = 200;
+    toPhase(world, player, boss, 1);
+    boss.data.kit_first = 1;
+    const hw = world.arena.w / 2;
+    boss.x = hw - 420;
+    boss.y = 0;
+    player.x = hw - 160;
+    player.y = 0;
+    force(boss, 'samsebeon');
+    let fence = false;
+    const { anims } = animLog(world, boss, sec(4), () => {
+      if (barkOf(boss) === '울타리가 왜 거기 있나.') fence = true;
+    });
+    const seg = segments(anims);
+    expect(seg.filter((s) => s[0] === 'windup').length).toBe(1);
+    const stun = seg.find((s) => s[0] === 'stun');
+    expect(stun, JSON.stringify(seg)).toBeDefined();
+    expect(Math.abs(stun![1] * DT - 2.0)).toBeLessThan(0.05);
+    expect(fence).toBe(true);
+  });
+
+  it('땅 긁기: 단계 1 은 더 빨리(660) 달리고, 박힌 틈이 2초로 준다', () => {
+    const { world, player, boss } = bossWorld('saebyeokjabi');
+    player.x = 0;
+    player.y = 200;
+    toPhase(world, player, boss, 1);
+    boss.data.kit_first = 1;
+    const hw = world.arena.w / 2;
+    boss.x = hw - 700;
+    boss.y = 0;
+    player.x = hw - 300;
+    player.y = 0;
+    force(boss, 'ttanggeulgi');
+    let top = 0;
+    const { anims } = animLog(world, boss, sec(4), () => {
+      if (boss.anim === 'attack') top = Math.max(top, Math.hypot(boss.vx, boss.vy));
+    });
+    expect(top).toBeGreaterThan(640);
+    const stun = segments(anims).find((s) => s[0] === 'stun');
+    expect(stun).toBeDefined();
+    expect(Math.abs(stun![1] * DT - 2.0)).toBeLessThan(0.05);
+  });
+});
+
+describe('알할멈: 검토', () => {
+  it('쌍둥지: 좌우 220 에 둥지 자리를 1초 보이고 두 배(맏이알 1 + 품은알 4)를 따로 놓은 뒤 2초 숨을 고른다', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    toPhase(world, player, boss, 1);
+    boss.x = 0;
+    boss.y = -100;
+    player.x = 0;
+    player.y = 250;
+    force(boss, 'ssangdungji');
+    runTicks(world, 2);
+    const nests = tele(world, 'circle').filter((z) => z.shape.kind === 'circle' && z.shape.r === 80);
+    expect(nests.length).toBe(2);
+    expect(nests.map((z) => Math.round(z.x)).sort((a, b) => a - b)).toEqual([-220, 220]);
+    for (const z of nests) expect(z.delay).toBeCloseTo(1.0, 5);
+    const { anims } = animLog(world, boss, sec(3.4));
+    const heads = alive(world, 'majial');
+    expect(heads.length).toBe(2);
+    expect(heads[0]!.flockId).not.toBe(heads[1]!.flockId);
+    for (const h of heads) {
+      const mine = alive(world, 'pumeunal').filter((e) => e.flockId === h.flockId);
+      expect(mine.length).toBe(4);
+      expect(h.leader).toBe(true);
+    }
+    const stun = segments(anims).find((s) => s[0] === 'stun');
+    expect(stun).toBeDefined();
+    expect(Math.abs(stun![1] * DT - 2.0)).toBeLessThan(0.05);
+  });
+
+  it('알 낳기 · 쌍둥지: 산 알이 22 · 16 이상이면 낳지 않는다', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    toPhase(world, player, boss, 1);
+    for (let i = 0; i < 22; i++) spawnTestEnemy(world, 'pumeunal', -500 + (i % 11) * 90, i < 11 ? 300 : 380);
+    for (const id of ['alnatgi', 'ssangdungji']) {
+      force(boss, id);
+      runTicks(world, sec(1.2));
+      expect(alive(world, 'majial').length, id).toBe(0);
+    }
+  });
+
+  it('알 낳기: 단계 1 은 품은알 여섯, 단계 2 는 숨 고르기가 1.8초', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    toPhase(world, player, boss, 1);
+    boss.x = 0;
+    boss.y = 0;
+    player.x = 400;
+    player.y = 0;
+    force(boss, 'alnatgi');
+    runTicks(world, sec(1.2));
+    const head = alive(world, 'majial')[0]!;
+    expect(alive(world, 'pumeunal').filter((e) => e.flockId === head.flockId).length).toBe(6);
+    for (const e of [...world.enemies]) if (!e.dead && e !== boss) playerCtx(player).hit(e, { damage: 999, raw: true });
+    toPhase(world, player, boss, 2);
+    boss.data.kit_first = 2;
+    boss.x = 0;
+    boss.y = 0;
+    player.x = 400;
+    player.y = 0;
+    force(boss, 'alnatgi');
+    const { anims } = animLog(world, boss, sec(4));
+    const stun = segments(anims).find((s) => s[0] === 'stun');
+    expect(stun).toBeDefined();
+    expect(Math.abs(stun![1] * DT - 1.8)).toBeLessThan(0.05);
+  });
+
+  it('알 낳기에서 놓인 맏이알은 7.1초, 품은알은 9.4초쯤에 깬다', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    boss.x = 0;
+    boss.y = 0;
+    player.x = 400;
+    player.y = 0;
+    force(boss, 'alnatgi');
+    let laid = -1;
+    let hen = -1;
+    let chick = -1;
+    runTicks(world, sec(12), {}, () => {
+      if (laid < 0 && alive(world, 'majial').length > 0) laid = world.time;
+      if (hen < 0 && alive(world, 'amtak').length > 0) hen = world.time;
+      if (chick < 0 && alive(world, 'byeongari').length > 0) chick = world.time;
+      return chick > 0;
+    });
+    expect(Math.abs(hen - laid - 7.1)).toBeLessThan(0.15);
+    expect(Math.abs(chick - laid - 9.4)).toBeLessThan(0.15);
+  });
+
+  it('eb.layegg 는 떨어진 자리의 밤손님을 치지 않는다', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    park(boss);
+    exposed(player);
+    player.x = boss.x + 220;
+    player.y = boss.y;
+    runOf(boss).ctx.shoot(boss, { proj: 'eb.layegg', angle: 0, speed: 0, damage: 0, tx: player.x, ty: player.y });
+    runTicks(world, sec(1.3));
+    expect(alive(world, 'pumeunal').length).toBe(1);
+    expect(player.hp).toBe(1e6);
+  });
+});
+
+describe('B1: 다른 콘텐츠와 함께', () => {
+  it('연장으로 맏이알을 쏘아 깨면 그 배는 곯는다(암탉도 병아리도 나오지 않는다)', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    park(boss);
+    boss.x = 0;
+    boss.y = -380;
+    player.x = 0;
+    player.y = 200;
+    const flock = spawnTestFlock(world, [{ enemy: 'majial', count: 1 }, { enemy: 'pumeunal', count: 5 }], 0, -20);
+    const head = flock[0]!;
+    // 밤손님이 맏이알을 겨눠 쏜다(품은알이 가리면 품은알부터 깨진다)
+    runTicks(world, sec(6), () => [{ mx: 0, my: 0, aim: Math.atan2(head.y - player.y, head.x - player.x), aimDist: 220, fire: true, dash: false, skill: false, interact: false }], () => head.dead);
+    expect(head.dead).toBe(true);
+    expect(head.data.egg_broken).toBe(1);
+    runTicks(world, sec(10));
+    expect(alive(world, 'amtak').length).toBe(0);
+    expect(alive(world, 'byeongari').length).toBe(0);
+  });
+
+  it('얼리고 기절시켜도 알의 시계는 간다. 화상으로 깨진 맏이알도 깬 것으로 친다', () => {
+    const { world, player, boss } = bossWorld('alhalmeom');
+    park(boss);
+    boss.x = 0;
+    boss.y = -380;
+    const a = spawnTestFlock(world, [{ enemy: 'majial', count: 1 }, { enemy: 'pumeunal', count: 2 }], 250, 150);
+    const b = spawnTestFlock(world, [{ enemy: 'majial', count: 1 }, { enemy: 'pumeunal', count: 2 }], -250, 150);
+    const pc = playerCtx(player);
+    runTicks(world, sec(0.5));
+    for (const e of a) pc.hit(e, { damage: 1, raw: true, status: [{ id: 'freeze', power: 1, duration: 4 }, { id: 'stun', power: 1, duration: 4 }] });
+    pc.hit(b[0]!, { damage: 1, raw: true, status: [{ id: 'burn', power: 40, duration: 4 }] });
+    runTicks(world, sec(6.4));
+    // 얼지 않은 맏이알이 제때 암탉으로 깼고, 불탄 맏이알은 그 배를 곯렸다
+    expect(a[0]!.dead).toBe(true);
+    expect(b[0]!.dead).toBe(true);
+    expect(b[0]!.data.egg_broken).toBe(1);
+    const hens = alive(world, 'amtak');
+    expect(hens.length).toBe(1);
+    expect(hens[0]!.flockId).toBe(a[0]!.flockId);
+    for (const e of b.slice(1)) expect(e.data.egg_rot).toBe(1);
+  });
+
+  for (const id of BOSS_IDS) {
+    it(`${id}: 봇이 한 판을 끝까지 싸운다. 단계마다 무늬가 나오고, 쓰러진 뒤에는 아무것도 깨지 않는다`, () => {
+      const warn: string[] = [];
+      const ow = console.warn;
+      console.warn = (...a: unknown[]) => warn.push(a.map(String).join(' '));
+      try {
+        const { world, player } = makeTestWorld({ seed: 3, spec: { objective: 'boss', kind: 'boss', bossId: id } });
+        for (let i = 0; i < 4; i++) upgradeWeapon(player);
+        for (const s of ['jwibulnori', 'gonggi']) {
+          giveSkill(player, s);
+          upgradeSkill(player, s);
+          upgradeSkill(player, s);
+        }
+        const boss = world.getEnemy(world.combat.bossId)!;
+        const r = runOf(boss);
+        const used = new Set<string>();
+        let signature = false;
+        const frames: Array<InputFrame | null> = [];
+        runTicks(world, sec(240), () => botInputs(world, frames, 1), () => {
+          if (r.current >= 0) used.add(`${boss.boss!.phase}:${r.def.phases[boss.boss!.phase]!.patterns[r.current]!.id}`);
+          if (id === 'saebyeokjabi' ? boss.crow > 0 && boss.boss!.phase === 1 : alive(world, 'wangnan').length > 0) signature = true;
+          return boss.dead;
+        });
+        expect(boss.dead).toBe(true);
+        expect(player.alive).toBe(true);
+        const last = r.def.phases.length - 1;
+        for (let ph = 0; ph <= last; ph++) expect([...used].some((u) => u.startsWith(`${ph}:`)), `단계 ${ph}`).toBe(true);
+        // 마지막 단계의 첫 무늬가 실제로 나왔다(새벽잡이 첫울음, 알할멈 왕란)
+        expect(signature).toBe(true);
+        runTicks(world, sec(10));
+        for (const e of world.enemies) expect(e.dead, e.defId).toBe(true);
+        expect(warn, warn.join('\n')).toEqual([]);
+      } finally {
+        console.warn = ow;
+      }
+    });
+  }
 });

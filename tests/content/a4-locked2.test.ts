@@ -9,12 +9,14 @@ import { allProblems, checkContent } from '@/content/_lib/gate';
 import type { InputFrame } from '@/input/types';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
+import { spawnBoss } from '@/sim/boss';
 import { defineEnemy, Projectiles, Weapons } from '@/sim/registry';
 import {
   awakenWeapon,
   countFx,
   giveCard,
   holdStill,
+  input,
   makeTestWorld,
   playerCtx,
   runTicks,
@@ -24,7 +26,7 @@ import {
   upgradeWeapon,
 } from '@/sim/testkit';
 import type { TestLog, TestWorldOpts } from '@/sim/testkit';
-import type { Enemy, Player, Projectile } from '@/sim/types';
+import type { Enemy, FxEvent, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { SimZone } from '@/sim/internal';
 import type { World } from '@/sim/world';
@@ -980,6 +982,50 @@ describe('말뚝', () => {
     expect(run(false).x).toBeCloseTo(150, 0);
     expect(run(true).x).toBeGreaterThan(420);
   });
+
+  it('각성: 꿰는 수에 끝이 없다. 벽에서 터질 때는 꿰인 수를 여덟까지 센다(12 × 8)', () => {
+    const { world, player } = arm('malttuk', 5, true);
+    const wall = world.arena.w / 2;
+    player.x = wall - 420;
+    const row = Array.from({ length: 10 }, (_, i) => post(world, player.x + 60 + i * 32, 0, 'a4t.sack', 100));
+    const by = post(world, wall - 40, 66);
+    let most = 0;
+    oneShot(world, player, 1.2, {}, () => {
+      const sk = (playerCtx(player).mem as { sk?: Record<number, { ids: number[] }> }).sk ?? {};
+      for (const k in sk) most = Math.max(most, sk[k]!.ids.length);
+      return false;
+    });
+    expect(most).toBe(10);
+    // 둘레 90 의 터짐: 꿰인 열을 여덟으로 센다(12 × 8). 벽에 몰린 꼬치가 옆으로 밀치는 10(4단계)이 더해질 수 있다.
+    // 여덟으로 자르지 않으면 120 을 넘는다
+    expect(lost(by)).toBeGreaterThanOrEqual(12 * 8 - 0.01);
+    expect(lost(by)).toBeLessThanOrEqual(12 * 8 + 10 + 0.01);
+    for (const e of row) expect(e.statuses.stun?.t ?? 0).toBeGreaterThan(0);
+  });
+
+  it('각성: 우두머리는 끌리지 않지만 말뚝이 멈추지 않고 지나가 뒤의 닭을 꿴다(덧피해 30)', () => {
+    const run = (awakened: boolean): { boss: number; sack: number } => {
+      const { world, player } = arm('malttuk', 5, awakened);
+      const boss = spawnBoss(world, 'guide-kkokkodaegam', player.x + 200, player.y);
+      runTicks(world, ticks(15), IDLE, () => !boss.boss!.invuln);
+      expect(boss.boss!.invuln).toBe(false);
+      place(boss, player.x + 200, player.y);
+      holdStill(boss);
+      const sack = post(world, player.x + 330, player.y, 'a4t.sack');
+      world.grid.rebuild(world.enemies);
+      const b0 = lost(boss);
+      oneShot(world, player, 0.6);
+      return { boss: lost(boss) - b0, sack: lost(sack) };
+    };
+    const plain = run(false);
+    const awake = run(true);
+    // 말뚝 28 과 박히는 덧피해 30 은 둘 다 준다
+    expect(plain.boss).toBeGreaterThanOrEqual(28 + 30 - 0.01);
+    expect(awake.boss).toBeGreaterThanOrEqual(28 + 30 - 0.01);
+    // 각성 전에는 우두머리에 박혀 멈추고, 각성 뒤에는 지나가 뒤의 닭을 꿰어 간다
+    expect(plain.sack).toBe(0);
+    expect(awake.sack).toBeGreaterThanOrEqual(28);
+  });
 });
 
 // ── 꽹과리 ───────────────────────────────────────────────────────────────
@@ -1074,33 +1120,56 @@ const KEYS: Array<[string, string]> = [
   ['kkwaenggwari', 'nalbyeorak'],
 ];
 
-/** 연장마다 싸움 속에서 그 연장다운 일이 일어났는가를 센다(틱마다 부른다) */
-type Sign = { seen: Set<number>; n: number };
+/** 틱마다 새로 나온 연출만 본다(world.fx 는 차면 앞쪽 절반을 버리니 자리 대신 객체로 기억한다) */
+function fxWatch(world: World): (each: (f: FxEvent) => void) => void {
+  const seen = new WeakSet<FxEvent>();
+  return (each) => {
+    for (let i = world.fx.length - 1; i >= 0; i--) {
+      const f = world.fx[i]!;
+      if (seen.has(f)) break;
+      seen.add(f);
+      each(f);
+    }
+  };
+}
+
+/**
+ * 연장마다 싸움 속에서 그 연장다운 일이 몇 번 일어났는가를 센다(틱마다 부른다).
+ * 연장이 아무 일도 하지 않으면 0 에 머문다.
+ */
+type Sign = { seen: Set<number>; n: number; fx: (each: (f: FxEvent) => void) => void };
+const once = (s: Sign, id: number): void => {
+  if (s.seen.has(id)) return;
+  s.seen.add(id);
+  s.n++;
+};
 const SIGN: Record<string, (world: World, s: Sign) => void> = {
   // 회오리(밤손님의 바람 장판)가 열렸다
   horibyeong: (w, s) => {
-    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'wind' && !s.seen.has(z.id)) (s.seen.add(z.id), s.n++);
+    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'wind') once(s, z.id);
   },
-  // 불꽃이 붙인 화상
+  // 불꽃이 화상을 붙인 닭
   busitdol: (w, s) => {
-    for (const e of w.enemies) if (!e.dead && (e.statuses.burn?.t ?? 0) > 0 && !s.seen.has(e.id)) (s.seen.add(e.id), s.n++);
+    for (const e of w.enemies) if (!e.dead && (e.statuses.burn?.t ?? 0) > 0) once(s, e.id);
   },
   // 떡이 눌어붙었다(3단계부터)
   tteokme: (w, s) => {
-    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'web' && !s.seen.has(z.id)) (s.seen.add(z.id), s.n++);
+    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'web') once(s, z.id);
   },
   // 돌아오는 낫
   nat: (w, s) => {
-    for (const p of w.projectiles) if (!p.dead && p.defId === 'p.sickle' && p.age > 0.9 && !s.seen.has(p.id)) (s.seen.add(p.id), s.n++);
+    for (const p of w.projectiles) if (!p.dead && p.defId === 'p.sickle' && p.age > 0.9) once(s, p.id);
   },
-  // 줄이 지나간 자리의 벼락(4단계부터) · 줄
-  geomungo: (w, s) => {
-    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'shock' && !s.seen.has(z.id)) (s.seen.add(z.id), s.n++);
-  },
-  // 좌우를 잇달아 맞아 기절한 닭
-  dadeumi: (w, s) => {
-    for (const e of w.enemies) if (!e.dead && (e.statuses.stun?.t ?? 0) > 0 && !s.seen.has(e.id)) (s.seen.add(e.id), s.n++);
-  },
+  // 튕긴 줄(보랏빛 beam)
+  geomungo: (_w, s) =>
+    s.fx((f) => {
+      if (f.kind === 'beam' && f.c === P.violet) s.n++;
+    }),
+  // 좌우를 잇달아 맞아 기절한 때(방망이의 불똥)
+  dadeumi: (_w, s) =>
+    s.fx((f) => {
+      if (f.kind === 'spark' && f.c === P.celadon) s.n++;
+    }),
   // 꿰인 닭이 말뚝과 함께 끌려가는 틱
   malttuk: (w, s) => {
     for (const p of w.projectiles) {
@@ -1108,12 +1177,11 @@ const SIGN: Record<string, (world: World, s: Sign) => void> = {
       for (const e of w.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius + 6 && Math.hypot(e.kx, e.ky) > 150) s.n++;
     }
   },
-  // 건너뛰는 벼락
-  kkwaenggwari: (w, s) => {
-    s.n = Math.max(s.n, 0);
-    const k = w.fx.length;
-    if (k > 0 && w.fx[k - 1]!.kind === 'chain' && !s.seen.has(w.tick)) (s.seen.add(w.tick), s.n++);
-  },
+  // 닭에서 닭으로 건너뛰는 벼락
+  kkwaenggwari: (_w, s) =>
+    s.fx((f) => {
+      if (f.kind === 'chain' && f.c === P.violet) s.n++;
+    }),
 };
 
 /**
@@ -1122,14 +1190,14 @@ const SIGN: Record<string, (world: World, s: Sign) => void> = {
  */
 function brawl(
   weaponId: string,
-  opts: { level?: number; cards?: string[]; awake?: boolean; seconds?: number; seed?: number; each?: (world: World) => void } = {},
+  opts: { level?: number; cards?: string[]; awake?: boolean; seconds?: number; seed?: number } = {},
 ): { world: World; player: Player; log: TestLog; sign: number } {
   const { world, player, log } = makeTestWorld({ charId: 'jokjebi', weaponId, idle: false, seed: opts.seed ?? 11 });
   for (let i = 1; i < (opts.level ?? 1); i++) upgradeWeapon(player);
   for (const c of opts.cards ?? []) expect(giveCard(player, c)).toBe(true);
   if (opts.awake === true) expect(awakenWeapon(player)).toBe(true);
   const frames: Array<InputFrame | null> = [];
-  const sign: Sign = { seen: new Set(), n: 0 };
+  const sign: Sign = { seen: new Set(), n: 0, fx: fxWatch(world) };
   let bad = 0;
   runTicks(
     world,
@@ -1139,7 +1207,6 @@ function brawl(
       for (const p of world.projectiles) if (!p.dead && !(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.radius))) bad++;
       for (const e of world.enemies) if (!e.dead && !(Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.hp))) bad++;
       SIGN[weaponId]?.(world, sign);
-      opts.each?.(world);
       return log.wiped || world.combat.cleared;
     },
   );
@@ -1150,13 +1217,120 @@ function brawl(
 const killsBy = (log: TestLog, id: string): number => log.kills.filter((k) => k.source.kind === 'weapon' && k.source.id === id).length;
 
 describe('A4 잠긴 연장 ㄴ: 진짜 싸움', () => {
-  it.each(KEYS.map(([w]) => w))('%s 3단계: 족제비 손에서 몰려오는 닭 떼를 잡는다', (weaponId) => {
+  it.each(KEYS.map(([w]) => w))('%s 3단계: 족제비 손에서 30초 동안 몰려오는 닭 떼를 잡는다', (weaponId) => {
     const { log, sign } = brawl(weaponId, { level: 3 });
-    console.log('L3', weaponId, killsBy(log, weaponId), log.kills.length, sign, log.wiped);
+    expect(log.wiped).toBe(false);
+    // 30초에 스물 남짓이 나온다. 연장이 아무 일도 하지 않으면 0 이다.
+    // 봇은 닭과 190~330 을 두고 싸워서 불줄기가 160~240 인 부싯돌은 반쯤만 닿는다(그래도 열은 넘는다)
+    expect(killsBy(log, weaponId)).toBeGreaterThanOrEqual(8);
+    expect(sign).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(KEYS)('%s 5단계 각성(열쇠 %s 를 쥔 채)', (weaponId, key) => {
+  it.each(KEYS)('%s 5단계 각성(열쇠 %s 를 쥔 채): 싸움이 수로 남고 그 연장다운 일이 일어난다', (weaponId, key) => {
     const { log, player, sign } = brawl(weaponId, { level: 5, cards: [key], awake: true });
-    console.log('L5A', weaponId, killsBy(log, weaponId), log.kills.length, sign, log.wiped, player.hp);
+    expect(log.wiped).toBe(false);
+    expect(player.weapon.awakened).toBe(true);
+    expect(killsBy(log, weaponId)).toBeGreaterThanOrEqual(8);
+    expect(sign).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// ── 함께 돌려 보기 ───────────────────────────────────────────────────────────
+describe('A4 잠긴 연장 ㄴ: 다른 것과 함께', () => {
+  it('함께하기: 한 손님의 호리병이 닭을 모으면 다른 손님의 떡메가 한 번에 더 많이 찧는다', () => {
+    /** 둘레 115 에 흩어진 짚닭 여섯. 떡(둘레 80)은 가운데에 떨어진다 */
+    const run = (gourd: boolean, cake: boolean): number => {
+      const { world } = makeTestWorld({ charId: 'guide-gosumdochi', players: 2, weaponId: 'horibyeong', spec: { biomeId: 'guide-jangteo' } });
+      const a = world.players[0]!;
+      const b = world.players[1]!;
+      swapWeapon(b, 'tteokme', false);
+      for (const p of [a, b]) {
+        p.stats.setMods('test', [{ stat: 'critChance', mult: 0 }]);
+        p.iframes = 1e9;
+      }
+      const sacks: Enemy[] = [];
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2;
+        sacks.push(post(world, a.x + 300 + Math.cos(t) * 115, a.y + Math.sin(t) * 115, 'a4t.sack'));
+      }
+      const tx = a.x + 300;
+      runTicks(world, ticks(3), () => [
+        input({ fire: gourd, aim: 0, aimDist: 300 }),
+        input({ fire: cake, aim: Math.atan2(a.y - b.y, tx - b.x), aimDist: Math.hypot(tx - b.x, a.y - b.y) }),
+      ]);
+      return sacks.reduce((n, e) => n + lost(e), 0);
+    };
+    const both = run(true, true);
+    const gourdOnly = run(true, false);
+    const cakeOnly = run(false, true);
+    // 흩어진 채로는 떡이 거의 닿지 않는다
+    expect(cakeOnly).toBeLessThan(30 * 6 * 0.5);
+    // 회오리가 끌어 모은 뒤에 떨어진 떡은 여섯을 거의 다 찧는다
+    expect(both - gourdOnly).toBeGreaterThan(cakeOnly + 30 * 4);
+  });
+
+  it('호리병 각성 + 병 주고 약 주고: 삼킨 닭이 약이 되고, 그 회복이 둘레의 닭을 중독시킨다', () => {
+    const run = (card: boolean): { weak: Enemy[]; full: Enemy; hp: number } => {
+      const { world, player } = arm('horibyeong', 5, true);
+      if (card) expect(giveCard(player, 'byeongjugo')).toBe(true);
+      player.hp = 50;
+      // 회오리 안에서 2.6초를 버티고, 끝날 때 12% 아래에 있는 닭 여섯
+      const weak: Enemy[] = [];
+      for (let i = 0; i < 6; i++) {
+        const e = post(world, 150 + (i % 3) * 30, -30 + Math.floor(i / 3) * 60, 'a4t.post', 100);
+        (e as { hp: number }).hp = e.maxHp * 0.11;
+        weak.push(e);
+      }
+      const full = post(world, 60, 120);
+      oneShot(world, player, 3.4, { aimDist: 150 });
+      return { weak, full, hp: player.hp };
+    };
+    const withCard = run(true);
+    expect(withCard.weak.every((e) => e.dead)).toBe(true);
+    // 삼킨 수만큼(다섯까지) 회복한다. 다섯이 차면 패가 한 번 돈다
+    expect(withCard.hp).toBeCloseTo(55, 5);
+    expect(withCard.full.statuses.poison?.t ?? 0).toBeGreaterThan(0);
+    // 패 없이 같은 일을 하면 회복만 있고 중독은 없다
+    const plain = run(false);
+    expect(plain.hp).toBeCloseTo(55, 5);
+    expect(plain.full.statuses.poison?.t ?? 0).toBe(0);
+  });
+
+  it('부싯돌 각성 + 들불: 들불이 옮긴 화상으로 쓰러진 닭이 또 불기둥이 되어 불이 줄을 타고 간다', () => {
+    const chain = (deulbul: boolean): number => {
+      const { world, player } = arm('busitdol', 5, true);
+      if (deulbul) expect(giveCard(player, 'deulbul')).toBe(true);
+      // 불기둥(둘레 50)은 닿지 않고 들불(둘레 120)은 닿는 사이
+      const chicks = [0, 1, 2, 3].map((i) => post(world, 200 + i * 100, 200, 'a4t.chick', 1));
+      const ctx = playerCtx(player);
+      ctx.applyStatus(chicks[0]!, { id: 'burn', power: 1, duration: 5 });
+      ctx.hit(chicks[0]!, { damage: 100 });
+      const pillars = new Set<number>();
+      runTicks(world, ticks(10), IDLE, () => {
+        for (const z of zones(world, 'fire')) pillars.add(z.id);
+        return false;
+      });
+      return pillars.size;
+    };
+    expect(chain(false)).toBe(1);
+    expect(chain(true)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('말뚝 + 연줄: 꿰뚫기 한 장이 꿰는 수를 하나 늘린다(1단계 둘 → 셋)', () => {
+    const skewered = (card: boolean): number => {
+      const { world, player } = arm('malttuk', 1);
+      if (card) expect(giveCard(player, 'yeonjul')).toBe(true);
+      const sacks = [120, 160, 200, 240].map((x) => post(world, x, 0, 'a4t.sack'));
+      let most = 0;
+      oneShot(world, player, 0.4, {}, () => {
+        const sk = (playerCtx(player).mem as { sk?: Record<number, { ids: number[] }> }).sk ?? {};
+        for (const k in sk) most = Math.max(most, sk[k]!.ids.length);
+        return false;
+      });
+      expect(sacks.every((e) => !e.dead)).toBe(true);
+      return most;
+    };
+    expect(skewered(false)).toBe(2);
+    expect(skewered(true)).toBe(3);
   });
 });

@@ -1,0 +1,485 @@
+/*
+ * 굴의 함께하기 장. 출발 장처럼 위의 줄에서 내려 걸리고, 칸은 가는 먹줄(계선)로만 나눈다.
+ * 인장은 한 화면에 하나: 고르기는 "열기", 방 안은 방장의 "출발" 또는 손님의 "채비".
+ */
+
+.lobby-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.lobby-page h3,
+.lobby-page h4 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-style: normal;
+  font-size: var(--fs-label);
+  line-height: 1.3;
+  color: var(--u-text-muted);
+}
+.lobby__line {
+  margin: 0;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+.lobby__line--soft {
+  color: var(--u-text-muted);
+}
+
+/* ── 고르기 ── */
+
+.lobby__ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.lobby__way {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.2rem 1.8rem 0.4rem 0;
+}
+.lobby__way + .lobby__way {
+  padding: 0.2rem 0 0.4rem 1.8rem;
+  border-left: var(--ln-hair) solid var(--u-rule);
+}
+.lobby__way h3 {
+  margin-bottom: 0.4rem;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2.1rem;
+  line-height: 1.1;
+  color: var(--c-ink);
+}
+.lobby__act {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding: 0.6rem 0.4rem 0.2rem 0;
+}
+.lobby__act--text {
+  justify-content: flex-start;
+  padding-left: 0;
+  font-size: var(--fs-lead);
+}
+
+/* 방 번호 다섯 칸 */
+.codefield {
+  position: relative;
+  align-self: flex-start;
+  margin: 0.7rem 0 0.15rem;
+  cursor: text;
+}
+.codefield__cells {
+  display: flex;
+  gap: 0.6rem;
+}
+.codefield__cell {
+  display: grid;
+  place-items: center;
+  width: 3.2rem;
+  height: 3.7rem;
+  border-bottom: var(--ln-bold) solid var(--u-text-faint);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2.5rem;
+  line-height: 1;
+  color: var(--c-ink);
+  transition: border-color var(--t-quick) var(--e-out);
+}
+.codefield__cell.is-filled {
+  border-bottom-color: var(--c-ink);
+}
+.codefield__cell.is-at {
+  border-bottom-color: var(--c-ink);
+  background-color: var(--ink-a08);
+}
+.codefield__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* 중계 주소: 장 아래 한 줄 */
+.lobby__relay {
+  flex: none;
+  margin-top: 0.8rem;
+  padding-top: 0.75rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.lobby__relay .field {
+  grid-template-columns: 6rem minmax(0, 22rem) minmax(0, 1fr);
+}
+.lobby__relayin {
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: var(--fs-body);
+}
+.lobby__relayin::placeholder {
+  color: var(--u-text-muted);
+}
+.lobby__relay .field__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.9rem;
+}
+
+/* ── 붙는 중 · 문제 ── */
+
+.lobby-page--note {
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.7rem;
+  max-width: 40rem;
+  padding: 0 0 2rem 0.4rem;
+}
+.lobby__big {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2rem;
+  line-height: 1.25;
+}
+.lobby__notebtns {
+  display: flex;
+  gap: 1.6rem;
+  margin-top: 0.6rem;
+  font-size: var(--fs-lead);
+}
+.lobby-page--note .lobby__relay {
+  align-self: stretch;
+  margin-top: 1.4rem;
+}
+
+/* 5초에 걸쳐 그어지는 붓 한 획: 답을 기다리는 동안 */
+.lobby__stroke {
+  display: block;
+  width: 16rem;
+  height: var(--ln-bold);
+  background-color: var(--c-ink);
+  transform-origin: left center;
+  animation: lobby-stroke 5s linear both;
+}
+@keyframes lobby-stroke {
+  from {
+    transform: scaleX(0.02);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ── 방 안 ── */
+
+.lobby-page--room {
+  display: grid;
+  grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr) minmax(15rem, 18rem);
+}
+.lobby-page--room > section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lobby__codebox {
+  gap: 0.5rem;
+  padding-right: 1.4rem;
+}
+.roomcode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+.roomcode__text {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2.9rem;
+  line-height: 1.05;
+  letter-spacing: 0.08em;
+  color: var(--c-ink);
+  user-select: all;
+  -webkit-user-select: all;
+}
+.lobby__leave {
+  margin-top: auto;
+  padding-bottom: 0.2rem;
+}
+
+.lobby__middle {
+  gap: 0.45rem;
+  padding: 0 1.6rem;
+  border-inline: var(--ln-hair) solid var(--u-rule);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* 자리 넷 */
+.seats {
+  display: grid;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.seat {
+  display: grid;
+  grid-template-columns: 1.4rem auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.35rem;
+  padding: 0.3rem 0.2rem;
+  border-bottom: var(--ln-hair) solid var(--u-rule);
+}
+.seat.is-self {
+  background-color: var(--ink-a08);
+}
+.seat__num {
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+  text-align: center;
+}
+.seat__blank {
+  display: block;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: var(--ln-hair) dashed var(--u-text-faint);
+  border-radius: var(--radius);
+}
+.seat__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.seat__name {
+  overflow: hidden;
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-lead);
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.seat__name--empty {
+  font-weight: 400;
+  font-size: var(--fs-body);
+  color: var(--u-text-faint);
+}
+.seat__me {
+  margin-left: 0.5rem;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-style: normal;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.seat__kit {
+  overflow: hidden;
+  font-size: var(--fs-label);
+  line-height: 1.35;
+  color: var(--u-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.seat__mark {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 4.2rem;
+  padding-right: 0.3rem;
+}
+.seat__host,
+.seat__wait {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--fs-label);
+}
+.seat__wait {
+  font-weight: 400;
+  color: var(--u-text-muted);
+}
+
+/* 나의 밤손님 (굴의 명단을 작게) */
+.lobby__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.lobby__roster,
+.lobby__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.15rem 0;
+  list-style: none;
+}
+.lobby__roster li,
+.lobby__tools li {
+  line-height: 0;
+}
+.lobby__pick.is-locked .lobby__roster,
+.lobby__pick.is-locked .lobby__tools {
+  opacity: 0.75;
+}
+
+/* 판의 규칙 */
+.lobby__terms {
+  padding-left: 1.5rem;
+}
+.lobby__terms > h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+.lobby__who {
+  font-weight: 400;
+}
+.lobby__rules {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.lobby__block {
+  padding: 0 0 0.55rem;
+  margin-bottom: 0.55rem;
+  border-bottom: var(--ln-hair) solid var(--u-rule);
+}
+.lobby__block h4 {
+  margin-bottom: 0.25rem;
+}
+.lobby__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1.1rem;
+}
+.lobby__depth {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.lobby__depthnum {
+  min-width: 2.6rem;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2.2rem;
+  line-height: 1;
+  text-align: center;
+}
+.lobby__rules--read .lobby__depthnum {
+  text-align: left;
+}
+.lobby__value {
+  margin: 0;
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-lead);
+}
+.lobby__block--whims {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 4rem;
+  border-bottom: 0;
+}
+.lobby__whims,
+.lobby__whimlist {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.5rem 0 0;
+  list-style: none;
+}
+.lobby__whims li + li,
+.lobby__whimlist li + li {
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.lobby__whimlist li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+  font-size: var(--fs-body);
+}
+.lobby__go {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-top: auto;
+  padding: 0.5rem 0.4rem 0.2rem 0;
+}
+.lobby__go .lobby__line {
+  max-width: 10rem;
+  font-size: var(--fs-label);
+  line-height: 1.45;
+}
+
+/* ── 좁은 화면: 칸을 위아래로 ── */
+@media (max-width: 760px) {
+  .lobby__ways {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.2rem;
+  }
+  .lobby__way,
+  .lobby__way + .lobby__way {
+    padding: 0;
+    border-left: 0;
+  }
+  .lobby__way + .lobby__way {
+    padding-top: 1rem;
+    border-top: var(--ln-hair) solid var(--u-rule);
+  }
+  .lobby__act {
+    justify-content: flex-start;
+  }
+  .codefield__cell {
+    width: 2.7rem;
+    height: 3.2rem;
+    font-size: 2.1rem;
+  }
+  .lobby__relay .field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+  .lobby-page--room {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    overflow: auto;
+  }
+  .lobby__codebox,
+  .lobby__middle,
+  .lobby__terms {
+    padding: 0;
+    border: 0;
+  }
+  .lobby__middle {
+    overflow: visible;
+  }
+  .lobby__leave {
+    margin-top: 0;
+  }
+  .lobby__go {
+    margin-top: 0.6rem;
+  }
+}

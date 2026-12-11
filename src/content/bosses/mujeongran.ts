@@ -1,6 +1,6 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
-import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
+import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { GA, SHELL_R, SLOT_ARC, SLOTS, phiOf, shellOf, spin, spotOf, sprout } from '../enemies/gyeotal';
 import { daze, first, hold, step } from './_kit';
 
@@ -38,6 +38,8 @@ const REST: ReadonlyArray<readonly [number, number]> = [
 /** 단계 1 의 도는 빠르기와 빨라지는 시간, 단계 2 의 빠르기 · 도는 시간 · 멈춤 */
 const SPIN1 = Object.freeze({ w: 0.22, ramp: 0.8 });
 const SPIN2 = Object.freeze({ w: 0.4, run: 8, pause: 0.8 });
+/** 쏟아지기의 나선: 열여덟 번, 0.12초마다, 한 번에 0.3 rad */
+const SPIRAL = Object.freeze({ shots: 18, every: 0.12, turn: 0.3 });
 /** 탄이 나오는 자리: 알 가운데에서 */
 const RIM = 84;
 /** 칸 가장자리에서 이만큼 안쪽까지 겨눈다 */
@@ -74,6 +76,20 @@ function sealed(ctx: BossCtx): boolean {
   const shell = shellOf(ctx.world, RING);
   for (const g of shell) if (g === null || g.spawnT > 0) return false;
   return true;
+}
+
+/**
+ * 막기: 곁알 여덟이 다 서 있으면 맞지 않는다. 무적은 스크립트가 틱마다 켜고 끄지만, 엔진이 들어서는 연출(enter) 뒤 0.6초 동안
+ * 무적을 풀어 두므로 그 틈도 막는다. 손님 기기에서도 돌므로 data 를 읽지 않고 곁알의 자리와 돋는 시간만 본다.
+ */
+function shut(b: Enemy, world: WorldView): boolean {
+  let n = 0;
+  const reach = SHELL_R + 50;
+  for (const e of world.enemies) {
+    if (e.dead || e.defId !== 'gyeotal' || e.spawnT > 0) continue;
+    if (Math.hypot(e.x - b.x, e.y - b.y) <= reach) n++;
+  }
+  return n >= SLOTS;
 }
 
 /** 각 a 가 어느 칸에 드는가 */
@@ -414,15 +430,20 @@ function* ssodajigi(ctx: BossCtx): Script {
   yield* wait(ctx, 1.0);
   ctx.setAnim(b, 'attack');
   const base = ctx.rng.angle();
-  for (let s = 0; s < 18; s++) {
-    const open = new Set(openSlots(ctx));
-    for (let k = 0; k < 3; k++) {
-      const a = base + (k * Math.PI * 2) / 3 + s * 0.3;
-      if (!open.has(slotAt(ctx, a))) continue;
-      ctx.shoot(b, { proj: 'eb.shard', x: b.x + Math.cos(a) * RIM, y: b.y + Math.sin(a) * RIM, angle: a, speed: 210, damage: 7 });
+  // 0.12초마다 한 번, 열여덟 번(2.2초). 틱으로 쪼개 기다리면 자투리가 쌓이므로 한 번의 hold 안에서 때를 센다
+  let s = 0;
+  yield* hold(ctx, SPIRAL.shots * SPIRAL.every, (t) => {
+    shellTick(ctx);
+    while (s < SPIRAL.shots && t >= s * SPIRAL.every - 1e-6) {
+      const open = new Set(openSlots(ctx));
+      for (let k = 0; k < 3; k++) {
+        const a = base + (k * Math.PI * 2) / 3 + s * SPIRAL.turn;
+        if (!open.has(slotAt(ctx, a))) continue;
+        ctx.shoot(b, { proj: 'eb.shard', x: b.x + Math.cos(a) * RIM, y: b.y + Math.sin(a) * RIM, angle: a, speed: 210, damage: 7 });
+      }
+      s++;
     }
-    yield* wait(ctx, 0.12);
-  }
+  });
   yield* reel(ctx, 1.6);
   yield* rest(ctx);
 }
@@ -602,6 +623,7 @@ export default defineBoss({
   touch: 12,
   resist: { phys: 0.9 },
   bar: { paper: P.bone, ink: P.ashDark, seal: '빈', edge: 'frost' },
+  guard: (b, damage, _by, _element, world) => (shut(b, world) ? 0 : damage),
   phases: [
     {
       until: 0.66,

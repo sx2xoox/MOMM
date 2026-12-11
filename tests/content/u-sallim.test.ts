@@ -15,7 +15,7 @@ import { BASE_SKILL_SLOTS, giveSkill, removeSkill, REVIVE_SHARE, skillSlots, Wor
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { baseRunMods } from '@/sim/mods';
 import { spawnPickup } from '@/sim/pickups';
-import { Bosses, Cards, Characters, MetaUpgrades, Skills } from '@/sim/registry';
+import { Biomes, Bosses, Cards, Characters, Enemies, Events, MetaUpgrades, Skills } from '@/sim/registry';
 import { ODDS_BASE, PERKS, pilotStep, RANKS, rollCard, Run } from '@/sim/run';
 import { ACT_HEAL_STEP, BOSS_HEAL, price, REST_HEAL, REST_HEAL_BOOSTED } from '@/sim/run/scaling';
 import { enemyCtx, holdStill, killAll, runTicks, spawnTestEnemy, spawnTestFlock, testSpec } from '@/sim/testkit';
@@ -450,6 +450,46 @@ describe('살림 32 · 굴에서 산다', () => {
     expect(Math.min(...next)).toBe(50);
   });
 
+  it('언제 무엇을 사나: 표의 때마다 든 것은 그때의 누계로 사지고, 다음 때의 것은 아직 못 산다 (§0 · §3)', () => {
+    /** 깃털 · 황금알을 쥔 새 굴이 그 단계들을 (앞 칸부터) 다 살 수 있는가 */
+    const afford = (feathers: number, eggs: number, ranks: Record<string, number>): boolean => {
+      const meta = den(feathers, eggs);
+      const buy = (id: string, rank: number): boolean => {
+        const req = MetaUpgrades.get(id).requires;
+        if (req && meta.upgradeRank(req.id) < req.rank && !buy(req.id, req.rank)) return false;
+        while (meta.upgradeRank(id) < rank) if (!meta.buyUpgrade(id)) return false;
+        return true;
+      };
+      return Object.entries(ranks).every(([id, n]) => buy(id, n));
+    };
+    // 10시간: 다섯 줄 왼쪽 셋이 반쯤. 툇마루 · 코뚜레 1 · 쌈짓돈 · 체 1 · 빗자루 1 · 봇짐 1
+    const h10 = { jangdokdae: 5, yaksuteo: 3, toenmaru: 1, sutdol: 6, meokjul: 2, kotturae: 1, mituri: 3, galkwi: 3, duiju: 4, dongwe: 3, ssamjitdon: 2, che: 1, bitjaru: 1, botjim: 1 };
+    // 30시간: 줄마다 넷째 칸까지 첫 단계. 대님 · 망루 1 · 주판 둘. 삼신상 1 · 뒷문 (삼신상의 앞 칸 약탕기 1 도 이때 든다)
+    const h30 = { ...h10, sotttukkeong: 1, doroni: 1, yaktanggi: 1, aguni: 1, daenim: 1, mangnu: 1, bokjori: 1, jupan: 2, samsinsang: 1, dwitmun: 1 };
+    // 70시간: 약탕기 1 · 글방 1 · 곗돈 1 · 대장간. 사랑방
+    const h70 = { ...h30, meongseok: 1, sogo: 1, geulbang: 1, gyetdon: 1, daejanggan: 1, sarangbang: 1 };
+    // 130시간: 다락 · 큰 단계 대부분(끝 단계 하나씩만 남는다). 반닫이 · 삼신상 2
+    const h130: Record<string, number> = { ...h70, bandaji: 1, samsinsang: 2 };
+    for (const d of MetaUpgrades.all()) if (d.currency === 'feathers') h130[d.id] = Math.max(1, d.maxRank - 1);
+    const all = Object.fromEntries(MetaUpgrades.all().map((d) => [d.id, d.maxRank]));
+    // [깃털 누계, 황금알 누계, 그때 든 것, 다음 때의 것]
+    const table: Array<[number, number, Record<string, number>, Record<string, number>]> = [
+      [5_000, 25, h10, h30],
+      [17_000, 140, h30, h70],
+      [47_000, 400, h70, h130],
+      [106_000, 750, h130, all],
+    ];
+    for (const [f, e, now, next] of table) {
+      expect(afford(f, e, now), `${f} 깃털로 그때의 것`).toBe(true);
+      expect(afford(f, 2_000, next), `${f} 깃털로 다음 것`).toBe(false);
+    }
+    // 황금알도 다음 때의 것은 아직 못 산다
+    expect(afford(1e6, 140, { samsinsang: 1, dwitmun: 1, sarangbang: 1 })).toBe(false);
+    expect(afford(1e6, 400, { samsinsang: 2, dwitmun: 1, sarangbang: 1, bandaji: 1 })).toBe(false);
+    // 180시간(171,000)이면 다 찬다
+    expect(afford(171_000, 750, all)).toBe(true);
+  });
+
   it('언제 무엇을 사나: 황금알 살림은 그때의 황금알 누계 안에 든다 (30시간 140 · 70시간 400 · 130시간 750)', () => {
     const egg = (id: string, n: number): number => sum(SPEC.find((r) => r.id === id)!.cost.slice(0, n));
     const at30 = egg('samsinsang', 1) + egg('dwitmun', 1);
@@ -707,11 +747,45 @@ describe('살림 32 · 2줄 발: 싸움터와 지도에서 일어난다', () => 
     const one = Run.create(cfg({ mangnu: 1 }), QUIET);
     const two = Run.create(cfg({ mangnu: 2 }), QUIET);
     expect([plain.scout, one.scout, two.scout]).toEqual([0, 1, 2]);
-    expect(two.view().scout).toBe(2);
-    // 보일 것은 지도를 지을 때 정해져 있다
+    expect([plain.view().scout, one.view().scout, two.view().scout]).toEqual([0, 1, 2]);
+  });
+
+  it('망루가 지도에 보인 것은 들어서면 실제로 만나는 것이다 (우두머리 · 사냥의 정예 · 사건)', () => {
+    /** 망루 든 판으로 kind 길목 앞까지 걷는다. 씨앗을 바꿔 가며 그 길목이 나올 때까지 */
+    const reach = (kind: MapNode['kind'], c: RunConfig, base: string): [Run, MapNode] => {
+      for (let i = 0; i < 30; i++) {
+        const run = Run.create({ ...c, seed: `${base}/${i}` }, QUIET);
+        const node = walkTo(run, kind);
+        if (node !== null) return [run, node];
+      }
+      throw new Error(`${kind} 길목을 찾지 못했다`);
+    };
+    // 1단계: 경에 들어설 때 우두머리 길목에 이름이 붙어 있고, 끝까지 걸어가면 그 우두머리가 선다
+    const one = Run.create({ ...cfg({ mangnu: 1 }), seed: 'u-sallim/scout-boss', whims: ['jjalbeungyeong'] }, QUIET);
     toMap(one);
-    const boss = one.map.nodes.find((n) => n.kind === 'boss')!;
-    expect(Bosses.has(boss.bossId!)).toBe(true);
+    const shown = one.map.nodes.find((n) => n.kind === 'boss')!.bossId!;
+    expect(Bosses.has(shown)).toBe(true);
+    for (let guard = 0; guard < 4000 && !(one.phase === 'combat' && one.node?.kind === 'boss'); guard++) {
+      if (one.phase === 'combat') winFight(one);
+      else if (!outside(one)) throw new Error(one.phase);
+    }
+    expect(one.world.spec?.bossId).toBe(shown);
+    // 2단계: 사냥 길목의 정예
+    const [hunt, hn] = reach('hunt', cfg({ mangnu: 2 }), 'u-sallim/scout-hunt');
+    expect(hunt.scout).toBe(2);
+    const elite = hn.eliteId!;
+    expect(Biomes.get(hunt.biomeId).elites).toContain(elite);
+    expect(Enemies.get(elite).tier).toBe('elite');
+    expect(hunt.pickNode(hn.id)).toBe(true);
+    expect(hunt.world.spec?.kind).toBe('hunt');
+    expect(hunt.world.spec?.eliteId).toBe(elite);
+    // 2단계: 사건 길목의 사건
+    const [event, en] = reach('event', cfg({ mangnu: 2 }), 'u-sallim/scout-event');
+    const named = en.eventId!;
+    expect(Events.has(named)).toBe(true);
+    expect(event.pickNode(en.id)).toBe(true);
+    const offer = event.offer;
+    expect(offer?.kind === 'event' && offer.eventId).toBe(named);
   });
 
   it('뒷문: 회피를 한 번 더 이어서 쓴다', () => {
@@ -891,9 +965,12 @@ describe('살림 32 · 4줄 꾀: 고르기와 판을 열 때 일어난다', () =
     expect(p.hp).toBe(p.maxHp);
   });
 
-  it('다락: 단계가 오를 때 고를 것이 셋에서 넷으로 는다', () => {
-    expect((firstLevelUp(cfg()).offer as Extract<Offer, { kind: 'levelup' }>).options.length).toBe(3);
-    expect((firstLevelUp(cfg({ darak: 1 })).offer as Extract<Offer, { kind: 'levelup' }>).options.length).toBe(4);
+  it('다락: 단계가 오를 때 고를 것이 셋에서 넷으로 늘고, 깊이 20 의 두 갈래를 셋으로 되돌린다', () => {
+    const choices = (c: RunConfig): number => (firstLevelUp(c).offer as Extract<Offer, { kind: 'levelup' }>).options.length;
+    expect(choices(cfg())).toBe(3);
+    expect(choices(cfg({ darak: 1 }))).toBe(4);
+    expect(choices({ ...cfg(), depth: 20 })).toBe(2);
+    expect(choices({ ...cfg({ darak: 1 }), depth: 20 })).toBe(3);
   });
 });
 
