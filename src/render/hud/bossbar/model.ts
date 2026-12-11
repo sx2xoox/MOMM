@@ -287,7 +287,8 @@ export class BarModel {
   }
 
   jolt(amount: number): void {
-    const a = Math.min(6.5, 1.4 + 24 * amount);
+    // 몇 픽셀만: 15% 피해에 4u 남짓, 아무리 커도 4.5u (흔들림 설정은 그리는 쪽이 곱한다)
+    const a = Math.min(4.5, 1.2 + 18 * amount);
     const left = this.joltA * Math.exp(-this.joltT / 0.09);
     this.joltA = Math.max(left, a);
     this.joltT = 0;

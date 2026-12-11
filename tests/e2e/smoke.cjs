@@ -10,6 +10,9 @@
  *   08 우두머리 싸움 · 09 멈춤 · 10 결과
  * 정해진 시간 안에 판이 끝나지 않으면 멈춤 창에서 손을 떼 결과까지 간다.
  * 그 뒤 "다시"와 "굴로"를 눌러 앞 판의 것이 남지 않는지 본다.
+ * 끝으로 이어하기: 진짜 저장소를 쓰는 새 창에서 두 길목을 간 뒤 다시 불러와 "이어하기"로 같은 자리에 서는지,
+ * 깨진 이어하기 저장은 치우고 알리는지 본다 (12 이어하기 제목 · 13 이어한 지도 · 14 깨진 저장).
+ * 그리고 멈춤 키: 싸움과 지도에서 Esc·P 로 멈춤이 열리고 닫히는지, 탭을 가리면 싸움이 멈추는지.
  *
  * 실패(0 이 아닌 값으로 끝남): console.error · pageerror · 고장 쪽지 · 첫 싸움에 닿지 못함 · 남은 것이 있음.
  */
@@ -47,6 +50,117 @@ async function waitState(page, test, ms, what) {
     }
     await page.waitForTimeout(60);
   }
+}
+
+/** 진짜 저장소(새 창, 비어 있는 localStorage)로 두 길목을 가고, 다시 불러와 이어한다. 깨진 저장도 본다 */
+async function resumeCheck(browser, shots) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const watch = (pg, tag) => {
+    pg.on('console', (m) => {
+      if (m.type() === 'error') fail(`${tag} console.error: ${m.text()}`);
+    });
+    pg.on('pageerror', (e) => fail(`${tag} pageerror: ${e.message}`));
+  };
+  watch(page, '이어하기');
+  const snap = async (pg, name) => {
+    const file = path.join(OUT, `${name}.png`);
+    await pg.screenshot({ path: file });
+    shots.push(file);
+  };
+  await page.goto(`${BASE}/`);
+  await page.waitForFunction(() => !!window.__cheotdak, null, { timeout: 20000 });
+  await page.locator('button[aria-label="시작"]').click();
+  await page.locator('button.seal[aria-label="출발"]').click();
+  await page.evaluate(() => {
+    const d = window.__cheotdak;
+    d.pilot(250);
+    d.bot(1);
+    d.speed(4);
+  });
+  const before = await waitState(page, (s) => s.phase === 'map' && s.steps >= 2 && s.saved, 60000, '이어하기: 두 길목');
+  await page.evaluate(() => window.__cheotdak.pilot(0));
+  if (!before) return;
+  await page.reload();
+  await page.waitForFunction(() => !!window.__cheotdak, null, { timeout: 20000 });
+  const resume = page.locator('button[aria-label="이어하기"]');
+  await resume.waitFor({ state: 'visible', timeout: 5000 });
+  await page.waitForTimeout(300);
+  await snap(page, '12-title-resume');
+  await resume.click();
+  const after = await waitState(page, (s) => s.phase === 'map', 3000, '이어하기 → 지도');
+  if (after) {
+    const keys = ['act', 'steps', 'level', 'hp', 'coins', 'cards'];
+    const diff = keys.filter((k) => after[k] !== before[k]).map((k) => `${k} ${before[k]} → ${after[k]}`);
+    if (diff.length) fail('이어한 판이 저장한 판과 다르다', diff);
+    else notes.push(`이어하기: ${before.act}경 · 길목 ${before.steps} · 단계 ${before.level} · 엽전 ${before.coins} · 패 ${before.cards} 그대로`);
+    await snap(page, '13-resumed-map');
+  }
+  // 굴로 나가도 이어하기는 남는다
+  await page.evaluate(() => window.__cheotdak.ui.toHub());
+  const hub = await waitState(page, (s) => s.screen === 'hub' && s.phase === null, 2000, '이어한 판 → 굴');
+  if (hub && !hub.saved) fail('굴로 나왔더니 이어하기 저장이 사라졌다');
+  await ctx.close();
+
+  // 깨진 저장: 이어하기를 누르면 치우고 알린다. 제목에 머문다
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const p2 = await ctx2.newPage();
+  watch(p2, '깨진 저장');
+  await p2.goto(`${BASE}/?save=fresh&run=1`);
+  await p2.waitForFunction(() => !!window.__cheotdak, null, { timeout: 20000 });
+  const broken = p2.locator('button[aria-label="이어하기"]');
+  await broken.waitFor({ state: 'visible', timeout: 5000 });
+  await broken.click();
+  await p2.waitForTimeout(500);
+  const st2 = await p2.evaluate(() => window.__cheotdak.state());
+  const left = await p2.locator('button[aria-label="이어하기"]').count();
+  const said = await p2.locator('.toast').allTextContents();
+  if (st2.screen !== 'title' || st2.saved || left !== 0 || said.length === 0) fail('깨진 이어하기를 치우지 못했다', { st2, left, said });
+  await snap(p2, '14-broken-save');
+  await ctx2.close();
+}
+
+/** 멈춤: 싸움 중 Esc·P 로 열고 닫는다, 지도에서도 Esc 로 열고 닫는다, 탭을 가리면 싸움이 멈춘다 */
+async function keysCheck(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  page.on('console', (m) => {
+    if (m.type() === 'error') fail(`멈춤 키 console.error: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => fail(`멈춤 키 pageerror: ${e.message}`));
+  await page.goto(`${BASE}/?force=combat`);
+  await page.waitForFunction(() => window.__cheotdak && window.__cheotdak.state().phase === 'combat', null, { timeout: 20000 });
+  await page.mouse.click(640, 500);
+  const paused = () => page.evaluate(() => window.__cheotdak.state().paused);
+  const press = async (key, want, what) => {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(150);
+    const p = await paused();
+    if (p !== want) fail(`${what}: 멈춤이 ${want} 이어야 한다`);
+  };
+  await press('Escape', true, '싸움 중 Esc');
+  await press('Escape', false, '멈춤 중 Esc');
+  await press('KeyP', true, '싸움 중 P');
+  await press('KeyP', false, '멈춤 중 P');
+  await page.evaluate(() => window.__cheotdak.force('map'));
+  await page.waitForTimeout(150);
+  await press('Escape', true, '지도에서 Esc');
+  await press('Escape', false, '지도 멈춤 중 Esc');
+  await page.evaluate(() => window.__cheotdak.force('combat'));
+  await page.waitForTimeout(150);
+  const vis = (v) =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, v);
+  await vis('hidden');
+  await page.waitForTimeout(100);
+  const hidden = await page.evaluate(() => ({ paused: window.__cheotdak.state().paused, loop: window.__cheotdak.game.loop.active }));
+  if (!hidden.paused || hidden.loop) fail('탭을 가렸는데 싸움이 멈추지 않았다', hidden);
+  await vis('visible');
+  await page.waitForTimeout(100);
+  const back = await page.evaluate(() => ({ paused: window.__cheotdak.state().paused, loop: window.__cheotdak.game.loop.active }));
+  if (!back.paused || !back.loop) fail('탭이 돌아왔는데 루프가 깨지 않았거나 멈춤 창이 닫혔다', back);
+  await page.close();
 }
 
 (async () => {
@@ -203,6 +317,18 @@ async function waitState(page, test, ms, what) {
     } catch {
       /* 찍지 못해도 보고는 한다 */
     }
+  }
+
+  // ── 이어하기 · 멈춤 키 ────────────────────────────────────────────────────
+  try {
+    await resumeCheck(browser, shots);
+  } catch (err) {
+    fail(`이어하기 멈춤: ${err && err.message}`);
+  }
+  try {
+    await keysCheck(browser);
+  } catch (err) {
+    fail(`멈춤 키 멈춤: ${err && err.message}`);
   }
   await browser.close();
 

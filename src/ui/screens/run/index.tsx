@@ -32,7 +32,7 @@ class Fence extends Component<{ id: string; children: ComponentChildren }, { fai
   override componentDidCatch(err: unknown): void {
     const s = currentSession();
     if (s) s.fail(err, `overlay:${this.props.id}`);
-    else console.error(`[첫닭] 덧판 ${this.props.id} 이 그리다 멈췄다`, err);
+    else console.error(`[overlay] ${this.props.id} threw while rendering`, err);
   }
 
   override render() {

@@ -13,11 +13,13 @@
  */
 import '@/styles/index.css';
 import { audio } from '@/audio';
-import { screen } from '@/game/bridge';
-import { startGame } from '@/game/game';
+import { installHandlers, screen } from '@/game/bridge';
+import { startGame, type Game } from '@/game/game';
+import { t } from '@/i18n/ko';
 import { PAD_LABEL, createInput } from '@/input';
 import { meta } from '@/meta';
 import { mountUi } from '@/ui/app';
+import { toast } from '@/ui/components/Toast';
 import { fontsReady } from '@/ui/fonts';
 import { rigPainter } from '@/ui/rigPainter';
 import { provideSubjectPainter } from '@/ui/subjects';
@@ -94,10 +96,18 @@ async function boot(): Promise<void> {
     /* 호스트는 없어도 된다 */
   }
 
-  const game = startGame({ stage, input });
+  // 그림판을 세우지 못해도(캔버스를 못 얻었다 등) 제목과 굴은 뜬다. 출발하면 알림만 뜬다
+  let game: Game | null = null;
+  try {
+    game = startGame({ stage, input });
+  } catch (err) {
+    console.error('[첫닭] 그림판을 세우지 못했다', err);
+    const refuse = (): void => toast(t('core.toast.startFailed'));
+    installHandlers({ startRun: refuse, continueRun: refuse, quitToHub: () => (screen.value = 'hub') });
+  }
   screen.value = 'title';
   devUi?.devAfter();
-  devGame?.installDev(game);
+  if (game) devGame?.installDev(game);
 }
 
 boot().catch((err: unknown) => {

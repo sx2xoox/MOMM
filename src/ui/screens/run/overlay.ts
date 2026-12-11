@@ -10,6 +10,10 @@
  * index.tsx 가 overlays/*.tsx 를 전부 읽고, when() 이 참인 덧판을 order 가 작은 것부터(아래부터) 깐다.
  * when() 안에서 신호(.value)를 읽으면 그 신호가 바뀔 때 다시 판단한다. 덧판 하나가 그리다 던지면
  * 그 덧판만 내리고 고장 쪽지를 띄운다(다른 덧판과 판은 그대로).
+ *
+ * 덧판의 뿌리 요소는 화면 전체 위에 놓이고(.run-layer 의 자식) 누름을 받는다. 싸움 중에 떠서 아래 캔버스의
+ * 조작을 막지 않아야 하는 덧판은 뿌리에 data-pass 를 단다(그 안의 단추만 누름을 받는다, run.css).
+ * Esc·패드 B 는 nav 의 pushBack(fn) 으로 받는다. 받는 덧판이 없으면 Esc 는 멈춤 창을 열고 닫는다.
  */
 import type { ComponentType } from 'preact';
 
@@ -44,8 +48,8 @@ const listeners = new Set<() => void>();
 
 /** 덧판을 등록한다. 같은 id 를 다시 부르면 갈아 끼운다(개발 중 다시 불러오기) */
 export function defineOverlay(def: OverlayDef): OverlayDef {
-  if (!def.id) throw new Error('[overlay] id 가 비었다');
-  if (!Number.isFinite(def.order)) throw new Error(`[overlay] ${def.id}: order 가 수가 아니다`);
+  if (!def.id) throw new Error('[overlay] empty id');
+  if (!Number.isFinite(def.order)) throw new Error(`[overlay] ${def.id}: order is not a number`);
   defs.set(def.id, def);
   sorted = [...defs.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
   listeners.forEach((f) => f());

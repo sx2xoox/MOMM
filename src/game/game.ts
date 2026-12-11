@@ -7,7 +7,7 @@
  *  F 는 온 화면(싸움 중에 F 가 조작에 배정돼 있으면 그 조작이 먼저다). 기기 배율이 바뀌면 캔버스를 다시 맞춘다.
  *  틱이나 그림이 던지면 루프를 세우고 세션이 쪽지를 띄운다(이어하기 저장은 남는다).
  */
-import { effect } from '@preact/signals';
+import { effect, untracked } from '@preact/signals';
 import { audio } from '@/audio';
 import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
@@ -91,7 +91,7 @@ export function startGame(env: GameEnv): Game {
       const s = currentSession();
       if (!s) return;
       const w = s.run.world;
-      if (w.inCombat) {
+      if (s.arenaVisible()) {
         renderer.renderer.draw(w, alpha, dt);
         const cam = renderer.renderer.camera;
         audio.setListener(cam.x, cam.y);
@@ -172,7 +172,8 @@ export function startGame(env: GameEnv): Game {
   offs.push(
     effect(() => {
       const n = S.toast.value;
-      if (n) showToast(n.text, n.seal !== undefined ? { seal: n.seal } : {});
+      // 쪽지 목록을 읽고 고치는 일은 이 effect 가 듣지 않는다 (듣으면 제 손으로 저를 다시 깨운다)
+      if (n) untracked(() => showToast(n.text, n.seal !== undefined ? { seal: n.seal } : {}));
     }),
   );
 

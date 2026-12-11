@@ -12,6 +12,7 @@
  *                           boss · pause · guide · results · victory · crash
  *  ?coins=<n>               force 뒤 엽전을 이만큼으로 (장터 "살 수 있다/없다" 보기)
  *  ?act=<n>                 force 전에 그 경으로 건너뛴다 (지도의 경 제목 보기)
+ *  ?guide=1                 force 와 함께: 첫 판 안내도 띄운다 (기본은 force=guide 일 때만)
  *
  * ?play·?force 를 쓰면서 ?save 를 주지 않으면 굴은 기억 속에만 쓴다(진짜 저장을 건드리지 않는다).
  *
@@ -116,6 +117,9 @@ export function installDev(game: Game): void {
         node: s?.run.node?.kind ?? null,
         live: s ? s.run.world.enemies.filter((e) => !e.dead).length : 0,
         hp: s?.player ? Math.ceil(s.player.hp) : 0,
+        coins: s?.player?.coins ?? 0,
+        cards: s?.player ? s.player.cards.reduce((n, c) => n + c.stacks, 0) : 0,
+        saved: meta.savedRun() !== null,
         bossIntro: S.bossIntro.value?.bossId ?? null,
         story: S.story.value?.id ?? null,
         results: S.results.value ? (S.results.value.won ? 'won' : 'lost') : null,
@@ -196,7 +200,9 @@ const NODE_OF: Partial<Record<ForceKind, NodeKind>> = {
 export function force(kind: ForceKind): boolean {
   if (kind === 'story') ensureSampleStory();
   if (kind === 'event') ensureSampleEvent();
-  if (kind === 'guide') meta.setSettings({ seenGuide: false });
+  // 첫 판 안내는 ?force=guide 이거나 ?guide=1 일 때만 (다른 덧판을 찍을 때 가리지 않게)
+  if (kind === 'guide' || q().has('guide')) meta.setSettings({ seenGuide: false });
+  else meta.setSettings({ seenGuide: true });
 
   // 이야기와 안내는 판의 처음에 나온다: 새로 연다
   let s = currentSession();

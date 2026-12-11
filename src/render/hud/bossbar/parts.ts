@@ -64,6 +64,20 @@ export class Parts {
     this.n = 0;
   }
 
+  /** 칸이 옮겨지거나 커졌을 때: 날리던 것들도 같은 자리로 옮긴다 (x' = nx + (x - ox) * kx) */
+  remap(ox: number, oy: number, nx: number, ny: number, kx: number, ky: number): void {
+    const ks = Math.sqrt(kx * ky);
+    for (let i = 0; i < this.n; i++) {
+      this.x[i] = nx + (this.x[i]! - ox) * kx;
+      this.y[i] = ny + (this.y[i]! - oy) * ky;
+      this.vx[i]! *= kx;
+      this.vy[i]! *= ky;
+      this.size[i]! *= ks;
+      // 먹방울이 떨어질 높이
+      if (this.kind[i] === K.DROP) this.a[i] = ny + (this.a[i]! - oy) * ky;
+    }
+  }
+
   add(kind: number, x: number, y: number, vx: number, vy: number, life: number, size: number, col: number, rot = 0, vr = 0, a = 0, b = 0): number {
     if (this.n >= this.cap) return -1;
     const i = this.n++;
@@ -221,6 +235,7 @@ export class Parts {
   drawOver(g: G2, colors: readonly string[], B: Baked, reduce: boolean): void {
     if (this.n === 0) return;
     const n = this.n;
+    const s = this.s;
     // 재·조각: 납작한 마름모. 사라질 때는 작아진다
     for (let slot = 0; slot < colors.length; slot++) {
       let any = false;
@@ -359,26 +374,44 @@ export class Parts {
       g.lineWidth = 0.55 * this.s;
       g.stroke();
     }
-    // 깃털과 그림자 김: 그림 한 장씩
+    // 깃털과 그림자 김: 그림 한 장씩 (돌려 찍는다. 변환은 setTransform 으로 바로 놓아 save/restore 를 줄인다)
+    let turned = false;
     for (let i = 0; i < n; i++) {
       const k = this.kind[i];
       if (k !== K.FEATHER && k !== K.WISP) continue;
+      if (!turned) {
+        g.save();
+        turned = true;
+      }
       const t = this.life[i]! / this.max[i]!;
       if (k === K.FEATHER) {
         const img = B.feathers[this.col[i]! % B.feathers.length]!;
-        const z = this.size[i]! * 1.3;
+        // 그림은 깃 길이의 1.15 배 네모
+        const z = this.size[i]! * 1.15;
         g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
-        g.save();
         g.translate(this.x[i]!, this.y[i]!);
         g.rotate(this.rot[i]!);
         g.drawImage(img, -z / 2, -z / 2, z, z);
-        g.restore();
+        g.rotate(-this.rot[i]!);
+        g.translate(-this.x[i]!, -this.y[i]!);
       } else {
+        // 김: 날아가는 쪽으로 길게 늘어나고, 말리며, 흩어지며 옅어진다
+        const vx = this.vx[i]!;
+        const vy = this.vy[i]!;
+        const sp = Math.sqrt(vx * vx + vy * vy);
+        const ang = Math.atan2(vy, vx) + Math.sin(this.life[i]! * 5 + this.a[i]!) * 0.5 * (0.4 + t);
         const z = this.size[i]!;
-        g.globalAlpha = (t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8) * 0.85;
-        g.drawImage(B.wisp, this.x[i]! - z / 2, this.y[i]! - z / 2, z, z);
+        const len = z * (1.6 + Math.min(1.4, sp / (30 * s))) * (1 + 0.5 * t);
+        const wid = z * (0.7 + 0.5 * t);
+        g.globalAlpha = (t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85) * 0.8;
+        g.translate(this.x[i]!, this.y[i]!);
+        g.rotate(ang);
+        g.drawImage(B.wisp, -len * 0.8, -wid / 2, len, wid);
+        g.rotate(-ang);
+        g.translate(-this.x[i]!, -this.y[i]!);
       }
     }
+    if (turned) g.restore();
     g.globalAlpha = 1;
     // 불티: 제 빛깔 그대로 찍는다 (더해 그리면 밤하늘 위에서 하얗게 바랜다)
     for (let pass = 0; pass < 2; pass++) {

@@ -67,7 +67,8 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   G.sx0 = r.x + 11 * s;
   G.sx1 = G.sealX - G.sealSize * 0.5 - 7 * s;
   G.L = Math.max(40, G.sx1 - G.sx0);
-  G.sh = 14.8 * s;
+  // 획은 괘선 바로 안쪽까지 차게 (머리의 불룩한 배는 아래 괘선을 넘는다)
+  G.sh = 16 * s;
   G.sy = G.py + (G.ph - G.sh) * 0.5;
   G.nameX = r.x + 6 * s;
   // 글자 크기에는 아랫한이 있어서, 자리는 글자 크기로 잰다 (nameY·titleY 는 글줄의 가운데)
@@ -79,9 +80,10 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   // 글자 윗선이 칸 위로 2px 넘게 나가면 (작은 화면에서 글씨 아랫한 때문에) 이름 옆으로 옮긴다
   G.titleInline = G.titleY - 0.44 * G.titleSize < r.y - 2;
   if (G.titleInline) G.titleY = G.nameY + 0.12 * G.nameSize;
-  // 단계 인장은 종이 아랫자락에 반쯤 걸쳐 찍는다. 11px 아래로는 글자(一 二 三)가 읽히지 않는다
-  G.tickSize = Math.max(11, 10 * s);
-  G.tickY = Math.min(G.py + G.ph + 1.5 * s, r.y + r.h - 0.6 * G.tickSize);
+  // 단계 인장은 획의 발치와 종이 아랫자락에 걸쳐 찍는다 (두 장에 걸쳐 찍는 騎縫印처럼).
+  // 11px 아래로는 글자(一 二 三)가 읽히지 않는다
+  G.tickSize = Math.max(11, 11 * s);
+  G.tickY = Math.min(G.py + G.ph - 0.5 * s, r.y + r.h - 0.6 * G.tickSize);
   G.barkSize = Math.max(11, 12 * s);
   G.barkY = r.y + r.h + 7.5 * s;
   return true;

@@ -28,6 +28,25 @@
  *   phase 'combat' 이고 bossIntro ≠ null → bossIntro (그동안 세계는 멈춰 있다)
  *   phase 'ended'                        → results (그 위에 story 가 먼저 올 수 있다)
  *   paused                               → 멈춤 창 (어느 국면에서든)
+ *
+ * 고르기(offer)의 갈래마다 읽을 것 → 부를 것 (session 은 src/game/session.ts 의 `session`, 전부 받아들였으면 true):
+ *   levelup  options[i] · rerolls · banishes · pending(뒤에 더 남은 단계 올림 수)
+ *            → choose(i) · reroll() · banish(i) · skipOffer()
+ *   reward   options[i] · coins(이미 받은 엽전, 보이기만) · from('chest' = 상자, 'boss' = 우두머리, …) · heal? · eggs?
+ *            → choose(i) · skipOffer()
+ *   shop     items[i] = { option, price, sold } · rerollPrice · 가진 엽전은 hudTick.coins
+ *            → buy(i) · buy(i, cardId)(option.kind 'removeCard': 버릴 패는 hudTick.build.cards 에서) · reroll() · leaveOffer()
+ *   event    eventId(Events.get(eventId) → title · body · choices[label · hint · cost]) · resolved(null = 아직) · after · gains?
+ *            → eventChoose(i) · (resolved ≠ null 이면) eventDone() · (canLeaveEvent() 이면) leaveOffer()
+ *   rest     canHeal · canTrain · train?(단련하면 오르는 것, null = 올릴 것이 없다)
+ *            → restChoose('heal' | 'train') · leaveOffer()
+ *   UpgradeOption { kind, id, level }: card → Cards(id), level = 고른 뒤 장수 · skill → Skills(id) 새 재주 ·
+ *     skillUp → Skills(id), level = 오른 뒤 단계 · weaponUp → Weapons(id), 오른 뒤 단계 · awakenWeapon · awakenSkill ·
+ *     weaponSwap → Weapons(id) 로 바꾼다 · boon → id 'heal' | 'coins' | 'maxHp' (패가 바닥났을 때의 덤)
+ *
+ * 덧판을 띄워 보려면 (개발 서버): ?force=<map|combat|hunt|levelup|reward|chest|shop|rest|event|story|bossintro|boss|
+ *   pause|guide|results|victory|crash> — 그 국면까지 몰고 가서 멈춘다. ?coins=<n> 엽전, ?act=<n> 경, ?guide=1 안내도.
+ *   콘솔: window.__cheotdak.force(kind) · .ui(=session) · .state() · .pilot(ms) · .bot(care) · .coins(n). 자세한 것은 src/game/dev.ts.
  */
 import { signal } from '@preact/signals';
 import type { RunRewards } from '@/meta/types';

@@ -129,8 +129,16 @@ describe('한 경을 끝까지', () => {
     let introBlocked = false;
     let hudInFight = 0;
     let lastHud = S.hudTick.value;
+    const arena = { combat: 0, reward: 0, map: 0, other: 0 };
     for (let i = 0; i < 60 * 60 * 40 && s.run.act === 1 && S.phase.value !== 'ended'; i++) {
       seenPhases.add(S.phase.value!);
+      // 싸움터는 싸움과 그 직후의 보상 고르기 동안만 그린다
+      const ph = S.phase.value;
+      const shown = s.arenaVisible();
+      if (ph === 'combat' || ph === 'levelup') arena.combat += shown ? 0 : 1;
+      else if (ph === 'offer' && S.offer.value?.kind === 'reward') arena.reward += shown ? 0 : 1;
+      else if (ph === 'map') arena.map += shown ? 1 : 0;
+      else arena.other += shown ? 1 : 0;
       if (S.offer.value) seenOffers.add(S.offer.value.kind);
       if (S.offerKey.value !== lastKey) {
         keys++;
@@ -165,6 +173,7 @@ describe('한 경을 끝까지', () => {
     expect(introBlocked).toBe(true);
     expect(keys).toBeGreaterThan(3);
     expect(hudInFight).toBeGreaterThan(20);
+    expect(arena).toEqual({ combat: 0, reward: 0, map: 0, other: 0 });
     // 우두머리를 만났고, 만난 닭은 도감에 남았다
     expect(s.run.bossKills.length).toBe(1);
     expect(meta.hasSeen(s.run.bossKills[0]!)).toBe(true);

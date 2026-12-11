@@ -172,6 +172,16 @@ export class RunSession {
     return this.closed;
   }
 
+  /**
+   * 싸움터를 그릴 때: 싸움 중이거나, 싸움을 막 마치고 보상을 고르는 중 (닭이 흩어진 싸움터가 고르기 뒤에 멈춰 있다).
+   * 그 밖(지도·장터·쉼터·사건·이야기)에는 싸움터가 비어 있다.
+   */
+  arenaVisible(): boolean {
+    const run = this.run;
+    if (run.world.inCombat) return true;
+    return run.phase === 'offer' && run.offer?.kind === 'reward';
+  }
+
   /** 시뮬레이션을 세울 때: 싸움이 아니거나, 멈춤·우두머리 쪽지·고장 */
   held(): boolean {
     return this.closed || this.crashed || this.run.phase !== 'combat' || S.paused.peek() || S.bossIntro.peek() !== null;

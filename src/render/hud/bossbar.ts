@@ -25,8 +25,6 @@ import { C, materialOf, type Material } from './bossbar/material';
 import {
   BarModel,
   EV_BIG,
-  EV_BURN_ALL,
-  EV_CRUMBLE,
   EV_HIT,
   EV_PHASE,
   EV_SEAL_FALL,
@@ -403,8 +401,6 @@ export function createBossBar(): BossBarView {
         fall.vy = -dice.range(14, 30) * s;
         fall.rot = 0;
         fall.vr = dice.sign() * dice.range(1.2, 2.6);
-      } else if (k === EV_BURN_ALL || k === EV_CRUMBLE) {
-        // 그리는 쪽이 박자만 본다
       }
     }
     model.evN = 0;
