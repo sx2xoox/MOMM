@@ -19,7 +19,7 @@ import type { BirdFrame, BirdSpec } from '../chicken/bird';
 import { lookHash } from '../chicken/key';
 import { solveLeg } from '../chicken/parts';
 import { eggGeo } from '../chicken/odd';
-import { animFrame, frameTime, poseOf } from '../chicken/pose';
+import { animFrame, downSink, frameTime, poseOf } from '../chicken/pose';
 import type { Pose } from '../chicken/pose';
 import type { Anchors, HeadGeo, Rc } from '../chicken/rc';
 import { hitFlash } from '../chicken/rc';
@@ -189,11 +189,11 @@ export function onGround(g: G, f: BodyFrame, draw: () => void): void {
 export const downed = (f: BodyFrame): boolean => bossLookMark(f.look) === 'down';
 
 /**
- * 쓰러진 몸이 가라앉는 동안(down 의 burrow, 0.95초) 땅에 놓인 덧그림의 진하기: 1 에서 0 으로.
- * 몸은 onBody 가 땅금에서 자르며 잠기므로, 땅의 것(둥지 · 떨군 솔 · 꽂힌 칼)만 툭 사라지지 않게 함께 옅게 한다
+ * 쓰러진 몸이 가라앉는 동안(down 의 burrow, 품고 앉은 몸의 spawn 끝, 0.95초) 땅에 놓인 덧그림의 진하기: 1 에서 0 으로.
+ * 몸은 onBody 가 땅금에서 자르며 잠기므로, 땅의 것(둥지 · 떨군 솔 · 꽂힌 칼 · 새는 빛)만 툭 사라지지 않게 함께 옅게 한다
  */
 export function sinkFade(f: BodyFrame): number {
-  return f.p.anim === 'burrow' && downed(f) ? 1 - smooth(f.t / 0.95) : 1;
+  return 1 - downSink(f.look, f.p.anim, f.t);
 }
 
 /** 머리 좌표(r = 1, x 앞, y 아래) → 그림 좌표 */

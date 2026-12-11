@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { beat, daze, first, hold, mates, sinkAway, step } from './_kit';
+import { SINK_T, beat, daze, first, hold, mates, step } from './_kit';
 
 /**
  * 흰닭 — 사경의 우두머리, 계림의 흰 닭 (docs/plan/bosses.md 8장). 길 읽기다.
@@ -610,20 +610,35 @@ function* moult(ctx: BossCtx): Script {
   yield 1.4;
 }
 
-/** 쓰러질 때(2.8초): 남은 깃이 전부 내려앉는다 → 깃 무더기 위에 눕는다 → 무더기 속으로 잠긴다(0.9초) */
+/** 깃눈: 쓰러지는 동안 흰 깃이 몸 위로 내려앉는 때(초)와 간격 */
+const SNOW_UNTIL = 2.1;
+const SNOW_EVERY = 0.3;
+
+/**
+ * 쓰러질 때(2.8초): 남은 깃이 전부 내려앉는다(흰 깃눈이 2초 남짓 몸 위로 천천히 내린다) → 깃 무더기 위에 눕는다
+ * → 무더기 속으로 잠긴다(0.9초). 잠기는 동안에도 마지막 깃 몇 개가 내려앉는다
+ */
 function* settle(ctx: BossCtx): Script {
   const b = ctx.boss;
   const t0 = ctx.time;
   ctx.stop(b);
   ctx.setAnim(b, 'stun');
-  ctx.fx('snow', b.x, b.y - 80, { n: 24, s: 2 });
   ctx.fx('feathers', b.x, b.y - 40, { n: 24, s: 1.6, c: P.white });
   // 눕는 동안(stun) 덧그림이 몸 밑에 깃 무더기를 쌓는다 → 무더기 속으로 가라앉는다
-  yield 1.2;
+  const snow = (t: number): void => {
+    if (t > SNOW_UNTIL || !beat(t, SNOW_EVERY)) return;
+    const k = Math.round(t / SNOW_EVERY);
+    const dx = ((k * 37) % 5 - 2) * 34;
+    ctx.fx('leaf', b.x + dx, b.y - 70, { n: 4, s: 1.3, c: P.white });
+    ctx.fx('snow', b.x - dx * 0.6, b.y - 90, { n: 5, s: 1.4, c: P.white });
+  };
+  yield* hold(ctx, 1.2, snow);
   ctx.fx('feathers', b.x, b.y + 10, { n: 16, s: 1.2, c: P.white });
   const left = 1.9 - (ctx.time - t0);
-  if (left > 0) yield left;
-  yield* sinkAway(ctx);
+  if (left > 0) yield* hold(ctx, left, (t) => snow(1.2 + t));
+  ctx.stop(b);
+  ctx.setAnim(b, 'burrow');
+  yield* hold(ctx, SINK_T, (t) => snow(1.9 + t));
 }
 
 const P0 = [GITBORA, GIL, GITSAL, HOEORI, HUIN];

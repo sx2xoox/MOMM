@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { DOOR_INSET, seatAt } from '../enemies/munhasaeng';
-import { ahead, daze, first, hold, sinkAway } from './_kit';
+import { ahead, daze, first, hold, mates, sinkAway } from './_kit';
 
 /**
  * 오골 — 사경의 우두머리, 말수가 적은 칼 (docs/plan/bosses.md 9장). 맞수 겨루기다. 탄이 거의 없다.
@@ -301,18 +301,33 @@ function* unveil(ctx: BossCtx): Script {
   yield* hold(ctx, 2.0, () => ctx.stop(b));
 }
 
-/** 쓰러짐(3.1초): 칼을 땅에 꽂고 기댄다 → 그 옆에 눕는다 → 누운 몸이 땅에 잠긴다(0.9초). 앉아 있던 문하생은 엔진이 붙들어 고개를 숙인 채 둔다 */
+/** 문하생이 일어나 고개를 숙이는 때(쓰러짐 시작에서, 초) */
+const BOW_AT = 0.35;
+
+/**
+ * 쓰러짐(2.9초): 칼을 땅에 꽂고 기대어 고개를 떨군다(1.1초, 쓰러진 몸의 hurt · 리그가 꽂힌 칼을 그린다) → 그 옆에 눕는다(0.9초)
+ * → 누운 몸이 땅에 잠긴다(0.9초). 앉아 있던 문하생은 일어나 고개를 숙이고, 오골이 잠길 때 함께 엎드려 잠긴다
+ */
 function* fall(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
-  ctx.setAnim(b, 'stun');
+  ctx.setAnim(b, 'hurt');
   ctx.fx('sfx', b.x, b.y, { str: 'kk_gaeng' });
   ctx.fx('dust', b.x + b.facing * b.radius * 0.6, b.y + 14, { s: 1.0 });
-  yield 1.2;
+  yield* hold(ctx, 1.1, (t) => {
+    ctx.stop(b);
+    if (t >= BOW_AT && t - ctx.dt < BOW_AT) {
+      for (const m of mates(ctx.world, 'munhasaeng')) {
+        ctx.stop(m);
+        ctx.setAnim(m, 'hurt');
+      }
+    }
+  });
+  ctx.setAnim(b, 'stun');
   ctx.fx('dust', b.x, b.y + 10, { s: 2.2 });
   ctx.fx('feathers', b.x, b.y, { n: 14, c: P.henBlack });
   ctx.fx('shake', b.x, b.y, { s: 0.3 });
-  yield 1.0;
+  yield 0.9;
   yield* sinkAway(ctx);
 }
 

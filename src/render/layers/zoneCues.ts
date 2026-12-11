@@ -13,7 +13,7 @@ import { LAYER, type RenderLayer } from '../fx/api';
 import { layoutHud, type HudLayout } from '../hud/layout';
 import { P } from '../palette';
 import { longRect, zoneContains, zoneOutline } from './zoneShapes';
-import { isRelayTell } from './zones';
+import { isHandOffTell } from './zones';
 
 /** 월드의 축 맞춘 네모 */
 export interface Box {
@@ -88,7 +88,8 @@ function shapeHits(z: Zone, b: Box): boolean {
  * 필요하면 out 에 그 자리(가운데에서 가장 가까운 점, 월드)와 전조가 찬 정도를 담는다.
  */
 export function zoneCueFor(z: Zone, box: Box, out: CueSpot): boolean {
-  if (z.dead || z.team !== 1 || z.age >= z.delay) return false;
+  // 켜져 있는 앞 장에 겹쳐 이어 까는 전조는 이미 보이는 장판 곁에서 차오른다
+  if (z.dead || z.team !== 1 || z.age >= z.delay || isHandOffTell(z)) return false;
   const mx = (box.x0 + box.x1) / 2;
   const my = (box.y0 + box.y1) / 2;
   const shape = z.shape;
@@ -191,7 +192,6 @@ export function createZoneCueLayer(opts: ZoneCueOptions): RenderLayer {
     let n = 0;
     for (let i = 0; i < zs.length; i++) {
       const z = zs[i]!;
-      if (z.dead || z.team !== 1 || z.age >= z.delay || isRelayTell(z)) continue;
       if (!zoneCueFor(z, box, spot)) continue;
       cam.worldToScreen(spot.x, spot.y, pt);
       let dx = pt.x - ox;

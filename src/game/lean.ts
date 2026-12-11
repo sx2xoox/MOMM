@@ -4,6 +4,10 @@
  *  기울기   우두머리와 싸우는 동안 시선을 우두머리 쪽으로 기울여, 몸(발에서 볏까지)이 위의 체력바 · 아래의 재주 줄 밑에
  *           깔리지 않게 한다. 밤손님은 늘 화면 안쪽 넉넉한 자리에 둔다: 가장자리에서 가로 25%, HUD 가 덮는 띠에서
  *           세로 12% 를 비워 두고 그 안에서만 기운다. 기울기는 천천히 붙고 천천히 풀린다.
+ *  전조     우두머리가 전조(windup) · 울음 · 돌진 전조 · 틈(stun)에 들면 그 몸이 화면에 들어야 한다(끊을 울음, 피할 공격,
+ *           칠 틈). 그동안은 밤손님 자리를 가로 10% · 세로 3.5% 까지 좁혀 더 기울고 더 빨리 붙는다. 풀릴 때는 천천히.
+ *  위 여유  우두머리가 싸움터 위 벽에 붙어 서면 머리가 체력바 밑에 든다. 카메라가 싸움터 밖으로 내주는 위 여유
+ *           (topRoom)를 그 몸이 드는 만큼 더 늘린다(game.ts 가 Camera.setInsets 로 넘긴다). 늘 때는 빨리, 줄 때는 천천히.
  *  등장     우두머리 쪽지 동안은 우두머리와 밤손님을 한 화면에 담는다(introFrame). 쪽지가 닫히면 천천히 돌아온다.
  *  쓰러짐   마지막 한 방이 들어가면(체력 0, 몸은 아직 있다) 같은 담기로 천천히 옮겨 가 쓰러지는 연출을 보이고,
  *           몸이 걷히면 천천히 돌아온다. 쓰러지는 동안은 밤손님이 다치지 않는다.
@@ -13,6 +17,7 @@
  */
 import { clamp, damp } from '@/core/math';
 import { LEAD_MAX } from '@/render/camera';
+import { bossLookMark } from '@/sim/boss';
 import type { Enemy, WorldView } from '@/sim/types';
 
 /** 조준 쪽으로 앞서 보는 몫과 따라붙는 빠르기 (render/camera.ts 의 앞서 보기와 같은 값) */
@@ -30,6 +35,19 @@ const KEEP_X = 0.25;
 const KEEP_Y = 0.12;
 /** 옆 가장자리에서 우두머리 몸을 비켜 두는 너비 (월드 단위) */
 export const PAD_X = 60;
+/** 전조 동안 밤손님을 둘 자리 (KEEP_X · KEEP_Y 대신) */
+export const KEEP_X_TELL = 0.1;
+export const KEEP_Y_TELL = 0.035;
+/** 전조에 붙는 빠르기 · 풀리는 빠르기 (초당) · 전조 동안의 기울기 빠르기 */
+const TELL_ON = 7;
+const TELL_OFF = 1.1;
+const LEAN_RATE_TELL = 5;
+/** 위 여유가 느는 빠르기 · 주는 빠르기 (초당). 머리 위로 더 비워 두는 너비 (월드 단위) */
+const ROOM_ON = 8;
+const ROOM_OFF = 1.6;
+const ROOM_HEAD = 12;
+/** 둘이 한 화면에 들지 않을 때 쓰러지는 몸을 띠 끝에서 띄우는 몫(띠에 남는 자리 가운데) */
+const FAR_SHIFT = 0.55;
 
 export interface Box {
   x0: number;
@@ -48,6 +66,16 @@ export interface LeanView {
   viewH: number;
   /** 위(우두머리 체력바와 그 아래 글) · 아래(재주 · 연장 줄)를 HUD 가 덮는 높이 (월드 단위) */
   pads: readonly [number, number];
+}
+
+/**
+ * 살아 있는 우두머리가 몸을 보여야 하는 때인가: 전조(windup) · 울음(crow, 끊을 울음) · 돌진 전조(표시 charge) · 틈(stun).
+ * 밤손님이 그 몸을 읽고 끊거나 피하거나 쳐야 하는 때다
+ */
+export function bossTell(e: Enemy): boolean {
+  if (e.hp <= 0) return false;
+  const a = e.anim;
+  return a === 'windup' || a === 'crow' || a === 'stun' || e.crow > 0 || bossLookMark(e.def.look) === 'charge';
 }
 
 /** 이 싸움의 우두머리 (쓰러지는 중이어도 몸이 있으면). 없으면 null */
@@ -106,8 +134,11 @@ export function frameBoth(b: Box, p: Spot | null, v: LeanView): Spot {
     const hi = Math.max(b1, m1);
     const room = view - pad0 - pad1;
     if (hi - lo <= room) return (lo + hi) / 2 - (pad0 - pad1) / 2;
-    // 밤손님이 뒤(아래 · 오른쪽)에 있으면 우두머리 앞끝을 띠 앞끝에, 앞에 있으면 우두머리 뒤끝을 띠 뒤끝에
-    return m0 >= b0 ? b0 - pad0 + view / 2 : b1 + pad1 - view / 2;
+    // 다 담을 수 없으면 우두머리를 띠 가운데에서 밤손님 쪽으로 남는 자리의 FAR_SHIFT 만큼만 민다:
+    // 몸이 HUD 띠 끝에 바짝 붙지 않고, 밤손님 쪽으로 조금 열려 있다
+    const mid = (b0 + b1) / 2 - (pad0 - pad1) / 2;
+    const slack = Math.max(0, (room - (b1 - b0)) / 2) * FAR_SHIFT;
+    return (m0 + m1) / 2 >= (b0 + b1) / 2 ? mid + slack : mid - slack;
   };
   return { x: fit(b.x0, b.x1, px0, px1, v.viewW, PAD_X, PAD_X), y: fit(b.y0, b.y1, py0, py1, v.viewH, padTop, padBottom) };
 }
@@ -124,6 +155,11 @@ export interface LeanInput {
   intro: boolean;
   /** 움직임을 줄인다 (흔들림 0 · 기기 설정) */
   calm: boolean;
+  /**
+   * 위 여유를 더 받지 않을 때 카메라가 볼 수 있는 가장 위(월드 y, 보이는 띠의 위끝). 주면 topRoom 을 셈한다.
+   * game.ts: -(싸움터 높이 / 2) - max(ARENA_MARGIN, HUD 위 inset + HUD_CLEAR)
+   */
+  viewTop?: number;
 }
 
 /**
@@ -138,6 +174,8 @@ export class LeanDirector {
   private spot: Spot | null = null;
   private mix = 0;
   private active = false;
+  private tell = 0;
+  private room = 0;
 
   /** 판이 바뀌었을 때 (새 싸움터) */
   reset(): void {
@@ -148,6 +186,18 @@ export class LeanDirector {
     this.spot = null;
     this.mix = 0;
     this.active = false;
+    this.tell = 0;
+    this.room = 0;
+  }
+
+  /** 카메라가 싸움터 위로 더 내줄 너비 (월드 단위, 0 이상). LeanInput.viewTop 을 줄 때만 0 이 아니다 */
+  get topRoom(): number {
+    return this.room;
+  }
+
+  /** 지금 전조 쪽으로 좁힌 정도 (0..1). 시험용 */
+  get tellMix(): number {
+    return this.tell;
   }
 
   /** 지금 쓰러짐 · 등장 쪽으로 옮겨 간 정도 (0..1, 부드럽게 한 값). 시험용 */
@@ -164,6 +214,9 @@ export class LeanDirector {
     const lp = w.players.length > 0 ? w.localPlayer() : null;
     if (boss === null && this.mix <= 0) {
       this.active = false;
+      this.tell = 0;
+      this.room = inp.viewTop === undefined ? 0 : damp(this.room, 0, ROOM_OFF * slow, dt);
+      if (this.room < 0.5) this.room = 0;
       return null;
     }
     let p: Spot | null = null;
@@ -192,15 +245,28 @@ export class LeanDirector {
     let ty = 0;
     const box = boss !== null ? bodyBox(boss, boss.px + (boss.x - boss.px) * alpha, boss.py + (boss.y - boss.py) * alpha) : null;
     const [padTop, padBottom] = v.pads;
-    const keepX = v.viewW * KEEP_X;
-    const keepT = padTop + v.viewH * KEEP_Y;
-    const keepB = padBottom + v.viewH * KEEP_Y;
+    // 전조 · 울음 · 틈 동안은 밤손님 자리를 좁혀 더 기운다. 붙을 때는 빨리, 풀릴 때는 천천히(자리가 넓어지며 부드럽게 돌아온다)
+    const tellOn = boss !== null && !inp.intro && bossTell(boss);
+    this.tell = damp(this.tell, tellOn ? 1 : 0, (tellOn ? TELL_ON : TELL_OFF) * slow, dt);
+    const tk = this.tell;
+    const keepX = v.viewW * (KEEP_X + (KEEP_X_TELL - KEEP_X) * tk);
+    const keepY = v.viewH * (KEEP_Y + (KEEP_Y_TELL - KEEP_Y) * tk);
+    const keepT = padTop + keepY;
+    const keepB = padBottom + keepY;
     if (box !== null && p !== null && aimOn && boss!.hp > 0 && !inp.intro) {
       tx = leanAxis(nx, box.x0, box.x1, p.x - 30, p.x + 30, v.viewW, PAD_X, PAD_X, keepX, keepX, false) - nx;
       ty = leanAxis(ny, box.y0, box.y1, p.y - 50, p.y + 20, v.viewH, padTop, padBottom, keepT, keepB, true) - ny;
     }
-    this.leanX = damp(this.leanX, tx, LEAN_RATE * slow, dt);
-    this.leanY = damp(this.leanY, ty, LEAN_RATE * slow, dt);
+    const rate = (LEAN_RATE + (LEAN_RATE_TELL - LEAN_RATE) * tk) * slow;
+    this.leanX = damp(this.leanX, tx, rate, dt);
+    this.leanY = damp(this.leanY, ty, rate, dt);
+
+    // 위 여유: 우두머리 몸(머리 위 ROOM_HEAD 까지)이 위 HUD 띠 밑으로 들어가지 않게 카메라가 더 올라갈 수 있는 너비
+    if (inp.viewTop !== undefined) {
+      const need = box !== null ? Math.max(0, inp.viewTop - (box.y0 - ROOM_HEAD - padTop)) : 0;
+      this.room = need > this.room ? damp(this.room, need, ROOM_ON, dt) : damp(this.room, need, ROOM_OFF * slow, dt);
+      if (this.room < 0.5 && need === 0) this.room = 0;
+    }
     let cx = nx + this.leanX;
     let cy = ny + this.leanY;
     if (p !== null && aimOn) {

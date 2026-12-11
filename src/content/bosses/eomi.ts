@@ -676,27 +676,32 @@ function* enter3(ctx: BossCtx): Script {
 const SIT_OVER_DY = 10;
 
 /**
- * 도로 앉기 (4.0초): 해알이 서고, 어미가 해알 자리까지 걸어가(2.0초 안) 해알 위에 날개를 내려 덮고 앉는다.
+ * 앉은 뒤 걷히기까지(초): 앉고(0.45) · 품은 채 있다가 1.2초부터 앉은 그대로 땅에 잠기고(0.95) · 잠긴 채 잠깐.
+ * 리그의 품고 앉은 몸(render/rigs/chicken/pose.ts SIT_SINK_AT 1.2 · SINK_TIME 0.95)과 맞춘 값
+ */
+const SIT_HOLD = 2.35;
+
+/**
+ * 도로 앉기 (3.85초 안): 해알이 서고, 어미가 해알 자리까지 걸어가(1.5초 안) 해알 위에 날개를 내려 덮고 앉는다.
  * 어미의 발이 해알 밑동보다 조금 앞(아래)에 오게 앉아 부푼 몸이 해알 앞을 가리고(그리는 차례가 해알 뒤다),
- * 떠 있던 해알은 어미 등 뒤로 천천히 잠겨 날개 밑에 든다. 그 뒤로는 날개 밑으로 새는 빛만 남는다
+ * 떠 있던 해알은 어미 등 뒤로 천천히 잠겨 날개 밑에 든다. 날개 밑으로 빛이 조금 샌 뒤, 어미가 앉은 그대로 둥지에 잠긴다
+ * (툭 사라지지 않는다)
  */
 function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
-  const t0 = ctx.time;
   b.data[EM.egg] = EGG_NEST;
   b.data[KE.rotHold] = 1;
   const egg = eggOf(ctx);
   if (egg !== null) {
     const tx = egg.x;
     const ty = egg.y + SIT_OVER_DY;
-    // 2.0초 안에 해알 자리까지 간다: 멀면 그만큼 서두른다. 해알은 무거워 밀리지 않고, 우두머리는 밀어내기를 받지 않는다
-    const hurry = Math.max(1.5, Math.hypot(tx - b.x, ty - b.y) / (SPEED * 1.8));
-    yield* ctx.moveTo(tx, ty, hurry, 2.0);
+    // 1.5초 안에 해알 자리까지 간다: 멀면 그만큼 서두른다. 해알은 무거워 밀리지 않고, 우두머리는 밀어내기를 받지 않는다
+    const hurry = Math.max(1.5, Math.hypot(tx - b.x, ty - b.y) / (SPEED * 1.35));
+    yield* ctx.moveTo(tx, ty, hurry, 1.5);
   }
   ctx.stop(b);
   ctx.setAnim(b, 'spawn');
-  const sat = ctx.time;
-  yield* hold(ctx, Math.max(1.6, 4.0 - (sat - t0)), (t) => {
+  yield* hold(ctx, SIT_HOLD, (t) => {
     ctx.stop(b);
     // 날개 밑으로 빛이 든다: 0.6초부터 0.2초 간격으로 아주 작게 셋
     for (let k = 0; k < 3; k++) if (Math.abs(t - 0.6 - 0.2 * k) < ctx.dt / 2) ctx.fx('dust', b.x + (k - 1) * 40, b.y + 16, { s: 0.4, c: P.dawn });

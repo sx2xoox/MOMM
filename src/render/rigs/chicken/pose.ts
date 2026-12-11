@@ -60,16 +60,38 @@ const DOWN_STEPS: Partial<Record<Anim, { at: readonly number[]; t: readonly numb
   stun: { at: [0.12, 0.28, 0.46], t: [0.06, 0.2, 0.36, 0.62] },
   fly: { at: [0.1, 0.22, 0.34], t: [0.05, 0.16, 0.28, 0.44] },
   burrow: { at: [0.2, 0.42, 0.7], t: [0.1, 0.3, 0.56, 0.95] },
+  hurt: { at: [0.22], t: [0.12, 0.5] },
 };
+/** 품고 앉은 몸(다리 있는 몸의 down 'spawn'): 앉기 두 장 → 앉은 채 → 가라앉기 세 장 */
+const DOWN_SIT_STEPS = { at: [0.18, 1.3, 1.62, 1.95], t: [0.15, 0.6, 1.45, 1.78, 2.2] } as const;
+/** 품고 앉은 몸이 가라앉기 시작하는 때(초)와 가라앉는 데 드는 시간. 누운 몸의 가라앉기(burrow)와 같은 길이다 */
+export const SIT_SINK_AT = 1.2;
+export const SINK_TIME = 0.95;
 
 /** 쓰러진 우두머리의 몸인가(엔진이 붙인 표시). 이때만 눕는 자세 · 품는 자세 · 가라앉는 자세를 쓴다 */
 export const isDown = (look: ChickenLook): boolean => bossLookMark(look) === 'down';
 
+function downSteps(look: ChickenLook, anim: Anim): { at: readonly number[]; t: readonly number[] } | undefined {
+  if (anim === 'spawn') return legless(look.body) ? undefined : DOWN_SIT_STEPS;
+  return DOWN_STEPS[anim];
+}
+
+/**
+ * 쓰러진 몸이 땅에 잠긴 정도(0..1, 매끈하게). 누운 몸의 burrow 와 품고 앉은 몸(다리 있는 몸의 spawn)이 SIT_SINK_AT 뒤에 잠기는 것.
+ * 덧그림이 땅에 놓은 것(둥지 · 떨군 솔 · 꽂힌 칼 · 새는 빛)을 몸과 함께 옅게 할 때 쓴다
+ */
+export function downSink(look: ChickenLook, anim: Anim, t: number): number {
+  if (!isDown(look)) return 0;
+  if (anim === 'burrow') return smooth(t / SINK_TIME);
+  if (anim === 'spawn' && !legless(look.body)) return smooth((t - SIT_SINK_AT) / SINK_TIME);
+  return 0;
+}
+
 /** 지금 보여 줄 장 번호 */
 export function animFrame(look: ChickenLook, anim: Anim, t: number): number {
   const s = t > 0 ? t : 0;
-  const down = DOWN_STEPS[anim];
-  if (down !== undefined && isDown(look)) {
+  const down = isDown(look) ? downSteps(look, anim) : undefined;
+  if (down !== undefined) {
     let k = 0;
     while (k < down.at.length && s >= down.at[k]!) k++;
     return k;
@@ -100,8 +122,8 @@ export function animFrame(look: ChickenLook, anim: Anim, t: number): number {
 
 /** 그 장을 구울 때 쓰는 대표 시각 */
 export function frameTime(look: ChickenLook, anim: Anim, frame: number): number {
-  const down = DOWN_STEPS[anim];
-  if (down !== undefined && isDown(look)) return down.t[Math.max(0, Math.min(down.t.length - 1, frame))]!;
+  const down = isDown(look) ? downSteps(look, anim) : undefined;
+  if (down !== undefined) return down.t[Math.max(0, Math.min(down.t.length - 1, frame))]!;
   switch (anim) {
     case 'idle':
       return [0, 0.4, 1.5, 2.08][frame] ?? 0;
@@ -248,9 +270,11 @@ const legless = (body: ChickenBody): boolean => body === 'egg' || body === 'head
  * 쓰러진 우두머리의 자세(isDown). 기절의 X 눈과 흔들림 대신, 한 번 무너져 그대로 있는다.
  *  stun    엎드려 눕는다: 다리를 접고 땅에 배를 대고, 머리를 앞으로 떨어뜨리고, 날개가 늘어진다. 눈을 감는다
  *  fly     누운 채 날개를 한 번 폈다 접는다(첫닭)
- *  spawn   품는다: 다리를 접고 깃을 부풀려 날개를 내려 덮으며 앉는다(어미). 알 몸은 원래의 'still' 그대로
+ *  spawn   품는다: 다리를 접고 깃을 부풀려 날개를 내려 덮으며 앉는다(어미). SIT_SINK_AT 뒤에는 앉은 그대로 땅에 잠긴다.
+ *          알 몸은 원래의 'still' 그대로
+ *  hurt    기댄다 · 숙인다: 무릎을 굽히고 몸을 앞으로 숙여 고개를 떨군다(오골이 꽂은 칼에 기대기, 문하생의 절)
  *  burrow  누운 몸이 천천히 땅(재 · 깃 무더기)에 가라앉는다. 흙은 튀지 않는다
- * 그 밖의 동작(울음 · 움찔)은 살아 있을 때와 같다
+ * 그 밖의 동작(울음)은 살아 있을 때와 같다
  */
 function downPose(look: ChickenLook, anim: Anim, t: number, p: Pose): boolean {
   const odd = legless(look.body);
@@ -300,8 +324,24 @@ function downPose(look: ChickenLook, anim: Anim, t: number, p: Pose): boolean {
     }
     case 'burrow': {
       lie(1);
-      const k = smooth(t / 0.95);
+      const k = smooth(t / SINK_TIME);
       p.sink += (0.86 - p.sink) * k;
+      return true;
+    }
+    case 'hurt': {
+      // 무릎을 굽혀 앞으로 숙이고 고개를 떨군다. 다리 없는 몸은 몸통만 숙인다
+      const k = smooth(t / 0.45);
+      p.crouch = (odd ? 0.3 : 0.5) * k;
+      p.pitch = 0.34 * k;
+      p.sink = odd ? 0 : 0.05 * k;
+      p.bodyX = 0.04 * k;
+      p.headX = 0.1 * k;
+      p.headY = 0.2 * k;
+      p.headRot = 0.7 * k;
+      p.wing = -0.2 * k;
+      p.tail = -0.25 * k;
+      p.comb = 1 - 0.25 * k;
+      p.eye = k < 0.4 ? 'wince' : 'blink';
       return true;
     }
     case 'spawn': {
@@ -309,7 +349,7 @@ function downPose(look: ChickenLook, anim: Anim, t: number, p: Pose): boolean {
       const k = smooth(t / 0.45);
       p.crouch = k;
       p.tuck = k;
-      p.sink = 0.11 * k;
+      p.sink = 0.11 * k + (0.86 - 0.11) * smooth((t - SIT_SINK_AT) / SINK_TIME);
       p.pitch = 0.08 * k;
       p.puff = 0.6 * k;
       p.ruff = 0.3 * k;

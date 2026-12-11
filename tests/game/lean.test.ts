@@ -4,7 +4,7 @@
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
-import { DEATH_EASE_IN, EASE_BACK, LeanDirector, bodyBox, leanAxis } from '@/game/lean';
+import { DEATH_EASE_IN, EASE_BACK, KEEP_X_TELL, KEEP_Y_TELL, LeanDirector, bodyBox, bossTell, frameBoth, leanAxis } from '@/game/lean';
 import type { LeanView, Spot } from '@/game/lean';
 import type { SimEnemy } from '@/sim/internal';
 import { beginBossDeath, spawnBoss } from '@/sim/boss';
@@ -104,6 +104,73 @@ describe('시선 감독(LeanDirector)', () => {
     expect(frames(lean, world, 1)).toBeNull();
   });
 
+  it('전조 · 울음 · 틈 동안은 밤손님 자리를 좁혀 더 기울고, 끝나면 천천히 풀린다', () => {
+    const { world, player, boss } = bossFight();
+    const e = boss as SimEnemy;
+    place(e, 0, -900);
+    place(player, 0, 0);
+    player.aimDist = 0;
+    e.anim = 'idle';
+    e.crow = 0;
+    expect(bossTell(boss)).toBe(false);
+    const lean = new LeanDirector();
+    const calm = frames(lean, world, 240)!;
+    e.anim = 'windup';
+    expect(bossTell(boss)).toBe(true);
+    const tell = frames(lean, world, 90)!;
+    expect(lean.tellMix).toBeGreaterThan(0.99);
+    expect(tell.y).toBeLessThan(calm.y - 40);
+    // 좁힌 자리에서도 밤손님은 아래 HUD 띠에서 3.5% 안쪽에 남는다
+    const keepB = VIEW.pads[1] + VIEW.viewH * KEEP_Y_TELL;
+    expect(player.y + 20).toBeLessThanOrEqual(tell.y + VIEW.viewH / 2 - keepB + 1e-6);
+    // 전조가 끝나면 천천히 풀린다(한 프레임에 크게 튀지 않는다)
+    e.anim = 'idle';
+    let prev = tell.y;
+    for (let i = 0; i < 180; i++) {
+      const s = frames(lean, world, 1)!;
+      expect(Math.abs(s.y - prev)).toBeLessThan(8);
+      prev = s.y;
+    }
+    expect(lean.tellMix).toBeLessThan(0.1);
+  });
+
+  it('우두머리가 위 벽에 붙어 서면 위 여유(topRoom)를 내주고, 내려오면 천천히 거둔다', () => {
+    const { world, player, boss } = bossFight();
+    const e = boss as SimEnemy;
+    const top = -world.arena.h / 2;
+    // 위 여유 없이 볼 수 있는 가장 위: 싸움터 위끝에서 84 더
+    const viewTop = top - 84;
+    place(e, 0, top + e.radius);
+    place(player, 0, top + 360);
+    player.aimDist = 0;
+    e.anim = 'idle';
+    const lean = new LeanDirector();
+    for (let i = 0; i < 120; i++) lean.update({ world, alpha: 1, dt: FRAME, view: VIEW, intro: false, calm: false, viewTop });
+    const box = bodyBox(boss, e.x, e.y);
+    const need = viewTop - (box.y0 - 12 - VIEW.pads[0]);
+    expect(need).toBeGreaterThan(0);
+    expect(lean.topRoom).toBeCloseTo(need, 0);
+    // 내려오면 천천히 0 으로
+    place(e, 0, top + 700);
+    lean.update({ world, alpha: 1, dt: FRAME, view: VIEW, intro: false, calm: false, viewTop });
+    expect(lean.topRoom).toBeGreaterThan(need * 0.9);
+    for (let i = 0; i < 300; i++) lean.update({ world, alpha: 1, dt: FRAME, view: VIEW, intro: false, calm: false, viewTop });
+    expect(lean.topRoom).toBe(0);
+    // viewTop 을 주지 않으면 셈하지 않는다
+    const plain = new LeanDirector();
+    place(e, 0, top + e.radius);
+    frames(plain, world, 60);
+    expect(plain.topRoom).toBe(0);
+  });
+
+  it('쓰러질 때 둘이 한 화면에 들지 않으면 우두머리를 HUD 띠 끝에 붙이지 않고 띠 안쪽으로 띄운다', () => {
+    const box = { x0: -80, y0: 800, x1: 80, y1: 1000 };
+    const s = frameBoth(box, { x: 0, y: 0 }, VIEW);
+    // 밤손님이 위에 있다: 몸 아래끝이 아래 HUD 띠 끝보다 위에, 몸 위끝은 위 HUD 띠 밑으로 들지 않는다
+    expect(box.y1).toBeLessThan(s.y + VIEW.viewH / 2 - VIEW.pads[1] - 40);
+    expect(box.y0).toBeGreaterThan(s.y - VIEW.viewH / 2 + VIEW.pads[0]);
+  });
+
   it('움직임 줄이기에서는 쓰러짐 쪽으로 더 천천히 옮겨 간다', () => {
     const { world, boss } = bossFight();
     const fast = new LeanDirector();
@@ -143,12 +210,12 @@ describe('함께하기: 기기마다 제 밤손님을 두고 따로 셈한다', 
       s = lean.update({ world: gw, alpha: 1, dt: FRAME, view: VIEW, intro: false, calm: false });
     }
     expect(s).not.toBeNull();
-    // 손님의 밤손님이 넉넉한 자리 안에 있다
-    const keepT = VIEW.pads[0] + VIEW.viewH * 0.12;
-    const keepB = VIEW.pads[1] + VIEW.viewH * 0.12;
+    // 손님의 밤손님이 넉넉한 자리 안에 있다(우두머리가 전조 중이면 좁힌 자리 안)
+    const keepT = VIEW.pads[0] + VIEW.viewH * KEEP_Y_TELL;
+    const keepB = VIEW.pads[1] + VIEW.viewH * KEEP_Y_TELL;
     expect(gp.y - 50).toBeGreaterThanOrEqual(s!.y - VIEW.viewH / 2 + keepT - 1e-6);
     expect(gp.y + 20).toBeLessThanOrEqual(s!.y + VIEW.viewH / 2 - keepB + 1e-6);
-    expect(Math.abs(gp.x - s!.x)).toBeLessThanOrEqual(VIEW.viewW / 2 - VIEW.viewW * 0.25 + 30 + 1e-6);
+    expect(Math.abs(gp.x - s!.x)).toBeLessThanOrEqual(VIEW.viewW / 2 - VIEW.viewW * KEEP_X_TELL + 30 + 1e-6);
     // 방장에서 쓰러뜨린다 → 손님의 복제본도 체력 0 → 손님의 시선이 옮겨 간다
     for (let i = 0; i < 60 * 30 && hb.hp > 0; i++) {
       hw.bySlot[0]!.iframes = 9;

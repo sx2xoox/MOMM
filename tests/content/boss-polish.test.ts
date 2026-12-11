@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/content';
 import { tailOf } from '@/content/bosses/gyeryong';
 import { EGG_LEGS_GAIT, eggGeo } from '@/render/rigs/chicken/odd';
-import { BIG_EGG, animFrame, poseOf, spawnStyleOf } from '@/render/rigs/chicken/pose';
-import { BOSS_FLASH, hitFlash } from '@/render/rigs/chicken/rc';
-import { beginBossDeath, bossLookMark, isBossLook } from '@/sim/boss';
+import { BIG_EGG, SIT_SINK_AT, animFrame, downSink, poseOf, spawnStyleOf } from '@/render/rigs/chicken/pose';
+import { BOSS_FLASH, COMPANION_FLASH, hitFlash, resolveColours } from '@/render/rigs/chicken/rc';
+import { beginBossDeath, bossLookMark, isBossLook, isCompanionLook } from '@/sim/boss';
 import type { SimEnemy, SimZone } from '@/sim/internal';
-import { Bosses } from '@/sim/registry';
+import { Bosses, Enemies } from '@/sim/registry';
 import { countFx, makeTestWorld, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
 import type { Anim } from '@/render/look';
 import type { BossCtx, BossDef, Enemy, Player } from '@/sim/types';
@@ -351,16 +351,105 @@ describe('맞은 번쩍임과 쓰러지는 그림', () => {
     });
   }
 
-  it('반반의 짝은 반반이 가라앉기 시작할 때 부스러져 걷힌다(넋 놓은 채 남았다가 툭 사라지지 않는다)', () => {
+  it('반반의 짝은 반반과 같은 틱에 나란히 땅에 잠기고, 걷힐 때 처치 연출이 없다(툭 사라지지 않는다)', () => {
     const { world, boss } = bossWorld('banban', 2);
-    const mates = (): number => alive(world, 'twiginjjok').length + alive(world, 'beoseunjjok').length;
-    expect(mates()).toBeGreaterThan(0);
+    const mates = (): Enemy[] => [...alive(world, 'twiginjjok'), ...alive(world, 'beoseunjjok')];
+    expect(mates().length).toBeGreaterThan(0);
     die(world, boss);
     runTicks(world, sec(6), {}, () => boss.anim === 'burrow');
     expect(boss.anim).toBe('burrow');
     runTicks(world, 1);
-    expect(mates()).toBe(0);
-    expect(boss.dead).toBe(false);
+    const m = mates();
+    expect(m.length).toBeGreaterThan(0);
+    for (const e of m) {
+      expect(e.anim).toBe('burrow');
+      expect(bossLookMark(e.def.look)).toBe('down');
+    }
+    const kills = countFx(world, 'kill');
+    runTicks(world, sec(3), {}, () => boss.dead);
+    expect(boss.dead).toBe(true);
+    expect(mates().length).toBe(0);
+    expect(countFx(world, 'kill')).toBe(kills);
+  });
+
+  it('어미는 해알 위에 품고 앉은 그대로 땅에 잠긴다(눕지 않고, 툭 사라지지 않는다)', () => {
+    const { world, boss } = bossWorld('eomi', 5);
+    die(world, boss);
+    let sat = -1;
+    let t = 0;
+    let down = boss.def.look;
+    runTicks(world, sec(6), {}, () => {
+      t += DT;
+      if (!boss.dead && boss.anim === 'spawn' && sat < 0) {
+        sat = t;
+        down = boss.def.look;
+      }
+      return boss.dead;
+    });
+    expect(boss.dead).toBe(true);
+    expect(sat).toBeGreaterThan(0);
+    expect(t).toBeLessThan(4.0);
+    // 품고 앉은 자세는 SIT_SINK_AT 까지 그대로, 그 뒤 앉은 채(눕지 않고) 잠긴다
+    expect(bossLookMark(down)).toBe('down');
+    const sit = poseOf(down, 'spawn', 0.8);
+    const sunk = poseOf(down, 'spawn', SIT_SINK_AT + 1.0);
+    expect(sunk.sink).toBeGreaterThan(0.8);
+    expect(sit.sink).toBeLessThan(0.15);
+    expect(sunk.pitch).toBeCloseTo(sit.pitch, 6);
+    expect(sunk.puff).toBeCloseTo(sit.puff, 6);
+    let frame = -1;
+    for (let u = 0; u <= 2.5; u += 0.05) {
+      const f = animFrame(down, 'spawn', u);
+      expect(f, `t=${u}`).toBeGreaterThanOrEqual(frame);
+      expect(f).toBeLessThan(5);
+      frame = f;
+    }
+    expect(downSink(down, 'spawn', 0.8)).toBe(0);
+    expect(downSink(down, 'spawn', SIT_SINK_AT + 1.0)).toBe(1);
+  });
+
+  it('오골은 쓰러질 때 먼저 꽂은 칼에 기대어 숙이고(hurt), 앉아 있던 문하생이 일어나 고개를 숙인다', () => {
+    const { world, boss } = bossWorld('ogol', 4);
+    // 문하생은 단계 2 에 든다: 셋을 앉혀 둔다
+    for (let k = 0; k < 3; k++) spawnTestEnemy(world, 'munhasaeng', -200 + k * 120, 300);
+    runTicks(world, 2);
+    expect(alive(world, 'munhasaeng').length).toBe(3);
+    die(world, boss);
+    runTicks(world, sec(0.2));
+    expect(boss.anim).toBe('hurt');
+    const lean = poseOf(boss.def.look, 'hurt', 0.6);
+    expect(lean.pitch).toBeGreaterThan(0.2);
+    expect(lean.headRot).toBeGreaterThan(0.4);
+    runTicks(world, sec(0.4));
+    for (const m of alive(world, 'munhasaeng')) {
+      expect(m.anim).toBe('hurt');
+      expect(bossLookMark(m.def.look)).toBe('down');
+    }
+    runTicks(world, sec(0.8));
+    expect(boss.anim).toBe('stun');
+  });
+
+  it('쓰러지기 시작하면 싸우던 중의 한마디가 걷힌다', () => {
+    const { world, boss } = bossWorld('saebyeokjabi', 1);
+    (boss as SimEnemy).boss!.bark = { ko: '울타리가 왜 거기 있나.' };
+    (boss as SimEnemy).boss!.barkT = 3;
+    die(world, boss);
+    expect(boss.boss!.bark).toBeNull();
+  });
+
+  it('곁닭(짝 · 마디 · 곁알 · 뚜껑잡이)은 맞아도 흰 오림이 되지 않는다: 옅게 번쩍이고 먹선은 그대로', () => {
+    for (const id of ['twiginjjok', 'beoseunjjok', 'ttari', 'gyeotal', 'ttukkeongjabi', 'munhasaeng']) {
+      const look = Enemies.get(id).look;
+      expect(isCompanionLook(look), id).toBe(true);
+      expect(hitFlash(look, 'idle', 1), id).toBeCloseTo(COMPANION_FLASH, 9);
+      expect(hitFlash(look, 'windup', 1), id).toBe(0);
+      expect(resolveColours(look, hitFlash(look, 'idle', 1)).outline, id).toBe(resolveColours(look, 0).outline);
+    }
+    // 보통 닭은 그대로 흰 실루엣(먹선까지 희다)
+    const plain = Enemies.get('ogolgye').look;
+    expect(isCompanionLook(plain)).toBe(false);
+    expect(hitFlash(plain, 'idle', 1)).toBe(1);
+    expect(resolveColours(plain, 1).outline).not.toBe(resolveColours(plain, 0).outline);
   });
 });
 

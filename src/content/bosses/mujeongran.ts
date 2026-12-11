@@ -427,9 +427,16 @@ function* ssodajigi(ctx: BossCtx): Script {
   ctx.setAnim(b, 'windup');
   ctx.fx('shake', b.x, b.y, { s: 0.3 });
   ctx.fx('dust', b.x, b.y + 20, { s: 2, c: P.paperShade });
+  // 떠는 동안 바닥에 첫 줄기 셋을 긋는다(피해 없는 전조, 떠는 1.0초 동안 찬다): 나선이 거기서 나가 돈다. 열린 칸의 줄기만
+  const base = ctx.rng.angle();
+  const open0 = new Set(openSlots(ctx));
+  for (let k = 0; k < 3; k++) {
+    const a = base + (k * Math.PI * 2) / 3;
+    if (!open0.has(slotAt(ctx, a))) continue;
+    ctx.zone(b, { x: b.x + Math.cos(a) * RIM, y: b.y + Math.sin(a) * RIM, angle: a, shape: { kind: 'line', len: 420, width: 30 }, visual: 'telegraph', delay: 1.0, duration: 0, damage: 0 });
+  }
   yield* wait(ctx, 1.0);
   ctx.setAnim(b, 'attack');
-  const base = ctx.rng.angle();
   // 0.12초마다 한 번, 열여덟 번(2.2초). 틱으로 쪼개 기다리면 자투리가 쌓이므로 한 번의 hold 안에서 때를 센다
   let s = 0;
   yield* hold(ctx, SPIRAL.shots * SPIRAL.every, (t) => {

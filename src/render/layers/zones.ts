@@ -235,9 +235,11 @@ const relay = new Set<number>();
 const partial = new Map<number, Zone>();
 const held = new Set<number>();
 const quiet = new Set<number>();
-/** 지난 프레임까지 이어 받는 전조였던 장 (켜지는 순간을 알아보려고 남긴다) */
-let handed = new Set<number>();
-let handedNext = new Set<number>();
+/** 이어 받는 전조였던 장 (켜지는 순간을 알아보려고 장이 있는 동안 남긴다) */
+const handed = new Set<number>();
+/** 전조마다 지난 프레임의 앞 장과 다 들었는가: 앞 장이 한두 틱 먼저 꺼져도 켜질 때까지 같은 판단을 이어 간다 */
+const lastPred = new Map<number, { o: Zone; all: boolean }>();
+const present = new Set<number>();
 const samp: number[] = [];
 
 /** a 의 꼴(안쪽으로 2 만큼 들인 테두리 점과 가운데)이 b 의 꼴 안에 몇 개 드는가. [든 수, 모든 수] */
@@ -273,16 +275,14 @@ function markRelays(zones: readonly Zone[]): void {
   partial.clear();
   held.clear();
   quiet.clear();
-  handedNext.clear();
+  present.clear();
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]!;
     if (z.dead || z.duration <= 0) continue;
+    present.add(z.id);
     if (z.age >= z.delay) {
       // 이어 받는 전조였던 장이 막 켜졌다
-      if (handed.has(z.id) && z.age - z.delay < 0.3) {
-        quiet.add(z.id);
-        handedNext.add(z.id);
-      }
+      if (handed.has(z.id) && z.age - z.delay < 0.3) quiet.add(z.id);
       continue;
     }
     const left = z.delay - z.age;
@@ -304,21 +304,31 @@ function markRelays(zones: readonly Zone[]): void {
       all = hit === n;
       if (all) break;
     }
-    if (best === null) continue;
+    if (best === null) {
+      // 앞 장이 새 장보다 한두 틱 먼저 꺼졌다(이어 까는 박자가 다시 맞춰질 때): 남은 동안은 앞의 판단대로
+      const was = lastPred.get(z.id);
+      if (was === undefined || left > 0.1) continue;
+      best = was.o;
+      all = was.all;
+    } else lastPred.set(z.id, { o: best, all });
     if (all) relay.add(z.id);
     else partial.set(z.id, best);
-    handedNext.add(z.id);
+    handed.add(z.id);
     const [back, m] = coverage(best, z);
     if (back === m) held.add(best.id);
   }
-  const t = handed;
-  handed = handedNext;
-  handedNext = t;
+  for (const id of handed) if (!present.has(id)) handed.delete(id);
+  for (const id of lastPred.keys()) if (!present.has(id)) lastPred.delete(id);
 }
 
 /** 이어 까는 장판의 전조인가: 켜져 있는 앞 장 안에 다 들어 그리지 않는 것 (이번 프레임의 drawZones 가 고른 것) */
 export function isRelayTell(z: Zone): boolean {
   return relay.has(z.id);
+}
+
+/** 켜져 있는 같은 기운의 앞 장에 겹쳐 이어 까는 전조인가 (다 들든 일부만 들든). 가장자리 표시는 이런 전조에 뜨지 않는다 */
+export function isHandOffTell(z: Zone): boolean {
+  return relay.has(z.id) || partial.has(z.id);
 }
 
 // ── 빛 ──────────────────────────────────────────────────────────────────────
@@ -362,6 +372,15 @@ export function zoneGlow(z: Zone): ZoneGlow | null {
   else if (hostile) out.strength = Math.max(0.34, 0.7 * k) * lifeFade(z) * (1 - 0.6 * flood);
   else out.strength = 0.3 * k * lifeFade(z);
   return out.strength > 0.01 ? out : null;
+}
+
+/**
+ * 거짓 새벽(dawn) 장판이 바닥 위에 더하는 누런 빛의 몫 0..1 (씻김 층이 곱한다). 끝에 옅어지되 다음 장이 이어 받으면 그대로,
+ * 화면을 넓게 덮으면(첫닭의 동쪽 볕) 덜 더한다
+ */
+export function dawnWash(z: Zone): number {
+  if (z.duration <= 0) return Math.max(0.3, z.pulse);
+  return lifeFade(z) * (1 - 0.6 * floodOf(z));
 }
 
 /** 사라지기 직전에 옅어진다 (다음 장이 다 덮고 이어 받는 장은 옅어지지 않는다) */
@@ -488,8 +507,10 @@ function drawTelegraph(g: G, z: Zone, time: number): void {
   const shape = z.shape;
   const hostile = z.team === 1;
   const band = hostile && bandFrame(z, bf);
-  // 긴 띠의 전조: 더운 색으로, 덜 짙게 (몇 장이 한꺼번에 차올라도 화면이 하얘지지 않게). 차오르는 때는 같다
-  const tn = band ? { a: bandEdge(z), b: P.dawnHot } : tone(z);
+  // 긴 띠의 전조: 감색으로, 덜 짙게 (몇 장이 한꺼번에 차올라 엇갈려도 겹친 자리가 누렇게 바래지 않게). 차오르는 때는 같다
+  const tn = band ? { a: bandEdge(z), b: bandEdge(z) } : tone(z);
+  // 화면을 넓게 덮는 전조는 면을 덜 칠한다(테두리와 앞 가장자리는 그대로)
+  const fl = band ? 0 : 1 - 0.4 * floodOf(z);
   const p = clamp01(z.age / Math.max(0.001, z.delay));
   const ring = shape.kind === 'ring';
 
@@ -510,7 +531,7 @@ function drawTelegraph(g: G, z: Zone, time: number): void {
   }
 
   // 닿을 자리 전체: 옅게
-  g.globalAlpha = band ? 0.06 : 0.1;
+  g.globalAlpha = band ? 0.05 : 0.1 * fl;
   g.fillStyle = tn.a;
   g.beginPath();
   traceZone(g, shape);
@@ -518,14 +539,14 @@ function drawTelegraph(g: G, z: Zone, time: number): void {
 
   // 차오르는 면: 때가 가까울수록 짙고 밝다
   const hot = p > 0.82;
-  g.globalAlpha = band ? 0.12 + 0.14 * p + (hot ? 0.06 : 0) : 0.2 + 0.2 * p + (hot ? 0.12 : 0);
-  g.fillStyle = hot ? (band ? P.dawn : tn.b) : tn.a;
+  g.globalAlpha = band ? 0.08 + 0.12 * p + (hot ? 0.05 : 0) : (0.2 + 0.2 * p + (hot ? 0.12 : 0)) * fl;
+  g.fillStyle = hot ? tn.b : tn.a;
   g.beginPath();
   traceZone(g, shape, p);
   fill(g, ring);
   // 차오르는 면의 앞 가장자리
   g.globalAlpha = 0.85;
-  g.strokeStyle = hot ? P.dawnHot : P.dawn;
+  g.strokeStyle = hot ? P.dawnHot : band ? tn.a : P.dawn;
   g.lineWidth = 1.7;
   g.beginPath();
   traceZone(g, shape, p);
@@ -1046,17 +1067,12 @@ function drawBand(g: G, z: Zone, time: number, reduceFlash: boolean): void {
   const wind = z.visual === 'wind';
   const { cx, rot, A, B } = bf;
 
-  // 몸: 옅게. 그늘 띠는 바닥을 어둡게 누른다
-  g.beginPath();
-  traceZone(g, shape);
-  if (dark) {
-    g.globalAlpha = 0.28 * k;
-    g.fillStyle = P.black;
-    g.fill();
+  // 몸: 바닥을 옅게 누른다 (drawZones 가 겹친 띠를 모아 이미 칠했으면 건너뛴다)
+  if (!bodyDone.has(z.id)) {
+    g.beginPath();
+    traceZone(g, shape);
+    bandBody(g, dark, k);
   }
-  g.globalAlpha = (dark ? 0.09 : 0.12) * k;
-  g.fillStyle = edge;
-  g.fill();
 
   // 미는 쪽: 바람은 띠를 따라(+x), 그 밖은 띠의 가운데에서 싸움터 가운데를 보는 쪽(짧은 축)
   let my = 0;
@@ -1184,16 +1200,19 @@ function drawBand(g: G, z: Zone, time: number, reduceFlash: boolean): void {
     g.stroke();
   }
 
-  // 켜지는 순간: 테두리가 한 번 밝게 선다(넓은 면을 덮어 번쩍이지 않는다)
-  if (z.pulse > 0.02) {
-    g.globalAlpha = z.pulse * 0.16 * (reduceFlash ? 0.45 : 1);
-    g.fillStyle = edge;
+  // 켜지는 순간: 테두리가 한 번 밝게 선다(넓은 면을 덮어 번쩍이지 않는다). 틱은 테두리만 조금
+  const fx = flashOf(z, 0);
+  if (fx.fill > 0.02 || fx.edge > 0.02) {
     g.beginPath();
     traceZone(g, shape);
-    g.fill();
-    g.globalAlpha = z.pulse * 0.9;
+    if (fx.fill > 0.02) {
+      g.globalAlpha = fx.fill * 0.16 * (reduceFlash ? 0.45 : 1);
+      g.fillStyle = edge;
+      g.fill();
+    }
+    g.globalAlpha = fx.edge * 0.9;
     g.strokeStyle = P.dawnHot;
-    g.lineWidth = 2 + z.pulse * 3;
+    g.lineWidth = 2 + fx.edge * 3;
     g.stroke();
   }
 }
@@ -1320,9 +1339,10 @@ function drawSmear(g: G, z: Zone, time: number, reduceFlash: boolean): void {
   }
   g.restore();
 
-  // 켜지는 순간: 철퍽 — 밝은 면이 한 번 덮였다 걷힌다
-  if (z.pulse > 0.02) {
-    g.globalAlpha = z.pulse * (hostile ? 0.45 : 0.22) * (reduceFlash ? 0.45 : 1);
+  // 켜지는 순간: 철퍽 — 밝은 면이 한 번 덮였다 걷힌다 (틱마다 다시 번쩍이지 않는다)
+  const fx = flashOf(z, 0);
+  if (fx.fill > 0.02) {
+    g.globalAlpha = fx.fill * (hostile ? 0.45 : 0.22) * (reduceFlash ? 0.45 : 1);
     g.fillStyle = tn.b;
     g.beginPath();
     traceZone(g, shape);
@@ -1350,13 +1370,16 @@ function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
   const kind = EDGE[z.visual] ?? 'smooth';
   const amp = (hostile ? 1 : 0.7) * (kind === 'flame' ? 9 : kind === 'spike' ? 10 : kind === 'ray' ? 11 : kind === 'zig' ? 5 : 5);
   const dark = z.visual === 'ink' || z.visual === 'shadow';
+  // 화면을 넓게 덮는 장판(첫닭의 동쪽 볕이 다 번지면 화면의 대부분)은 면과 무늬를 덜 칠한다. 테두리는 그대로 굳다
+  const flood = floodOf(z);
 
   // 몸: 평평한 면
   g.beginPath();
   const holes = traceEdge(g, shape, kind, z.id, t, amp);
   g.fillStyle = tn.a;
-  g.globalAlpha = (dark ? (hostile ? 0.56 : 0.62) : hostile ? 0.4 : 0.13) * k;
+  g.globalAlpha = (dark ? (hostile ? 0.56 : 0.62) : hostile ? 0.4 : 0.13) * k * (1 - 0.55 * flood);
   fill(g, holes);
+  const km = k * (1 - 0.45 * flood);
 
   const clip = NEEDS_CLIP[z.visual] === true && !(shape.kind === 'circle' && (z.visual === 'wind' || z.visual === 'moon'));
   if (clip) {
@@ -1365,10 +1388,10 @@ function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
     traceZone(g, shape);
     if (shape.kind === 'ring') g.clip('evenodd');
     else g.clip();
-    motif(g, z, tn, t, k);
+    motif(g, z, tn, t, km);
     g.restore();
   } else {
-    motif(g, z, tn, t, k);
+    motif(g, z, tn, t, km);
   }
 
   // 테두리
@@ -1391,17 +1414,20 @@ function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
     g.stroke();
   }
 
-  // 터지는 순간: 밝은 면이 한 번 덮였다 걷힌다
-  if (z.pulse > 0.02) {
-    g.globalAlpha = z.pulse * (hostile ? 0.55 : 0.28) * (reduceFlash ? 0.45 : 1);
-    g.fillStyle = tn.b;
+  // 터지는 순간: 밝은 면이 한 번 덮였다 걷힌다. 오래 남는 장판의 틱은 테두리만 조금 굵힌다
+  const fx = flashOf(z, flood);
+  if (fx.fill > 0.02 || fx.edge > 0.02) {
     g.beginPath();
     traceZone(g, shape);
-    fill(g, shape.kind === 'ring');
-    if (hostile || !dark) {
-      g.globalAlpha = z.pulse * 0.9;
+    if (fx.fill > 0.02) {
+      g.globalAlpha = fx.fill * (hostile ? 0.55 : 0.28) * (reduceFlash ? 0.45 : 1);
+      g.fillStyle = tn.b;
+      fill(g, shape.kind === 'ring');
+    }
+    if (fx.edge > 0.02 && (hostile || !dark)) {
+      g.globalAlpha = fx.edge * 0.9;
       g.strokeStyle = tn.b;
-      g.lineWidth = 2 + z.pulse * 4;
+      g.lineWidth = 2 + fx.edge * 4;
       g.stroke();
     }
   }
@@ -1413,9 +1439,63 @@ export function drawZone(g: G, z: Zone, time: number, reduceFlash: boolean): voi
   g.save();
   g.translate(z.x, z.y);
   if (z.angle !== 0) g.rotate(z.angle);
-  if (z.age < z.delay) drawTelegraph(g, z, time);
-  else drawActive(g, z, time, reduceFlash);
+  if (z.age < z.delay) {
+    const o = partial.get(z.id);
+    if (o !== undefined) clipOut(g, z, o);
+    drawTelegraph(g, z, time);
+  } else drawActive(g, z, time, reduceFlash);
   g.restore();
+}
+
+/** z 의 좌표계에서 앞 장 o 의 꼴을 오려 낸다: 이어 까는 전조는 앞 장 밖으로 새로 드는 자리만 보인다 */
+function clipOut(g: G, z: Zone, o: Zone): void {
+  const R = zoneReach(z.shape) + 40;
+  const c = Math.cos(z.angle);
+  const s = Math.sin(z.angle);
+  const dx = o.x - z.x;
+  const dy = o.y - z.y;
+  const lx = dx * c + dy * s;
+  const ly = -dx * s + dy * c;
+  const da = o.angle - z.angle;
+  g.beginPath();
+  g.rect(-R, -R, R * 2, R * 2);
+  // 길은 더할 때의 변환으로 굳는다: 옮겨 낸 뒤 되돌린다
+  g.translate(lx, ly);
+  if (da !== 0) g.rotate(da);
+  traceZone(g, o.shape);
+  if (da !== 0) g.rotate(-da);
+  g.translate(-lx, -ly);
+  g.clip('evenodd');
+}
+
+/** drawZones 가 이번 프레임에 몸을 모아 칠한 긴 띠 */
+const bodyDone = new Set<number>();
+
+/**
+ * 켜져 있는 긴 띠의 몸을 한 길로 모아 한 번에 칠한다: 엇갈린 띠(흰닭의 격자)가 겹친 자리도 한 장 몫으로 남는다.
+ * 끝에 옅어지는 띠는 제 몸을 따로 칠한다
+ */
+function bandBodies(g: G, zones: readonly Zone[], cam: Pick<Camera, 'sees'>): void {
+  for (let pass = 0; pass < 2; pass++) {
+    const dark = pass === 1;
+    let any = false;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i]!;
+      if (z.dead || z.team !== 1 || z.age < z.delay || !bandFrame(z, bf)) continue;
+      if ((z.visual === 'shadow' || z.visual === 'ink') !== dark || lifeFade(z) < 0.999) continue;
+      if (!cam.sees(z.x, z.y, zoneReach(z.shape) + 16)) continue;
+      if (!any) g.beginPath();
+      any = true;
+      g.save();
+      g.translate(z.x, z.y);
+      if (z.angle !== 0) g.rotate(z.angle);
+      traceZone(g, z.shape);
+      g.restore();
+      bodyDone.add(z.id);
+    }
+    if (any) bandBody(g, dark, 1);
+  }
+  g.globalAlpha = 1;
 }
 
 /**
@@ -1424,7 +1504,9 @@ export function drawZone(g: G, z: Zone, time: number, reduceFlash: boolean): voi
  */
 export function drawZones(g: G, zones: readonly Zone[], cam: Pick<Camera, 'sees'>, time: number, reduceFlash: boolean): void {
   markRelays(zones);
+  bodyDone.clear();
   for (let team = 0; team <= 1; team++) {
+    if (team === 1) bandBodies(g, zones, cam);
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i]!;
       if (z.dead || z.team !== team) continue;

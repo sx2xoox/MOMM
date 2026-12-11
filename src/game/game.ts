@@ -14,6 +14,7 @@ import { t } from '@/i18n/ko';
 import { PAD_LABEL } from '@/input';
 import type { InputManager } from '@/input/types';
 import { meta } from '@/meta';
+import { ARENA_MARGIN, HUD_CLEAR } from '@/render/camera';
 import { icons } from '@/render/icons';
 import { hudInsets, type HudLayout } from '@/render/hud/layout';
 import { createGameRenderer, type GameRenderer, type HudRun } from '@/render/index';
@@ -112,14 +113,21 @@ export function startGame(env: GameEnv): Game {
           lean.reset();
           leanWorld = w;
         }
+        const lay = renderer.hud.layout();
+        const [insTop, insBottom] = hudInsets(lay, cam0.screenH);
+        const z = cam0.zoom > 0 ? cam0.zoom : 1;
         const focus = lean.update({
           world: w,
           alpha,
           dt,
-          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(renderer.hud.layout(), cam0.screenH, cam0.zoom) },
+          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(lay, cam0.screenH, cam0.zoom) },
           intro: S.bossIntro.peek() !== null,
           calm: settings().shake <= 0 || reducedMotion(),
+          viewTop: -w.arena.h / 2 - Math.max(ARENA_MARGIN, insTop / z + HUD_CLEAR),
         });
+        // 위 벽에 붙어 선 우두머리의 머리가 체력바 밑에 들지 않게 카메라가 위로 더 나갈 수 있게 한다(HUD 의 inset 위에 얹는다).
+        // HUD 는 배치가 바뀔 때만 inset 을 다시 넣으므로, 여기서 프레임마다 같은 값(바뀌었을 때만 실제로 바뀐다)을 넣는다
+        cam0.setInsets(insTop + lean.topRoom * z, insBottom);
         renderer.renderer.setFocus(focus, 1);
         renderer.renderer.draw(w, alpha, dt);
         const cam = renderer.renderer.camera;

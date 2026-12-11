@@ -16,7 +16,7 @@ import { P } from '../../palette';
 import type { G } from '../api';
 import { kit } from '../kit';
 import type { Pose } from './pose';
-import { isBossLook } from '@/sim/boss';
+import { isBossLook, isCompanionLook } from '@/sim/boss';
 
 export interface Colours {
   body: string;
@@ -105,15 +105,21 @@ const DARK_MARK_ASH = 0.3;
 
 /** 우두머리가 맞았을 때 흰빛을 섞는 양의 끝. 쉬지 않고 맞는 몸이라 온몸을 희게 하면 자세 · 덧그림 · 단계 모습이 지워진다 */
 export const BOSS_FLASH = 0.3;
+/** 곁닭(짝 · 마디 · 곁알 · 뚜껑잡이)이 맞았을 때. 우두머리의 일부라 흰 오림이 되지 않게, 그래도 맞은 것은 보이게 */
+export const COMPANION_FLASH = 0.45;
+/** 이보다 옅은 번쩍임은 먹선을 희게 하지 않는다: 몸만 밝아지고 테두리는 그대로 */
+const OUTLINE_FLASH = 0.6;
 
 /**
- * 맞은 번쩍임(0..1)을 몸에 얼마나 섞을까. 다른 닭은 그대로(흰 실루엣). 우두머리는 옅은 흰빛만, 전조(windup)와
- * 울음(crow) 동안은 섞지 않는다: 밤손님이 그 자세를 읽어야 하는 때다(맞은 것은 숫자와 체력 띠가 알린다)
+ * 맞은 번쩍임(0..1)을 몸에 얼마나 섞을까. 보통 닭은 그대로(흰 실루엣). 우두머리는 옅은 흰빛만, 곁닭은 그보다 조금 더.
+ * 둘 다 전조(windup)와 울음(crow) 동안은 섞지 않는다: 밤손님이 그 자세를 읽어야 하는 때다(맞은 것은 숫자와 체력 띠가 알린다)
  */
 export function hitFlash(look: ChickenLook, anim: Anim, flash: number): number {
-  if (!(flash > 0) || !isBossLook(look)) return flash > 0 ? flash : 0;
+  if (!(flash > 0)) return 0;
+  const boss = isBossLook(look);
+  if (!boss && !isCompanionLook(look)) return flash;
   if (anim === 'windup' || anim === 'crow') return 0;
-  return flash * BOSS_FLASH;
+  return flash * (boss ? BOSS_FLASH : COMPANION_FLASH);
 }
 
 export function resolveColours(look: ChickenLook, flash: number): Colours {
@@ -143,7 +149,7 @@ export function resolveColours(look: ChickenLook, flash: number): Colours {
     legFar: tone(kit.darken(leg, 0.38)),
     eye: tone(pal.eye ?? P.ink),
     eyeWhite: tone(P.white),
-    outline: tone(outline),
+    outline: flash >= OUTLINE_FLASH ? tone(outline) : outline,
     mark: tone(pal.mark ?? (dark ? kit.mix(body, P.ash, DARK_MARK_ASH) : kit.darken(body, 0.5))),
     mouth: tone('#5a1712'),
     dark,

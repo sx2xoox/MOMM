@@ -26,11 +26,17 @@ const CLEAR_TIME = 1.2;
 const FLEE_TIME = 0.9;
 const PURGE_WAIT = 14;
 /**
- * 사냥 표적 · 정예 마실의 정예 체력에 더 곱하는 몫 (경마다. 끝없는 밤은 오경 값). 길목 닭의 경 배율(CHICKEN_HP)이
- * 가팔라진 만큼 정예 하나가 끝없이 버티지 않게 덜어 낸다(저울 fights: 0.5 하나로는 공정한 구성이 초경 사냥을 90–170초에
- * 걸었고, 사경 · 오경 사냥은 사람 손이 12초에 끝냈다). 앞 경은 덜고 뒤 경은 덜 던다.
+ * 섬멸 길목의 무리 수 (경마다. 끝없는 밤은 오경 값). 전에는 3 + 경(여덟에서 멈춤)이었다.
+ * 조율 2차: 사경 · 오경의 구성은 무리를 나오는 대로 쓸어 체력을 올려도 길목이 짧았다(사람 손 63 · 44초). 무리 수로 늘인다.
  */
-export const MARK_HP: readonly number[] = [0.4, 0.45, 0.6, 0.9, 1.2];
+const PURGE_WAVES: readonly number[] = [4, 5, 6, 8, 10];
+/**
+ * 사냥 표적 · 정예 마실의 정예 체력에 더 곱하는 몫 (경마다. 끝없는 밤은 오경 값). 길목 닭의 경 배율(CHICKEN_HP)이
+ * 가팔라진 만큼 정예 하나가 끝없이 버티지 않게 덜어 낸다(처음에는 0.5 하나: 공정한 구성이 사냥 하나를 90–170초에 걸었다).
+ * 조율 2차: 초경 · 이경은 더 덜고(초심 손이 이장 사냥을 다섯에 하나 이겼다), 삼경부터는 덜 던다(사람 손이 사경 · 오경 사냥을
+ * 12초에 끝냈다). 오경을 0.5 넘게 두면 끈질긴 수식어를 단 파루가 오래 돌리기 시험의 480초를 넘겼다.
+ */
+export const MARK_HP: readonly number[] = [0.4, 0.45, 0.6, 0.6, 0.5];
 
 /** 그 경 정예의 체력 몫 (MARK_HP) */
 export function markHp(act: number): number {
@@ -366,7 +372,7 @@ export function beginDirector(w: World, spec: CombatSpec): void {
   if (!w.isHost) return;
   switch (spec.objective) {
     case 'purge':
-      d.total = Math.min(8, 3 + spec.act);
+      d.total = PURGE_WAVES[Math.max(1, Math.min(PURGE_WAVES.length, Math.floor(spec.act))) - 1];
       d.nextT = 1;
       c.goal = d.total;
       break;

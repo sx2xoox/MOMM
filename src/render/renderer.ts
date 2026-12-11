@@ -19,7 +19,7 @@ import { Kind, propRigName, Scene, type RenderSettings, type RigSet, type Shared
 import { setMuzzleRigs } from './muzzle';
 import { FlipCache, idPhase, RotCache, ShadowCache } from './layers/util';
 import { createZoneCueLayer } from './layers/zoneCues';
-import { drawZones, zoneGlow } from './layers/zones';
+import { dawnWash, drawZones, zoneGlow } from './layers/zones';
 import { traceZone, zoneReach } from './layers/zoneShapes';
 import { bakeDawnEdge, LightBuffer, lightOf } from './light';
 import type { Color } from './look';
@@ -333,7 +333,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
         c.save();
         c.translate(z.x, z.y);
         if (z.angle !== 0) c.rotate(z.angle);
-        c.globalAlpha = (reduce ? 0.12 : 0.24) * (z.duration > 0 ? Math.min(1, (z.delay + z.duration - z.age) / 0.3) : Math.max(0.3, z.pulse));
+        c.globalAlpha = (reduce ? 0.12 : 0.24) * dawnWash(z);
         c.beginPath();
         traceZone(c, z.shape);
         if (z.shape.kind === 'ring') c.fill('evenodd');

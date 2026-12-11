@@ -19,7 +19,7 @@ import type { DrawKit, Part } from '../kit';
 import { fanWing } from './huindak';
 import type { FanWing } from './huindak';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { bodyFrame, flat, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { bodyFrame, flat, lerp, onBody, onGround, phaseOf, sinkFade, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 3;
 
@@ -329,7 +329,16 @@ const rig: BossOverlayRig = {
       else if (anim === 'spawn') drapeWing(g, k, f, false);
       else if (ph === 3) chaseWing(g, k, f, false);
     });
-    if (anim === 'spawn') onGround(g, f, () => drapeLight(g, k, f));
+    if (anim === 'spawn') {
+      // 품고 앉은 몸이 땅에 잠기는 동안 날개 밑으로 새는 빛도 함께 옅어진다
+      const a = sinkFade(f);
+      if (a > 0.01) {
+        onGround(g, f, () => {
+          if (a < 1) g.globalAlpha *= a;
+          drapeLight(g, k, f);
+        });
+      }
+    }
     if (ph === 0 && SITTING.has(anim)) onGround(g, f, () => nestFront(g, k, f));
   },
 };

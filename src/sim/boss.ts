@@ -7,7 +7,7 @@
  *  - 기절은 0.35초로 줄고, 밀리지 않는다.
  */
 import { P } from '@/render/palette';
-import { Bosses } from './registry';
+import { Bosses, Enemies } from './registry';
 import { DT } from './types';
 import type { BossCtx, BossDef, BossLookDelta, Enemy, EnemyDef, Script, SourceRef, WorldView } from './types';
 import type { ChickenLook } from '@/render/look';
@@ -85,6 +85,26 @@ const bossLooks = new WeakSet<ChickenLook>();
 /** 이 생김새가 우두머리의 몸인가(enemyDefOf 로 우두머리를 한 번이라도 세웠을 때) */
 export function isBossLook(look: ChickenLook): boolean {
   return bossLooks.has(look);
+}
+
+/** 곁닭(xp 0: 짝 · 마디 · 곁알 · 뚜껑잡이 · 문하생 …)의 생김새 · 그 밖의 생김새. 처음 보는 생김새일 때만 닭 목록을 훑는다 */
+const companionLooks = new WeakSet<ChickenLook>();
+const otherLooks = new WeakSet<ChickenLook>();
+
+/**
+ * 이 생김새가 곁닭의 몸인가. 리그가 맞은 번쩍임을 우두머리처럼 옅게 준다(우두머리의 일부인 큰 몸이 먹선 없는 흰 오림이 되지 않게).
+ * 휴전 동안의 'down' 표시 생김새도 밑 생김새를 따른다
+ */
+export function isCompanionLook(look: ChickenLook): boolean {
+  if (companionLooks.has(look)) return true;
+  if (otherLooks.has(look)) return false;
+  for (const d of Enemies.all()) {
+    if (isCompanion(d)) companionLooks.add(d.look);
+    else otherLooks.add(d.look);
+  }
+  if (companionLooks.has(look)) return true;
+  otherLooks.add(look);
+  return false;
 }
 
 /**
@@ -383,6 +403,7 @@ function markedDefOf(d: EnemyDef, mark: BossLookMark): EnemyDef {
     c = { ...d, look: mark === 'down' ? ({ ...d.look, _mark: mark } as ChickenLook) : { ...d.look } };
     marked.set(c.look, mark);
     if (bossLooks.has(d.look)) bossLooks.add(c.look);
+    else if (isCompanionLook(d.look)) companionLooks.add(c.look);
     m.set(mark, c);
   }
   return c;
@@ -632,6 +653,9 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
   b.invuln = true;
   e.hp = 0;
   e.airborne = false;
+  // 싸우던 중의 한마디(울타리가 왜 거기 있나 따위)는 쓰러지는 연출 위로 남지 않는다. 연출이 제 말을 하면 그때 다시 단다
+  b.bark = null;
+  b.barkT = 0;
   if (e.crowing) endCrow(e);
   w.combat.dawn = 0;
   cancelPatterns(w, e);
