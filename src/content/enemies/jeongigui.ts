@@ -23,7 +23,6 @@ function* spitRoast(e: Enemy, ctx: EnemyCtx): Script {
   const end = ctx.time + WIND_SPIN;
   let n = 0;
   while (ctx.time < end - 1e-6) {
-    ctx.stop(e);
     if (n % 3 === 0) {
       ctx.fx('spark', e.x + Math.cos(phi) * ring, e.y + Math.sin(phi) * ring, { n: 3, a: phi + (dir * Math.PI) / 2, c: P.dawn, s: 0.8 });
       phi += dir * 0.55;
@@ -33,11 +32,7 @@ function* spitRoast(e: Enemy, ctx: EnemyCtx): Script {
   }
   ctx.setAnim(e, 'attack');
   ctx.pattern(e, { shape: 'spiral', proj: 'eb.ember', count: 3, repeat: 18, interval: 0.14, rotate: 0.24 * dir, speed: 165, damage: 7, range: 460 });
-  const done = ctx.time + 2.6;
-  while (ctx.time < done - 1e-6) {
-    ctx.stop(e);
-    yield 0;
-  }
+  yield 2.6;
 }
 
 /** 전기구이. 이경의 사냥감. 돌면서 불씨를 뿌린다. 도는 쪽으로 같이 돌면 된다. 머리가 없어 기절하지 않는다. */

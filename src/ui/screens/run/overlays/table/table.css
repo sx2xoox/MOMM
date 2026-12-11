@@ -576,3 +576,23 @@
 .tb-pick--row.is-off .tb-pick__text {
   opacity: 0.55;
 }
+
+/* 엎어 둔 패(변덕 blindCards): 뒷면에 기운 색 바탕과 급 테두리만 보인다. 피 가는 테 · 띠 붉은 테 · 열끗 굵은 먹 테 · 광 치자 테 */
+.hwatu.tb-blind .hwatu__back {
+  background-color: color-mix(in srgb, var(--suit) 62%, var(--c-black));
+}
+.hwatu.tb-blind .hwatu__back::after {
+  border-color: var(--c-paper-lit);
+}
+.hwatu--tti.tb-blind .hwatu__back::after {
+  border-color: var(--u-seal);
+  border-width: max(2px, calc(var(--w) * 0.03));
+}
+.hwatu--kkut.tb-blind .hwatu__back::after {
+  border-color: var(--c-black);
+  border-width: max(3px, calc(var(--w) * 0.045));
+}
+.hwatu--gwang.tb-blind .hwatu__back::after {
+  border-color: var(--c-gardenia-lit);
+  border-width: max(3px, calc(var(--w) * 0.045));
+}

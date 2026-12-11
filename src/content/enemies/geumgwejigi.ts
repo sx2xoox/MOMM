@@ -28,11 +28,7 @@ function* openChest(e: Enemy, ctx: EnemyCtx): Script {
       damage: 16,
     });
   }
-  const end = ctx.time + 2.4;
-  while (ctx.time < end - 1e-6) {
-    ctx.stop(e);
-    yield 0;
-  }
+  yield 2.4;
 }
 
 /** 금궤지기. 사경의 사냥감. 궤를 열면 빛살이 부채처럼 훑는다. 훑는 쪽을 거슬러 넘는다. 등에 진 북을 금궤로 그린다. */

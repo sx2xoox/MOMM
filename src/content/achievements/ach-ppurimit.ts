@@ -6,6 +6,7 @@ import { defineAchievement } from '@/sim/registry';
  */
 export default defineAchievement({
   id: 'ach.ppurimit',
+  order: 26,
   name: { ko: '뿌리 밑' },
   desc: { ko: '첫닭을 세 번 넘는다.' },
   hidden: true,

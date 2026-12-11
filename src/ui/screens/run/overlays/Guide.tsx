@@ -16,12 +16,15 @@ function GuideOverlay() {
   const g = guide.value!;
   return (
     <section class={`rguide rguide--${g.id === 'pick' ? 'low' : 'high'} ${calm() ? 'is-calm' : ''}`} data-pass="" aria-live="polite" aria-label={t('night.guide.label')}>
-      <Paper key={g.id} class="rguide__strip" tone="lit" lift={2} seed={g.index * 5 + 2} rough={1.2} step={26}>
+      <Paper key={g.id} class="rguide__strip" tone="lit" lift={2} seed={g.id.length * 5 + g.index + 2} rough={1.2} step={26}>
         <div class="rguide__row" data-hit="">
-          <span class="rguide__count num" aria-label={`${g.index} / ${g.total}`}>
-            {g.index}
-            <small>/{g.total}</small>
-          </span>
+          {/* 손에 익힐 셋만 번호가 있다. 그 일이 벌어질 때 뜨는 안내는 번호 없이 */}
+          {g.total > 0 && (
+            <span class="rguide__count num" aria-label={`${g.index} / ${g.total}`}>
+              {g.index}
+              <small>/{g.total}</small>
+            </span>
+          )}
           <p class="rguide__text">{g.text}</p>
           <span class="rguide__acts">
             <Button onPress={() => session.dismissGuide()}>{t('core.guide.ok')}</Button>

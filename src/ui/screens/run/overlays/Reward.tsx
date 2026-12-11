@@ -9,7 +9,7 @@ import { t } from '@/i18n/ko';
 import { Button, IconCanvas } from '@/ui/components';
 import { uiSound } from '@/ui/sound';
 import { ORDER, defineOverlay } from '../overlay';
-import { rewardLine, viewOption } from './table/options';
+import { blindView, rewardLine, viewOption } from './table/options';
 import { Board, Coins, MoreHint, Pick, Sheet, Waiting, useCalm, useDigits, useNarrow, useReady } from './table/parts';
 
 type RewardOffer = Extract<Offer, { kind: 'reward' }>;
@@ -24,7 +24,8 @@ function Reward() {
 function Table({ o }: { o: RewardOffer }) {
   const narrow = useNarrow();
   const calm = useCalm();
-  const views = o.options.map(viewOption);
+  // 엎어 둔 패(blindCards): 패는 뒷면만 보인다
+  const views = o.options.map((opt) => (o.blind ? blindView(viewOption(opt)) : viewOption(opt)));
   const ready = useReady(views.map((v) => v.key).join('|'));
 
   const pick = (i: number): void => {
@@ -40,7 +41,7 @@ function Table({ o }: { o: RewardOffer }) {
   const spoils = o.coins > 0 || heal > 0 || eggs > 0;
   return (
     <Board tone="dim" label={t('table.reward.title')}>
-      <Sheet title={t('table.reward.title')} sub={rewardLine(o.from)} seed={o.from === 'chest' ? 17 : 13}>
+      <Sheet title={t('table.reward.title')} sub={o.opening ? t('table.reward.opening') : rewardLine(o.from)} seed={o.from === 'chest' ? 17 : 13}>
         <p class="tb-status">
           {spoils && (
             <>

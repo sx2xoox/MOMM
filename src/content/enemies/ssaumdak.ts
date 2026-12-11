@@ -22,7 +22,8 @@ export default defineEnemy({
   look: {
     body: 'tall',
     size: 40,
-    palette: { body: P.henBlack, wing: P.henRust },
+    // outline: 가는 tall 몸에 기본 외곽선(ash)을 두르면 실제 크기에서 잿빛 유령처럼 읽힌다. 어두운 재색으로 검은 몸을 살린다
+    palette: { body: P.henBlack, wing: P.henRust, outline: P.ashDark },
     comb: 'spike',
     tail: 'sickle',
     eye: 'angry',

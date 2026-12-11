@@ -162,9 +162,15 @@ describe('학동 hakdong', () => {
     hold(world, player, 2);
     const before = kids.map((k) => dist(k, player));
     playerCtx(player).hit(lead, { damage: 1e7, raw: true });
-    // 굳음 0.8초 · 물려받을 닭을 찾는 1.6초(학동은 물려받지 않는다) 뒤로는 곧장 몰려든다
-    hold(world, player, 4.5);
-    kids.forEach((k, i) => expect(dist(k, player)).toBeLessThan(before[i]! - 250));
+    // 굳음 0.8초(밖으로 튕긴다) · 물려받을 닭을 찾는 1.6초(학동은 물려받지 않는다) 동안은 헤매고, 그 뒤로는 곧장 몰려든다
+    hold(world, player, 2);
+    const lost = kids.map((k) => dist(k, player));
+    hold(world, player, 2.5);
+    kids.forEach((k, i) => {
+      expect(dist(k, player)).toBeLessThan(before[i]! - 180);
+      // 한 번 몰려들기 시작하면 2.5초 동안 200 넘게 다가온다(걸음 100)
+      expect(dist(k, player)).toBeLessThan(lost[i]! - 200);
+    });
   });
 });
 

@@ -15,7 +15,7 @@ export default defineCard({
   detail: [{ ko: '맞을 때 둘레 150에 불 피해 45' }, { ko: '받는 피해 +15%' }, { ko: '장마다 피해 +45, 받는 피해 +15%' }],
   suit: 'fire',
   rank: 'tti',
-  icon: { motif: 'bundle', tint: P.wisp },
+  icon: { motif: 'torch', variant: 2, tint: P.wisp },
   unlock: 'ach.heotgeoreum',
   hooks: {
     modifyHurt(ctx, damage) {

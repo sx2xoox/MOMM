@@ -10,7 +10,8 @@ import { Achievements, Bosses, Cards, Characters, Enemies, Lores, Sets, Skills, 
 import type { BossDef, CardDef, CharacterDef, Described, Element, EnemyDef, EnemyTier, LText, SetDef, SkillDef, Suit, WeaponDef } from '@/sim/types';
 import { Blot, HwatuCard, IconTile, Rich, Seal, SubjectCanvas, TextTabs, tipProps } from '../../components';
 import type { TipContent } from '../../components';
-import { LORE_BOSS, LORE_KILLS, comma, loreProgress, parseWhen } from '../../logic/codex';
+import { LORE_BOSS, LORE_KILLS, byOrder, comma, loreProgress, parseWhen } from '../../logic/codex';
+import { HIDDEN_BOSS } from '@/sim/run';
 import { meta } from '../../meta';
 import { uiSound } from '../../sound';
 import { CODEX_TABS, codexPick, codexTab } from '../../state';
@@ -511,6 +512,8 @@ function taleName(when: string): string {
     case 'act':
       return t('tale.act', { name: actName(w.act) });
     case 'boss': {
+      // 어미는 쓰러지지 않는다: 도로 앉는다
+      if (w.id === HIDDEN_BOSS) return t('tale.bossEomi');
       const b = Bosses.find(w.id);
       return b ? t('tale.boss', { name: tx(b.name) }) : t('tale.other');
     }
@@ -541,7 +544,7 @@ function Reading({ kicker, name, of }: { kicker: string; name: string; of: reado
 }
 
 function tales(): Book {
-  const told: Entry[] = Stories.all().map((s) => {
+  const told: Entry[] = byOrder(Stories.all()).map((s) => {
     const known = meta.storySeen(s.id);
     const name = taleName(s.when);
     return {
@@ -553,7 +556,7 @@ function tales(): Book {
       detail: () => <Reading kicker={t('codex.groupTales')} name={name} of={s.lines} />,
     };
   });
-  const found: Entry[] = Lores.all().map((l) => {
+  const found: Entry[] = byOrder(Lores.all()).map((l) => {
     const known = meta.loreUnlocked(l.id);
     const name = tx(l.title);
     return {

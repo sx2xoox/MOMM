@@ -44,19 +44,42 @@ const meanDist = (list: Enemy[], p: Player): number => list.reduce((s, e) => s +
 const speed = (e: Enemy): number => Math.hypot(e.vx, e.vy);
 const enemyTele = (world: World): boolean => world.zones.some((z) => !z.dead && z.team === 1 && z.visual === 'telegraph');
 
-/** 첫 피해까지: 전조가 먼저 섰는지, 전조에서 맞기까지 몇 초인지, 첫 피해가 얼마인지 */
-function firstHit(world: World, player: Player, e: Enemy, limit: number): { windupAt: number; hitAt: number; tele: boolean; damage: number } {
+/** 첫 피해까지: 전조가 먼저 섰는지, 전조에서 맞기까지 몇 초인지, 전조를 시작한 거리, 첫 피해가 얼마인지 */
+function firstHit(
+  world: World,
+  player: Player,
+  e: Enemy,
+  limit: number,
+): { windupAt: number; windupDist: number; hitAt: number; tele: boolean; damage: number } {
   let windupAt = -1;
+  let windupDist = -1;
   let tele = false;
   let tick = 0;
   const before = player.damageTaken;
   runTicks(world, sec(limit), {}, () => {
     tick++;
-    if (windupAt < 0 && e.anim === 'windup') windupAt = tick;
+    if (windupAt < 0 && e.anim === 'windup') {
+      windupAt = tick;
+      windupDist = dist(e, player);
+    }
     if (windupAt >= 0 && enemyTele(world)) tele = true;
     return player.damageTaken > before;
   });
-  return { windupAt: windupAt * DT, hitAt: tick * DT, tele, damage: player.damageTaken - before };
+  return { windupAt: windupAt * DT, windupDist, hitAt: tick * DT, tele, damage: player.damageTaken - before };
+}
+
+/** seconds 동안 돌리며, e 가 걷는 틱의 평균 빠르기 (걸은 틱이 없으면 0) */
+function walkSpeed(world: World, e: Enemy, seconds: number): number {
+  let sum = 0;
+  let n = 0;
+  runTicks(world, sec(seconds), {}, () => {
+    if (!e.dead && e.anim === 'walk') {
+      sum += speed(e);
+      n++;
+    }
+    return false;
+  });
+  return n > 0 ? sum / n : 0;
 }
 
 describe('N1 초경 닭: 문지기', () => {
@@ -114,8 +137,9 @@ describe('N1 초경 닭: 하는 일', () => {
     expect(r.tele).toBe(true);
     expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.4 - DT);
     expect(r.damage).toBeCloseTo(9);
-    // 내지를 때 처음 선 자리는 110 안이다(붙어서 도는 밤손님만 걸린다)
-    expect(e.def.attacks?.[0]?.range).toEqual([0, 110]);
+    // 붙어야 내지른다: 400 에서 걸어와 110 안에 들어서야 전조를 시작한다
+    expect(r.windupDist).toBeGreaterThan(0);
+    expect(r.windupDist).toBeLessThanOrEqual(112);
   });
 
   it('장닭: 1.5초 뒤부터 멀리서 전조 0.7초를 보이고 달려든다 (피해 14)', () => {
@@ -127,6 +151,13 @@ describe('N1 초경 닭: 하는 일', () => {
     expect(r.tele).toBe(true);
     expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.7 - DT);
     expect(r.damage).toBeCloseTo(14);
+    // 돌진이 끝나면 0.7초 굳는다(되받아칠 틈): 그동안 걷지 않는다
+    runTicks(world, sec(1), {}, () => e.anim !== 'attack');
+    const x0 = e.x;
+    const y0 = e.y;
+    const still = runTicks(world, sec(2), {}, () => e.anim === 'walk' || e.anim === 'windup');
+    expect(still * DT).toBeGreaterThanOrEqual(0.7 - 2 * DT);
+    expect(Math.hypot(e.x - x0, e.y - y0)).toBeLessThan(20);
     // 너무 가까우면(150 안) 달려들지 않는다
     const near = makeTestWorld();
     const n = spawnTestEnemy(near.world, 'jangdak', 100, 0);

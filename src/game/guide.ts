@@ -13,6 +13,11 @@ const AFTER_DONE = 1.2;
 const SHOW_MIN = 2.2;
 /** 안내 사이의 쉼(초) */
 const GAP = 1.5;
+/**
+ * 번호를 다는 안내: 손에 익힐 셋은 늘 이 차례로 뜬다. 대장닭 · 울음 · 패 고르기는 그 일이 눈앞에 벌어질 때 뜨므로
+ * 차례가 없다 (번호를 달면 4/6 다음에 3/6 이 오고, 끝 번호는 끝내 안 뜨기도 한다)
+ */
+const NUMBERED: readonly GuideId[] = ['move', 'shoot', 'dash'];
 
 export interface GuideFrame {
   phase: RunPhase;
@@ -22,6 +27,8 @@ export interface GuideFrame {
   player: Player | null;
   /** 지금 무엇인가에 가려 있다 (멈춤, 우두머리 등장) */
   covered: boolean;
+  /** 싸움이 밤손님의 첫 몸짓을 기다리며 서 있다: 움직이기 안내를 닫지 않고, 다음 안내도 띄우지 않는다 */
+  waiting?: boolean;
 }
 
 export class Guide {
@@ -71,6 +78,10 @@ export class Guide {
         this.out.show(null);
         return;
       }
+      if (f.waiting && cur.id === 'move') {
+        this.publish(cur.id);
+        return;
+      }
       cur.t += dt;
       if (cur.doneAt < 0 && this.didIt(cur.id, f)) cur.doneAt = Math.max(cur.t, SHOW_MIN - AFTER_DONE);
       if (cur.t >= SHOW_MAX || (cur.doneAt >= 0 && cur.t >= cur.doneAt + AFTER_DONE)) this.close();
@@ -81,7 +92,7 @@ export class Guide {
       this.gap -= dt;
       return;
     }
-    if (f.covered) return;
+    if (f.covered || (f.waiting && this.shown.has('move'))) return;
     const next = this.due(f);
     if (next) {
       this.shown.add(next);
@@ -121,7 +132,8 @@ export class Guide {
   }
 
   private publish(id: GuideId): void {
-    this.out.show({ id, text: this.out.text(id), index: GUIDE_IDS.indexOf(id) + 1, total: GUIDE_IDS.length });
+    const n = NUMBERED.indexOf(id);
+    this.out.show({ id, text: this.out.text(id), index: n + 1, total: n >= 0 ? NUMBERED.length : 0 });
   }
 
   /** 지금 띄울 안내 (없으면 null) */

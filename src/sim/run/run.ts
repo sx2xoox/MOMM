@@ -189,7 +189,27 @@ export interface RunHooks {
   ended(result: RunResult): void;
   /** 이 이야기 토막을 전에 본 적이 있는가 (굴의 기록: meta.storySeen). 주지 않으면 "본 적 없다" */
   seenStory(id: string): boolean;
+  /** 함께하기: 다른 기기가 따라야 할 판의 흐름 (RunFlow). 전송은 net 의 일이다. 혼자면 들을 이가 없다 */
+  flow(f: RunFlow): void;
 }
+
+/**
+ * 함께하기에서 판의 흐름을 맞추는 말. 손님 기기의 판(Run.create(…, { guest: true }))은 스스로 나아가지 않고
+ * 방장의 말을 follow() 로 받아 같은 길을 밟는다. 고르기(단계 올림·보상·장터·쉼터)는 기기마다 제 밤손님 몫을 짓고 고른다.
+ *  방장 → 손님  node 길목을 골랐다 · step 싸움 한 틱의 결과(오른 단계, 목표 달성) · event 사건에서 고른 말(-1 = 고르지 않고 지나감)
+ *               wait 아직 고르는 자리 · go 고르기 n 번째 판이 모두 끝났다 · end 판이 끝났다 · sync 길목 경계의 판 모습
+ *  손님 → 방장  done 내 몫의 고르기 n 을 마쳤다 · wish 지도에서 이 길목이 좋겠다
+ */
+export type RunFlow =
+  | { t: 'node'; id: number }
+  | { t: 'step'; level: number; cleared: boolean; crows?: number }
+  | { t: 'event'; index: number }
+  | { t: 'wait'; n: number; slots: number[] }
+  | { t: 'go'; n: number }
+  | { t: 'end'; won: boolean; killedBy: string | null }
+  | { t: 'sync'; act: number; depth: number; biomeId: string; map: RunMap; level: number; xp: number }
+  | { t: 'done'; n: number }
+  | { t: 'wish'; id: number };
 
 const NO_HOOKS: RunHooks = {
   phase() {},
@@ -198,6 +218,7 @@ const NO_HOOKS: RunHooks = {
   saved() {},
   ended() {},
   seenStory: () => false,
+  flow() {},
 };
 
 /** 자리 하나(밤손님 하나)가 판 내내 지니는 것 */
@@ -402,7 +423,28 @@ export class Run implements RunState {
   private actsCleared = 0;
   private noHitBosses = 0;
 
-  private constructor(config: RunConfig, hooks: Partial<RunHooks> | undefined) {
+  /** 함께하기 손님 기기의 판: 스스로 나아가지 않고 방장의 흐름(follow)을 따른다 */
+  readonly guest: boolean;
+  /** 고르기 국면을 연 횟수 (함께하기에서 방장과 손님이 같은 고르기를 가리키는 번호) */
+  private round = 0;
+  /** [손님] 마쳤다고 알린 고르기 번호 · 방장이 넘어가라고 한 고르기 번호 */
+  private doneRound = 0;
+  private released = 0;
+  /** [손님] 방장의 말을 따르는 중 (지도 · 사건을 이 기기가 스스로 고르지 못하게 막는 문을 연다) */
+  private following = false;
+  /** [손님] 받았으나 아직 받을 때가 아닌 흐름 (차례대로) */
+  private readonly inbox: RunFlow[] = [];
+  private draining = false;
+  /** 만드는 동안 낸 흐름 (live 가 된 뒤 내보낸다) */
+  private readonly unsent: RunFlow[] = [];
+  /** 지금 길목에 들어서기 전의 자리 · 그때의 싸움 수 (방장이 나가 혼자 이어 갈 때 이 길목의 처음으로 돌아간다) */
+  private nodeFrom = -1;
+  private nodeAt = -1;
+  private fightsFrom = 0;
+  /** 판을 스스로 그만뒀다 (함께하기에서는 끝이 아니라 방을 떠난 것이다) */
+  private quitting = false;
+
+  private constructor(config: RunConfig, hooks: Partial<RunHooks> | undefined, guest = false) {
     this.config = deep(config);
     this.hooks = {
       phase: hooks?.phase ?? NO_HOOKS.phase,
@@ -411,7 +453,9 @@ export class Run implements RunState {
       saved: hooks?.saved ?? NO_HOOKS.saved,
       ended: hooks?.ended ?? NO_HOOKS.ended,
       seenStory: hooks?.seenStory ?? NO_HOOKS.seenStory,
+      flow: hooks?.flow ?? NO_HOOKS.flow,
     };
+    this.guest = guest;
     this.unlocked = new Set(config.unlocked);
     this.solo = config.players.length === 1;
     const built = buildRunMods(config.depth, config.whims);
@@ -419,7 +463,7 @@ export class Run implements RunState {
     this.bounty = built.bounty;
     this.world = new World({
       seed: hashString(config.seed),
-      isHost: true,
+      isHost: !guest,
       hooks: {
         xp: (n) => {
           this.xp += n;
@@ -462,9 +506,12 @@ export class Run implements RunState {
 
   // ── 만들기 · 이어하기 ─────────────────────────────────────────────────────
 
-  /** 새 판. 만드는 동안에는 훅이 불리지 않는다 — 돌려받은 뒤 phase 를 읽을 것 */
-  static create(config: RunConfig, hooks?: Partial<RunHooks>): Run {
-    const run = new Run(config, hooks);
+  /**
+   * 새 판. 만드는 동안에는 훅이 불리지 않는다 — 돌려받은 뒤 phase 를 읽을 것.
+   * opts.guest: 함께하기 손님 기기의 판 (세계는 닭을 굴리지 않고, 판은 방장의 흐름을 follow 로 받는다)
+   */
+  static create(config: RunConfig, hooks?: Partial<RunHooks>, opts?: { guest?: boolean }): Run {
+    const run = new Run(config, hooks, opts?.guest === true);
     for (const seat of run.seats) {
       const p = run.playerOf(seat);
       if (!p.local) continue;
@@ -483,6 +530,7 @@ export class Run implements RunState {
     run.bump('max:level', 1);
     run.showStories(['intro', ...run.localChars().map((id) => `char:${id}`)], () => run.enterAct(1, true));
     run.live = true;
+    for (const f of run.unsent.splice(0)) run.hooks.flow(f);
     return run;
   }
 
@@ -604,13 +652,19 @@ export class Run implements RunState {
     this.world.step(inputs);
     this.time += DT;
     if (this.combatFrom === 'boss') this.watchBoss();
+    // 손님: 단계 · 목표 · 쓰러짐은 방장이 정한다 (follow 의 step · end)
+    if (this.guest) return;
     if (this.flagWiped) {
       // 숨은 우두머리에게 져도 판은 이긴 판이다: 끝 우두머리는 이미 넘었다
       if (this.combatBoss === HIDDEN_BOSS) this.finish(true, HIDDEN_BOSS);
       else this.finish(false, this.killedBy);
       return;
     }
+    const level = this.level;
     this.gainLevels();
+    if (this.level !== level || this.flagCleared) {
+      this.emit(this.flagCleared ? { t: 'step', level: this.level, cleared: true, crows: this.world.bossCrowsDone } : { t: 'step', level: this.level, cleared: false });
+    }
     if (this.pendingLevels > 0) this.openLevelUp();
     else if (this.flagCleared) this.nodeCleared();
   }
@@ -812,6 +866,15 @@ export class Run implements RunState {
     if (this._phase !== 'map') return false;
     const node = nextNodes(this.map).find((n) => n.id === nodeId);
     if (node === undefined) return false;
+    // 손님은 길목을 고르지 않는다: 바라는 길목을 방장에게 알릴 뿐이다
+    if (this.guest && !this.following) {
+      this.emit({ t: 'wish', id: nodeId });
+      return false;
+    }
+    this.emit({ t: 'node', id: nodeId });
+    this.nodeFrom = this.map.at;
+    this.nodeAt = node.id;
+    this.fightsFrom = this.fights;
     this.map.at = node.id;
     node.visited = true;
     this.pendingFight = null;
@@ -879,7 +942,7 @@ export class Run implements RunState {
         if (elite !== null) this.startCombat('hunt', 'hunt', undefined, elite);
         else this.startCombat('fight', 'purge');
       },
-      // 사건은 방장 쪽에서 한 번 고르면 끝난다: 남의 기기를 기다리지 않는다
+      // 사건은 방장 쪽에서 한 번 고르면 끝난다. 함께하기에서는 손님이 결과를 읽을 때까지 기다린다(openOffers)
       false,
     );
   }
@@ -980,6 +1043,7 @@ export class Run implements RunState {
 
   private enterMap(): void {
     this.betweenNodes();
+    if (!this.solo) this.emit({ t: 'sync', act: this.act, depth: this.depth, biomeId: this.biomeId, map: deep(this.map), level: this.level, xp: this.xp });
     this.setPhase('map');
     if (this.live) this.hooks.saved();
   }
@@ -1166,7 +1230,10 @@ export class Run implements RunState {
     const offer = seat?.queue[0];
     if (!seat || !offer) return false;
     if (offer.kind === 'event' && offer.resolved === null) {
-      if (this.choicesOpen(offer.eventId, this.playerOf(seat)).some((ok) => ok)) return false;
+      // 손님의 사건은 방장이 고른다: 방장이 고르지 않고 지나갔을 때(follow event -1)만 닫힌다
+      if (this.guest && !this.following) return false;
+      if (!this.guest && this.choicesOpen(offer.eventId, this.playerOf(seat)).some((ok) => ok)) return false;
+      this.emit({ t: 'event', index: -1 });
       this.closeOffer(seat);
       return true;
     }
@@ -1182,12 +1249,17 @@ export class Run implements RunState {
     const seat = this.chooser();
     const offer = seat?.queue[0];
     if (!seat || !offer || offer.kind !== 'event' || offer.resolved !== null) return false;
+    // 손님의 사건은 방장이 고른 말(follow event)로만 풀린다. 값(엽전)은 고른 방장이 치른다
+    if (this.guest && !this.following) return false;
     const def = Events.find(offer.eventId);
     const choice = def?.choices[index];
     if (def === undefined || choice === undefined) return false;
     const chooser = this.playerOf(seat);
-    if (!choiceOpen(choice, chooser.coins, chooser.cards.length)) return false;
-    chooser.coins -= choice.cost ?? 0;
+    if (!this.guest) {
+      if (!choiceOpen(choice, chooser.coins, chooser.cards.length)) return false;
+      chooser.coins -= choice.cost ?? 0;
+    }
+    this.emit({ t: 'event', index });
     const node = this.node;
     const rng = new Rng(`${this.config.seed}/outcome/${this.act}/${node ? node.id : 0}/${index}`);
     const said: LText[] = [];
@@ -1275,7 +1347,247 @@ export class Run implements RunState {
   /** 판을 그만둔다. 진 판으로 끝난다 */
   abandon(): void {
     if (this._phase === 'ended') return;
+    this.quitting = true;
     this.finish(false, null);
+  }
+
+  // ── 함께하기 (net 이 부른다) ──────────────────────────────────────────────
+
+  /** 지금 열린(또는 마지막으로 연) 고르기의 번호. 방장과 손님이 같은 번호로 같은 고르기를 가리킨다 */
+  get offerRound(): number {
+    return this.round;
+  }
+
+  /** [손님] 방장의 흐름을 받는다. 지금 받을 때가 아닌 것(고르기를 마치기 전의 node 따위)은 차례를 지켜 기다린다 */
+  follow(f: RunFlow): void {
+    if (!this.guest || this.result !== null) return;
+    this.inbox.push(f);
+    this.pumpFlows();
+  }
+
+  /** [손님] 기다리던 흐름을 받을 수 있게 됐으면 받는다 (net 이 매 틱 부른다) */
+  pumpFlows(): void {
+    if (!this.guest || this.draining) return;
+    this.draining = true;
+    try {
+      while (this.inbox.length > 0 && this.result === null) {
+        if (!this.applyFlow(this.inbox[0])) break;
+        this.inbox.shift();
+      }
+      // 방장이 이미 넘어간 고르기에 뒤늦게 닿았다: 기다리게 하지 않고 첫 것으로 마저 끝낸다
+      if (this.released >= this.round && this.chooser() !== null) this.settleLocal();
+    } finally {
+      this.draining = false;
+    }
+  }
+
+  /** 흐름 하나를 받는다. 아직 받을 때가 아니면 false (다음에 다시) */
+  private applyFlow(f: RunFlow): boolean {
+    if (f.t === 'node' || f.t === 'sync') this.skipStories();
+    const choosing = this._phase === 'levelup' || this._phase === 'offer';
+    switch (f.t) {
+      case 'node': {
+        if (choosing) return false;
+        if (this._phase !== 'map') return true;
+        this.following = true;
+        try {
+          this.pickNode(f.id);
+        } finally {
+          this.following = false;
+        }
+        return true;
+      }
+      case 'step': {
+        if (choosing || this._phase === 'story') return false;
+        if (this._phase !== 'combat') return true;
+        while (this.level < f.level) {
+          this.level++;
+          this.pendingLevels++;
+          this.world.levelUp(this.level);
+          this.bump('max:level', this.level);
+        }
+        this.flagCleared = f.cleared;
+        if (f.crows !== undefined) this.world.bossCrowsDone = f.crows;
+        if (this.pendingLevels > 0) this.openLevelUp();
+        else if (this.flagCleared) this.nodeCleared();
+        return true;
+      }
+      case 'event': {
+        const offer = this.chooser()?.queue[0];
+        if (offer === undefined || offer.kind !== 'event' || offer.resolved !== null) return this._phase !== 'story';
+        this.following = true;
+        try {
+          if (f.index >= 0) this.eventChoose(f.index);
+          else this.leaveOffer();
+        } finally {
+          this.following = false;
+        }
+        return true;
+      }
+      case 'wait':
+        if (choosing && f.n === this.round) {
+          this.waiting = f.slots.filter((s) => this.world.bySlot[s]?.local !== true);
+          this.refresh();
+        }
+        return true;
+      case 'go':
+        this.released = Math.max(this.released, f.n);
+        // 시간이 다 돼 방장이 넘어갔다: 이 기기 몫을 첫 것으로 마저 끝낸다
+        if (this.round === f.n) this.settleLocal();
+        this.advance();
+        return true;
+      case 'end':
+        this.finish(f.won, f.killedBy);
+        return true;
+      case 'sync':
+        if (choosing) return false;
+        if (this._phase === 'map') {
+          this.act = f.act;
+          this.depth = f.depth;
+          this.biomeId = f.biomeId;
+          this.map = deep(f.map);
+          this.xp = f.xp;
+          while (this.level < f.level) {
+            this.level++;
+            this.world.levelUp(this.level);
+          }
+          this.refresh();
+        }
+        return true;
+      default:
+        return true;
+    }
+  }
+
+  /** 함께하기에는 이야기가 없지만, 혹시 떠 있으면 방장을 따라가려고 접는다 */
+  private skipStories(): void {
+    for (let i = 0; i < 32 && this._phase === 'story'; i++) this.ackStory();
+  }
+
+  /**
+   * 이 기기 몫의 고르기를 마저 끝낸다: 첫 것을 고르고, 고를 수 없으면 넘기고, 장터·쉼터는 떠난다.
+   * 함께하기에서 시간이 다 됐을 때 net 이 부른다. 지금 열린 고르기 안에서만 (다음 고르기가 열리면 멈춘다)
+   */
+  settleLocal(): void {
+    const n = this.round;
+    for (let i = 0; i < 64 && this.round === n; i++) {
+      const seat = this.chooser();
+      const offer = seat?.queue[0];
+      if (seat === null || offer === undefined) break;
+      const before = seat.queue.length;
+      const head = offer;
+      this.settleOne(offer);
+      // 아무것도 닫히지 않았으면 억지로 닫는다 (막히지 않게)
+      if (this.round === n && seat.queue[0] === head && seat.queue.length === before) this.closeOffer(seat);
+    }
+  }
+
+  private settleOne(offer: Offer): void {
+    switch (offer.kind) {
+      case 'levelup':
+      case 'reward':
+        for (let i = 0; i < offer.options.length; i++) if (this.choose(i)) return;
+        this.skipOffer();
+        return;
+      case 'rest':
+        if (!this.restChoose('heal')) this.leaveOffer();
+        return;
+      case 'event': {
+        if (offer.resolved !== null) {
+          this.eventDone();
+          return;
+        }
+        if (!this.guest) {
+          const open = this.choicesOpen(offer.eventId, this.playerOf(this.chooser()!));
+          const i = open.indexOf(true);
+          if (i >= 0 && this.eventChoose(i)) return;
+        }
+        this.following = true;
+        try {
+          this.leaveOffer();
+        } finally {
+          this.following = false;
+        }
+        return;
+      }
+      default:
+        this.leaveOffer();
+    }
+  }
+
+  /** 함께하기에서 남의 기기의 밤손님이 나갔다: 자리를 치우고, 그를 기다리던 고르기는 넘어간다 */
+  dropSeat(slot: number): void {
+    const i = this.seats.findIndex((s) => s.slot === slot);
+    if (i < 0 || this.playerOf(this.seats[i])?.local === true) return;
+    this.seats.splice(i, 1);
+    this.world.removePlayer(slot);
+    const w = this.waiting.indexOf(slot);
+    if (w >= 0) this.waiting.splice(w, 1);
+    if (!this.guest) this.advance();
+  }
+
+  /**
+   * [손님] 방장이 나갔다: 이 기기의 밤손님만으로 이어 갈 판을 뜬다. Run.restore(save) 로 되살리고,
+   * node 가 0 이상이면 pickNode(node) 로 지금 길목을 처음부터 다시 세운다 (-1 이면 지도에서 잇는다).
+   * 구성 · 단계는 지금 그대로, 지도와 싸움 번호는 이 길목에 들어서기 전으로 돌린다. 열린 고르기는 첫 것으로 마저 끝낸다.
+   */
+  handoff(): { save: unknown; node: number } {
+    this.settleLocal();
+    const phase = this._phase;
+    let s: SavedState;
+    this._phase = 'map';
+    try {
+      s = this.serialize() as SavedState;
+    } finally {
+      this._phase = phase;
+    }
+    let node = -1;
+    const cur = this.map.at;
+    if (phase !== 'map' && cur >= 0) {
+      node = cur;
+      // 숨은 우두머리 길목은 지도에서 고르지 않고 곧장 들어선다: 그 앞의 끝 우두머리 길목에서 다시 고른다
+      const from = cur === this.nodeAt ? this.nodeFrom : (s.map.nodes.find((n) => n.next.indexOf(cur) >= 0)?.id ?? this.nodeFrom);
+      s.map.at = from;
+      const here = s.map.nodes[cur];
+      if (here !== undefined) {
+        here.visited = false;
+        if (here.eventId !== undefined) s.seenEvents = s.seenEvents.filter((id) => id !== here.eventId);
+      }
+      if (cur === this.nodeAt) s.fights = this.fightsFrom;
+    }
+    const mine = s.config.players.filter((p) => p.local);
+    const slotOf = new Map(mine.map((p, i) => [p.slot, i]));
+    s.config = {
+      ...s.config,
+      players: mine.map((p, i) => ({ ...p, slot: i, local: true })),
+      metaMods: mine.map((p) => s.config.metaMods[p.slot] ?? []),
+      perks: mine.map((p) => s.config.perks[p.slot] ?? []),
+    };
+    s.seats = s.seats
+      .filter((seat) => slotOf.has(seat.slot))
+      .map((seat) => {
+        const p = this.world.bySlot[seat.slot];
+        const hp = p !== undefined && (p.downed || !p.alive) ? Math.max(seat.hp, Math.round(p.maxHp * 0.3)) : seat.hp;
+        return { ...seat, slot: slotOf.get(seat.slot)!, hp };
+      });
+    const streams: SavedState['streams'] = {};
+    for (const name of Object.keys(s.streams)) {
+      const m = /^(.*:)(\d+)$/.exec(name);
+      if (m === null) streams[name] = s.streams[name];
+      else if (slotOf.has(Number(m[2]))) streams[`${m[1]}${slotOf.get(Number(m[2]))}`] = s.streams[name];
+    }
+    s.streams = streams;
+    return { save: deep(s), node };
+  }
+
+  /** 함께하기의 흐름을 내보낸다. 손님은 done · wish 만 낸다 (나머지는 방장의 몫) */
+  private emit(f: RunFlow): void {
+    if (this.solo || (this.guest && f.t !== 'done' && f.t !== 'wish')) return;
+    if (!this.live) {
+      this.unsent.push(f);
+      return;
+    }
+    this.hooks.flow(f);
   }
 
   // ── 고르기 안쪽 ───────────────────────────────────────────────────────────
@@ -1292,12 +1604,14 @@ export class Run implements RunState {
    */
   private openOffers(phase: 'levelup' | 'offer', build: (seat: Seat, p: SimPlayer) => Offer[], then: () => void, waitRemote = true): void {
     this.waiting = [];
+    this.round++;
     for (const seat of this.seats) {
       const p = this.playerOf(seat);
       if (p.local) {
         syncStats(p);
         seat.queue.push(...build(seat, p));
-      } else if (waitRemote) {
+      } else if (waitRemote || this.guest || !this.solo) {
+        // 함께하기(net)에서는 늘 남의 기기를 기다린다: 같은 번호의 고르기를 모두 마쳐야 함께 넘어간다 (손님에게는 보여 주기용)
         this.waiting.push(seat.slot);
       }
     }
@@ -1318,9 +1632,21 @@ export class Run implements RunState {
 
   private advance(): void {
     if (this._phase !== 'levelup' && this._phase !== 'offer') return;
-    if (this.chooser() !== null || this.waiting.length > 0) {
+    if (this.guest) {
+      // 손님: 제 몫을 마치면 알리고, 방장이 이 고르기를 놓아 줄 때(go)까지 기다린다
+      if (this.chooser() === null && this.doneRound !== this.round) {
+        this.doneRound = this.round;
+        this.emit({ t: 'done', n: this.round });
+      }
+      if (this.chooser() !== null || this.released < this.round) {
+        this.refresh();
+        return;
+      }
+    } else if (this.chooser() !== null || this.waiting.length > 0) {
       this.refresh();
       return;
+    } else if (!this.solo) {
+      this.emit({ t: 'go', n: this.round });
     }
     const then = this.afterOffers;
     this.afterOffers = null;
@@ -1554,6 +1880,8 @@ export class Run implements RunState {
 
   private finish(won: boolean, killedBy: string | null): void {
     if (this.result !== null) return;
+    // 함께하기: 방장의 판이 끝나면 손님의 판도 끝난다. 스스로 그만둔 것은 끝이 아니라 방을 떠난 것이다
+    if (!this.solo && !this.quitting) this.emit({ t: 'end', won, killedBy });
     this.world.paused = false;
     this.world.endCombat();
     for (const seat of this.seats) seat.queue.length = 0;

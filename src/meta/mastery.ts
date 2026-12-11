@@ -51,9 +51,21 @@ export function masteryGain(run: { act: number; won: boolean }, depth: number): 
   return Math.round((act * 30 + (run.won ? 60 : 0)) * (1 + d * 0.1));
 }
 
-/** 그 숙련 단계에서 풀려 있는 다른 시작 연장의 수 */
+/** 그 숙련 단계에서 풀려 있는 다른 시작 연장의 수 (3 · 6 · 9 에 하나씩. CharacterDef.altWeapons 는 셋까지다) */
 export function altWeaponSlots(level: number): number {
   return Math.floor(Math.max(0, level) / ALT_WEAPON_EVERY);
+}
+
+/** 칭호가 붙는 숙련 단계 (CharacterDef.titles 의 차례와 같다) */
+export const TITLE_LEVELS: readonly [number, number, number] = [12, 15, 20];
+
+/** 그 숙련 단계에서 보이는 칭호의 번호 (titles[i]). 아직 없으면 -1 */
+export function titleIndex(level: number): number {
+  let at = -1;
+  TITLE_LEVELS.forEach((need, i) => {
+    if (level >= need) at = i;
+  });
+  return at;
 }
 
 export const freshMastery = (): CharMastery => ({ xp: 0, level: 1, runs: 0, wins: 0, bestDepth: -1 });

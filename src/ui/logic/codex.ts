@@ -55,3 +55,15 @@ export function parseWhen(when: string): TaleLabel {
 
 /** 1,280 꼴 */
 export const comma = (n: number): string => Math.round(n).toLocaleString('en-US');
+
+/**
+ * 장부 · 도감에 놓는 차례: order 가 있는 것을 작은 순으로 먼저, 없는 것은 그 뒤에 id 순으로.
+ * (StoryDef · LoreDef · AchievementDef.order. 같은 order 면 id 순)
+ */
+export function byOrder<T extends { id: string; order?: number }>(defs: readonly T[]): T[] {
+  const rank = (d: T): number => (typeof d.order === 'number' && Number.isFinite(d.order) ? d.order : Infinity);
+  return defs.slice().sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** 시간을 세는 카운터(초)인가: 화면은 시간 단위로 읽는다 */
+export const isSecondsCounter = (counter: string): boolean => counter === 'playSeconds';

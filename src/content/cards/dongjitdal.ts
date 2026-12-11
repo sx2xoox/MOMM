@@ -16,7 +16,8 @@ export default defineCard({
   detail: [{ ko: '그 피해를 받지 않고 2초 동안 무적' }, { ko: '둘레 400의 닭이 얼어붙는다' }],
   suit: 'frost',
   rank: 'gwang',
-  icon: { motif: 'mountain', variant: 1, tint: P.ice },
+  // 달 뜬 산(변주 1)은 새벽달이 달빛으로 쓴다. 얼음빛과 달빛은 거의 같은 색이라 눈 덮인 산으로 가른다
+  icon: { motif: 'mountain', variant: 2, tint: P.ice },
   unlock: 'ach.baeksijin',
   modifyLast: true,
   hooks: {

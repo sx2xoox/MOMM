@@ -9,6 +9,7 @@ import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
 import { ELEMENT_COLOR } from '@/render/palette';
 import { Bosses, Cards, Characters, Sets, Skills, Stories, Weapons } from '@/sim/registry';
+import { HIDDEN_BOSS } from '@/sim/run';
 import type { LText, RunResult } from '@/sim/types';
 import { HwatuCard, IconTile, Seal, tipProps } from '../../../../components';
 import type { TipContent } from '../../../../components';
@@ -57,6 +58,8 @@ export function taleName(storyId: string): string {
     case 'act':
       return t('tale.act', { name: actName(w.act) });
     case 'boss': {
+      // 어미는 쓰러지지 않는다: 도로 앉는다
+      if (w.id === HIDDEN_BOSS) return t('tale.bossEomi');
       const b = Bosses.find(w.id);
       return b ? t('tale.boss', { name: tx(b.name) }) : t('tale.other');
     }

@@ -13,8 +13,9 @@ import { hashString } from '@/core/rng';
 import { crash, paused } from '@/game/state';
 import { t } from '@/i18n/ko';
 import { HwatuCard, IconCanvas, IconTile, KeyCap, Paper, Rich, Seal, VTitle, dialogOpen, hideTip } from '@/ui/components';
-import { detailHeld, detailKey, inputDevice, setTouchDetail } from '@/ui/detail';
+import { detailHeld, detailKey, inputDevice, noteHover, pointerMoved, setTouchDetail } from '@/ui/detail';
 import { meta } from '@/ui/meta';
+import { inputMode } from '@/ui/nav';
 import { uiSound } from '@/ui/sound';
 import { digitIndex } from './options';
 import type { OptionView } from './options';
@@ -140,7 +141,7 @@ export function Sheet({ title, sub, seed = 7, class: cls, children }: SheetProps
 
 /** 패가 아닌 것(재주·연장·덤·장터 일)의 낯: 화투와 같은 크기의 종이 쪽에 도장 칸 하나 */
 export function OptionFace({ view, size }: { view: OptionView; size: 'lg' | 'sm' }) {
-  if (view.card) return <HwatuCard card={view.card} size={size} />;
+  if (view.card) return view.blind ? <HwatuCard card={view.card} size={size} faceDown class="tb-blind" /> : <HwatuCard card={view.card} size={size} />;
   if (size === 'sm') {
     return (
       <IconTile
@@ -212,9 +213,11 @@ interface PickProps {
 }
 
 export function Pick({ view, index, layout, onPress, disabled, dim, striking, digit, stamp, footer, over, extraLabel, tilt = true }: PickProps) {
+  // 마우스(손가락)가 올라온 것과 초점이 간 것을 따로 센다: 마우스를 쓰는 동안 "더 보기"는 가리킨 패에만 붙는다
   const [hot, setHot] = useState(false);
+  const [focused, setFocused] = useState(false);
   const press = useRef({ timer: 0, long: false });
-  const more = detailHeld.value && hot && view.detail.length > 0;
+  const more = detailHeld.value && (hot || (focused && inputMode.value === 'keys')) && view.detail.length > 0;
   const angle = tilt ? ((hashString(view.key) % 1000) / 1000 - 0.5) * 2.4 : 0;
   const strike = striking && view.banishable;
 
@@ -259,9 +262,14 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
           }
           onPress();
         }}
-        onPointerEnter={(ev) => ev.pointerType !== 'touch' && setHot(true)}
+        onPointerMove={(ev) => {
+          if (hot || !pointerMoved(ev)) return;
+          noteHover(ev.currentTarget, true);
+          setHot(true);
+        }}
         onPointerLeave={(ev) => {
           endPress(ev);
+          noteHover(ev.currentTarget, false);
           setHot(false);
         }}
         onPointerDown={(ev) => {
@@ -276,8 +284,8 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
         }}
         onPointerUp={endPress}
         onPointerCancel={endPress}
-        onFocus={() => setHot(true)}
-        onBlur={() => setHot(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onContextMenu={(ev) => ev.preventDefault()}
       >
         {layout === 'lg' ? (

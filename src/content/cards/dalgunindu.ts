@@ -13,7 +13,7 @@ export default defineCard({
   detail: [{ ko: '화상 초당 피해의 35%를 바로 준다' }, { ko: '닭 하나에 1초에 4번까지' }, { ko: '2장: 60%' }],
   suit: 'fire',
   rank: 'kkut',
-  icon: { motif: 'busitdol', tint: P.wisp },
+  icon: { motif: 'torch', variant: 1, tint: P.wisp },
   unlock: 'ach.heundeulgi',
   hooks: {
     onHit(ctx, ev) {

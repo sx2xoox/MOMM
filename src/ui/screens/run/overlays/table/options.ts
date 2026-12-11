@@ -39,6 +39,8 @@ export interface OptionView {
   bright: boolean;
   /** 치우기를 걸 수 있다 (패와 새 재주만) */
   banishable: boolean;
+  /** 엎어 둔 패(blindCards): 뒷면(기운 색 · 급 테두리)만 보인다 */
+  blind?: boolean;
 }
 
 const lines = (d: readonly LText[] | undefined): string[] => (d ?? []).slice(0, 3).map((l) => tx(l));
@@ -66,6 +68,12 @@ function unknown(opt: { kind: OptionView['kind']; id: string; level: number }): 
     bright: false,
     banishable: opt.kind === 'card' || opt.kind === 'skill',
   };
+}
+
+/** 엎어 둔 패(blindCards): 패라면 이름 · 한 줄 · 더 보기를 가리고 뒷면으로 놓는다. 패가 아니면 그대로 */
+export function blindView(v: OptionView): OptionView {
+  if (v.card === null) return v;
+  return { ...v, name: t('table.blind.name'), line: t('table.blind.line'), detail: [], mark: null, blind: true };
 }
 
 /** 고를 것 하나를 화면에 놓을 꼴로 */
@@ -226,12 +234,16 @@ export interface EventChoiceView {
   hint: string;
   cost: number;
   ok: boolean;
+  /** 엽전은 넉넉하지만 쥔 패가 없어 고를 수 없다 (EventChoice.needs 'card') */
+  noCards: boolean;
 }
 
-export function eventChoices(def: EventDef, coins: number): EventChoiceView[] {
-  return def.choices.map((c) => {
+/** open: 판 진행 층이 적어 준 "말마다 지금 고를 수 있는가" (Offer.open). 없으면 엽전만 본다 */
+export function eventChoices(def: EventDef, coins: number, open?: readonly boolean[]): EventChoiceView[] {
+  return def.choices.map((c, i) => {
     const cost = c.cost ?? 0;
-    return { label: tx(c.label), hint: c.hint ? tx(c.hint) : '', cost, ok: cost <= coins };
+    const ok = open?.[i] ?? cost <= coins;
+    return { label: tx(c.label), hint: c.hint ? tx(c.hint) : '', cost, ok, noCards: !ok && cost <= coins && c.needs === 'card' };
   });
 }
 

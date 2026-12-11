@@ -144,8 +144,8 @@ function withTip(tip: TipContent, own: { enter: () => void; leave: () => void })
   const h = tipProps(tip);
   return {
     ...h,
-    onPointerEnter(ev: PointerEvent) {
-      h.onPointerEnter?.(ev);
+    // 길 밝히기는 올라오면 바로 (풍선은 tipProps 가 손이 움직인 뒤에 띄운다)
+    onPointerEnter() {
       own.enter();
     },
     onPointerLeave(ev: PointerEvent) {

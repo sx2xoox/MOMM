@@ -50,7 +50,7 @@ export function HwatuCard({ card, size = 'md', stacks = 1, faceDown, unseen, sel
 
   const face =
     faceDown ? (
-      <span class="hwatu__back" aria-hidden="true" />
+      <span class="hwatu__back" aria-hidden="true" style={{ '--suit': suitColor }} />
     ) : unseen ? (
       <span class="hwatu__face">
         <Blot seed={hashString(card.id)} class="hwatu__blot" />

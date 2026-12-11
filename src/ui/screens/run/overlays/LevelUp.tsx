@@ -12,7 +12,7 @@ import { Button } from '@/ui/components';
 import { pushBack } from '@/ui/nav';
 import { uiSound } from '@/ui/sound';
 import { ORDER, defineOverlay } from '../overlay';
-import { viewOption } from './table/options';
+import { blindView, viewOption } from './table/options';
 import { Board, Count, MoreHint, Pick, Sheet, Waiting, useCalm, useDigits, useNarrow, useReady } from './table/parts';
 
 type LevelUpOffer = Extract<Offer, { kind: 'levelup' }>;
@@ -32,7 +32,8 @@ function Table({ o }: { o: LevelUpOffer }) {
   const had = useRef({ rerolls: 0, banishes: 0 });
   had.current.rerolls = Math.max(had.current.rerolls, o.rerolls);
   had.current.banishes = Math.max(had.current.banishes, o.banishes);
-  const views = o.options.map(viewOption);
+  // 엎어 둔 패(blindCards): 패는 뒷면만 보인다
+  const views = o.options.map((opt) => (o.blind ? blindView(viewOption(opt)) : viewOption(opt)));
   const ready = useReady(views.map((v) => v.key).join('|'));
   const canStrike = o.banishes > 0 && views.some((v) => v.banishable);
 

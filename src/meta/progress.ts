@@ -2,7 +2,7 @@
  * 업적·이야기 조각·해금.
  * 조건은 전부 "통계 카운터가 값 이상"이다. 카운터가 바뀔 때마다 settle 을 한 번 돌린다.
  */
-import { Achievements, Bosses, Cards, Characters, Lores, Skills, Weapons } from '@/sim/registry';
+import { Achievements, Bosses, Cards, Characters, Lores, Mutators, Skills, Weapons } from '@/sim/registry';
 import type { Registry } from '@/sim/registry';
 import { num } from './sanitize';
 import type { Counters, SaveData } from './types';
@@ -15,6 +15,8 @@ export const UNLOCKABLE: ReadonlyArray<Registry<{ id: string; unlock?: string }>
   Skills,
   Cards,
   Bosses,
+  // 변덕(whim)은 MutatorDef.unlock 의 업적으로 열린다. 깊이(depth)는 unlock 을 달지 않는다(max:depthWon 으로 연다)
+  Mutators,
 ];
 
 export interface Gains {

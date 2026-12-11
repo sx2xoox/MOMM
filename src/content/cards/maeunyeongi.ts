@@ -13,7 +13,7 @@ export default defineCard({
   detail: [{ ko: '화상 걸린 닭에게 받는 피해 -6%' }, { ko: '장마다 -6%' }],
   suit: 'fire',
   rank: 'pi',
-  icon: { motif: 'dambaetdae', variant: 1, tint: P.wisp },
+  icon: { motif: 'cloud', variant: 1, tint: P.wisp },
   hooks: {
     modifyHurt(ctx, damage, attackerId) {
       const e = attackerId >= 0 ? ctx.world.getEnemy(attackerId) : null;

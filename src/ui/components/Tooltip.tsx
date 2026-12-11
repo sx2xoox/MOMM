@@ -6,7 +6,7 @@
  */
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { detailHeld, detailKey, setTouchDetail } from '../detail';
+import { detailHeld, detailKey, noteHover, pointerMoved, setTouchDetail } from '../detail';
 import { TIP_DELAY_MS, clampDetail, placeTip } from '../logic/tip';
 import type { TipPlace } from '../logic/tip';
 import { inputMode } from '../nav';
@@ -35,6 +35,8 @@ let pressTimer = 0;
 const LONG_PRESS_MS = 420;
 /** 길게 눌러 풍선을 띄운 요소 (손을 떼면 비운다) */
 let longShown: Element | null = null;
+/** 마우스로 누른 요소: 떠날 때까지 풍선을 다시 띄우지 않는다 (누른 결과가 보여야 한다) */
+let pressedAnchor: Element | null = null;
 
 /** 그 요소 안에서 곧 날 누름 하나를 삼킨다 (길게 누른 뒤 손을 뗄 때의 click) */
 function swallowClick(el: Element): void {
@@ -75,7 +77,7 @@ export function hideTip(): void {
 }
 
 type TipHandlers = {
-  onPointerEnter?: (ev: PointerEvent) => void;
+  onPointerMove?: (ev: PointerEvent) => void;
   onPointerLeave?: (ev: PointerEvent) => void;
   onPointerDown?: (ev: PointerEvent) => void;
   onPointerUp?: (ev: PointerEvent) => void;
@@ -88,6 +90,7 @@ type TipHandlers = {
 /**
  * 풍선을 달 요소에 펼쳐 넣는다: <button {...tipProps({ name, desc })}>
  * 마우스는 올리면, 키보드·패드는 초점이 가면, 터치는 길게 누르면(자세한 줄까지) 뜬다.
+ * 마우스는 손이 움직여 올라왔을 때만 뜬다: 덧판이 가만히 있는 마우스 밑에 깔리면 움직일 때까지 기다린다.
  */
 export function tipProps(content: TipContent | null | undefined): TipHandlers {
   if (!content || !content.name) return {};
@@ -104,18 +107,25 @@ export function tipProps(content: TipContent | null | undefined): TipHandlers {
     longShown = null;
   };
   return {
-    onPointerEnter(ev) {
-      if (ev.pointerType === 'touch') return;
-      show(ev.currentTarget as Element, content);
+    onPointerMove(ev) {
+      if (!pointerMoved(ev)) return;
+      const el = ev.currentTarget as Element;
+      noteHover(el, true);
+      // 이미 띄웠거나 띄우려는 중이면 그대로 둔다 (움직일 때마다 120ms 를 다시 세지 않는다)
+      if (pressedAnchor === el || pendingAnchor === el || active.peek()?.anchor === el) return;
+      show(el, content);
     },
     onPointerLeave(ev) {
       window.clearTimeout(pressTimer);
+      if (pressedAnchor === ev.currentTarget) pressedAnchor = null;
+      noteHover(ev.currentTarget as Element, false);
       hide(ev.currentTarget as Element);
     },
     onPointerDown(ev) {
       const el = ev.currentTarget as Element;
       if (ev.pointerType !== 'touch') {
         // 누르면 풍선은 물러난다(누른 결과가 보여야 한다)
+        pressedAnchor = el;
         hide(el);
         return;
       }

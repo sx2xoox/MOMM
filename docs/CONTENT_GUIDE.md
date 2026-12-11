@@ -695,7 +695,7 @@ export default defineCharacter({
 });
 ```
 
-**필드**: `epithet` · `blurb` · `rig`(몸 그림) · `base`(기본 스탯 덮어쓰기) · `weapon` · `altWeapons` · `startSkill` · `startCards` · `passive`(`Described` + `mods` · `hooks`) · `active`(고유 재주: `cooldown` · `icon` · `cast`) · `dash` · `unlock`.
+**필드**: `epithet` · `blurb` · `rig`(몸 그림) · `base`(기본 스탯 덮어쓰기) · `weapon` · `altWeapons`(셋까지. 숙련 3 · 6 · 9 에 하나씩 풀린다: `altWeaponSlots`) · `titles`(숙련 12 · 15 · 20 에 붙는 칭호 세 줄, 14자 안. 떠나기 화면의 별호 밑에 선다) · `startSkill` · `startCards` · `passive`(`Described` + `mods` · `hooks`) · `active`(고유 재주: `cooldown` · `icon` · `cast`) · `dash` · `unlock`.
 
 **놀라는 것**
 - 고유 재주는 누르고 있는 동안 재사용이 돌 때마다 다시 나간다. 재사용은 `cooldown / (1 + skillHaste)`.
@@ -1129,7 +1129,7 @@ export default defineBiome({
 });
 ```
 
-**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role` · `rank`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4).
+**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role` · `rank`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4) · `line`(지도의 경 이름표 아래 한 줄. 34자 안. 없으면 경마다 정해 둔 줄).
 
 **놀라는 것**
 - 판은 그 경에 맞는 무대 가운데 하나를 고른다. 맞는 것이 없으면 가장 가까운 경의 무대를 쓴다.
@@ -1186,11 +1186,16 @@ export default defineEvent({
 });
 ```
 
-**결과**(`outcome`): `heal` · `hurt`(체력 비율) · `maxHp` · `coins` · `card`(`rank` · `suit` · `id`) · `loseCard` · `skillUp` · `weaponUp` · `mods`(판 끝까지, `note` 가 화면에 남는다) · `feathers` · `lore` · `fight`(`elite`) · `chance`(`p` 로 `win` 또는 `lose`).
+**결과**(`outcome`): `heal` · `hurt`(체력 비율) · `maxHp` · `coins` · `card`(`rank` · `suit` · `id`) · `loseCard` · `skillUp` · `weaponUp` · `mods`(판 끝까지, `note` 가 화면에 남는다) · `feathers` · `lore` · `fight`(`elite` · `enemy`) · `chance`(`p` 로 `win` 또는 `lose`. `winAfter` · `loseAfter`).
+
+**말의 필드**: `label` · `cost`(엽전) · `needs: 'card'`(패를 한 장이라도 쥐어야 고를 수 있다) · `outcome` · `after`(고른 뒤 남는 한 줄).
 
 **놀라는 것**
 - 한 판에 같은 사건은 한 번만 나온다. `acts` 로 경을 고르고 `weight` 로 자주 나오게 한다. 꺼낼 사건이 떨어지면 그 길목은 보따리가 된다.
-- `cost` 는 고르면 빠진다. 엽전이 모자라면 고를 수 없다. `hurt` 로는 쓰러지지 않는다.
+- `cost` 는 고르면 빠진다. 엽전이 모자라면 고를 수 없다. `needs: 'card'` 는 쥔 패가 없으면 닫힌다(`loseCard` 처럼 패를 내놓는 말에 단다). 판은 말마다 열렸는지를 `offer.open` 에 적고, 열린 말이 하나도 없으면 그냥 지나갈 수 있다. `hurt` 로는 쓰러지지 않는다.
+- `fight` 의 `enemy: '<닭 id>'` 는 그 닭을 사냥 길목처럼 부른다(정예가 아니어도 그 닭이 사냥감이다). `enemy` 가 없고 `elite: true` 면 그 경의 정예, 둘 다 없으면 여느 싸움.
+- `chance` 의 `winAfter` · `loseAfter` 는 걸린 쪽의 한 줄이다. 있으면 그 말의 `after` 대신 남는다(여러 `chance` 를 굴리면 마지막 것).
+- 사건 길목은 지도를 지을 때 어느 사건이 나올지 씨앗으로 정해 둔다(`MapNode.eventId`, 망루 특전이 미리 보인다). 그 사이 같은 사건을 다른 데서 보았으면 들어설 때 다시 고른다.
 - `feathers` · `lore` · `fight` 는 무리 전체에 한 번, 나머지는 이 기기의 밤손님마다 든다. `lore` 는 카운터 `lore:<id>` 를 올린다.
 
 - 고르기는 두 걸음이다. `run.eventChoose(i)` 가 결과를 굴려 들이고(`offer.resolved` · `after` · `gains` 에 남는다), `run.eventDone()` 이 읽고 넘어간다. `fight` 결과의 싸움은 `eventDone()` 뒤에 선다.
@@ -1276,6 +1281,8 @@ export default defineLore({
 **놀라는 것**
 - `intro` · `act:N` · `boss:<id>` · `char:<id>` 토막은 판이 스스로 찾아 띄운다. `dawn:N` · `win:N` 은 판이 끝난 뒤 굴의 통계를 아는 게임 층이 `storyDue` 로 찾는다. 같은 때의 토막이 여럿이면 아직 안 본 첫 것이 나온다.
 - 도감 조각은 카운터가 차면 굴에서 열린다(`settle`, `src/meta/progress.ts`). 사건의 `lore` 결과로 열려면 조건을 `{ counter: 'lore:<id>', gte: 1 }` 로 둔다.
+- `order`(이야기 · 도감 조각 · 업적)는 도감과 업적 장에 늘어서는 차례다. 작은 수가 앞, 없으면 맨 뒤에 id 차례로 선다.
+- `boss:eomi` 토막은 숨은 우두머리 어미를 넘긴 뒤다. 어미 길목이 열릴 때의 두 줄(`omen:eomi`)은 판 진행 층에 있다(`OMEN_LINES`).
 
 **확인**
 
@@ -1313,12 +1320,15 @@ export default defineMutator({
 
 `kind: 'depth'` 는 깊이 `depth` 이상에서 저절로 켜지고(낮은 깊이부터 차례로 쌓인다), `kind: 'whim'` 은 고른 것만 켜진다. `apply` 는 `RunMods` 를 고친다.
 
+**필드**: `kind` · `depth` · `bounty` · `detail` · `apply` · `unlock`(변덕만. 업적 id. 이루기 전에는 떠나기 화면에서 잠겨 있고 판에도 켜지지 않는다. 오늘 밤 판은 예외).
+
 **놀라는 것**
 - 엔진이 직접 읽는 것: `enemyDamage` · `enemySpeed` · `crowSpeed` · `xp` · `coins` · `healing` · `extraAffixes` · `eliteChance` · `playerMods`. 판 진행 층이 배율에 넣는 것: `enemyHp` · `bossHp` · `spawnRate`.
 - `flags` 는 엔진이 아는 이름만 듣는다. 목록은 `RUN_FLAGS`(`src/sim/run/run.ts`)이고, 다른 이름은 아무도 읽지 않는다(검사가 막는다). 켜는 법은 `mods.flags.<이름> = true` 하나다. 무엇을 하는지는 6장의 표.
 - 깃발은 판 진행 층이 싸움마다 `CombatSpec.mods` 로 싸움터에 넘기고, 엔진은 `world.mods.flags` 에서 읽는다. 시험에서는 `simWorld({ spec: { mods } })` · `guideWorld({ spec: { mods } })` 로 켠다.
 - 수치 한쪽만 고치는 깃발이 많다. 짝이 되는 수치는 `apply` 에서 함께 고친다: 한 우물은 `skillSlots −3` 을, 무거운 전대는 `coins *= 2` 를, 울음 잔치는 `crowSpeed *= 1.4` 를 `apply` 가 넣는다.
 - `bounty` 는 켠 변덕끼리 더해져 깃털 배율에 붙는다. 불리하면 +, 유리하면 −.
+- 오늘 밤 판은 날짜 씨앗으로 `bounty > 0` 하나와 `bounty === 0` 하나를 저절로 켠다(`dailyWhims`, `src/meta/runs.ts`). 잠긴 변덕도 나올 수 있고, 그 판을 이겨도 풀리지 않는다.
 
 **확인**
 
@@ -1354,7 +1364,21 @@ export default defineMetaUpgrade({
 
 **필드**: `maxRank` · `cost(rank)`(rank 0 부터, **다음 단계**의 값) · `currency`(`feathers` | `eggs`) · `mods(rank)`(지금 단계의 **합계**) · `perk` · `requires` · `at`(강화판의 열 · 행).
 
-**놀라는 것**: `perk` 는 판 진행 층이 아는 이름만 듣는다: `extraChoice` · `startCard` · `startCoins` · `shopDiscount` · `restBoost`(`PERKS`). 2단계부터는 `startCard:2` 처럼 단계가 붙어 넘어간다.
+**놀라는 것**: `perk` 는 판 진행 층이 아는 이름만 듣는다(`PERKS`). 2단계부터는 `startCard:2` 처럼 단계가 붙어 넘어간다(`perk: 'scout'` 이고 rank 2 면 `scout:2`).
+
+| 특전 | 하는 일 |
+|---|---|
+| `extraChoice` | 단계가 오를 때 고를 것 +1 |
+| `startCard:n` | 판을 열 때 풀린 피 n 장 |
+| `startCoins:n` | 판을 열 때 엽전 25 × n |
+| `shopDiscount:n` | 장 값 −8% × n (40% 까지) |
+| `restBoost` | 쉼터에서 채우는 몫이 는다 |
+| `actHeal:n` | 우두머리를 넘긴 뒤 채우는 몫 +0.15 × n (`ACT_HEAL_STEP`, 바탕 `BOSS_HEAL` 0.5) |
+| `scout:n` | 1: 지도의 우두머리 길목에 그 우두머리가 보인다. 2: 사냥 길목의 정예 · 사건 길목의 사건 이름까지 (`run.scout`) |
+| `startSkill:n` | 밤손님의 `startSkill` 이 n 단계 올라 선다 (없으면 아무것도 안 한다) |
+| `startWeapon` | 시작 연장이 2단계로 선다 |
+| `interest:n` | 장에 들어설 때 가진 엽전의 10% × n, n × 15 닢까지 (`interestOn`, `INTEREST_RATE` · `INTEREST_CAP`). 장 고르기의 `gains` 에 적힌다 |
+| `startKkut` | 판을 열면 풀린 열끗 셋 가운데 하나를 고르는 반닫이가 먼저 열린다. 넘길 수 있다 |
 
 **확인**
 
@@ -1379,7 +1403,7 @@ export default defineAchievement({
 });
 ```
 
-**필드**: `goal`(`{ counter, gte }`) · `reward`(`feathers` · `eggs`) · `hidden`.
+**필드**: `goal`(`{ counter, gte }`) · `reward`(`feathers` · `eggs`) · `hidden` · `order`(업적 장의 차례. `docs/plan/meta.md` 4장의 무리 차례대로 1부터. 새 업적은 그 무리의 끝 번호 뒤에 끼우고 뒤의 것을 민다).
 
 업적은 `unlock` 으로 그 업적을 가리킨 밤손님 · 연장 · 재주 · 패 · 우두머리를 함께 푼다(6장).
 
@@ -1539,12 +1563,16 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 | 적는 곳 | 이름 |
 |---|---|
 | 엔진(`src/sim`) | `usurps` · `max:usurpChain` · `crowCuts` · `bossCrowCuts` · `revives` · `set:<족보 id>` |
-| 판 진행 층(`src/sim/run/run.ts`) | `coins` · `cards` · `chests` · `events` · `awakens` · `bossKills` · `eliteKills` · `boss:<id>` · `kill:<닭 id>` · `lore:<id>` · `max:level` · `max:act` · `max:endless` · `max:cardsHeld` · `max:noHitBoss` |
-| 굴(`src/meta`) | `runs` · `kills` · `wins` · `dawns` · `char:<id>` · `win:<밤손님 id>` · `weapon:<연장 id>`(그 연장으로 이긴 판) · `max:depthWon` · `daily` · `playSeconds` · `earned:feathers` · `earned:eggs` · `max:account` · `max:mastery` · `max:mastery:<id>` · `max:upgrades` · `max:seen` |
+| 판 진행 층(`src/sim/run/run.ts`) | `coins` · `cards` · `chests` · `events` · `awakens` · `bossKills` · `eliteKills` · `boss:<id>` · `kill:<닭 id>`(깨진 알은 세지 않는다) · `lore:<id>` · `max:level` · `max:act` · `max:endless` · `max:cardsHeld` · `max:noHitBoss` · `quietCheotdak` · `max:awakensRun` · `max:whimsWon` · `coopWins` |
+| 굴(`src/meta`) | `runs` · `kills` · `wins` · `dawns` · `char:<id>` · `win:<밤손님 id>` · `weapon:<연장 id>`(그 연장으로 이긴 판) · `max:depthWon` · `daily` · `playSeconds` · `earned:feathers` · `earned:eggs` · `max:account` · `max:mastery` · `max:mastery:<id>` · `max:upgrades` · `max:seen` · `max:roster` · `max:setKinds` · `max:dailyStreak` · `lostTo:<닭 · 우두머리 id>` |
+
+새로 더한 것의 뜻: `quietCheotdak` 첫닭이 한 번도 다 울지 못한 채 쓰러진 판 +1 · `max:awakensRun` 한 판에서 연 각성 · 비기의 수 · `max:whimsWon` 이긴 판에 켠 변덕의 수 · `coopWins` 밤손님 둘 이상으로 이긴 판 +1 · `max:roster` 이겨 본 밤손님의 수 · `max:setKinds` 한 번이라도 맞춘 족보의 가짓수 · `max:dailyStreak` 오늘 밤 판을 하루도 빠짐없이 한 날 수(UTC 날짜, 지든 이기든) · `lostTo:<id>` 진 판의 `killedBy`. `playSeconds` 는 초로 쌓이고 업적 장은 시간으로 읽는다.
 
 콘텐츠의 `ctx.counter` 는 이 통계가 아니다(3.4). 콘텐츠가 통계 카운터를 올리는 길은 `ctx.count(key, n)` 하나다(3.4). 그 이름도 업적 · 도감의 조건이 될 수 있다.
 
-**특전**(`MetaUpgradeDef.perk`)과 **깃발**(`RunMods.flags`)은 엔진이 아는 이름만 듣는다. 목록은 `PERKS` · `RUN_FLAGS`(`src/sim/run/run.ts`). 새 이름이 필요하면 그 이름을 읽는 코드를 함께 더한다.
+**특전**(`MetaUpgradeDef.perk`)과 **깃발**(`RunMods.flags`)은 엔진이 아는 이름만 듣는다. 목록은 `PERKS` · `RUN_FLAGS`(`src/sim/run/run.ts`). 새 이름이 필요하면 그 이름을 읽는 코드를 함께 더한다. 특전이 하는 일은 3.17 의 표.
+
+**숨은 우두머리 어미**: 끝 우두머리 첫닭을 한 번도 다 울지 못하게 하고(`world.bossCrowsDone === 0`) 넘긴 판에서, `eomi` 가 풀려 있으면 오경 지도 끝에 어미 길목이 하나 더 붙는다(끝없는 밤에는 붙지 않는다). 이야기 `omen:eomi` 두 줄 뒤 곧장 싸움이 선다(함께하기는 이야기 없이 곧장). 거기서 쓰러져도 이긴 판이다(`won: true` · `killedBy: 'eomi'`).
 
 깃발은 `apply(mods) { mods.flags.<이름> = true }` 로 켠다. 싸움 엔진이 읽는 것은 `COMBAT_FLAGS`(`src/sim/mods.ts`)에도 적혀 있다.
 
@@ -1566,7 +1594,12 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 | `noFodderXp` | 싸움 | `tier: 'fodder'` 의 낟알 0, 다른 급 ×1.3 |
 | `crowBounty` | 싸움 | 울음이 끊길 때마다(울던 닭이 쓰러질 때, 우두머리의 `crow` 가 끊길 때) 그 자리에 엽전 3 · 낟알 5 |
 | `skillEcho` | 싸움 | 재주의 `cast` 가 나간 0.3초 뒤 같은 `cast` 를 한 번 더(같은 ctx · mem). 재사용은 다시 돌지 않고 `onSkill` 은 한 번. 그 사이 재주가 바뀌면 메아리는 흩어진다. `cast` 가 없는 재주(재사용 0)를 쥔 동안은 판의 보정 `'echo'` 로 `skillPower` +60% |
-| `noShops` | 둘 다 | 싸움: 엽전을 주우면 엽전 대신 낟알(값 × 2 × `xpGain`)이 팀에 든다. 엽전 · `coins` 알림은 오르지 않는다. 지도: 장 → 쉼터(판 진행) |
+| `noShops` | 둘 다 | 싸움: 엽전을 주우면 엽전 대신 낟알(값 × 2 × `xpGain`)이 팀에 든다. 엽전 · `coins` 알림은 오르지 않는다. 지도: 장 길목이 모두 쉼터가 된다(판 진행. 지도 모양은 그대로) |
+| `allSilence` | 판 진행 | 지도의 싸움 길목 목표가 모두 울음 끊기(`silence`) |
+| `doubleBoss` | 둘 다 | 경의 우두머리 길목에 그 경의 다른 우두머리가 하나 더 정해진다(`MapNode.bossNext` · `CombatSpec.bossNext`). 첫째가 쓰러지고 `NEXT_BOSS_WAIT`(1.5초, `director`) 뒤 둘째가 같은 싸움터에 선다. 사이에 회복 · 보상은 없고, 보상과 황금알은 끝에 한 번. 그 경에 우두머리가 하나뿐이면 아무것도 안 한다 |
+| `blindCards` | 판 진행 | 단계 올림 · 보상 · 보따리의 패가 한 급 올라(피 → 띠, 띠 → 열끗, 풀린 것이 있을 때만) 뒷면으로 깔린다(`offer.blind`). 기운과 급만 보이고 고르면 뒤집힌다. 장은 엎지 않는다 |
+| `quickNight` | 게임 | 싸움 동안 게임 고리가 화면 한 장에 1.5 틱(`QUICK_NIGHT_PACE`)을 민다. 시뮬레이션의 틱은 그대로라 같은 씨앗이면 같은 판이다. 함께하기에서는 방장의 싸움 주문서를 손님도 받는다 |
+| `shortActs` | 판 진행 | 경마다 우두머리 앞 열이 6 → 4(`SHORT_MAP_COLS`). 마지막 열은 그대로 쉼터 · 장 |
 | `heavyPurse` | 싸움 | 가진 엽전 20 마다 판의 보정 `'purse'` 로 걸음 −1%, −30% 까지. 엽전이 어디서 바뀌든 다음 틱에 맞춘다 |
 
 수는 엔진에서 이름 붙은 상수로 가져다 쓸 수 있다: `CROW_SHAVE_STUBBORN`(`damage`) · `DAWN_LINGER`(`enemies`) · `ESCORT_FIRST` · `ESCORT_EVERY` · `RAID_AT` · `RAID_FROM_NODE` · `TWO_LEADERS_MIN`(`director`) · `BOSS_CROW` · `BOSS_CROW_EVERY`(`boss`) · `QUICK_PROMOTE_DELAY`(`flocks`) · `NO_FODDER_XP_MUL` · `NO_SHOPS_XP_PER_COIN` · `CROW_BOUNTY_COINS` · `CROW_BOUNTY_XP`(`pickups`) · `PURSE_STEP` · `PURSE_MAX_STEPS` · `ECHO_DELAY` · `ECHO_POWER`(`players`).

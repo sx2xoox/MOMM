@@ -2,13 +2,14 @@
  * C6 달 패 12장 (docs/plan/cards.md §2 · §10). 패마다 엔진 위에서 설계서가 적은 대로 도는지 본다.
  * 재주의 재사용을 다루는 패가 많아서, 이 파일 안에서만 쓰는 밤손님 · 연장 · 재주를 둔다(id 는 c6t- 로 시작한다).
  * 시험 세상은 연출가가 쉬어 길목 시간(world.combat.time)이 흐르지 않는다. 달을 보는 시험은 moonTicks 로 시간을 함께 민다.
+ * 마지막 묶음은 연출가가 도는 진짜 싸움과 본보기 콘텐츠(족제비 · 쥐불놀이) 위에서 패 여럿을 함께 돌린다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { ar, hasStatus, lv } from '@/content/cards/_lib';
 import { hurtPlayer } from '@/sim/damage';
 import { dawnBreaks } from '@/sim/director';
-import type { SimPlayer, SimZone } from '@/sim/internal';
+import type { SimEnemy, SimPlayer, SimZone } from '@/sim/internal';
 import { Achievements, Cards, defineCharacter, defineSkill, defineWeapon } from '@/sim/registry';
 import { giveCard, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, testSpec } from '@/sim/testkit';
 import type { InputFrame } from '@/input/types';
@@ -177,6 +178,28 @@ describe('C6 달 패: 스탯 패', () => {
     expect(z.shape.kind === 'circle' ? z.shape.r : 0).toBeCloseTo(116, 6);
   });
 
+  it('달무리: 싸움에서 옥토끼의 원이 넓어져 무리 곁에 떨어져 선 닭까지 덮는다', () => {
+    const outlierHit = (cards: number): boolean => {
+      const { world, player } = moonWorld();
+      giveCard(player, 'oktokki');
+      give(player, 'dalmuri', cards);
+      // 무리 셋이 한 자리에, 하나는 175~185 떨어져 섰다(둘레 150 밖, 150 × 1.4 = 210 안)
+      for (const [x, y] of [
+        [300, 0],
+        [305, 5],
+        [295, -5],
+      ] as const)
+        dummy(world, x, y);
+      const out = dummy(world, 480, 0);
+      const hp = out.hp;
+      world.combat.time = 11.5;
+      moonTicks(world, ticks(1.5));
+      return out.hp < hp;
+    };
+    expect(outlierHit(0)).toBe(false);
+    expect(outlierHit(5)).toBe(true);
+  });
+
   it('정화수: 장마다 달 피해 +10%. 다른 기운의 피해는 그대로다', () => {
     const { world, player } = moonWorld();
     const e = dummy(world, 300, 0);
@@ -186,6 +209,19 @@ describe('C6 달 패: 스탯 패', () => {
     expect(player.stats.get('dmgMoon')).toBeCloseTo(1.2, 6);
     expect(weaponHit(player, e, 10, 'moon') / moon0).toBeCloseTo(1.2, 4);
     expect(weaponHit(player, e, 10, 'fire') / fire0).toBeCloseTo(1, 4);
+  });
+
+  it('정화수: 싸움에서 재주가 낸 달 피해도 는다', () => {
+    const firstCast = (cards: number): number => {
+      const { world, player } = moonWorld();
+      give(player, 'jeonghwasu', cards);
+      const e = dummy(world, 300, 0);
+      giveSkill(player, 'c6t-a');
+      const hp = e.hp;
+      runTicks(world, ticks(2), undefined, () => casts['c6t-a']!.length >= 1);
+      return hp - e.hp;
+    };
+    expect(firstCast(2) / firstCast(0)).toBeCloseTo(1.2, 4);
   });
 
   it('공산명월: 재주 피해 +25%, 범위 +15%. 달이 늘 보름이다', () => {
@@ -368,6 +404,30 @@ describe('C6 달 패: 재주를 돌리는 패', () => {
     expect(hp - player.hp).toBeCloseTo(10, 6);
   });
 
+  it('낮달: 울음닭이 끝까지 울어 퍼진 거짓 새벽 고리도 덜 아프다', () => {
+    const ringLoss = (cards: number): number => {
+      const { world, player } = makeTestWorld();
+      give(player, 'natdal', cards);
+      // 울음닭을 제자리에 세운다(울음은 그대로 운다). 몸으로 부딪치지 않게 250 떨어뜨린다
+      const e = spawnTestEnemy(world, 'ureumdak', 250, 0) as SimEnemy;
+      e.baseSpeed = 0;
+      const hp = player.hp;
+      let rose = false;
+      runTicks(world, ticks(15), undefined, () => {
+        if (e.crow > 0) rose = true;
+        return rose && e.crow === 0;
+      });
+      expect(rose).toBe(true);
+      // 고리가 퍼져 밤손님에게 닿을 때까지
+      runTicks(world, ticks(0.8));
+      return hp - player.hp;
+    };
+    const plain = ringLoss(0);
+    expect(plain).toBeGreaterThan(0);
+    expect(ringLoss(1) / plain).toBeCloseTo(0.5, 6);
+    expect(ringLoss(3) / plain).toBeCloseTo(0.2, 6);
+  });
+
   it('새벽달: 우는 닭이 있으면 재주의 재사용이 (1 + 장수)배로 흐른다. 고유 재주는 빼고', () => {
     const flow = (cards: number, crier: boolean): { skill: number; active: number } => {
       const { world, player } = moonWorld();
@@ -497,5 +557,83 @@ describe('C6 달 패: 정의', () => {
       ['gutpan', 'ach.gutpan'],
     ]);
     for (const [, ach] of locked) expect(Achievements.find(ach!)).toBeTruthy();
+  });
+});
+
+describe('C6 달 패: 진짜 싸움과 본보기 콘텐츠 위에서 함께', () => {
+  it('연출가가 도는 싸움: 달이 저절로 차서 송편이 오르고, 12초에 옥토끼가 몰려든 닭 위에 떨어진다', () => {
+    const { world, player } = makeTestWorld({ idle: false, seed: 3 });
+    giveCard(player, 'oktokki');
+    giveCard(player, 'songpyeon');
+    runTicks(world, ticks(10), undefined, () => world.combat.time >= 6);
+    expect(player.stats.get('damage')).toBeCloseTo(1.06, 2);
+    runTicks(world, ticks(10), undefined, () => world.combat.time >= 11.95);
+    expect(moonZones(world).length).toBe(0);
+    runTicks(world, ticks(1), undefined, () => world.combat.time >= 12.1);
+    const zs = moonZones(world);
+    expect(zs.length).toBe(1);
+    // 옥토끼가 송편보다 차례가 앞이라 「보름.」은 한 번이다
+    expect(said(world, '보름.')).toBe(1);
+    const z = zs[0]!;
+    const under = world.enemies.filter((e) => !e.dead && Math.hypot(e.x - z.x, e.y - z.y) < 150);
+    expect(under.length).toBeGreaterThanOrEqual(3);
+    const hp = under.map((e) => e.hp);
+    runTicks(world, ticks(1), undefined, () => world.combat.time >= 12.75);
+    under.forEach((e, i) => expect(e.dead || e.hp < hp[i]! || hasStatus(e, 'stun')).toBe(true));
+    expect(player.stats.get('damage')).toBeGreaterThan(1.11);
+  });
+
+  it('족제비의 쥐불놀이와 고유 재주: 굿판이 깡통을 다시 돌리고, 공산명월 아래 달맞이가 한 번씩 더 돌린다', () => {
+    const cans = (cards: string[]): number[] => {
+      const { world, player } = makeTestWorld();
+      expect(player.skills.map((s) => s.defId)).toEqual(['jwibulnori']);
+      for (const id of cards) giveCard(player, id);
+      dummy(world, 260, 0);
+      const seen = new Set<number>();
+      const at: number[] = [];
+      const step = (n: number, inp?: Partial<InputFrame>): void => {
+        for (let i = 0; i < n; i++) {
+          runTicks(world, 1, i === 0 ? inp : undefined);
+          for (const p of world.projectiles) {
+            if (p.team !== 0 || p.defId !== 'p.firecan' || seen.has(p.id)) continue;
+            seen.add(p.id);
+            at.push(world.tick);
+          }
+        }
+      };
+      step(ticks(1));
+      const t0 = world.tick;
+      step(ticks(2), { skill: true });
+      // 고유 재주를 누른 뒤의 깡통만 t0 기준 틱으로 돌려준다
+      return at.map((t) => t - t0);
+    };
+    // 굿판이 없으면 고유 재주를 눌러도 깡통은 나오지 않는다
+    expect(cans([]).filter((t) => t > 0)).toEqual([]);
+    // 굿판: 누른 다음 틱에 한 번
+    expect(cans(['gutpan']).filter((t) => t > 0)).toEqual([2]);
+    // 달맞이 + 공산명월: 처음 한 번과 고유 재주 뒤 한 번이 저마다 이어진 틱에 두 번씩. 그 뒤로 더 돌지 않는다
+    const both = cans(['gutpan', 'dalmaji', 'gongsanmyeongwol']);
+    expect(both.filter((t) => t <= 0).length).toBe(2);
+    expect(both.filter((t) => t > 0)).toEqual([2, 3]);
+  });
+
+  it('옥토끼가 대장닭을 쓰러뜨리면 달도 차면 기운다가 쥐불놀이와 고유 재주를 3초씩 돌려준다', () => {
+    const left = (cards: string[]): { skill: number; active: number; leaderDead: boolean } => {
+      const { world, player } = makeTestWorld();
+      for (const id of cards) giveCard(player, id);
+      const members = [...spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'byeongari', count: 4 }], 300, 0)];
+      for (const e of members) holdStill(e);
+      runTicks(world, ticks(0.5));
+      player.activeCd = 10;
+      world.combat.time = 11.5;
+      moonTicks(world, ticks(1.4));
+      return { skill: skill(player, 'jwibulnori').cd, active: player.activeCd, leaderDead: members[0]!.dead };
+    };
+    const only = left(['oktokki']);
+    const both = left(['oktokki', 'daldochamyeon', 'daldochamyeon']);
+    expect(only.leaderDead).toBe(true);
+    expect(both.leaderDead).toBe(true);
+    expect(only.skill - both.skill).toBeCloseTo(3, 3);
+    expect(only.active - both.active).toBeCloseTo(3, 3);
   });
 });

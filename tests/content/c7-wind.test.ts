@@ -40,6 +40,46 @@ function dealt(player: Player, e: Enemy, damage: number, el: Element = 'phys'): 
   return hp0 - e.hp;
 }
 
+/**
+ * 대장 하나와 암탉 넷인 무리를 세우고 대장을 쓰러뜨린 뒤 0.5초 기다린다.
+ * moved = 무리 닭마다 대장이 쓰러진 자리에서 멀어진 거리. ring · leaf = 쓰러뜨린 틱의 연출 수
+ */
+function usurp(cards: string[]): { player: Player; mates: Enemy[]; moved: number[]; ring: number; leaf: number } {
+  const { world, player } = windWorld();
+  for (const id of cards) giveCard(player, id);
+  const fl = spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'amtak', count: 4 }], player.x + 320, player.y);
+  for (const e of fl) holdStill(e);
+  const lead = fl[0]!;
+  const mates = fl.slice(1);
+  const ox = lead.x;
+  const oy = lead.y;
+  const away = (e: Enemy): number => Math.hypot(e.x - ox, e.y - oy);
+  const d0 = mates.map(away);
+  const ring0 = countFx(world, 'ring');
+  const leaf0 = countFx(world, 'leaf');
+  playerCtx(player).hit(lead, { damage: 1e6, raw: true });
+  expect(lead.dead).toBe(true);
+  const ring = countFx(world, 'ring') - ring0;
+  const leaf = countFx(world, 'leaf') - leaf0;
+  runTicks(world, 30);
+  return { player, mates, moved: mates.map((e, i) => away(e) - d0[i]!), ring, leaf };
+}
+
+/** 새총으로 조약돌 한 알만 쏘고(걸음 mx 는 그대로) 그 알이 과녁에 든 피해를 돌려준다 */
+function oneShot(world: World, e: Enemy, aim: number, mx = 0): number {
+  const hp0 = e.hp;
+  fireOnce(world, aim, mx);
+  runTicks(world, 120, { aim, mx }, () => e.hp < hp0);
+  return hp0 - e.hp;
+}
+
+/** 조약돌 한 알이 나갈 때까지만 쏘기를 누른다 */
+function fireOnce(world: World, aim: number, mx = 0): void {
+  const pebbles = (): number => world.projectiles.filter((p) => p.defId === 'p.pebble' && !p.dead).length;
+  runTicks(world, 60, { fire: true, aim, mx }, () => pebbles() > 0);
+  expect(pebbles()).toBe(1);
+}
+
 describe('C7 바람 패: 정의', () => {
   it('12장이 바람 기운으로 설계서의 급 · 잠금 그대로 등록되어 있다', () => {
     const got = MINE.map((id) => {
@@ -248,44 +288,41 @@ describe('C7 바람 패: 훅 패', () => {
     expect(lost(e)).toBe(first);
   });
 
-  it('새우 등: 연장이 밀어낸 가벼운 닭이 벽에 부딪친다', () => {
-    const { world, player } = windWorld();
-    giveCard(player, 'saeudeung');
-    // 새총의 밀치기 70 은 무게 0.4 인 병아리를 175 로 날린다
-    const e = target(world, player, 'byeongari', 120, 0, 200);
-    const hw = world.arena.w / 2;
-    expect(hw).toBeGreaterThan(200);
-    const before = lost(e);
-    runTicks(world, 120, { fire: true, aim: 0 }, () => e.hp < e.maxHp);
-    const hit = lost(e) - before;
-    expect(hit).toBeGreaterThan(0);
-    expect(Math.hypot(e.kx, e.ky)).toBeGreaterThanOrEqual(150);
-    // 벽 앞까지 옮겨 놓으면 다음 틱에 부딪친다
-    (e as { x: number }).x = hw - e.radius - 2;
-    runTicks(world, 2, { fire: false, aim: 0 });
-    expect(lost(e) - before - hit).toBeCloseTo(hit * 0.4, 4);
+  it('새우 등 + 발 없는 말, 새총: 사거리가 늘어 닿은 벽 앞의 병아리가 조약돌에 밀려 벽에 부딪친다', () => {
+    const shoot = (range: number): { hit: number; extra: number; stun: boolean } => {
+      const { world, player } = windWorld();
+      giveCard(player, 'saeudeung');
+      for (let i = 0; i < range; i++) giveCard(player, 'baleomneunmal');
+      // 아래쪽 벽 바로 앞(밤손님에게서 595, 새총 사거리 520 밖). 밀치기 70 은 무게 0.4 인 병아리를 175 로 날린다
+      const e = target(world, player, 'byeongari', 0, world.arena.h / 2 - 18, 200);
+      const hp0 = e.hp;
+      fireOnce(world, Math.PI / 2);
+      runTicks(world, 90, {}, () => e.hp < hp0);
+      const hit = hp0 - e.hp;
+      if (hit > 0) expect(Math.hypot(e.kx, e.ky)).toBeGreaterThanOrEqual(150);
+      let stun = false;
+      runTicks(world, ticks(0.5), {}, () => {
+        stun ||= stunned(e);
+        return false;
+      });
+      return { hit, extra: hp0 - e.hp - hit, stun };
+    };
+    expect(shoot(0).hit).toBe(0);
+    const far = shoot(3);
+    expect(far.hit).toBeGreaterThan(0);
+    expect(far.extra).toBeCloseTo(far.hit * 0.4, 4);
+    expect(far.stun).toBe(true);
   });
 
   it('풍비박산: 대장닭이 쓰러지면 남은 무리가 바람 피해 12를 받고 사방으로 날려 간다', () => {
-    const { world, player } = windWorld();
-    giveCard(player, 'pungbibaksan');
-    const fl = spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'amtak', count: 4 }], player.x + 320, player.y);
-    for (const e of fl) holdStill(e);
-    const lead = fl[0]!;
-    const mates = fl.slice(1);
-    const ox = lead.x;
-    const oy = lead.y;
-    const d0 = mates.map((e) => Math.hypot(e.x - ox, e.y - oy));
-    const ring0 = countFx(world, 'ring');
-    const leaf0 = countFx(world, 'leaf');
-    playerCtx(player).hit(lead, { damage: 1e6, raw: true });
-    expect(lead.dead).toBe(true);
+    // 엔진도 대장이 쓰러지면 무리를 조금 튕긴다(150). 패 없이는 0.5초에 20 도 못 간다
+    expect(Math.max(...usurp([]).moved)).toBeLessThan(20);
+    const { player, mates, moved, ring, leaf } = usurp(['pungbibaksan']);
     const per = 12 * player.stats.get('damage') * player.stats.get('dmgWind');
     for (const e of mates) expect(lost(e)).toBeCloseTo(per * res(e, 'wind'), 4);
-    expect(countFx(world, 'ring')).toBe(ring0 + 1);
-    expect(countFx(world, 'leaf')).toBeGreaterThan(leaf0);
-    runTicks(world, 30);
-    mates.forEach((e, i) => expect(Math.hypot(e.x - ox, e.y - oy) - d0[i]!).toBeGreaterThan(30));
+    expect(ring).toBe(1);
+    expect(leaf).toBe(1);
+    for (const d of moved) expect(d).toBeGreaterThan(30);
   });
 
   it('풍비박산: 장마다 피해 +12. 대장이 아닌 닭이 쓰러질 때는 아무 일도 없다', () => {
@@ -424,5 +461,102 @@ describe('C7 바람 패: 훅 패', () => {
     const farthestPushed = Math.max(...pushed.map(dist));
     const nearestLeft = Math.min(...all.filter((e) => e.kx === 0).map(dist));
     expect(farthestPushed).toBeLessThanOrEqual(nearestLeft + 1e-6);
+  });
+});
+
+describe('C7 바람 패: 함께 쥐었을 때 (본보기 연장 · 다른 기운의 패와)', () => {
+  it('솔개 + 발 없는 말, 새총: 사거리 밖이던 600 의 닭이 조약돌에 +40% 로 맞는다', () => {
+    const { world, player } = windWorld();
+    giveCard(player, 'solgae');
+    const near = target(world, player, 'amtak', 150, 0);
+    const far = target(world, player, 'amtak', -600, 0);
+    const n = oneShot(world, near, 0);
+    expect(n).toBeGreaterThan(0);
+    // 새총 사거리 520: 패 없이는 닿지 않는다
+    fireOnce(world, Math.PI);
+    runTicks(world, 90);
+    expect(lost(far)).toBe(0);
+    for (let i = 0; i < 3; i++) giveCard(player, 'baleomneunmal');
+    expect(oneShot(world, far, Math.PI) / n).toBeCloseTo(1.4, 4);
+  });
+
+  it('역마살, 새총: 걸으며 쏜 조약돌이 서서 쏜 것보다 세다(1.25 : 0.75)', () => {
+    const { world, player } = windWorld();
+    giveCard(player, 'yeongmasal');
+    const e = target(world, player, 'amtak', 160, 0, 100);
+    runTicks(world, 5, { mx: -1 });
+    const walking = oneShot(world, e, 0, -1);
+    runTicks(world, ticks(0.6));
+    const standing = oneShot(world, e, 0);
+    expect(walking / standing).toBeCloseTo(1.25 / 0.75, 4);
+  });
+
+  it('신바람, 새총: 우는 닭을 조약돌로 잡으면 5초 동안 조약돌이 더 자주 나간다', () => {
+    const shots = (card: boolean): number => {
+      const { world, player } = windWorld();
+      if (card) giveCard(player, 'sinbaram');
+      const crier = spawnTestEnemy(world, 'ureumdak', player.x + 300, player.y, { hpMul: 0.2 });
+      runTicks(world, 900, {}, () => crier.crow > 0.05);
+      expect(crier.crow).toBeGreaterThan(0.05);
+      for (let i = 0; i < 120 && !crier.dead; i++) runTicks(world, 1, { fire: true, aim: Math.atan2(crier.y - player.y, crier.x - player.x) });
+      expect(crier.dead).toBe(true);
+      // 잡은 뒤 4초 동안 빈 쪽으로 쏜 조약돌 수
+      const seen = new Set<number>();
+      runTicks(world, ticks(4), { fire: true, aim: Math.PI }, () => {
+        for (const p of world.projectiles) if (p.defId === 'p.pebble') seen.add(p.id);
+        return false;
+      });
+      return seen.size;
+    };
+    const bare = shots(false);
+    const sin = shots(true);
+    expect(bare).toBeGreaterThan(10);
+    expect(sin / bare).toBeGreaterThan(1.06);
+  });
+
+  it('키질 + 풍백: 맞바람도 밀어내는 힘을 탄다(5장이면 1.75배 밀린다)', () => {
+    const push = (kijil: number): number => {
+      const { world, player } = windWorld();
+      giveCard(player, 'pungbaek');
+      for (let i = 0; i < kijil; i++) giveCard(player, 'kijil');
+      const e = target(world, player, 'jangdak', 150, 0);
+      const x0 = e.x;
+      runTicks(world, 60, { aim: 0 });
+      return e.x - x0;
+    };
+    expect(push(5) / push(0)).toBeCloseTo(1.75, 1);
+  });
+
+  it('키질 + 풍비박산: 밀어내는 힘이 붙어 무리가 더 멀리 흩어진다', () => {
+    const one = usurp(['pungbibaksan']).moved;
+    const five = usurp(['pungbibaksan', 'kijil', 'kijil', 'kijil', 'kijil', 'kijil']).moved;
+    five.forEach((d, i) => expect(d - one[i]!).toBeGreaterThan(30));
+  });
+
+  it('풍비박산 + 봉화: 대장이 쓰러지면 무리가 불붙은 채 흩어진다', () => {
+    const { mates, moved, ring } = usurp(['pungbibaksan', 'bonghwa']);
+    expect(ring).toBe(2);
+    for (const e of mates) {
+      expect(e.statuses.burn?.t ?? 0).toBeGreaterThan(0);
+      expect(lost(e)).toBeGreaterThan(0);
+    }
+    for (const d of moved) expect(d).toBeGreaterThan(30);
+  });
+
+  it('연줄 + 서릿발: 얼어 쓰러진 닭에서 튄 얼음 조각도 꿰뚫는다', () => {
+    const shards = (yeonjul: number): number[] => {
+      const { world, player } = windWorld();
+      giveCard(player, 'seoritbal');
+      for (let i = 0; i < yeonjul; i++) giveCard(player, 'yeonjul');
+      const e = target(world, player, 'amtak', 200, 0, 1);
+      playerCtx(player).applyStatus(e, { id: 'chill', power: 1, duration: 3 });
+      expect((e.statuses.freeze?.t ?? 0) > 0).toBe(true);
+      playerCtx(player).hit(e, { damage: 1e6, raw: true });
+      return world.projectiles.filter((p) => p.defId === 'cp.shard').map((p) => p.pierce);
+    };
+    const bare = shards(0);
+    expect(bare.length).toBeGreaterThan(0);
+    expect(bare.every((n) => n === 0)).toBe(true);
+    expect(shards(2).every((n) => n === 2)).toBe(true);
   });
 });

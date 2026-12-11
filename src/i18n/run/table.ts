@@ -30,6 +30,11 @@ const table = {
     heal: '체력 +{n}',
     eggs: '황금알 +{n}',
     skipTip: '아무것도 고르지 않고 엽전 {n}닢을 받는다.',
+    opening: '반닫이를 열었다.',
+  },
+  blind: {
+    name: '엎어 둔 패',
+    line: '기운과 급만 보인다. 고르면 뒤집힌다.',
   },
   mark: {
     stacks: '{n}장',
@@ -52,6 +57,7 @@ const table = {
     leave: '떠난다',
     sold: '샀다',
     poor: '엽전이 모자라다.',
+    interest: '곗돈 +{n}',
     full: '체력이 가득하다.',
     noCards: '버릴 패가 없다.',
     pick: '버릴 패를 고른다.',
@@ -74,6 +80,7 @@ const table = {
   },
   event: {
     poor: '엽전이 모자라다.',
+    noCards: '쥔 패가 없다.',
     go: '간다',
     fight: '맞선다',
     pass: '지나간다',

@@ -3,7 +3,7 @@
  *
  *  무대 맨 아래에 캔버스를 깔고 그림(createGameRenderer)을 세운다. 판이 열려 있는 동안만 고정 간격 루프를 돌린다.
  *  bridge 의 game.startRun / continueRun / quitToHub 를 판 세션에 잇는다.
- *  탭이 가려지면 루프와 소리를 재우고(싸우던 중이면 멈춤 창을 연다), 돌아오면 깨운다.
+ *  탭이 가려지면 루프와 소리를 재우고(싸우던 중이면 멈춤 창을 연다), 돌아오면 깨운다. 창이 초점을 잃어도 싸움은 멈춘다.
  *  F 는 온 화면(싸움 중에 F 가 조작에 배정돼 있으면 그 조작이 먼저다). 기기 배율이 바뀌면 캔버스를 다시 맞춘다.
  *  틱이나 그림이 던지면 루프를 세우고 세션이 쪽지를 띄운다(이어하기 저장은 남는다).
  */
@@ -226,6 +226,14 @@ export function startGame(env: GameEnv): Game {
   };
   document.addEventListener('visibilitychange', onVisibility);
   offs.push(() => document.removeEventListener('visibilitychange', onVisibility));
+
+  // 창이 초점을 잃으면(다른 창을 눌렀다) 싸우던 중이면 멈춘다. 화면은 보이므로 루프는 그대로 돈다
+  const onBlur = (): void => {
+    const s = currentSession();
+    if (s && s.run.phase === 'combat' && screen.peek() === 'run' && S.crash.peek() === null) s.pause();
+  };
+  window.addEventListener('blur', onBlur);
+  offs.push(() => window.removeEventListener('blur', onBlur));
 
   // 온 화면: F. 글을 치는 중이거나, 싸움 중에 F 가 조작에 배정돼 있으면 하지 않는다
   const onKey = (ev: KeyboardEvent): void => {

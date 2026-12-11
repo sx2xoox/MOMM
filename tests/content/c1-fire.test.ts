@@ -5,9 +5,27 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { ChickenLook } from '@/render/look';
+import { P } from '@/render/palette';
 import { Cards, defineCharacter, defineEnemy, defineWeapon, Skills, Weapons } from '@/sim/registry';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
-import { countFx, enemyCtx, giveCard, holdStill, makeTestWorld, playerCtx, removeCard, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import {
+  awakenSkill,
+  countFx,
+  enemyCtx,
+  giveCard,
+  holdStill,
+  input,
+  makeTestWorld,
+  playerCtx,
+  removeCard,
+  removeSkill,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+  upgradeSkill,
+  upgradeWeapon,
+} from '@/sim/testkit';
+import type { TestLog } from '@/sim/testkit';
 import type { Enemy, Player } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
@@ -105,10 +123,21 @@ describe('C1 불 패: 정의', () => {
     }
     expect(Cards.all().filter((c) => c.suit === 'fire').length).toBe(12);
   });
+  it('도안은 저마다의 그림이다: 다른 패와 같은 그림이 아니고, 연장의 도안(연장 id)을 빌리지 않는다', () => {
+    const pic = (m: string, v?: number): string => `${m}:${v ?? 0}`;
+    const weapons = new Set(Weapons.all().map((w) => w.icon.motif));
+    for (const [id] of PLAN) {
+      const d = Cards.get(id);
+      expect(weapons.has(d.icon.motif), id).toBe(false);
+      const same = Cards.all().filter((c) => c.id !== id && pic(c.icon.motif, c.icon.variant) === pic(d.icon.motif, d.icon.variant));
+      expect(same.map((c) => c.id), id).toEqual([]);
+    }
+  });
   it('본보기 패가 빠지고 열쇠가 C1 · C3 의 패로 옮겨졌다', () => {
     for (const id of ['bulssi', 'sutbul', 'bokjumeoni']) expect(Cards.find(id)).toBeUndefined();
     expect(Skills.get('jwibulnori').awaken?.requires).toBe('deulbul');
-    expect(['janggu', 'bonghwa']).toContain(Weapons.get('saechong').awaken?.requires);
+    // 새총의 열쇠는 설계서(arsenal.md) 대로 장구다. 봉화는 한때 임시 열쇠였다
+    expect(Weapons.get('saechong').awaken?.requires).toBe('janggu');
   });
 });
 
@@ -493,3 +522,286 @@ describe('C1 불 패: 동작', () => {
     expect(burnOf(e).t).toBe(0);
   });
 });
+
+// ── 진짜 싸움: 게임의 족제비 · 새총 · 닭으로 ─────────────────────────────────
+// 위의 시험은 수를 재려고 시험용 연장으로 직접 친다. 여기서는 새총이 실제로 쏜 조약돌, 실제 화상 틱, 실제 무리와 울음으로
+// 패가 제 일을 하는지 본다. 패가 아무 일도 안 하면 떨어지도록, 패 없는 판(control)을 같은 씨앗으로 함께 돌린다.
+
+/** 족제비 · 새총. 쥐불놀이 깡통은 둘레 62 를 돌며 따로 불을 붙이므로, 쓰는 시험에서만 둔다 */
+function realWorld(keepSkill = false): { world: World; player: Player; log: TestLog } {
+  const r = makeTestWorld({ seed: 11 });
+  if (!keepSkill) removeSkill(r.player, 'jwibulnori');
+  runTicks(r.world, 30);
+  return r;
+}
+
+/** 과녁 쪽으로 겨누고 쏜다 (틱마다 겨눔을 고친다) */
+function shootAt(world: World, player: Player, target: Enemy, seconds: number, until?: () => boolean): number {
+  return runTicks(world, ticks(seconds), () => [input({ fire: true, aim: Math.atan2(target.y - player.y, target.x - player.x) })], until);
+}
+
+function still(world: World, id: string, x: number, y: number, hpMul = 1): Enemy {
+  const e = spawnTestEnemy(world, id, x, y, { hpMul });
+  holdStill(e);
+  return e;
+}
+
+const killedBy = (log: TestLog, e: Enemy): string | undefined => {
+  const k = log.kills.find((ev) => ev.enemyId === e.id);
+  return k === undefined ? undefined : `${k.source.kind}:${k.source.id}`;
+};
+const firstHurt = (world: World): number => world.fx.find((f) => f.kind === 'hurt')?.n ?? 0;
+
+describe('C1 불 패: 진짜 싸움', () => {
+  it('불똥: 새총 조약돌이 암탉에 불을 붙인다. 센 조약돌(5단계)일수록 불이 굵다', () => {
+    const hen = (cards: number, weaponLv = 1): { e: Enemy; pebble: number } => {
+      const { world, player } = realWorld();
+      for (let i = 1; i < weaponLv; i++) upgradeWeapon(player);
+      for (let i = 0; i < cards; i++) giveCard(player, 'bulttong');
+      const e = still(world, 'amtak', player.x + 260, player.y, 50);
+      shootAt(world, player, e, 4, () => burnOf(e).t > 0);
+      // 조약돌 한 알이 실제로 들어간 피해 (화상 틱은 1 아래라 빼고 센다)
+      const pebble = Math.max(0, ...world.fx.filter((f) => f.kind === 'hit' && f.id === e.id && (f.n ?? 0) > 1).map((f) => f.n ?? 0));
+      return { e, pebble };
+    };
+    expect(burnOf(hen(0).e).t).toBe(0);
+    const one = hen(5);
+    expect(burnOf(one.e).t).toBeGreaterThan(2.5);
+    expect(one.e.statuses.burn!.by).toBe(0);
+    // 세기 = 맞힌 피해의 절반, lv(4) ~ lv(14)
+    expect(burnOf(one.e).power).toBeCloseTo(Math.min(14, Math.max(4, one.pebble * 0.5)), 6);
+    const five = hen(5, 5);
+    expect(five.pebble).toBeGreaterThan(one.pebble);
+    expect(burnOf(five.e).power).toBeCloseTo(Math.min(14, Math.max(4, five.pebble * 0.5)), 6);
+    expect(burnOf(five.e).power).toBeGreaterThan(4);
+  });
+
+  it('들불: 한 마리만 쏘아도 병아리 줄을 따라 화상으로 번져 쓰러진다', () => {
+    const run = (deulbul: boolean): { head: Enemy; line: Enemy[]; log: TestLog } => {
+      const { world, player, log } = realWorld();
+      if (deulbul) giveCard(player, 'deulbul');
+      const x = player.x + 260;
+      const head = still(world, 'byeongari', x, player.y);
+      // 조약돌이 지나는 줄(y = 0) 밖에 60 간격으로 세운다. 들불이 없으면 아무도 건드리지 않는다
+      const line = [1, 2, 3, 4, 5].map((i) => still(world, 'byeongari', x, player.y - 60 * i));
+      playerCtx(player).applyStatus(head, { id: 'burn', power: 1, duration: 30 });
+      shootAt(world, player, head, 3, () => head.dead);
+      runTicks(world, ticks(20), undefined, () => line.every((e) => e.dead));
+      return { head, line, log };
+    };
+    const cold = run(false);
+    expect(cold.head.dead).toBe(true);
+    for (const e of cold.line) expect(e.hp).toBe(e.maxHp);
+    const hot = run(true);
+    expect(killedBy(hot.log, hot.head)).toBe('weapon:saechong');
+    for (const e of hot.line) expect(killedBy(hot.log, e)).toBe('status:burn');
+  });
+
+  it('화약 주머니: 불타는 떼 한가운데의 호위를 쏘아 잡으면 암탉과 병아리가 줄줄이 터진다', () => {
+    const { world, player, log } = realWorld();
+    giveCard(player, 'hwayak');
+    const cx = player.x + 300;
+    const cy = player.y;
+    const w = playerCtx(player);
+    const boss = still(world, 'howi', cx, cy); // 체력 138 → 터지면 55
+    const hens = [
+      [0, 70],
+      [0, -70],
+      [50, 50],
+      [50, -50],
+    ].map(([dx, dy]) => still(world, 'amtak', cx + dx, cy + dy)); // 체력 34.5 → 터지면 13.8
+    const chicks = [140, -140].map((dy) => still(world, 'byeongari', cx, cy + dy)); // 호위에서 140: 암탉이 터져야 닿는다
+    const cold = still(world, 'byeongari', cx, cy + 200); // 불타지 않는 닭: 맞기만 하고 터지지 않는다
+    for (const e of [boss, ...hens, ...chicks]) w.applyStatus(e, { id: 'burn', power: 0.2, duration: 60 });
+    const boom0 = countFx(world, 'explode');
+    shootAt(world, player, boss, 9, () => boss.dead);
+    expect(boss.dead).toBe(true);
+    runTicks(world, ticks(1));
+    expect(killedBy(log, boss)).toBe('weapon:saechong');
+    for (const e of [...hens, ...chicks]) expect(killedBy(log, e)).toBe('card:hwayak');
+    expect(countFx(world, 'explode') - boom0).toBe(7);
+    expect(cold.dead).toBe(false);
+    expect(cold.hp).toBeLessThan(cold.maxHp);
+  });
+
+  it('봉화: 새총으로 대장닭(호위)을 잡으면 남은 병아리 무리 전체가 대장 최대 체력의 8% 로 불탄다', () => {
+    const { world, player } = realWorld();
+    giveCard(player, 'bonghwa');
+    const flock = [...spawnTestFlock(world, [{ enemy: 'howi', count: 1 }, { enemy: 'byeongari', count: 5 }], player.x + 320, player.y + 120)];
+    for (const e of flock) holdStill(e);
+    const lead = flock[0];
+    expect(lead.leader).toBe(true);
+    for (const e of flock.slice(1)) expect(burnOf(e).t).toBe(0);
+    shootAt(world, player, lead, 10, () => lead.dead);
+    expect(lead.dead).toBe(true);
+    const rest = flock.slice(1).filter((e) => !e.dead);
+    expect(rest.length).toBeGreaterThanOrEqual(3);
+    const power = lead.maxHp * 0.08;
+    expect(power).toBeGreaterThan(4);
+    for (const e of rest) {
+      expect(burnOf(e).t).toBeGreaterThan(2.5);
+      expect(burnOf(e).power).toBeCloseTo(power, 6);
+    }
+  });
+
+  it('혼불: 울기 시작한 우는닭을 새총으로 끊으면 그 자리에서 푸른 고리가 퍼져 둘레 닭을 태운다', () => {
+    const run = (honbul: boolean): { crier: Enemy; near: Enemy; world: World; log: TestLog } => {
+      const { world, player, log } = realWorld();
+      sim(player).iframes = 1e9;
+      if (honbul) giveCard(player, 'honbul');
+      const crier = spawnTestEnemy(world, 'ureumdak', player.x + 380, player.y);
+      (crier as SimEnemy).baseSpeed = 0; // 걷지만 않게 한다. 울음은 그대로 운다
+      const near = still(world, 'amtak', player.x + 380, player.y + 150, 20);
+      runTicks(world, ticks(8), undefined, () => crier.crow > 0.15);
+      expect(crier.crow).toBeGreaterThan(0.15);
+      shootAt(world, player, crier, 4, () => crier.dead);
+      runTicks(world, 2);
+      return { crier, near, world, log };
+    };
+    const cold = run(false);
+    expect(cold.crier.dead).toBe(true);
+    expect(cold.log.counters.crowCuts).toBe(1);
+    expect(cold.near.hp).toBe(cold.near.maxHp);
+    const hot = run(true);
+    expect(hot.near.maxHp - hot.near.hp).toBeGreaterThanOrEqual(30 - 1e-6);
+    expect(burnOf(hot.near).power).toBeCloseTo(6, 6);
+    expect(hot.world.fx.some((f) => f.kind === 'ring' && f.c === P.wisp && Math.abs(f.x - hot.crier.x) < 1)).toBe(true);
+  });
+
+  it('섶 지고 불로: 달려든 암탉에 맞으면 15% 더 아프고, 그 자리가 터져 암탉이 불 피해로 쓰러진다', () => {
+    const run = (cards: number): { world: World; hen: Enemy; log: TestLog } => {
+      const { world, player, log } = realWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'seopjigo');
+      const hen = spawnTestEnemy(world, 'amtak', player.x + 200, player.y);
+      runTicks(world, ticks(6), undefined, () => world.fx.some((f) => f.kind === 'hurt'));
+      runTicks(world, 2);
+      return { world, hen, log };
+    };
+    const cold = run(0);
+    const base = firstHurt(cold.world);
+    expect(base).toBeGreaterThan(0);
+    expect(cold.hen.dead).toBe(false);
+    expect(countFx(cold.world, 'explode')).toBe(0);
+    const hot = run(1);
+    expect(firstHurt(hot.world)).toBeCloseTo(base * 1.15, 6);
+    expect(countFx(hot.world, 'explode')).toBe(1);
+    // 암탉 체력 34.5 < 불 피해 45
+    expect(killedBy(hot.log, hot.hen)).toBe('card:seopjigo');
+  });
+
+  it('매운 연기: 불타는 암탉이 달려들면 5장에 30% 덜 아프다. 불타지 않는 암탉은 그대로다', () => {
+    const run = (cards: number, burning: boolean): number => {
+      const { world, player } = realWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'maeunyeongi');
+      const hen = spawnTestEnemy(world, 'amtak', player.x + 200, player.y, { hpMul: 20 });
+      if (burning) playerCtx(player).applyStatus(hen, { id: 'burn', power: 0.1, duration: 60 });
+      runTicks(world, ticks(6), undefined, () => world.fx.some((f) => f.kind === 'hurt'));
+      return firstHurt(world);
+    };
+    const base = run(0, true);
+    expect(base).toBeGreaterThan(0);
+    expect(run(5, true)).toBeCloseTo(base * 0.7, 6);
+    expect(run(5, false)).toBeCloseTo(run(0, false), 6);
+  });
+
+  it('부지깽이: 불타는 암탉을 새총으로 쏘면 치명타가 잦아진다 (5장 +35%p)', () => {
+    const rate = (cards: number): number => {
+      const { world, player } = realWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'bujikkaengi');
+      player.stats.setMods('test', [{ stat: 'fireRate', mult: 4 }]);
+      const hen = still(world, 'amtak', player.x + 200, player.y, 500);
+      playerCtx(player).applyStatus(hen, { id: 'burn', power: 0.1, duration: 60 });
+      world.fx.length = 0;
+      shootAt(world, player, hen, 8);
+      // 조약돌이 들어간 수 (화상 틱의 'hit' 은 1 아래라 뺀다)
+      const struck = world.fx.filter((f) => (f.kind === 'hit' || f.kind === 'crit') && f.id === hen.id && (f.n ?? 0) > 1);
+      expect(struck.length).toBeGreaterThan(30);
+      return struck.filter((f) => f.kind === 'crit').length / struck.length;
+    };
+    const cold = rate(0);
+    const hot = rate(5);
+    expect(cold).toBeLessThan(0.12);
+    expect(hot).toBeGreaterThan(0.3);
+    expect(hot).toBeLessThan(0.52);
+  });
+
+  it('밤참: 화상 틱으로 쓰러진 병아리 12마리에 체력 +2. 11마리면 그대로다', () => {
+    const run = (n: number): number => {
+      const { world, player } = realWorld();
+      giveCard(player, 'bamcham');
+      const p = sim(player);
+      p.hp = 50;
+      const w = playerCtx(player);
+      for (let i = 0; i < n; i++) {
+        const e = still(world, 'byeongari', player.x + 300 + (i % 4) * 40, player.y - 120 + Math.floor(i / 4) * 40);
+        w.applyStatus(e, { id: 'burn', power: 20, duration: 3 });
+      }
+      runTicks(world, ticks(3));
+      expect(world.enemies.filter((e) => !e.dead).length).toBe(0);
+      return p.hp;
+    };
+    expect(run(11)).toBe(50);
+    expect(run(12)).toBeCloseTo(52, 6);
+  });
+
+  it('불씨 단지 · 불똥 · 달군 인두: 새총이 붙인 불이 꺼지지 않고 2배로 굵어지며, 인두는 굵어진 불로 문다', () => {
+    const run = (dan: boolean): { hen: Enemy; world: World; power0: number } => {
+      const { world, player } = realWorld();
+      for (let i = 0; i < 5; i++) giveCard(player, 'bulttong');
+      giveCard(player, 'dalgunindu');
+      if (dan) giveCard(player, 'bulssidanji');
+      const hen = still(world, 'amtak', player.x + 260, player.y, 200);
+      shootAt(world, player, hen, 4, () => burnOf(hen).t > 0);
+      const power0 = burnOf(hen).power;
+      // 손을 떼고 기다린다: 불똥이 다시 붙일 일이 없다
+      runTicks(world, ticks(10));
+      return { hen, world, power0 };
+    };
+    const cold = run(false);
+    expect(cold.power0).toBeCloseTo(4, 6);
+    expect(burnOf(cold.hen).t).toBe(0);
+    const hot = run(true);
+    expect(burnOf(hot.hen).t).toBeGreaterThan(1);
+    expect(burnOf(hot.hen).power).toBeCloseTo(8, 6);
+    // 다시 쏘면 인두가 굵어진 불(8)의 35% 로 문다
+    const { world, hen } = hot;
+    const player = world.players[0];
+    world.fx.length = 0;
+    shootAt(world, player, hen, 1);
+    expect(world.fx.some((f) => f.kind === 'hit' && f.id === hen.id && Math.abs((f.n ?? 0) - 8 * 0.35) < 1e-6)).toBe(true);
+    expect(world.fx.filter((f) => f.kind === 'ember' && f.c === P.wisp).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('관솔 · 쥐불놀이(본보기 재주): 깡통의 불 피해 5 가 5장에 7.5 가 된다', () => {
+    const top = (cards: number): number => {
+      const { world, player } = realWorld(true);
+      for (let i = 0; i < cards; i++) giveCard(player, 'gwansol');
+      const hen = still(world, 'amtak', player.x + 62, player.y, 100);
+      world.fx.length = 0;
+      runTicks(world, ticks(8));
+      return Math.max(0, ...world.fx.filter((f) => f.kind === 'hit' && f.id === hen.id).map((f) => f.n ?? 0));
+    };
+    expect(top(0)).toBeCloseTo(5, 6);
+    expect(top(5)).toBeCloseTo(7.5, 6);
+  });
+
+  it('들불 · 화약 주머니 · 쥐불놀이: 들불이 쥐불놀이를 각성시키고, 몰려드는 병아리 떼에서 불이 옮고 터진다', () => {
+    const { world, player, log } = realWorld(true);
+    for (let i = 0; i < 4; i++) upgradeSkill(player, 'jwibulnori');
+    expect(awakenSkill(player, 'jwibulnori')).toBe(false);
+    giveCard(player, 'deulbul');
+    giveCard(player, 'hwayak');
+    expect(awakenSkill(player, 'jwibulnori')).toBe(true);
+    sim(player).iframes = 1e9;
+    world.fx.length = 0;
+    // 무리의 members 는 다 쓰러지면 비워지니 베껴 둔다
+    const pack = [...spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'byeongari', count: 14 }], player.x + 260, player.y)];
+    runTicks(world, ticks(12), undefined, () => pack.every((e) => e.dead));
+    expect(pack.filter((e) => e.dead).length).toBeGreaterThanOrEqual(10);
+    // 들불의 불똥(옮겨붙는 쪽으로 튄다)과 화약 주머니가 낸 처치
+    expect(world.fx.some((f) => f.kind === 'spark' && f.c === P.wisp && f.a !== undefined)).toBe(true);
+    expect(log.kills.some((k) => k.source.kind === 'card' && k.source.id === 'hwayak')).toBe(true);
+    expect(log.kills.some((k) => k.statuses.includes('burn'))).toBe(true);
+  });
+});
+

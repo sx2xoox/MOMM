@@ -3,10 +3,10 @@ import { game } from '@/game/bridge';
 import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
-import { ALT_WEAPON_EVERY, DEPTH_MAX } from '@/meta';
+import { ALT_WEAPON_EVERY, DEPTH_MAX, dailyWhims, titleIndex } from '@/meta';
 import { ELEMENT_COLOR } from '@/render/palette';
 import { Achievements, Characters, Mutators, Weapons } from '@/sim/registry';
-import type { CharacterDef } from '@/sim/types';
+import type { CharacterDef, MutatorDef } from '@/sim/types';
 import { Button, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
 import type { TipContent } from '../../components';
 import { extrasOpen, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '../../logic/depart';
@@ -22,6 +22,13 @@ function lockedTip(def: CharacterDef): TipContent {
   const feat = def.unlock ? Achievements.find(def.unlock) : undefined;
   if (!feat || feat.hidden) return { name: t('depart.lockedName'), desc: t('depart.unlockUnknown') };
   return { name: t('depart.lockedName'), desc: t('depart.unlockAfter', { name: tx(feat.name) }), detail: [tx(feat.desc)] };
+}
+
+/** 잠긴 변덕: 어느 업적이 여는지 귀띔한다 (MutatorDef.unlock) */
+function whimLockedTip(def: MutatorDef): TipContent {
+  const feat = def.unlock ? Achievements.find(def.unlock) : undefined;
+  const desc = !feat || feat.hidden ? t('depart.whimLockedUnknown') : t('depart.whimLockedAfter', { name: tx(feat.name) });
+  return { name: tx(def.name), desc, detail: [tx(def.desc)] };
 }
 
 /**
@@ -54,8 +61,15 @@ export function Depart() {
   const deepest = meta.maxDepth();
   const depth = extras ? Math.min(Math.max(0, save.last.depth), deepest) : 0;
   const whimDefs = Mutators.all().filter((m) => m.kind === 'whim');
-  const whims = extras ? save.last.whims.filter((id) => whimDefs.some((w) => w.id === id)) : [];
-  const bounty = whimBounty(whimDefs, whims);
+  // 변덕은 저마다 여는 업적이 있다(MutatorDef.unlock). 풀린 것만 켤 수 있다
+  const whims = save.last.whims.filter((id) => whimDefs.some((w) => w.id === id && meta.isUnlocked(w)));
+  // 오늘 밤은 고르지 않는다: 그날의 씨앗이 켠 변덕 둘 (잠긴 것도 나온다)
+  const daily = mode === 'daily' ? dailyWhims(meta.dailySeed()) : null;
+  const shownWhims = daily ?? whims;
+  const bounty = whimBounty(whimDefs, shownWhims);
+  // 숙련 12 · 15 · 20 의 칭호 (가장 높은 것 하나)
+  const titleAt = titleIndex(mastery.level);
+  const title = titleAt >= 0 ? chosen.titles?.[titleAt] : undefined;
   const depthDef = Mutators.all().find((m) => m.kind === 'depth' && m.depth === depth);
 
   const pick = (c: CharacterDef): void => {
@@ -103,6 +117,7 @@ export function Depart() {
               <Upright text={tx(chosen.name)} />
             </h2>
             <p>{tx(chosen.epithet)}</p>
+            {title && <p class="depart__title">{tx(title)}</p>}
           </div>
         </div>
         <div class="depart__blurb">
@@ -219,35 +234,45 @@ export function Depart() {
               </div>
               <p class="depart__line">{depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}</p>
             </div>
-
-            {whimDefs.length > 0 && (
-              <div class="depart__block depart__block--whims">
-                <h3>
-                  {t('depart.whimsLabel')}
-                  {bounty !== 0 && (
-                    <span class="depart__bounty num" tabIndex={0} {...tipProps({ name: t('depart.bounty', { pct: signedPercent(bounty) }), desc: t('depart.bountyTip') })}>
-                      <Glyph name="feather" /> {signedPercent(bounty)}
-                    </span>
-                  )}
-                </h3>
-                <ul class="depart__whims scroll">
-                  {whimDefs.map((w) => (
-                    <li key={w.id}>
-                      <Toggle
-                        checked={whims.includes(w.id)}
-                        onChange={(on) => toggleWhim(w.id, on)}
-                        label={tx(w.name)}
-                        note={w.bounty ? signedPercent(w.bounty) : undefined}
-                        tip={{ name: tx(w.name), desc: tx(w.desc), detail: lines(w.detail) }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </>
         ) : (
           <p class="depart__gate">{t('depart.gate')}</p>
+        )}
+
+        {whimDefs.length > 0 && (
+          <div class="depart__block depart__block--whims">
+            <h3>
+              {t('depart.whimsLabel')}
+              {bounty !== 0 && (
+                <span class="depart__bounty num" tabIndex={0} {...tipProps({ name: t('depart.bounty', { pct: signedPercent(bounty) }), desc: t('depart.bountyTip') })}>
+                  <Glyph name="feather" /> {signedPercent(bounty)}
+                </span>
+              )}
+            </h3>
+            <ul class="depart__whims scroll">
+              {whimDefs.map((w) => {
+                const open = meta.isUnlocked(w);
+                return (
+                  <li key={w.id}>
+                    <Toggle
+                      checked={shownWhims.includes(w.id)}
+                      onChange={(on) => toggleWhim(w.id, on)}
+                      disabled={daily !== null || !open}
+                      label={tx(w.name)}
+                      note={w.bounty ? signedPercent(w.bounty) : undefined}
+                      tip={
+                        daily !== null
+                          ? { name: tx(w.name), desc: daily.includes(w.id) ? t('depart.whimDaily') : tx(w.desc), detail: lines(w.detail) }
+                          : open
+                            ? { name: tx(w.name), desc: tx(w.desc), detail: lines(w.detail) }
+                            : whimLockedTip(w)
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
 
         <div class="depart__go">

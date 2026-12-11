@@ -31,7 +31,7 @@ function Tale({ o }: { o: EventOffer }) {
   const coins = hudTick.value?.coins ?? 0;
   const ready = useReady('event');
   const resolved = o.resolved;
-  const choices = def ? eventChoices(def, coins) : [];
+  const choices = def ? eventChoices(def, coins, o.open) : [];
   const canPass = resolved === null && session.canLeaveEvent();
   // 고를 수 있는 말이 하나도 없으면 지나가는 길만 남는다: 또렷하게, 초점도 거기에
   const stuck = canPass && choices.every((c) => !c.ok);
@@ -80,9 +80,11 @@ function Tale({ o }: { o: EventOffer }) {
                     type="button"
                     class={`ev__choice ${c.ok ? '' : 'is-poor'}`}
                     aria-disabled={c.ok ? undefined : 'true'}
-                    aria-label={[c.label, c.hint, c.cost > 0 ? `${t('table.shop.purse')} ${c.cost}` : '', c.ok ? '' : t('table.event.poor')].filter(Boolean).join(', ')}
+                    aria-label={[c.label, c.hint, c.cost > 0 ? `${t('table.shop.purse')} ${c.cost}` : '', c.ok ? '' : t(c.noCards ? 'table.event.noCards' : 'table.event.poor')]
+                      .filter(Boolean)
+                      .join(', ')}
                     onClick={() => choose(i)}
-                    {...tipProps(c.ok ? null : { name: c.label, desc: t('table.event.poor') })}
+                    {...tipProps(c.ok ? null : { name: c.label, desc: t(c.noCards ? 'table.event.noCards' : 'table.event.poor') })}
                   >
                     {!narrow && <KeyCap code={`Digit${i + 1}`} size="sm" class="ev__key" />}
                     <span class="ev__say">

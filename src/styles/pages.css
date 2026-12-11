@@ -711,7 +711,8 @@
 .entry__body--read > p {
   padding: 0;
   border: 0;
-  max-width: 22rem;
+  /* 이야기 한 줄(≤ 40자)이 한 줄에 들게: 글자 폭(em)으로 잰다 */
+  max-width: 41em;
   font-family: var(--font-read);
   font-size: var(--fs-lead);
   line-height: var(--lh-read);
@@ -1166,7 +1167,8 @@
 
   .codex__split {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(7rem, 38%) minmax(0, 1fr);
+    /* 좁은 화면: 목록이 너무 얕으면 줄이 넷밖에 안 보인다 */
+    grid-template-rows: minmax(9rem, 52%) minmax(0, 1fr);
   }
   .codex__list {
     padding: 0.7rem 0.3rem 0.6rem 0.1rem;

@@ -22,7 +22,7 @@ import { DEPTH_MAX, freshSave } from './defaults';
 import { altWeaponSlots, masteryLevelInfo } from './mastery';
 import { migrate } from './migrate';
 import { bump, met, owns, settle, UNLOCKABLE } from './progress';
-import { applyResult, clampDepth, dailySeedOf, depthCeiling, localDate, runInfoFrom } from './runs';
+import { applyResult, clampDepth, dailySeedOf, dailyWhims, depthCeiling, localDate, runInfoFrom } from './runs';
 import { isId, mergeSettings, num, sanitizeSave } from './sanitize';
 import { BROKEN_KEY, REPLACED_KEY, SaveStore } from './store';
 import type { StorageLike, StoreEnv } from './store';
@@ -364,7 +364,11 @@ export function createMeta(env: MetaEnv = {}): Meta {
     // 아직 열리지 않은 깊이는 열린 데까지만. 직접 짠 판(custom)은 묻지 않는다
     let depth = clampDepth(opts.depth);
     if (opts.mode !== 'custom') depth = Math.min(depth, maxDepth());
-    const whims = [...new Set(opts.whims)].filter((id) => Mutators.find(id)?.kind === 'whim');
+    // 변덕은 풀린 것만 (직접 짠 판은 묻지 않는다). 오늘 밤은 아래에서 날짜 씨앗으로 정한다
+    const picked = [...new Set(opts.whims)].filter((id) => {
+      const def = Mutators.find(id);
+      return def?.kind === 'whim' && (opts.mode === 'custom' || isUnlocked(def));
+    });
     // 시작 연장은 그 밤손님의 기본 연장이거나 숙련으로 푼 것이어야 한다. 아니면 기본으로
     const char = Characters.find(opts.charId);
     const weaponId =
@@ -379,6 +383,8 @@ export function createMeta(env: MetaEnv = {}): Meta {
         ? dailySeed()
         : `${now().toString(36)}-${Math.floor(Math.random() * 0x7fffffff).toString(36)}`);
 
+    // 오늘 밤: 사람이 고르지 않는다. 그날의 씨앗이 어려운 변덕 하나와 비킨 변덕 하나를 켠다 (잠긴 것도)
+    const whims = opts.mode === 'daily' ? dailyWhims(seed) : picked;
     const config: RunConfig = {
       seed,
       mode: opts.mode,
@@ -399,7 +405,7 @@ export function createMeta(env: MetaEnv = {}): Meta {
     };
     active = { mode: config.mode, depth, seed };
     // 오늘 밤은 모두 같은 판이라 고른 것이 없다. 평소 고른 것을 덮지 않는다
-    if (opts.mode !== 'daily') setLast({ charId: opts.charId, weaponId, depth, whims });
+    if (opts.mode !== 'daily') setLast({ charId: opts.charId, weaponId, depth, whims: picked });
     return config;
   }
 
@@ -592,7 +598,9 @@ export {
 export {
   ALT_WEAPON_EVERY,
   MASTERY_MAX,
+  TITLE_LEVELS,
   altWeaponSlots,
+  titleIndex,
   masteryGain,
   masteryLevelAt,
   masteryLevelInfo,
@@ -601,7 +609,7 @@ export {
 } from './mastery';
 export { STEPS, migrate } from './migrate';
 export type { MigrationStep } from './migrate';
-export { dailyScore, depthCeiling, localDate } from './runs';
+export { dailyScore, dailyStreak, dailyWhims, depthCeiling, localDate } from './runs';
 export { sanitizeSave } from './sanitize';
 export { BROKEN_KEY, REPLACED_KEY, WRITE_GAP_MS } from './store';
 export type { StorageLike, StoreEnv } from './store';

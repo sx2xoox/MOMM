@@ -12,7 +12,8 @@ export default defineCard({
   detail: [{ ko: '모든 재주의 재사용이 그 자리에서 끝난다' }, { ko: '2장: 4초 동안 재주 피해 +30%' }],
   suit: 'moon',
   rank: 'kkut',
-  icon: { motif: 'talisman', variant: 2, tint: P.moon },
+  // 굿판의 부적 두 장. 타오르는 변주(2)는 불꽃이 불 기운 색(P.wisp)이라 불 패로 읽혀 쓰지 않는다
+  icon: { motif: 'talisman', variant: 1, tint: P.moon },
   unlock: 'ach.gutpan',
   hooks: {
     onActive(ctx) {

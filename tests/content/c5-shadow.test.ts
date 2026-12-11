@@ -1,8 +1,8 @@
 /**
  * 묶음 C5 그림자 패 12장 (docs/plan/cards.md §9).
- * 이 묶음의 패와 그 패를 여는 업적 넷, 그리고 시험용 밤손님 · 무대 · 닭(_guide)만 싣는다.
- * 다른 묶음이 같은 폴더에 쓰는 중이어도 이 시험은 제 것만 본다.
- * 패마다 엔진 위에서 설계서가 적은 일을 실제로 하는지 본다(타격 · 상태이상 · 스탯 · 회피).
+ * 이 묶음의 패와 그 패를 여는 업적 넷, 시험용 밤손님 · 무대 · 닭 · 연장 · 재주(_guide), 본보기 패 봉화(_verify),
+ * 그리고 이 파일이 세우는 시험 전용 닭 둘(우는 닭, 그림자를 덜 타는 닭)만 싣는다. 다른 묶음이 쓰는 중이어도 흔들리지 않는다.
+ * 앞쪽은 패마다 수를 맞춰 보고, "실제 싸움" 은 조작(쏘기 · 회피)만 넣어 엔진이 돌리는 싸움에서 패가 일하는지 본다.
  */
 import { describe, expect, it } from 'vitest';
 import type { InputFrame } from '@/input/types';
@@ -515,6 +515,15 @@ function aside(mates: Enemy[]): void {
   });
 }
 
+/** 말뚝 과녁: 서서 공격하지 않고, 돌에 밀려나지도 않는다(오래 쏘아도 사거리 480 안에 남는다) */
+function post(world: World, x: number, y: number): Enemy {
+  const e = spawnTestEnemy(world, HEN, x, y, { hpMul: 100 });
+  holdStill(e);
+  // 엔진 쪽 몸무게(SimEnemy.mass): 넉백은 몸무게로 나눈다
+  (e as unknown as { mass: number }).mass = 1e9;
+  return e;
+}
+
 describe('C5 그림자 패: 실제 싸움', () => {
   it('밤이슬: 쫓아오는 방아닭 사이로 회피하면 저주가 붙고, 그 닭은 돌을 10% 더 아프게 맞는다', () => {
     const { world, player } = testWorld();
@@ -613,8 +622,7 @@ describe('C5 그림자 패: 실제 싸움', () => {
   it('살: 돌에 맞은 닭에 저주 12% 가 붙어 다음 돌부터 더 아프다. 5초 뒤 풀리고 6초가 지나야 다시 붙는다', () => {
     const { world, player } = testWorld();
     giveCard(player, 'sal');
-    const e = spawnTestEnemy(world, HEN, player.x + 160, player.y, { hpMul: 100 });
-    holdStill(e);
+    const e = post(world, player.x + 160, player.y);
     const seq: Array<{ t: number; d: number }> = [];
     let inks = 0;
     play(world, Math.round(8 / DT), () => shootAt(player, e), (fx, i) => {
@@ -704,8 +712,7 @@ describe('C5 그림자 패: 실제 싸움', () => {
   it('등잔 밑: 회피가 끝나고 처음 맞은 돌만 치명타(9 × 1.3 × 1.5)다. 회피 둘이면 치명타 둘', () => {
     const { world, player } = testWorld();
     giveCard(player, 'deungjanmit');
-    const e = spawnTestEnemy(world, HEN, player.x + 260, player.y, { hpMul: 100 });
-    holdStill(e);
+    const e = post(world, player.x + 260, player.y);
     const crits: Array<{ t: number; d: number }> = [];
     const plain: number[] = [];
     const ends: number[] = [];
@@ -731,6 +738,67 @@ describe('C5 그림자 패: 실제 싸움', () => {
     });
     expect(plain.length).toBeGreaterThan(8);
     for (const d of plain) expect(d).toBeCloseTo(9, 5);
+  });
+
+  it('등잔 밑 + 석전(본보기 재주): 재주가 맞힌 것은 첫 발이 아니다. 회피 창 안에 떨어진 돌도 치명타가 아니다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'deungjanmit');
+    giveSkill(player, 'guide-seokjeon');
+    const e = post(world, player.x + 200, player.y);
+    // 쏘지 않고 2초마다 위아래로 회피만 한다. 석전은 5초마다 알아서 떨어진다
+    let skillHits = 0;
+    let crits = 0;
+    play(
+      world,
+      Math.round(24 / DT),
+      (i) => (i % 120 === 0 ? { dash: true, my: (i / 120) % 2 === 0 ? 1 : -1 } : {}),
+      (fx) => {
+        skillHits += hitsOn(fx, e).length;
+        crits += fx.filter((f) => f.kind === 'crit').length;
+      },
+    );
+    expect(skillHits).toBeGreaterThan(3);
+    expect(crits).toBe(0);
+    // 연장의 돌은 그대로 첫 발이다
+    runTicks(world, 1, { dash: true, my: 1 });
+    runTicks(world, 30);
+    expect(firstStone(world, player, e)).toBeCloseTo(9 * 1.3 * 1.5, 5);
+  });
+
+  it('개구멍 + 등잔 밑: 회피가 빨리 돌아오니 같은 시간에 치명타 첫 발이 더 잦다', () => {
+    const fight = (holes: number): { dashes: number; crits: number } => {
+      const { world, player } = testWorld();
+      giveCard(player, 'deungjanmit');
+      for (let i = 0; i < holes; i++) giveCard(player, 'gaegumeong');
+      const e = post(world, player.x + 260, player.y);
+      let dashes = 0;
+      let crits = 0;
+      let flip = 1;
+      // 회피가 차는 대로 위아래로 번갈아 회피하며 쉬지 않고 쏜다
+      play(
+        world,
+        Math.round(15 / DT),
+        () => {
+          if (player.dashCharges > 0 && player.dashT <= 0) {
+            flip = -flip;
+            return shootAt(player, e, { dash: true, my: flip });
+          }
+          return shootAt(player, e);
+        },
+        (fx) => {
+          dashes += fx.filter((f) => f.kind === 'dash').length;
+          crits += fx.filter((f) => f.kind === 'crit' && f.id === e.id).length;
+        },
+      );
+      return { dashes, crits };
+    };
+    const base = fight(0);
+    const five = fight(5);
+    // 1.8초 → 1.26초: 15초에 8번 남짓에서 12번 남짓으로
+    expect(base.dashes).toBeGreaterThanOrEqual(8);
+    expect(five.dashes).toBeGreaterThanOrEqual(base.dashes + 3);
+    expect(base.crits).toBeGreaterThanOrEqual(base.dashes - 1);
+    expect(five.crits).toBeGreaterThan(base.crits);
   });
 
   it('도깨비 감투: 둘러싼 방아닭 사이에서 회피를 거듭하면, 회피가 끝난 뒤 1.2초 동안만 찧기를 흘린다', () => {

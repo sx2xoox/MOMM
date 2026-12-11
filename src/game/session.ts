@@ -134,6 +134,14 @@ export class RunSession {
   private readonly seen = new Set<string>();
   private readonly seenSent = new Set<string>();
   private touchKey = '';
+  /** 혼자 하는 판 (함께하기의 판이면 false: 남을 세워 둘 수 없다) */
+  private readonly solo: boolean;
+  /**
+   * 싸움이 밤손님의 첫 몸짓(움직이기 · 쏘기 · 회피 · 고유 재주)을 기다린다. 기다리는 동안 판이 서 있다.
+   *  - 첫 판의 싸움이 열릴 때: 안내를 읽는 사이에 닭이 달려들지 않게.
+   *  - 우두머리 등장 쪽지가 닫힌 뒤: 쪽지가 저절로 닫혀도 우두머리는 밤손님이 움직일 때까지 서 있다.
+   */
+  private awaitIntent = false;
 
   constructor(run: Run, ports: SessionPorts, opts: SessionOptions = {}) {
     this.run = run;
@@ -150,6 +158,7 @@ export class RunSession {
         if (!this.ports.meta.save.value.settings.seenGuide) this.ports.meta.setSettings({ seenGuide: true });
       },
     });
+    this.solo = opts.link === undefined;
     opts.link?.bind(this);
     for (const p of run.world.players) if (p.local) this.see(p.weapon.defId, p.charId);
     // 신호는 adoptSession 이 이 판을 지금 판으로 삼을 때 처음 채운다 (다른 판의 신호를 덮지 않게)
@@ -206,6 +215,14 @@ export class RunSession {
     if (this.held()) return;
     this.beforeTick?.();
     const frames = this.collectInputs();
+    if (this.awaitIntent) {
+      // 몸짓이 없으면 판을 세워 둔다 (안내의 시간만 흐른다)
+      if (!this.intentIn(frames)) {
+        this.fightTime += 1 / 60;
+        return;
+      }
+      this.awaitIntent = false;
+    }
     this.run.step(frames);
     this.fightTime += 1 / 60;
     this.afterTick?.();
@@ -236,6 +253,7 @@ export class RunSession {
           world: this.run.world,
           player: this.player,
           covered: S.paused.peek() || S.bossIntro.peek() !== null,
+          waiting: this.awaitIntent,
         },
         step,
       );
@@ -308,6 +326,7 @@ export class RunSession {
     if (S.bossIntro.peek() === null) return;
     this.bossLeft = 0;
     S.bossIntro.value = null;
+    if (this.solo) this.awaitIntent = true;
     this.syncInput();
   }
 
@@ -446,6 +465,16 @@ export class RunSession {
     return frames;
   }
 
+  /** 이번 틱의 조작에 밤손님의 몸짓이 있는가 (알아서 쏘기를 켰으면 쏘기는 몸짓으로 치지 않는다) */
+  private intentIn(frames: ReadonlyArray<InputFrame | null>): boolean {
+    const autoFire = this.ports.meta.save.peek().settings.autoFire;
+    for (const f of frames) {
+      if (!f) continue;
+      if (f.mx * f.mx + f.my * f.my > 0.04 || f.dash || f.skill || f.interact || (f.fire && !autoFire)) return true;
+    }
+    return false;
+  }
+
   private drainFx(): void {
     const w = this.run.world;
     const list = w.fx;
@@ -549,6 +578,7 @@ export class RunSession {
     }
     this.ports.view?.fightBegan(w, biome, looks);
     this.guide.fightStarted(this.player);
+    this.awaitIntent = this.solo && this.guide.enabled;
   }
 
   private mapView(): MapView {

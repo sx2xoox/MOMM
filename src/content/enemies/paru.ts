@@ -28,11 +28,7 @@ function* drum(e: Enemy, ctx: EnemyCtx): Script {
       ctx.fx('flash', e.x, e.y, { c: P.dawn, s: 0.3 });
       count(e, ctx, n);
       e.data[N] = 0;
-      const end = ctx.time + 2.2;
-      while (ctx.time < end - 1e-6) {
-        ctx.stop(e);
-        yield 0;
-      }
+      yield 2.2;
       return;
     }
     const turn = n % 2 === 0 ? Math.PI / 12 : 0;

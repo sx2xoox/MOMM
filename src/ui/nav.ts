@@ -272,7 +272,8 @@ export function installNav(root: HTMLElement): () => void {
       if (goBack()) ev.preventDefault();
       return;
     }
-    if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Tab') inputMode.value = 'keys';
+    // Tab 은 여기서 바꾸지 않는다: 짧게 눌러 초점을 옮길 때만 stepFocus 가 바꾼다 (마우스로 가리키며 누른 "더 보기"는 그대로 둔다)
+    if (ev.key === 'Enter' || ev.key === ' ') inputMode.value = 'keys';
   };
   const onPointer = (): void => {
     inputMode.value = 'pointer';

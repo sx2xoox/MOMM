@@ -2,7 +2,9 @@ import { defineWeapon } from '@/sim/registry';
 import type { StatusApply } from '@/sim/types';
 import { heldFor } from './_lib';
 
-const POISON: readonly StatusApply[][] = [0.4, 0.5, 0.6].map((power) => [{ id: 'poison', power, stacks: 1, duration: 3 }]);
+const poison = (power: number): StatusApply[] => [{ id: 'poison', power, stacks: 1, duration: 3 }];
+/** 중독 세기: 1단계 0.4 · 2단계 0.5 · 5단계 0.6 */
+const POISON = [poison(0.4), poison(0.5), poison(0.6)] as const;
 
 /**
  * 솔잎 다발. 1초에 아홉 발씩 쏟아지는 바늘. 한 닭에 줄기를 대고 있어야 중독이 다 찬다.

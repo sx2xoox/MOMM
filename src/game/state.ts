@@ -163,8 +163,9 @@ export interface GuideHint {
   id: GuideId;
   /** 지금 장치에 맞춘 한 줄 (키 이름까지 채워져 있다) */
   text: string;
-  /** 몇 번째 안내인가 (1..total) */
+  /** 몇 번째 안내인가 (1..total). 손에 익힐 셋(움직이기 · 쏘기 · 회피)만 번호가 있다 */
   index: number;
+  /** 번호 단 안내의 수. 0 이면 번호 없이 보인다 (대장닭 · 울음 · 패 고르기) */
   total: number;
 }
 

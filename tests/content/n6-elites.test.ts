@@ -3,20 +3,23 @@
  * 정예마다 "글로 읽는 공격"을 엔진 위에서 돌려, 바닥에 깔리는 꼴 · 터지는 차례 · 탄의 수와 박자가 설계서대로인지 보고,
  * 읽은 대로 서 있으면 살고 잘못 서 있으면 맞는지(전조가 먼저인지)까지 본다.
  *
- * 다른 묶음이 쓰는 id(반숙 bansuk · 학동 hakdong · 살깃 eb.quill)가 아직 없으면, 그 공격을 보는 시험에서만 시험용 대역을 세운다.
- * 대역은 이 시험 파일 안에서만 있다. 문지기 시험은 대역을 세우기 전에 돈다.
+ * 다른 묶음이 만든 닭과 탄(반숙 · 학동 · 뒷소리 · 살깃 · 꼬치 · 기름방울)은 진짜 것을 그대로 쓴다.
+ * 끝의 두 묶음은 정예를 다른 콘텐츠와 함께 돌린다: 부른 닭과의 짝(뒷소리 · 학동 · 반숙)과, 봇이 싸우는 진짜 사냥 길목.
  */
 import '@/content';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { allProblems, checkContent } from '@/content/_lib/gate';
+import type { InputFrame } from '@/input/types';
+import { headNumberOf } from '@/render/hud/marks';
 import { P } from '@/render/palette';
 import { ST_EXEC } from '@/sim/internal';
 import type { SimEnemy } from '@/sim/internal';
-import { defineEnemy, defineProjectile, Enemies, Projectiles } from '@/sim/registry';
+import { Enemies, Projectiles } from '@/sim/registry';
 import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { Enemy, Player, Zone } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
+import { botInputs } from '../../tools/bot/bot';
 import { gateEnv } from './_gate';
 
 const MINE = ['ijang', 'oebari', 'jubangjang', 'jeongigui', 'gambyeolsa', 'ssangnan', 'hunjang', 'geumgwejigi', 'paru', 'samjokgye'];
@@ -36,35 +39,6 @@ const SOURCES = import.meta.glob(
   ],
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>;
-
-/** 다른 묶음(N3 · N4 · N5)이 만드는 id. 아직 없으면 문지기의 "없다"를 이 시험에서만 눈감는다 */
-const ELSEWHERE = ['bansuk', 'hakdong', 'dwitsori', 'eb.quill', 'eb.skewer', 'eb.oil'];
-const MISSING = ELSEWHERE.filter((id) => !Enemies.has(id) && !Projectiles.has(id));
-
-/** 시험용 대역 닭: 그 id 가 아직 없을 때만 세운다 */
-function standInEnemy(id: string): void {
-  if (Enemies.has(id)) return;
-  defineEnemy({
-    id,
-    name: { ko: '대역' },
-    blurb: { ko: '시험에서만 선다.' },
-    tier: 'grunt',
-    look: { body: 'hen', size: 30, palette: { body: P.henCream } },
-    hp: 40,
-    speed: 60,
-    radius: 14,
-    touch: 6,
-    xp: 3,
-    move: { kind: 'chase' },
-    noLeader: true,
-  });
-}
-
-/** 시험용 대역 탄: 그 id 가 아직 없을 때만 세운다 */
-function standInBullet(id: string): void {
-  if (Projectiles.has(id)) return;
-  defineProjectile({ id, look: { shape: 'feather', color: P.dawn }, radius: 6, motion: { kind: 'linear' } });
-}
 
 const sim = (e: Enemy): SimEnemy => e as SimEnemy;
 const ad = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -175,12 +149,10 @@ function arena(): { world: World; player: Player } {
 }
 
 describe('N6 정예: 문지기', () => {
-  it('정의와 소스가 문지기를 지난다 (다른 묶음의 id 가 아직 없는 것만 빼고)', () => {
+  it('정의와 소스가 문지기를 지난다', () => {
     const check = { enemies: MINE.map((id) => Enemies.get(id)), projectiles: [Projectiles.get('eb.wisp')] };
     expect(Object.keys(SOURCES).length).toBe(11);
-    const problems = allProblems(checkContent(check, gateEnv({ sources: SOURCES }))).filter(
-      (p) => !MISSING.some((id) => p.includes(`"${id}"`) && p.includes('없다')),
-    );
+    const problems = allProblems(checkContent(check, gateEnv({ sources: SOURCES })));
     expect(problems, problems.join('\n')).toEqual([]);
   });
 
@@ -241,7 +213,7 @@ describe('정1 이장', () => {
     expect(countFx(world, 'ring')).toBeGreaterThanOrEqual(3);
   });
 
-  it('소집: 병아리 다섯이 이장의 무리에 든다 · 아침 방송은 울음이다', () => {
+  it('소집: 병아리 다섯이 이장의 무리에 든다', () => {
     const { world, player } = arena();
     const flock = spawnTestFlock(world, [{ enemy: 'ijang', count: 1 }, { enemy: 'byeongari', count: 2 }], player.x + 300, player.y);
     const e = flock[0]!;
@@ -251,9 +223,22 @@ describe('정1 이장', () => {
     only(e, 1);
     runTicks(world, 300, {}, () => chicks() >= 7);
     expect(chicks()).toBe(7);
+  });
+
+  it('아침 방송: 380 고리의 울음이 5초에 다 차면 안에 선 밤손님이 타고 둘레 병아리가 북돋는다', () => {
+    const { world, player } = arena();
+    const flock = spawnTestFlock(world, [{ enemy: 'ijang', count: 1 }, { enemy: 'byeongari', count: 2 }], player.x + 300, player.y);
+    const e = flock[0]!;
+    for (const c of flock.slice(1)) holdStill(c);
     only(e, 0);
     runTicks(world, 300, {}, () => e.crow > 0);
     expect(e.anim).toBe('crow');
+    expect(sim(e).crowRadius).toBe(380);
+    const t0 = world.time;
+    runTicks(world, Math.round(6.5 / DT), {}, () => player.damageTaken > 0);
+    expect(world.time - t0).toBeGreaterThanOrEqual(5 - 0.05);
+    expect(player.damageTaken).toBeCloseTo(20);
+    expect(sim(flock[1]!).buffMul).toBeCloseTo(1.4);
   });
 });
 
@@ -531,7 +516,6 @@ describe('정6 쌍란', () => {
   });
 
   it('갈라짐: 체력이 절반 아래로 처음 내려가면 반숙 둘(0.6 배)이 ±60 자리에 나와 무리에 든다. 한 번뿐이다', () => {
-    standInEnemy('bansuk');
     const { world, player } = arena();
     const flock = spawnTestFlock(world, [{ enemy: 'ssangnan', count: 1 }, { enemy: 'byeongari', count: 2 }], player.x + 300, player.y);
     const e = flock[0]!;
@@ -598,7 +582,6 @@ describe('정7 훈장', () => {
   });
 
   it('회초리: 가까이 오면 겨눈 쪽으로 부채꼴(150, 1.6 rad)을 0.55초 전조 뒤 친다 · 소집은 학동 여섯', () => {
-    standInEnemy('hakdong');
     const { world, player } = arena();
     const e = spawnTestEnemy(world, 'hunjang', player.x + 100, player.y);
     holdStill(e);
@@ -656,7 +639,6 @@ describe('정8 금궤지기', () => {
   });
 
   it('몸으로 맞는 피해를 덜 받는다(phys 0.8) · 살깃은 다섯 발(2.4초)', () => {
-    standInBullet('eb.quill');
     const { world, player } = arena();
     const e = spawnTestEnemy(world, 'geumgwejigi', player.x + 300, player.y);
     const hp = e.hp;
@@ -668,6 +650,15 @@ describe('정8 금궤지기', () => {
     const quills = shots.filter((s) => s.defId === 'eb.quill');
     expect(quills.length).toBe(5);
     expect(quills[0]!.life).toBeCloseTo(2.4, 1);
+    // 살깃은 0.4초에 멈춰 0.8초까지 떠 있다가 곧게 간다: 2.4초 수명이면 떠난 뒤에도 밤손님 자리를 지난다
+    const q = world.projectiles.find((p) => p.id === quills[0]!.id)!;
+    runTicks(world, 120, {}, () => q.age >= 0.45);
+    const hang = { x: q.x, y: q.y };
+    runTicks(world, 120, {}, () => q.age >= 0.75);
+    expect(Math.hypot(q.x - hang.x, q.y - hang.y)).toBeLessThan(1);
+    runTicks(world, 120, {}, () => q.age >= 1.2);
+    expect(q.dead).toBe(false);
+    expect(Math.hypot(q.x - hang.x, q.y - hang.y)).toBeGreaterThan(150);
   });
 });
 
@@ -691,6 +682,8 @@ describe('정9 파루', () => {
     }
     const texts = world.fx.filter((f) => f.kind === 'text').slice(texts0);
     expect(texts.map((f) => f.str)).toEqual(['3']);
+    // 화면은 같은 수를 머리 위 도장으로도 그린다
+    expect(headNumberOf(e)).toBe(3);
   });
 
   it('서른셋째 북은 고리 대신 파루: 제자리 원 440 이 2.2초 뒤 터지고, 수는 0 으로 돌아간다', () => {
@@ -718,7 +711,6 @@ describe('정9 파루', () => {
   });
 
   it('소리꾼 부르기: 뒷소리 셋이 파루의 무리에 든다', () => {
-    standInEnemy('dwitsori');
     const { world, player } = arena();
     const flock = spawnTestFlock(world, [{ enemy: 'paru', count: 1 }, { enemy: 'byeongari', count: 2 }], player.x + 320, player.y);
     const e = flock[0]!;
@@ -780,5 +772,104 @@ describe('정10 삼족계', () => {
     only(e, 2);
     runTicks(world, 600, {}, () => e.crow > 0);
     expect(e.anim).toBe('crow');
+    expect(sim(e).crowRadius).toBe(360);
+    // 다 차면(4초) 안에 선 밤손님이 탄다
+    runTicks(world, Math.round(5 / DT), {}, () => player.damageTaken > 0);
+    expect(player.damageTaken).toBeCloseTo(20);
+  });
+});
+
+describe('N6 정예: 다른 묶음의 닭과 함께', () => {
+  it('파루가 깐 새벽(dawn 색)을 무리의 뒷소리가 받아 운다', () => {
+    const { world, player } = arena();
+    const flock = spawnTestFlock(world, [{ enemy: 'paru', count: 1 }, { enemy: 'dwitsori', count: 2 }], player.x + 320, player.y);
+    const e = flock[0]!;
+    const echoes = flock.slice(1);
+    for (const d of echoes) holdStill(d);
+    e.data.paru_n = 30;
+    only(e, 0);
+    untilExec(world, e);
+    let burst = Infinity;
+    let echo = Infinity;
+    runTicks(world, Math.round(4 / DT), {}, () => {
+      const paru = world.zones.find((z) => z.ownerId === e.id && z.visual === 'dawn');
+      if (burst === Infinity && paru !== undefined && paru.age >= paru.delay) burst = world.time;
+      if (echo === Infinity && world.zones.some((z) => echoes.some((d) => d.id === z.ownerId) && z.visual === 'dawn' && z.color === P.dawnHot)) echo = world.time;
+      return echo < Infinity;
+    });
+    expect(burst).toBeLessThan(Infinity);
+    expect(echo).toBeGreaterThanOrEqual(burst);
+    expect(echo - burst).toBeLessThan(0.6);
+  });
+
+  it('훈장이 부른 학동은 훈장 둘레(60)에 줄을 선다. 밤손님에게 몰려가지 않는다', () => {
+    const { world, player } = arena();
+    const flock = spawnTestFlock(world, [{ enemy: 'hunjang', count: 1 }, { enemy: 'byeongari', count: 1 }], player.x + 320, player.y);
+    const e = flock[0]!;
+    holdStill(flock[1]!);
+    only(e, 1);
+    const kids = (): Enemy[] => world.enemies.filter((o) => !o.dead && o.defId === 'hakdong' && o.flockId === e.flockId);
+    runTicks(world, 300, {}, () => kids().length >= 6);
+    for (let i = 0; i < sim(e).cds.length; i++) sim(e).cds[i] = 1e9;
+    runTicks(world, Math.round(3 / DT));
+    expect(kids().length).toBe(6);
+    for (const k of kids()) {
+      expect(Math.hypot(k.x - e.x, k.y - e.y)).toBeLessThan(75);
+      expect(Math.hypot(k.x - player.x, k.y - player.y)).toBeGreaterThan(150);
+    }
+  });
+
+  it('쌍란에서 갈라진 반숙은 무리에 들지만, 쌍란이 쓰러져도 대장을 물려받지 않는다', () => {
+    const { world, player } = arena();
+    const flock = spawnTestFlock(world, [{ enemy: 'ssangnan', count: 1 }, { enemy: 'amtak', count: 1 }], player.x + 300, player.y);
+    const e = flock[0]!;
+    for (const m of flock) holdStill(m);
+    const ctx = playerCtx(player);
+    ctx.hit(e, { damage: e.maxHp * 0.6, raw: true });
+    const halves = world.enemies.filter((o) => !o.dead && o.defId === 'bansuk');
+    expect(halves.length).toBe(2);
+    ctx.hit(e, { damage: e.maxHp, raw: true });
+    expect(e.dead).toBe(true);
+    runTicks(world, Math.round(2 / DT));
+    const heir = world.enemies.find((o) => !o.dead && o.flockId === e.flockId && o.leader);
+    expect(heir?.defId).toBe('amtak');
+    for (const b of halves) expect(b.leader).toBe(false);
+  });
+});
+
+describe('N6 정예: 봇이 싸우는 사냥 길목', () => {
+  it.each(MINE)('%s: 대장으로 서서 수식어 둘을 달고, 글로 읽는 공격을 쓰다가 잡힌다', (id) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { world, log } = makeTestWorld({ seed: 11, idle: false, spec: { kind: 'hunt', objective: 'hunt', eliteId: id } });
+      const mark = world.enemies.find((e) => e.defId === id)!;
+      expect(mark.leader).toBe(true);
+      expect(mark.affixes.length).toBe(2);
+      const frames: Array<InputFrame | null> = [];
+      let scripted = 0;
+      let laid = 0;
+      const seen = new Set<number>();
+      for (let t = 0; t < 120 / DT && !log.cleared && !log.wiped; t++) {
+        botInputs(world, frames, 1);
+        world.step(frames);
+        const s = sim(mark);
+        if (!mark.dead && s.state === ST_EXEC && s.attacks![s.atk]!.kind === 'script') scripted++;
+        for (const z of world.zones) {
+          if (z.ownerId !== mark.id || z.team !== 1 || seen.has(z.id)) continue;
+          seen.add(z.id);
+          laid++;
+        }
+        world.fx.length = 0;
+      }
+      // 정예마다 글로 읽는 공격을 여러 번 썼다(이장 · 쌍란 · 파루처럼 탄만 쏘는 것은 장판 대신 시간으로 본다)
+      expect(scripted).toBeGreaterThan(60);
+      if (!['ijang', 'ssangnan', 'paru'].includes(id)) expect(laid).toBeGreaterThan(2);
+      expect(log.kills.some((k) => k.enemyId === mark.id)).toBe(true);
+      expect(log.cleared).toBe(true);
+      expect(log.wiped).toBe(false);
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

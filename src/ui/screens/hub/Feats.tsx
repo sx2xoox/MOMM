@@ -3,7 +3,7 @@ import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import { Achievements } from '@/sim/registry';
 import { Glyph, Meter, Rich, Seal, TextTabs } from '../../components';
-import { comma } from '../../logic/codex';
+import { byOrder, comma, isSecondsCounter } from '../../logic/codex';
 import { meta } from '../../meta';
 
 type Filter = 'all' | 'done' | 'todo';
@@ -14,7 +14,8 @@ type Filter = 'all' | 'done' | 'todo';
  */
 export function Feats() {
   const save = meta.save.value;
-  const defs = Achievements.all();
+  // 장부의 차례: AchievementDef.order (없으면 id 순으로 뒤에)
+  const defs = byOrder(Achievements.all());
   const [filter, setFilter] = useState<Filter>('all');
 
   // 이 장을 펴면 새 소식 표시는 본 것으로 친다(이번에 펴 있는 동안은 인장이 남는다)
@@ -68,7 +69,9 @@ export function Feats() {
                     <>
                       <Meter value={prog.value} max={prog.goal} size="sm" label={tx(def.name)} />
                       <span class="num">
-                        {comma(prog.value)} / {comma(prog.goal)}
+                        {isSecondsCounter(def.goal.counter)
+                          ? t('feats.hours', { a: comma(Math.floor(prog.value / 3600)), b: comma(Math.floor(prog.goal / 3600)) })
+                          : `${comma(prog.value)} / ${comma(prog.goal)}`}
                       </span>
                     </>
                   )}

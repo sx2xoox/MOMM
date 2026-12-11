@@ -82,7 +82,7 @@ function Stall({ o }: { o: ShopOffer }) {
   return (
     <Board tone="night" label={t('table.shop.title')}>
       <Sheet title={t('table.shop.title')} sub={t('table.shop.sub')} seed={23} class="shop">
-        <Purse w={w} />
+        <Purse w={w} interest={interestOf(o)} />
         <div class="tb-row shop__goods" role="group">
           {goods.map((g, i) => {
             const v = views[i]!;
@@ -149,14 +149,22 @@ function Stall({ o }: { o: ShopOffer }) {
   );
 }
 
+/** 장에 들며 붙은 곗돈 (특전 interest. 판 진행 층이 shop Offer.gains 에 적어 준다) */
+function interestOf(o: ShopOffer): number {
+  let n = 0;
+  for (const g of o.gains ?? []) if (g.type === 'coins') n += g.n;
+  return n;
+}
+
 /** 가진 엽전과 체력 (홍시를 살지 정할 때 본다) */
-function Purse({ w }: { w: Wallet }) {
+function Purse({ w, interest = 0 }: { w: Wallet; interest?: number }) {
   return (
     <div class="tb-status shop__purse">
       <span class="tb-status__gain">
         <span class="shop__k">{t('table.shop.purse')}</span>
         <Coins n={w.coins} />
       </span>
+      {interest > 0 && <span class="tb-status__gain">{t('table.shop.interest', { n: interest })}</span>}
       <span class="tb-status__gain shop__hp">
         <span class="shop__k">{t('table.shop.hp')}</span>
         <Meter value={w.hp} max={w.maxHp} tone="jade" size="sm" label={t('table.shop.hp')} class="shop__meter" />

@@ -1,6 +1,8 @@
 /**
  * 한 판의 결과를 굴에 들인다. 여기 함수들은 넘겨받은 사본(d)만 고친다 — 저장하고 알리는 일은 index.ts 가 한다.
  */
+import { Rng } from '@/core/rng';
+import { Mutators } from '@/sim/registry';
 import type { RunMode, RunResult } from '@/sim/types';
 import { ACCOUNT_XP_MAX, accountLevelAt } from './account';
 import type { RunInfo } from './contract';
@@ -31,6 +33,41 @@ export function localDate(date: Date): string {
 }
 
 export const dailySeedOf = (date: Date): string => `daily-${localDate(date)}`;
+
+/**
+ * 오늘 밤의 변덕: 날짜 씨앗으로 어려운 변덕(bounty > 0) 하나와 옆으로 비킨 변덕(bounty 0) 하나를 켠다.
+ * 잠긴 변덕도 나온다(맛보기). 이겨도 열리지는 않는다 — 여는 것은 업적(MutatorDef.unlock)뿐이다.
+ * 같은 씨앗이면 어느 기기에서나 같다(등록 차례가 아니라 id 순으로 고른다).
+ */
+export function dailyWhims(seed: string): string[] {
+  const whims = Mutators.all()
+    .filter((m) => m.kind === 'whim')
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const hard = whims.filter((m) => (m.bounty ?? 0) > 0);
+  const side = whims.filter((m) => (m.bounty ?? 0) === 0);
+  const rng = new Rng(`${seed}/whims`);
+  const out: string[] = [];
+  if (hard.length > 0) out.push(rng.pick(hard).id);
+  if (side.length > 0) out.push(rng.pick(side).id);
+  return out;
+}
+
+const DAY_MS = 86_400_000;
+
+/** 'YYYY-MM-DD' 의 하루 전 (달력 날짜로만 센다: 기기의 시간대와 상관없다) */
+function dayBefore(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = new Date(Date.UTC(y!, m! - 1, d!) - DAY_MS);
+  return `${t.getUTCFullYear()}-${two(t.getUTCMonth() + 1)}-${two(t.getUTCDate())}`;
+}
+
+/** date 까지 하루도 빠짐없이 오늘 밤 판을 한 날의 수 (기록이 있는 날을 거꾸로 센다. 이기지 않아도 센다) */
+export function dailyStreak(records: ReadonlyArray<{ date: string }>, date: string): number {
+  const days = new Set(records.map((r) => r.date));
+  let n = 0;
+  for (let at = date; days.has(at) && n <= DAILY_KEEP; at = dayBefore(at)) n++;
+  return n;
+}
 
 /** 오늘 밤 기록에 남는 값: 그 판에서 잡은 닭의 수 */
 export function dailyScore(result: RunResult): number {
@@ -129,6 +166,8 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
   for (const key of Object.keys(reported)) delta[key] = reported[key]!;
   // 이긴 판만 깊이를 연다
   if (!result.won) delete delta['max:depthWon'];
+  // 진 판: 누구에게 졌는가 (lostTo:<id>)
+  if (!result.won && isId(result.killedBy)) delta[`lostTo:${result.killedBy}`] = (delta[`lostTo:${result.killedBy}`] ?? 0) + 1;
   // 놀이 시간은 addPlayTime 이 이미 센 만큼을 빼고 더한다
   const played = typeof delta.playSeconds === 'number' ? delta.playSeconds : result.time;
   delete delta.playSeconds;
@@ -167,6 +206,11 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
     wins: before.wins + (result.won ? 1 : 0),
     bestDepth: result.won ? Math.max(before.bestDepth, info.depth) : before.bestDepth,
   };
+  // 굴이 아는 셈: 한 번이라도 이겨 본 밤손님의 수, 한 번이라도 맞춘 족보의 가짓수
+  const roster = Object.keys(d.mastery).filter((id) => (d.mastery[id]?.wins ?? 0) >= 1).length;
+  const setKinds = Object.keys(d.counters).filter((k) => k.startsWith('set:') && (d.counters[k] ?? 0) >= 1).length;
+  if (roster > 0) raise(d.counters, 'max:roster', roster);
+  if (setKinds > 0) raise(d.counters, 'max:setKinds', setKinds);
 
   // 도감
   for (const id of seenIn(result, delta)) d.codex.seen[id] = true;
@@ -183,6 +227,7 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
     d.daily = [...d.daily.filter((r) => r.date !== date), record]
       .sort((a, b) => (a.date < b.date ? -1 : 1))
       .slice(-DAILY_KEEP);
+    raise(d.counters, 'max:dailyStreak', dailyStreak(d.daily, date));
   }
 
   d.run = null;

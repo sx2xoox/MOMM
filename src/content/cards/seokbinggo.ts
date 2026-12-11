@@ -9,7 +9,8 @@ export default defineCard({
   detail: [{ ko: '한 마리에 보호막 +3, 30까지' }, { ko: '2장: +4, 50까지' }],
   suit: 'frost',
   rank: 'kkut',
-  icon: { motif: 'den', variant: 0, tint: P.ice },
+  // 변주 0(눈이 엿보는 굴)은 개구멍의 그림이다. 안쪽이 찬 빛으로 밝은 변주 1 이 빙고에 가깝다
+  icon: { motif: 'den', variant: 1, tint: P.ice },
   unlock: 'ach.gudeunja',
   hooks: {
     onKill(ctx, ev) {

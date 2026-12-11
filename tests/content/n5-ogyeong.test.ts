@@ -5,7 +5,8 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { P } from '@/render/palette';
-import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { countFx, enemyCtx, holdStill, input, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import type { InputFrame } from '@/input/types';
 import type { Enemy, Player, Zone } from '@/sim/types';
 
 type World = ReturnType<typeof makeTestWorld>['world'];
@@ -28,6 +29,13 @@ const echoes = (world: World): Zone[] => zonesOf(world, (z) => z.visual === 'daw
 const crows = (world: World): Zone[] => zonesOf(world, (z) => z.visual === 'dawn' && z.color !== P.dawnHot);
 const hasBurn = (p: Player): boolean => p.statuses.some((s) => s.id === 'burn');
 const fxs = (world: World, kind: string) => world.fx.filter((f) => f.kind === kind);
+/** 울음이 북돋운 배율 (공개 형에는 없는 칸) */
+const buffMul = (e: Enemy): number => (e as unknown as { buffMul: number }).buffMul;
+/** 체력을 넉넉히 줘서 여러 번 맞아도 쓰러지지 않게 */
+const sturdy = (p: Player): void => {
+  p.stats.setMods('test', [{ stat: 'maxHp', add: 900 }]);
+  p.hp = p.maxHp;
+};
 
 describe('닭 탄', () => {
   it('eb.oil: 날아가는 동안은 맞지 않고, 떨어진 자리를 친 뒤 불 장판이 3.5초 남는다', () => {
@@ -454,5 +462,140 @@ describe('순장닭', () => {
     const t = runTicks(world, sec(4), {}, () => Math.hypot(e.x - player.x, e.y - player.y) < 100);
     // 400 - 100 = 300 을 176 으로: 2초 안쪽
     expect(t).toBeLessThan(sec(2.2));
+  });
+});
+
+describe('선소리 메기기의 값', () => {
+  it('다 울면 340 안의 밤손님이 18 을 맞고, 둘레의 닭이 0.4 북돋는다', () => {
+    const { world, player } = quiet();
+    const e = spawnTestEnemy(world, 'seonsori', 360, 0);
+    runTicks(world, sec(6), {}, () => e.crow > 0);
+    expect(e.crow).toBeGreaterThan(0);
+    // 우는 동안 선소리는 서 있다: 곁에 암탉을 세우고, 밤손님은 고리(340) 안쪽 280 에 선다
+    const mate = spawnTestEnemy(world, 'amtak', e.x, e.y + 120);
+    holdStill(mate);
+    player.x = e.x - 280;
+    player.y = e.y;
+    runTicks(world, sec(5), {}, () => player.damageTaken > 0);
+    expect(player.damageTaken).toBeCloseTo(18);
+    expect(buffMul(mate)).toBeCloseTo(1.4);
+  });
+});
+
+describe('순장닭이 다시 둘러서기', () => {
+  it('대장을 잃고 5초 안에 닿지 못하면 달리기를 그만둔다', () => {
+    const { world, player } = quiet();
+    const hw = world.arena.w / 2;
+    player.x = -hw + 80;
+    player.y = 0;
+    const [lead, wing] = spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'sunjangdak', count: 1 }], hw - 80, 0);
+    holdStill(lead);
+    kill(player, lead);
+    // 굳는 0.8초 + 알아채는 0.2초가 지난 뒤
+    runTicks(world, sec(1.2));
+    const pace = (s: number): number => {
+      const x0 = wing.x;
+      const y0 = wing.y;
+      runTicks(world, sec(s));
+      return Math.hypot(wing.x - x0, wing.y - y0) / s;
+    };
+    expect(pace(3)).toBeGreaterThan(150);
+    runTicks(world, sec(2.5));
+    expect(pace(1.5)).toBeLessThan(100);
+    expect(wing.dead).toBe(false);
+    expect(player.damageTaken).toBe(0);
+  });
+});
+
+describe('함께 섞였을 때 (12장의 무리, 앞 경의 닭, 연장)', () => {
+  it('선소리 + 순장닭: 우는 선소리를 잡으면 울음이 끊기고, 굳었던 순장닭이 터지러 온다', () => {
+    const { world, player } = quiet();
+    sturdy(player);
+    const [lead, ...wings] = spawnTestFlock(world, [{ enemy: 'seonsori', count: 1 }, { enemy: 'sunjangdak', count: 3 }], 380, 0);
+    runTicks(world, sec(8), {}, () => lead.crow > 0);
+    expect(lead.crow).toBeGreaterThan(0);
+    for (const w of wings) expect(Math.hypot(w.x - player.x, w.y - player.y)).toBeGreaterThan(150);
+    expect(player.damageTaken).toBe(0);
+    kill(player, lead);
+    const down = world.time;
+    expect(countFx(world, 'crowCut')).toBe(1);
+    const t = runTicks(world, sec(6), {}, () => player.damageTaken > 0);
+    expect(t).toBeLessThan(sec(6));
+    expect(world.time - down).toBeGreaterThanOrEqual(1.6 + 0.35 + 0.6 - 0.02);
+    expect(player.damageTaken).toBeCloseTo(20);
+    expect(wings.some((w) => w.dead)).toBe(true);
+    runTicks(world, sec(3));
+    expect(countFx(world, 'crowRelease')).toBe(0);
+    expect(crows(world).length).toBe(0);
+  });
+
+  it('뒷소리는 앞 경의 울음닭이 메겨도 받는다. 한 맺힌 닭의 마지막 울음(dawnHot)은 받지 않는다', () => {
+    const { world, player } = quiet();
+    sturdy(player);
+    const [lead, ...backs] = spawnTestFlock(world, [{ enemy: 'ureumdak', count: 1 }, { enemy: 'dwitsori', count: 2 }], 380, 0);
+    runTicks(world, sec(1));
+    // 뒷소리 곁에서 한 맺힌 암탉을 쓰러뜨린다: 새벽빛 원(150)이 차오르지만 받아 울 소리는 아니다
+    const grudge = spawnTestEnemy(world, 'amtak', backs[0].x + 40, backs[0].y, { affixes: ['hanmaechin'] });
+    expect(grudge.affixes).toContain('hanmaechin');
+    kill(player, grudge);
+    let most = 0;
+    runTicks(world, sec(1.5), {}, () => {
+      most = Math.max(most, zonesOf(world, (z) => z.visual === 'dawn' && z.shape.kind === 'circle' && z.shape.r === 170).length);
+      return false;
+    });
+    expect(countFx(world, 'kill') + countFx(world, 'killBig')).toBeGreaterThan(0);
+    expect(most).toBe(0);
+    // 울음닭이 울기 시작하면 밤손님은 그 곁(150)에 선다: 뒷소리가 쫓아와 460 안에 든다
+    runTicks(world, sec(10), {}, () => lead.crow > 0);
+    expect(lead.crow).toBeGreaterThan(0);
+    player.x = lead.x - 150;
+    player.y = lead.y;
+    runTicks(world, sec(8), {}, () => crows(world).length > 0);
+    expect(crows(world).length).toBe(1);
+    runTicks(world, sec(0.6));
+    const got = zonesOf(world, (z) => z.visual === 'dawn' && z.color === P.dawnHot && z.shape.kind === 'circle' && z.shape.r === 170);
+    expect(got.length).toBe(2);
+  });
+
+  it('불티 떼를 새총으로 쓸어 내면 쓰러진 자리마다 불씨가 남고, 가까이서 잡은 불씨에 발밑이 탄다', () => {
+    const { world, player, log } = quiet();
+    sturdy(player);
+    const swarm = [0, 1, 2, 3, 4, 5].map((i) => spawnTestEnemy(world, 'bulti', 240 + (i % 3) * 24, -40 + i * 16));
+    // 가장 가까운 불티를 겨눈다. 몸에 겹쳐 붙으면(총구 안쪽이라 못 맞힌다) 한 걸음 물러선다
+    const aimed = (): InputFrame => {
+      let best: Enemy | null = null;
+      let bd = Infinity;
+      for (const b of swarm) {
+        const d = Math.hypot(b.x - player.x, b.y - player.y);
+        if (!b.dead && d < bd) {
+          bd = d;
+          best = b;
+        }
+      }
+      if (best === null) return input();
+      const aim = Math.atan2(best.y - player.y, best.x - player.x);
+      const back = bd < 24 ? 1 : 0;
+      return input({ fire: true, aim, mx: -Math.cos(aim) * back, my: -Math.sin(aim) * back });
+    };
+    const seen = new Set<Zone>();
+    let burned = false;
+    const watch = (): void => {
+      for (const z of zonesOf(world, isFire(26))) seen.add(z);
+      burned ||= hasBurn(player);
+    };
+    runTicks(world, sec(8), () => [aimed()], () => {
+      watch();
+      return swarm.every((b) => b.dead);
+    });
+    expect(swarm.every((b) => b.dead)).toBe(true);
+    expect(log.kills.filter((k) => k.defId === 'bulti').length).toBe(6);
+    // 불티의 몸은 태우지 않는다(닿는 피해뿐): 화상은 불씨에서만 온다
+    runTicks(world, sec(2), {}, () => {
+      watch();
+      return false;
+    });
+    expect(seen.size).toBe(6);
+    for (const z of seen) expect(swarm.some((b) => Math.hypot(b.x - z.x, b.y - z.y) < 1)).toBe(true);
+    expect(burned).toBe(true);
   });
 });
