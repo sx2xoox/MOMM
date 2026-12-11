@@ -1015,7 +1015,9 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
   });
 
   it('새벽 장사: 삼광과 고도리를 쥐고 울음 끊기 길목에서 손을 놓는다. 다 운 울음마다 그 자리에서 달빛이 닭을 치고, 새는 우는 닭을 먼저 쫀다', () => {
-    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14 } });
+    // 닭이 질겨서(체력 ×6) 새와 쥐불놀이만으로는 울음을 다 끊지 못한다
+    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14, hpMul: 6 } });
+    sim(player).iframes = 1e9;
     standUp(player, 'samgwang');
     standUp(player, 'godori');
     const dawns: Array<{ x: number; y: number; tick: number }> = [];
@@ -1023,7 +1025,7 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
     let birds = 0;
     let atCrier = 0;
     for (let i = 0; i < ticks(30) && !world.combat.cleared; i++) {
-      const criers = world.enemies.filter((e) => !e.dead && e.spawnT <= 0 && e.crow > 0 && Math.hypot(e.x - player.x, e.y - player.y) < 600).map((e) => e.id);
+      const criers = world.enemies.filter((e) => !e.dead && e.spawnT <= 0 && e.crow > 0 && Math.hypot(e.x - player.x, e.y - player.y) < 600).map((e) => ({ x: e.x, y: e.y }));
       world.fx.length = 0;
       world.step([input()]);
       for (const z of world.zones) if (z.team === 1 && z.visual === 'dawn' && z.age <= DT) dawns.push({ x: z.x, y: z.y, tick: world.tick });
@@ -1032,7 +1034,7 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
         if (f.kind === 'slash' && (f.c === P.gardenia || f.c === P.shade) && criers.length > 0) {
           birds++;
           // 새의 획은 노린 닭 바로 위에 난다
-          if (world.enemies.some((e) => criers.includes(e.id) && Math.hypot(e.x - f.x, e.y - 40 - f.y) < 8)) atCrier++;
+          if (criers.some((e) => Math.hypot(e.x - f.x, e.y - 40 - f.y) < 8)) atCrier++;
         }
       }
     }

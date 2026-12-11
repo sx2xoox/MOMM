@@ -92,7 +92,7 @@ export default defineEnemy({
     // 받아 우는 동안은 서서 목을 뺀다
     if (now < (d.dw_hold ?? 0)) {
       ctx.stop(e);
-      ctx.setAnim(e, 'crow');
+      ctx.holdAnim(e, 'crow', (d.dw_hold ?? 0) - now);
     }
   },
 });

@@ -136,15 +136,18 @@ describe('2. 닭 쪽 손잡이', () => {
     expect(b.animT).toBeLessThan(0.05);
   });
 
-  it('holdAnim: 공격의 전조와 기절이 앞선다', () => {
-    const { world } = makeTestWorld();
+  it('holdAnim: 공격의 전조와 기절이 앞선다. 기절이 풀리면 붙든 몸짓으로 돌아간다', () => {
+    const { world, player } = makeTestWorld();
     const e = spawnTestEnemy(world, 'pe.crier', 200, 0) as SimEnemy;
     enemyCtx(world).setAnim(e, 'windup');
-    enemyCtx(world).holdAnim(e, 'crow', 1);
+    enemyCtx(world).holdAnim(e, 'crow', 2);
     expect(e.anim).toBe('windup');
-    e.statuses.stun = { power: 1, t: 0.5, stacks: 1 } as never;
-    e.afflicted |= 1;
-    runTicks(world, 1);
+    enemyCtx(world).setAnim(e, 'walk');
+    playerCtx(player).applyStatus(e, { id: 'stun', power: 1, duration: 0.5 });
+    runTicks(world, 2);
+    expect(e.anim).toBe('stun');
+    runTicks(world, 40);
+    expect(e.anim).toBe('crow');
   });
 
   it('lockFacing: 잠근 동안은 표적이 등 뒤로 가도 돌아서지 않고, 풀리면 돈다', () => {
@@ -217,9 +220,9 @@ describe('2. 닭 쪽 손잡이', () => {
     expect(t.length).toBe(1);
     expect(t[0]!.delay).toBeCloseTo(0.5, 6);
     const shot = world.projectiles.find((p) => p.team === 1 && p.defId === 'pe.lob.plain' && p.tx === -50)!;
-    runTicks(world, Math.round(0.5 / DT) - 1);
+    runTicks(world, Math.round(0.5 / DT) - 2);
     expect(shot.dead).toBe(false);
-    runTicks(world, 1);
+    runTicks(world, 3);
     expect(shot.dead).toBe(true);
     expect(shot.x).toBe(-50);
   });
