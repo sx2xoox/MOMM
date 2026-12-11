@@ -10,6 +10,7 @@ import {
   crowCutDepth,
   crowerHpMul,
   DEPTH_ACT_SHARE,
+  DEPTH_BOSS_BACK,
   DEPTH_BOSS_STEP,
   DEPTH_DAMAGE_STEP,
   DEPTH_BACK,
@@ -103,20 +104,26 @@ describe('깊이 몫의 꼴', () => {
   });
 });
 
-describe('조율 4차에서 잰 값', () => {
+describe('조율 5차에서 잰 값', () => {
   it('걸음 수와 배율 (meta.md §1 「깊이 자체의 몫」의 표와 같게)', () => {
     expect(DEPTH_ACT_SHARE).toEqual([0, 0, 0.6, 1, 1]);
     expect([DEPTH_HP_STEP, DEPTH_BOSS_STEP, DEPTH_DAMAGE_STEP]).toEqual([0.08, 0.08, 0.04]);
-    expect([DEPTH_FRONT, DEPTH_FRONT_FADE, DEPTH_BACK, DEPTH_BACK_FROM]).toEqual([6.5, 1.5, 1.35, 10]);
-    const at = (d: number): [number, number] => [depthHpMul(d, 5), depthDamageMul(d, 5)];
-    expect(at(2)[0]).toBeCloseTo(1.45, 2);
-    expect(at(2)[1]).toBeCloseTo(1.19, 2);
-    expect(at(10)[0]).toBeCloseTo(1.65, 2);
-    expect(at(10)[1]).toBeCloseTo(1.26, 2);
-    expect(at(15)[0]).toBeCloseTo(2.77, 2);
-    expect(at(15)[1]).toBeCloseTo(1.53, 2);
-    expect(at(20)[0]).toBeCloseTo(4.66, 2);
-    expect(at(20)[1]).toBeCloseTo(1.8, 2);
+    expect([DEPTH_FRONT, DEPTH_FRONT_FADE, DEPTH_BACK, DEPTH_BACK_FROM, DEPTH_BOSS_BACK]).toEqual([6.5, 1, 1.35, 10, 1.6]);
+    const at = (d: number): [number, number, number] => [depthHpMul(d, 5), depthBossHpMul(d, 5), depthDamageMul(d, 5)];
+    const want: Array<[number, number, number, number]> = [
+      [2, 1.54, 1.54, 1.22],
+      [10, 1.65, 1.65, 1.26],
+      [15, 2.77, 3.05, 1.53],
+      [20, 4.66, 5.65, 1.8],
+    ];
+    for (const [d, hp, boss, dmg] of want) {
+      expect(at(d)[0]).toBeCloseTo(hp, 2);
+      expect(at(d)[1]).toBeCloseTo(boss, 2);
+      expect(at(d)[2]).toBeCloseTo(dmg, 2);
+    }
+    // 깊이 10 까지는 길목 닭과 우두머리가 같고, 거기서부터 우두머리가 가파르다
+    for (let d = 0; d <= 10; d++) expect(depthBossHpMul(d, 5)).toBe(depthHpMul(d, 5));
+    for (let d = 11; d <= 20; d++) expect(depthBossHpMul(d, 5)).toBeGreaterThan(depthHpMul(d, 5));
     // 삼경은 걸음의 0.6
     expect(depthHpMul(20, 3)).toBeCloseTo(Math.pow(1.08, 20 * 0.6), 2);
   });
