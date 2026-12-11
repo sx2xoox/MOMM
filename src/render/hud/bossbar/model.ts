@@ -458,7 +458,8 @@ export class BarModel {
       return;
     }
     // 접혀 있다: 접힌 아래에서 그으면 아무도 못 본다. 모아 두었다가 펴진 뒤에 긋는다
-    if (this.fold > 0) {
+    // (막 펴져 쉬는 동안 또 차도 같은 한 획에 보탠다: 붓을 두 번 들지 않는다)
+    if (this.fold > 0 || this.healHeld) {
       this.healPending = false;
       this.healHeld = true;
       return;

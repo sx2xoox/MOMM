@@ -181,4 +181,23 @@ describe('bossbar model: 접힌 동안 돌아온 체력', () => {
     expect(ev.some((e) => e.k === EV_REFILL)).toBe(false);
     expect(m.mode).not.toBe(MODE_PAINT);
   });
+  it('펴진 뒤 쉬는 한 박자 사이에 또 차도 붓은 한 번만 든다', () => {
+    const { m, s } = foldedAt(0.25);
+    run(m, { ...s, hpRatio: 0.3 }, 1.0);
+    const open = { ...s, hpRatio: 0.3, invuln: false };
+    const ev: Ev[] = [];
+    // 다 펴질 때까지
+    for (let i = 0; i < 2400 && m.fold > 0; i++) run(m, open, DT, ev);
+    expect(m.fold).toBe(0);
+    // 박자 안에 조금 더 찬다
+    run(m, open, TIMING.HELD_BEAT / 2, ev);
+    expect(m.mode).not.toBe(MODE_PAINT);
+    expect(m.healHeld).toBe(true);
+    run(m, { ...open, hpRatio: 0.34 }, 2.0, ev);
+    const refills = ev.filter((e) => e.k === EV_REFILL);
+    expect(refills.length).toBe(1);
+    expect(refills[0]!.a).toBeCloseTo(0.25, 3);
+    expect(refills[0]!.b).toBeCloseTo(0.34, 3);
+    expect(m.vis).toBeCloseTo(0.34, 3);
+  });
 });
