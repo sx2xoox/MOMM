@@ -354,9 +354,6 @@
   font-size: var(--fs-label);
   line-height: 1.2;
   color: var(--c-ink-soft);
-  text-decoration: line-through;
-  text-decoration-color: var(--u-seal);
-  text-decoration-thickness: 2px;
 }
 .tb-slip__gives {
   margin-bottom: calc(var(--w) * 0.03);

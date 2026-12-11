@@ -960,7 +960,7 @@ describe('B4: 싸움을 처음부터 끝까지', () => {
   ])('계룡 (씨앗 %i · %i 명): 세 단계를 지나 쓰러진다', (seed, players) => {
     const r = soak('gyeryong', 5, seed, players);
     expect([...r.phases].sort()).toEqual([0, 1, 2]);
-    for (const id of ['bulppumgi', 'garojireugi', 'binulbi', 'kkorichaejjik']) expect(r.patterns.has(id), id).toBe(true);
+    for (const id of ['bulppumgi', 'garojireugi', 'binulbi', 'kkorichaejjik']) expect(r.patterns.has(id), `${id} ${[...r.patterns].join(',')} t=${r.t}`).toBe(true);
   });
 });
 

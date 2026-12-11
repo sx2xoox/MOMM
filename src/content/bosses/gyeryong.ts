@@ -500,17 +500,31 @@ function whip(ctx: BossCtx, tail: Enemy, tx: number, ty: number): void {
   ctx.fx('sfx', tail.x, tail.y, { str: 'swish' });
 }
 
+/** 꼬리 채찍 대신: 머리에서 표적까지 d 에 맞는 무늬를 무늬 표의 무게(불 뿜기 3 · 가로지르기 2 · 비늘 비 2)로 고른다 */
+function* instead(ctx: BossCtx, d: number): Script {
+  const runs: ((c: BossCtx) => Script)[] = [binulbi];
+  const weights = [2];
+  if (d <= WHIP.instead) {
+    runs.push(bulppumgi);
+    weights.push(3);
+  }
+  if (d >= 300 && d <= 1600) {
+    runs.push(garojireugi);
+    weights.push(2);
+  }
+  yield* ctx.rng.weighted(runs, weights)(ctx);
+}
+
 /**
  * 꼬리 채찍: 꼬리가 표적에서 800 안일 때. 머리는 선이 터질 때까지 서 있다 → 0.6초 돈다.
- * 꼬리가 멀면 차례를 그냥 흘려보내지 않는다: 표적이 불 뿜기 거리(1000) 안이면 불 뿜기, 아니면 비늘 비로 바꿔 친다
+ * 꼬리가 멀면 차례를 그냥 흘려보내지 않는다: 표적과의 거리가 맞는 다른 무늬(불 뿜기 · 가로지르기 · 비늘 비)를 표의 무게대로 골라 친다
  */
 function* kkorichaejjik(ctx: BossCtx): Script {
   const b = ctx.boss;
   const tail = tailOf(ctx.world);
   const t = ctx.target(b);
   if (tail === null || t === null || Math.hypot(tail.x - t.x, tail.y - t.y) > WHIP.reach) {
-    if (t !== null && Math.hypot(t.x - b.x, t.y - b.y) <= WHIP.instead) yield* bulppumgi(ctx);
-    else yield* binulbi(ctx);
+    yield* instead(ctx, t === null ? Infinity : Math.hypot(t.x - b.x, t.y - b.y));
     return;
   }
   ctx.stop(b);

@@ -4,14 +4,16 @@
  *  over   민얼굴 위의 금 하나(inkSoft). 단계마다 가늘고 짧아진다: 굵기 2.2 · 1.6 · 1.2(월드 단위),
  *         길이 얼굴 높이의 0.5 · 0.4 · 0.3. 헛것과 다르게 보이면 안 되므로 금 말고는 아무것도 그리지 않는다.
  *  stun   (들켰다) 금이 벌어지고 두 소매로 얼굴을 가린다. 금 윗머리는 소매 위로 보인다.
- *  burrow 아무것도 그리지 않는다.
+ *  burrow 아무것도 그리지 않는다. 쓰러진 뒤(엔진의 표시 'down')만은 갈라진 얼굴 껍데기 두 쪽이 땅에 누워 있다.
+ *  쓰러질 때(down, stun) 금이 얼굴 끝까지 뻗는다. 소매로 가리지 않는다.
  */
+import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import type { HeadGeo } from '../chicken/rc';
 import type { DrawKit, Part } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { bodyFrame, headPathOf, headPt, headPts, onBody, outside, phaseOf, smooth } from './saebyeokjabi';
+import { bodyFrame, headPathOf, headPt, headPts, onBody, onGround, outside, phaseOf, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 
@@ -29,11 +31,13 @@ function crackPts(h: HeadGeo, len: number): number[] {
   return headPts(h, local);
 }
 
-function crack(g: G, k: DrawKit, f: BodyFrame, ph: number, open: number): void {
+/** run 0..1: 쓰러질 때 금이 얼굴 끝(길이 1.1)까지 뻗고 굵어진다 */
+function crack(g: G, k: DrawKit, f: BodyFrame, ph: number, open: number, run = 0): void {
   const h = f.a.head;
   const size = f.look.size > 0 ? f.look.size : 1;
-  const w = WIDTH[ph]! / size;
-  const pts = crackPts(h, LENGTH[ph]! * (1 + 0.15 * open));
+  const w = (WIDTH[ph]! * (1 + run)) / size;
+  const len = LENGTH[ph]! * (1 + 0.15 * open);
+  const pts = crackPts(h, len + (1.1 - len) * run);
   const color = f.tone(P.inkSoft);
   if (open <= 0.01) {
     k.stroke(g, pts, w, w, { color, smooth: false, profile: 'even', seed: f.seed + 600, wobble: 0 });
@@ -109,20 +113,55 @@ function ghostArms(k: DrawKit, f: BodyFrame): Path2D[] {
   return out;
 }
 
+/** 갈라진 껍데기 반쪽의 바깥 둘레(반지름 1, 오목한 쪽이 위). 아래 반원 → 위의 깨진 날 */
+const HALF_RIM = [1, 0, 0.92, 0.36, 0.7, 0.68, 0.38, 0.88, 0, 0.94, -0.38, 0.88, -0.7, 0.68, -0.92, 0.36, -1, 0];
+const HALF_EDGE = [-0.74, -0.16, -0.5, 0.04, -0.22, -0.2, 0.06, 0.02, 0.3, -0.18, 0.56, 0.05, 0.8, -0.12];
+
+/**
+ * 쓰러진 뒤(엔진의 표시 'down', burrow): 얼굴 껍데기가 둘로 갈라져 양쪽으로 누웠다. 속은 비어 있다.
+ * 넋의 몸은 리그가 땅으로 가라앉힌다
+ */
+function emptyHalves(g: G, k: DrawKit, f: BodyFrame): void {
+  const r = f.a.head.r * 1.15;
+  const fall = smooth(f.t / 0.3);
+  const ink = f.tone(P.ink);
+  const shell = f.tone(P.henWhite);
+  const shade = f.tone(P.paperShade);
+  const hollow = f.tone(P.inkSoft);
+  for (const s of [-1, 1]) {
+    const x = s * (0.05 + 0.2 * fall);
+    const y = -r * (0.62 - 0.2 * fall);
+    const rot = s * (0.15 + 1.05 * fall);
+    const rim = k.place([...HALF_RIM, ...HALF_EDGE], x, y, rot, r, r * 0.9);
+    const mouth = k.place([-0.82, -0.04, -0.3, -0.16, 0.3, -0.14, 0.82, -0.04, 0.3, 0.12, -0.3, 0.12], x, y, rot, r, r * 0.9);
+    k.group(g, [{ path: k.blob(rim, 0.3), fill: s < 0 ? shade : shell, shade, shadeDx: 0.02 * s, shadeDy: -0.03 }], f.w, ink);
+    k.group(g, [{ path: k.blob(mouth, 0.5), fill: hollow }], f.w * 0.6, ink);
+  }
+}
+
 const rig: BossOverlayRig = {
   over(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
+    const down = bossLookMark(look) === 'down';
+    if (pose.anim === 'burrow') {
+      if (down) {
+        const f = bodyFrame(look, pose);
+        onGround(g, f, () => emptyHalves(g, k, f));
+      }
+      return;
+    }
     const f = bodyFrame(look, pose);
     const ph = phaseOf(phase, LAST_PHASE);
     const stun = pose.anim === 'stun';
+    // 쓰러질 때: 금이 얼굴 끝까지 간다(소매로 가리지 않는다)
+    const run = down && stun ? smooth(f.t / 0.9) : 0;
     const open = stun ? smooth(f.t / 0.12) : 0;
     onBody(g, f, () => {
       // 금은 머리 안에만, 머리 앞으로 든 팔 뒤에
       const [farArm, nearArm] = ghostArms(k, f);
-      const draw = (): void => k.clipped(g, headPathOf(k, f), () => crack(g, k, f, ph, open));
+      const draw = (): void => k.clipped(g, headPathOf(k, f), () => crack(g, k, f, ph, open, run));
       if (farArm && nearArm) outside(g, farArm, () => outside(g, nearArm, draw));
       else draw();
-      if (stun) sleeves(g, k, f, smooth(f.t / 0.18));
+      if (stun && !down) sleeves(g, k, f, smooth(f.t / 0.18));
     });
   },
 };

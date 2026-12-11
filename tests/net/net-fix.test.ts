@@ -51,11 +51,15 @@ afterEach(() => {
 // ── 1. 싸움이 닫힐 때 남은 줍는 것 ─────────────────────────────────────────
 
 describe('싸움이 닫히면 남은 줍는 것은 가장 가까운 밤손님에게 간다 (남의 기기의 밤손님도)', () => {
-  const setUp = (seed: string): { rig: Rig; host: Machine; guest: Machine; X: number; goneTo: Map<number, number>; record: (m: Machine) => void } => {
-    // 방장이 장부에 올린 것: 줍는 것의 번호 → 자리
+  const setUp = (
+    seed: string,
+  ): { rig: Rig; host: Machine; guest: Machine; X: number; goneTo: Map<number, number>; seen: { coinFx: number }; record: (m: Machine) => void } => {
+    // 방장이 장부에 올린 것: 줍는 것의 번호 → 자리. 손님 기기에서 손님이 엽전을 주운 연출의 수
     const goneTo = new Map<number, number>();
+    const seen = { coinFx: 0 };
     const record = (m: Machine): void => {
       if (m.slot === 0) for (const g of m.coop.run.world.outbox.pickupGone) goneTo.set(g.id, g.slot);
+      if (m.slot === 1) for (const f of m.coop.run.world.fx) if (f.kind === 'pickupCoin' && f.id === 1) seen.coinFx++;
     };
     const rig = makeRig({ players: 2, seed, tune: tough, afk: (m) => m.slot === 1, onStep: record });
     const [host, guest] = rig.machines;
@@ -75,7 +79,11 @@ describe('싸움이 닫히면 남은 줍는 것은 가장 가까운 밤손님에
       rig.tick();
     }
     expect(Math.abs(hw.bySlot[1]!.x - X)).toBeLessThan(40);
-    return { rig, host, guest, X, goneTo, record };
+    // 싸움에서 떨어진 것은 치운다: 이 아래에서 놓는 엽전 셋만 센다
+    for (const pk of hw.pickups.slice()) if (!pk.dead) hw.removePickupById(pk.id);
+    for (const pk of gw.pickups.slice()) if (!pk.dead) gw.removePickupById(pk.id);
+    seen.coinFx = 0;
+    return { rig, host, guest, X, goneTo, seen, record };
   };
 
   for (const [name, clearT, guestStill] of [
@@ -84,7 +92,7 @@ describe('싸움이 닫히면 남은 줍는 것은 가장 가까운 밤손님에
     ['정리 시간이 끝날 때 그 자리에서 줍는다', 1 / 60, true],
   ] as const) {
     it(name, () => {
-      const { rig, host, guest, X, goneTo, record } = setUp(`net-fix-pickups-${clearT}-${guestStill}`);
+      const { rig, host, guest, X, goneTo, seen, record } = setUp(`net-fix-pickups-${clearT}-${guestStill}`);
       const hw = host.coop.run.world;
       const gw = guest.coop.run.world;
       const guestCoins = gw.bySlot[1]!.coins;
@@ -96,6 +104,13 @@ describe('싸움이 닫히면 남은 줍는 것은 가장 가까운 밤손님에
       hw.combat.cleared = true;
       hw.director!.clearT = clearT;
       const gone = (): boolean => ids.every((id) => !hw.pickups.some((p) => p.id === id && !p.dead));
+      if (!guestStill) {
+        // 손님 기기도 싸움이 닫힌 것을 보면 같은 길로 날려 보인다 (가장 가까운 이 = 손님)
+        expect(rig.until(() => gw.combat.cleared, 60)).toBe(true);
+        const left = gw.pickups.filter((p) => !p.dead && ids.includes(p.id));
+        expect(left.length).toBeGreaterThan(0);
+        for (const p of left) expect(p.towardId).toBe(1);
+      }
       if (guestStill) {
         // 손님 기기의 틱이 늦다 (편지는 받는다): 방장만 돈다
         for (let i = 0; i < 60 * 3 && !gone(); i++) {
@@ -104,13 +119,31 @@ describe('싸움이 닫히면 남은 줍는 것은 가장 가까운 밤손님에
         }
       }
       expect(rig.until(gone, 60 * 3)).toBe(true);
+      // 닿는 대로 장부에 오른다 (정리 시간이 끝날 때 한꺼번에가 아니다)
+      if (clearT > 0.5) expect(hw.director!.done).toBe(false);
       // 엽전은 손님의 몫으로 방장의 장부에 오른다 (바닥에 남아 있던 다른 것은 저마다 가까운 이에게 간다)
       expect(ids.map((id) => goneTo.get(id))).toEqual([1, 1, 1]);
       expect(hw.bySlot[1]!.coins - guestOnHost).toBeGreaterThanOrEqual(3);
       // 손님의 판에도 올랐다 (pickupGone → 제 주머니). 손님은 고르지 않고 기다린다
       expect(rig.until(() => gw.bySlot[1]!.coins - guestCoins >= 3 && !gw.pickups.some((p) => !p.dead && ids.includes(p.id)), 30)).toBe(true);
+      // 손님 화면에서도 엽전 셋을 저마다 한 번 주웠다 (스스로 주웠든, 방장이 먼저 올렸든).
+      // 싸움을 떠난 뒤에 낸 연출은 틱이 서 있어 아직 판에 남아 있다
+      rig.until(() => false, 5);
+      expect(seen.coinFx + gw.fx.filter((f) => f.kind === 'pickupCoin' && f.id === 1).length).toBe(3);
     });
   }
+
+  it('손님이 스스로 주운 것은 방장의 장부가 와도 주운 연출을 다시 내지 않는다', () => {
+    const { rig, host, guest, X, goneTo, seen } = setUp('net-fix-pickups-own');
+    const hw = host.coop.run.world;
+    const gw = guest.coop.run.world;
+    const guestCoins = gw.bySlot[1]!.coins;
+    // 손님의 발밑: 손님 기기가 먼저 줍고(pickupTakes) 방장이 그 몫으로 올린다(pickupGone, 이미 치워져 있다)
+    const id = spawnPickup(hw, 'coin', X, 0, 5, 0).id;
+    expect(rig.until(() => goneTo.get(id) === 1 && gw.bySlot[1]!.coins > guestCoins, 60 * 2)).toBe(true);
+    rig.until(() => false, 5);
+    expect(seen.coinFx).toBe(1);
+  });
 });
 
 // ── 2. 보상을 고르는 중에 방장이 나간다 ─────────────────────────────────────
