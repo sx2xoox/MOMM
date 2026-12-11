@@ -210,13 +210,28 @@ function knot(g: G, k: DrawKit, f: BodyFrame, trail: boolean): void {
   const y = r.y - 0.01;
   const sw = Math.sin(f.t * 3.1) * 0.03;
   const lifted = f.p.rootY < -0.05;
-  // 끌리는 실: 땅에 닿으면 땅을 따라, 떠 있으면 뒤로 늘어진다
+  // 끌리는 실: 땅에 닿으면 땅을 따라, 떠 있으면 뒤로 늘어진다.
+  // 짧게 끊고 끝을 그을린다: 길고 가는 붉은 줄은 땅의 전조 선(주사)과 헷갈린다
   if (trail) {
-    const ground = lifted ? y + 0.3 : -0.01 - f.p.rootY;
+    const ground = lifted ? y + 0.22 : -0.01 - f.p.rootY;
+    const charred = f.tone(P.inkSoft);
     for (let i = 0; i < 2; i++) {
-      const len = 0.85 + 0.2 * i;
-      const pts = [x - 0.02, y, x - 0.16 - 0.04 * i, Math.min(ground, y + 0.14 + 0.04 * i), x - 0.5 - 0.1 * i, ground + sw * 0.4, x - len, ground - 0.012 + sw];
-      k.cased(g, pts, 0.014, col, f.w * 0.8, ink);
+      // 긴 가닥은 땅에 닿아 끌리고, 짧은 가닥은 매듭 밑에 늘어진다
+      const pts =
+        i === 0
+          ? [x - 0.02, y, x - 0.12, Math.min(ground, y + 0.12), x - 0.3, ground + sw * 0.4, x - 0.48, ground - 0.01 + sw]
+          : [x - 0.01, y + 0.01, x - 0.06, y + 0.09, x - 0.1 + sw, y + 0.16];
+      k.cased(g, pts, 0.016, col, f.w * 0.8, ink);
+      // 불이 타고 내려온 끝은 검게 그을렸다
+      const n = pts.length;
+      const burnt = [lerp(pts[n - 4]!, pts[n - 2]!, 0.15), lerp(pts[n - 3]!, pts[n - 1]!, 0.15), pts[n - 2]!, pts[n - 1]!];
+      k.cased(g, burnt, 0.016, charred, f.w * 0.8, ink);
+      // 실 끝에 아직 붙은 불씨
+      const ex = pts[n - 2]!;
+      const ey = pts[n - 1]!;
+      const flick = 0.75 + 0.25 * Math.sin(f.t * 13 + i * 2.1);
+      flat(g, k.circle(ex, ey - 0.004, 0.026 * flick), f.tone(P.persimmon), 0.9);
+      flat(g, k.circle(ex, ey - 0.006, 0.012 * flick), f.tone(P.dawnHot), 1);
     }
   } else {
     // 매듭 아래로 짧게 늘어진 실 끝 둘(꼬리깃을 따라 뒤로)
@@ -376,29 +391,61 @@ function stolenFeathers(g: G, k: DrawKit, f: BodyFrame): void {
   looseFeather(g, k, f.a.rump.x + 0.12, f.a.rump.y - 0.12, 0.24, -2.6 + sw, f.tone(P.henBlack), ink, f.w, 0.3);
 }
 
-/** 단계 3: 등에 붙은 진짜 불 */
+/**
+ * 단계 3: 등에 붙은 진짜 불. 불꽃 셋은 높이와 너비가 다르고, 끝이 꼬리 쪽으로 눕고 휘며 곁불 하나씩을 낸다.
+ * 똑같은 촛불 셋이 나란히 선 것처럼 보이지 않게 했다. 불티가 꼬리 쪽으로 날린다
+ */
 function backFire(g: G, k: DrawKit, f: BodyFrame): void {
   const b = f.a.back;
   const t = f.t;
-  const bases = [
-    [b.x - 0.08, b.y + 0.04, 0.3],
-    [b.x + 0.1, b.y + 0.02, 0.38],
-    [b.x + 0.26, b.y + 0.05, 0.26],
+  const moving = f.p.anim === 'walk' || f.p.anim === 'attack' ? 1 : 0;
+  // x, y, 높이, 밑동 반너비, 곁불 쪽(1 = 앞, -1 = 뒤)
+  const bases: readonly (readonly [number, number, number, number, number])[] = [
+    [b.x - 0.1, b.y + 0.05, 0.24, 0.06, -1],
+    [b.x + 0.08, b.y + 0.02, 0.42, 0.085, 1],
+    [b.x + 0.25, b.y + 0.06, 0.2, 0.055, -1],
   ];
-  bases.forEach(([x, y, hgt], i) => {
-    const lick = 1 + 0.18 * Math.sin(t * (11 + i * 2) + i * 1.7);
-    const sway = 0.06 * Math.sin(t * 7 + i * 2.2);
-    const H = hgt! * lick;
-    const flame = (s: number): Path2D =>
-      k.blob(
-        [x! - 0.07 * s, y!, x! - 0.06 * s + sway * 0.3, y! - H * 0.45 * s, x! + sway, y! - H * s, x! + 0.05 * s + sway * 0.4, y! - H * 0.5 * s, x! + 0.075 * s, y!],
-        0.42,
-      );
-    k.group(g, [{ path: flame(1), fill: f.tone(P.persimmon) }], f.w, f.tone(P.cinnabar));
+  const ink = f.tone(P.ink);
+  bases.forEach(([x, y, hgt, W, side], i) => {
+    const lick = 1 + 0.16 * Math.sin(t * (10 + i * 3) + i * 1.7) + 0.06 * Math.sin(t * 23 + i);
+    const H = hgt * lick;
+    // 뒤(꼬리 쪽)로 눕는다. 걸으면 더 눕는다
+    const lean = -(0.35 + 0.25 * moving) + 0.12 * Math.sin(t * 6.5 + i * 2.2);
+    const flame = (s: number): Path2D => {
+      const h = H * s;
+      const w = W * s;
+      const pts = [
+        x - w, y,
+        x - w * 1.1 + lean * h * 0.2, y - h * 0.32,
+        x - w * 0.5 + lean * h * 0.62, y - h * 0.72,
+        // 끝은 눕고 한 번 더 휜다
+        x + lean * h * 1.05 - w * 0.25, y - h,
+        x + w * 0.15 + lean * h * 0.58, y - h * 0.64,
+      ];
+      if (s > 0.6) {
+        // 곁불: 몸통 옆에서 갈라져 나온 작은 혀
+        const sx = side > 0 ? 1 : -1;
+        pts.push(x + w * (sx > 0 ? 1.05 : 0.6) + lean * h * 0.4, y - h * (sx > 0 ? 0.56 : 0.5));
+        pts.push(x + w * 0.62 + lean * h * 0.26, y - h * 0.36);
+      }
+      pts.push(x + w * 1.05 + lean * h * 0.1, y - h * 0.18, x + w, y);
+      return k.blob(pts, 0.42);
+    };
+    k.group(g, [{ path: flame(1), fill: f.tone(P.persimmon), shade: f.tone(P.vermilion), shadeDx: W * 0.35, shadeDy: 0 }], f.w * 0.9, ink);
     g.fillStyle = f.tone(P.dawn);
-    g.fill(flame(0.68));
+    g.fill(flame(0.66));
     g.fillStyle = f.tone(P.dawnHot);
-    g.fill(flame(0.38));
+    g.fill(flame(0.34));
+    // 불티: 끝에서 떨어져 꼬리 쪽 위로 날린다
+    for (let j = 0; j < 2; j++) {
+      const u = (t * (1.1 + 0.3 * i) + j * 0.5 + i * 0.27) % 1;
+      const px = x + lean * H - u * (0.22 + 0.1 * j) + 0.03 * Math.sin(t * 9 + j + i);
+      const py = y - H - u * (0.12 + 0.06 * i);
+      const r = 0.016 * (1 - u);
+      if (r < 0.004) continue;
+      flat(g, k.circle(px, py, r * 1.9), f.tone(P.persimmon), 0.6 * (1 - u));
+      flat(g, k.circle(px, py, r), f.tone(P.dawnHot), 1 - 0.5 * u);
+    }
   });
 }
 

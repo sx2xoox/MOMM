@@ -18,7 +18,7 @@ import { kit as baseKit } from '../kit';
 import type { DrawKit } from '../kit';
 import { fanWing, looseFeather, silhouetteOf } from './huindak';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { bodyFrame, flat, headPathOf, headPt, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { bodyFrame, flat, headPathOf, headPt, hullPathOf, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 3;
 
@@ -77,9 +77,10 @@ function rays(g: G, k: DrawKit, f: BodyFrame): void {
     if (grow <= 0.01) continue;
     const order = [0, -1, 1][i]!;
     const ang = dir + order * 0.55;
+    // 진짜와 헛첫닭을 가르는 표시다: 판의 어둠 속, 1 배에서도 빛으로 읽히게 굵고 길다
     const r0 = 0.07;
-    const len = (0.34 + (order === 0 ? 0.12 : 0)) * (0.3 + 0.7 * grow) * flick;
-    const wide = 0.05 * (0.5 + 0.5 * grow);
+    const len = (0.42 + (order === 0 ? 0.14 : 0)) * (0.3 + 0.7 * grow) * flick;
+    const wide = 0.066 * (0.5 + 0.5 * grow);
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const x0 = bx + ca * r0;
@@ -95,29 +96,24 @@ function rays(g: G, k: DrawKit, f: BodyFrame): void {
 }
 
 /**
- * 몸의 동쪽(+x, 세계 기준)이 새벽빛으로 물든다: 몸의 동쪽 절반에 평평한 새벽빛 한 겹, 머리의 동쪽 테두리에 밝은 초승달.
+ * 몸의 동쪽(+x, 세계 기준) 가장자리가 새벽빛으로 물든다: 몸과 머리의 동쪽 테두리를 따라 밝은 초승달 띠.
  * east = 덧그림 좌표에서 동쪽이 +1 인지 −1 인지
  */
 function eastRim(g: G, k: DrawKit, f: BodyFrame, east: number): void {
   const c = smooth(f.charge);
   if (c <= 0.01) return;
-  const sil = silhouetteOf(k, f);
-  const mid = f.a.body.x;
-  // 빛과 그늘의 경계는 몸을 따라 굽는다(곧은 세로금이 아니다)
-  const edge: number[] = [];
-  for (let i = 0; i <= 8; i++) {
-    const y = -1.4 + i * 0.18;
-    edge.push(mid + 0.06 * Math.sin(i * 0.9 + 0.4) + 0.05 * (y + 0.5), y);
-  }
-  const far = east > 0 ? 3 : -3;
-  edge.push(far, 0.2, far, -1.4);
-  g.save();
-  g.clip(k.poly(edge));
-  flat(g, sil, f.tone(P.dawn), 0.34 * c);
-  g.restore();
+  // 반투명한 덧칠이 아니라 평평한 빛 띠 둘(새벽빛 넓게, 흰 새벽빛 좁게)이 동쪽 테두리를 따라 굽는다
+  const body = hullPathOf(k, f);
   const head = headPathOf(k, f);
-  const d = 0.02 + 0.03 * c;
-  k.shade(g, head, f.tone(P.dawnHot), -east * d, 0.008);
+  g.save();
+  g.globalAlpha *= Math.min(1, c * 2.5);
+  const wide = 0.05 + 0.13 * c;
+  const thin = 0.02 + 0.05 * c;
+  k.shade(g, body, f.tone(P.dawn), -east * wide, 0.02);
+  k.shade(g, head, f.tone(P.dawn), -east * wide * 0.55, 0.012);
+  k.shade(g, body, f.tone(P.dawnHot), -east * thin, 0.01);
+  k.shade(g, head, f.tone(P.dawnHot), -east * thin * 0.6, 0.008);
+  g.restore();
 }
 
 // ═══════════════════════════════════════════════════════════════════

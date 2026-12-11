@@ -198,36 +198,59 @@ function regrip(g: G, k: DrawKit, f: BodyFrame): void {
   bladeQuill(g, k, f, x0, y0, x0 + Math.cos(ang) * L, y0 + Math.sin(ang) * L);
 }
 
-/** 벤 뒤: 지나온 쪽으로 그어진 먹 한 획. 눌러 시작해 길게 끌다가 마른 붓으로 빠진다. 밤 바탕에서도 보이게 재빛 테를 두른다 */
+/**
+ * 벤 뒤: 지나온 쪽으로 그어진 먹 한 획. 붓을 눌러 굵게 찍고(몸 쪽), 허리 높이에서 땅 쪽으로 휘어 끌다가,
+ * 끝은 붓털이 갈라진 마른 붓(비백)으로 흩어진다. 곧은 막대로 읽히지 않게 굵기가 크게 변하고 끝이 갈라진다.
+ * 몸과 같은 재빛 테를 둘러 밤 바탕에서도, 회색 땅에서도 먹이 먼저 읽힌다
+ */
 function inkSlash(g: G, k: DrawKit, f: BodyFrame): void {
   const t = f.t;
   const grow = smooth(t / 0.07);
+  // 0.25초 뒤부터 먹이 마르며 가늘어지고 옅어진다
   const dry = smooth((t - 0.25) / 0.6);
-  const len = 1.75 * grow;
+  const len = 1.7 * grow;
   if (len < 0.05) return;
-  const x0 = -0.08;
-  const y0 = -0.44;
-  const line = [x0, y0, x0 - len * 0.3, y0 - 0.05, x0 - len * 0.65, y0 - 0.075, x0 - len, y0 - 0.06];
-  const w0 = 0.2 * (1 - 0.5 * dry);
-  const path = k.ribbon(line, w0, 0.01, { profile: 'press', seed: f.seed + 80, wobble: 0.55 });
-  k.group(g, [{ path, fill: f.tone(P.ink) }], f.w * 0.8, f.tone(P.ashDark));
-  // 붓털 결: 먹이 덜 묻은 자리
-  k.clipped(g, path, () => {
-    for (let i = 0; i < 3; i++) {
-      const off = (i - 1) * w0 * 0.28;
-      const from = 0.2 + 0.15 * i;
-      k.dry(g, [x0 - len * from, y0 - 0.03 + off, x0 - len * 0.6, y0 - 0.075 + off * 0.7, x0 - len * 0.98, y0 - 0.06 + off * 0.3], f.w * 0.9, { color: f.tone(P.ashDark), seed: f.seed + 81 + i, wobble: 0.3 });
+  const x0 = -0.1;
+  const y0 = -0.4;
+  // 허리에서 시작해 뒤로 갈수록 내려앉는 호(칼이 지나간 길)
+  const at = (u: number): [number, number] => [x0 - len * u, y0 + 0.26 * u * u - 0.05 * Math.sin(u * Math.PI)];
+  const body: number[] = [];
+  for (let i = 0; i <= 6; i++) body.push(...at((i / 6) * 0.68));
+  const w0 = 0.22 * (1 - 0.45 * dry);
+  const rim = f.tone(P.ash);
+  const ink = f.tone(P.ink);
+  const parts: Part[] = [{ path: k.ribbon(body, w0, w0 * 0.42, { profile: 'press', seed: f.seed + 80, wobble: 0.5 }), fill: ink }];
+  // 붓털이 갈라진 끝: 가닥마다 길이와 자리가 다르고, 사이로 바탕이 보인다
+  const hairs = 5;
+  for (let i = 0; i < hairs; i++) {
+    const v = i / (hairs - 1) - 0.5;
+    const from = 0.5 + 0.06 * k.hash2(i, f.seed + 83);
+    const to = 0.78 + 0.22 * k.hash2(i + 5, f.seed + 83);
+    const line: number[] = [];
+    for (let j = 0; j <= 4; j++) {
+      const u = lerp(from, to, j / 4);
+      const [px, py] = at(u);
+      // 끝으로 갈수록 가닥이 벌어진다
+      const spread = w0 * (0.32 + 0.5 * (u - from)) * v;
+      line.push(px, py + spread);
     }
-  });
+    parts.push({ path: k.ribbon(line, w0 * (0.2 - 0.06 * Math.abs(v)), 0.004, { profile: 'taper', seed: f.seed + 84 + i, wobble: 0.4 }), fill: ink });
+  }
+  g.save();
+  g.globalAlpha *= 1 - 0.5 * dry;
+  k.group(g, parts, f.w * 0.6, rim);
   // 처음 누른 자리에서 튄 먹 방울
   if (grow > 0.9) {
+    const drops: Part[] = [];
     for (let i = 0; i < 4; i++) {
       const h = k.hash2(i, f.seed + 82);
-      const px = x0 - 0.04 - h * 0.25;
-      const py = y0 + 0.08 + (k.hash2(i + 9, f.seed) - 0.5) * 0.1;
-      k.group(g, [{ path: k.circle(px, py, 0.01 + 0.012 * h), fill: f.tone(P.ink) }], f.w * 0.6, f.tone(P.ashDark));
+      const px = x0 - 0.06 - h * 0.3;
+      const py = y0 + 0.1 + (k.hash2(i + 9, f.seed) - 0.5) * 0.12;
+      drops.push({ path: k.circle(px, py, 0.012 + 0.014 * h), fill: ink });
     }
+    k.group(g, drops, f.w * 0.5, rim);
   }
+  g.restore();
 }
 
 const rig: BossOverlayRig = {

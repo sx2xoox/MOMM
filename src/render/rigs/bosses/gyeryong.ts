@@ -198,9 +198,14 @@ function whiskers(g: G, k: DrawKit, f: BodyFrame, s: Serp): void {
   k.group(g, parts, f.w * 0.75, f.tone(P.ink));
 }
 
-/** 가지 친 뿔 하나(머리 좌표 r = 1). broken 이면 밑동만 남았다 */
-function horn(g: G, k: DrawKit, f: BodyFrame, h: HeadGeo, lx: number, ly: number, scale: number, broken: boolean, dim: number): void {
-  const at = (x: number, y: number): [number, number] => headPt(h, lx + x * scale, ly + y * scale);
+/**
+ * 가지 친 뿔 하나(머리 좌표 r = 1). broken 이면 밑동만 남았다.
+ * 뿔은 볏 뒤 뒤통수에서 나와 뒤로 눕는다(lean, 음수 = 뒤로). 볏 한가운데 서면 붉은 볏을 흰 기둥이 가른다
+ */
+function horn(g: G, k: DrawKit, f: BodyFrame, h: HeadGeo, lx: number, ly: number, scale: number, broken: boolean, dim: number, lean: number): void {
+  const cl = Math.cos(lean);
+  const sl = Math.sin(lean);
+  const at = (x: number, y: number): [number, number] => headPt(h, lx + (x * cl - y * sl) * scale, ly + (x * sl + y * cl) * scale);
   const fill = f.tone(k.mix(HORN, P.henBrown, dim));
   const shade = f.tone(k.mix(HORN_SHADE, P.henBrown, dim));
   const ink = f.tone(P.ink);
@@ -320,8 +325,8 @@ const rig: BossOverlayRig = {
     const s = serpentOf(k, f.p);
     onBody(g, f, () => {
       mane(g, k, f, s);
-      // 먼 뿔은 머리 뒤에
-      horn(g, k, f, s.head, -0.62, -0.72, 0.9, false, 0.3);
+      // 먼 뿔은 머리 뒤에(밑동은 볏이 가린다)
+      horn(g, k, f, s.head, -0.42, -0.84, 0.9, false, 0.3, -0.3);
     });
   },
   over(g, look, pose, k, phase) {
@@ -334,7 +339,8 @@ const rig: BossOverlayRig = {
       if (ph >= 1) neckScales(g, k, f, s);
       if (anim === 'windup') throatGlow(g, k, f, s);
       if (anim === 'stun') tongue(g, k, f, s);
-      horn(g, k, f, s.head, -0.22, -0.9, 1, ph >= 2, 0);
+      // 가까운 뿔: 볏 뒤 뒤통수에서 뒤로 눕는다
+      horn(g, k, f, s.head, -0.8, -0.56, 1, ph >= 2, 0, -0.62);
       whiskers(g, k, f, s);
     });
   },

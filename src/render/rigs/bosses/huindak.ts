@@ -328,29 +328,58 @@ function tiltedCrown(g: G, k: DrawKit, f: BodyFrame): void {
   k.stroke(g, [cx - 0.02, cy - 0.015, cx + 0.015, cy + 0.02], f.w * 0.9, f.w * 0.3, { color: f.tone(P.ink), smooth: false, seed: f.seed + 7 });
 }
 
-/** 단계 2: 깃이 빠진 자리. 불그레한 살갗에 깃 밑동이 박혀 있다 */
+/**
+ * 단계 2: 깃이 반쯤 빠졌다. 가슴과 허벅지의 깃이 빠져 불그레한 살갗이 드러나고(날개 밑은 건드리지 않는다),
+ * 맨살 가장자리에는 덜 빠진 깃 끝이 톱니처럼 걸려 있다. 살갗에는 깃구멍이 오톨도톨하다.
+ * 등에서는 깃이 한 장씩 뜯겨 바람에 날아간다(깃보라가 제 깃이다)
+ */
 function plucked(g: G, k: DrawKit, f: BodyFrame): void {
   const b = f.a.body;
+  const c = f.a.chest;
   const ink = f.tone(P.ink);
-  const spots: [number, number, number, number][] = [
-    [0.08, -0.04, 0.075, 0.05],
-    [-0.16, 0.06, 0.06, 0.042],
-    [0.17, 0.11, 0.05, 0.036],
+  // 가슴 앞 아래, 배, 허벅지 위(접은 날개는 몸 가운데 위에 있으므로 피한다)
+  const spots: [number, number, number, number, number][] = [
+    [c.x - 0.05, c.y + 0.1, 0.13, 0.1, 0.4],
+    [b.x + 0.06, b.y + b.ry * 0.62, 0.11, 0.06, 0.1],
   ];
+  const ankle = f.a.ankles[0];
+  if (ankle) spots.push([lerp(b.x, ankle.x, 0.25), b.y + b.ry * 0.78, 0.06, 0.05, -0.3]);
   k.clipped(g, hullPathOf(k, f), () => {
-    spots.forEach(([dx, dy, rx, ry], i) => {
-      const cx = b.x + dx;
-      const cy = b.y + dy;
-      const path = k.blob(k.jitter(k.ring(cx, cy, rx, ry, 9, b.rot * 0.5), rx * 0.22, f.seed + 100 + i), 0.5);
-      k.group(g, [{ path, fill: f.tone(SKIN), shade: f.tone(SKIN_SHADE), shadeDx: 0.015, shadeDy: -0.02 }], f.w * 0.7, ink);
-      // 깃 밑동
-      for (let j = 0; j < 4; j++) {
-        const hx = cx + (k.hash2(j, f.seed + i * 11) - 0.5) * rx * 1.3;
-        const hy = cy + (k.hash2(j + 7, f.seed + i * 11) - 0.5) * ry * 1.2;
-        k.stroke(g, [hx, hy, hx - 0.018, hy - 0.012], f.w * 0.7, f.w * 0.25, { color: ink, smooth: false, seed: f.seed + i * 13 + j });
+    spots.forEach(([cx, cy, rx, ry, rot], i) => {
+      const path = k.blob(k.jitter(k.ring(cx, cy, rx, ry, 11, rot), rx * 0.18, f.seed + 100 + i), 0.5);
+      k.group(g, [{ path, fill: f.tone(SKIN), shade: f.tone(SKIN_SHADE), shadeDx: 0, shadeDy: ry * 0.4 }], f.w * 0.55, ink);
+      // 깃구멍: 작은 점들
+      g.fillStyle = f.tone(SKIN_SHADE);
+      for (let j = 0; j < 6; j++) {
+        const px = cx + (k.hash2(j, f.seed + i * 11) - 0.5) * rx * 1.2;
+        const py = cy + (k.hash2(j + 7, f.seed + i * 11) - 0.5) * ry * 1.1;
+        g.fill(k.circle(px, py, 0.007));
       }
+      // 맨살 위쪽 가장자리에 덜 빠진 깃 끝(흰 톱니): 가장자리 바깥에서 맨살 쪽으로 늘어진다
+      const n = 5;
+      const fringe: Part[] = [];
+      for (let j = 0; j < n; j++) {
+        const a = rot - Math.PI + 0.3 + (j / (n - 1)) * (Math.PI - 0.6);
+        const px = cx + Math.cos(a) * rx * 1.08;
+        const py = cy + Math.sin(a) * ry * 1.08;
+        const down = lerp(a + Math.PI, Math.PI / 2, 0.45);
+        fringe.push({ path: k.feather(px, py, 0.06 + 0.015 * k.hash2(j, f.seed + 105), 0.03, down, 0.15), fill: f.tone(j % 2 ? SNOW_DIM : SNOW) });
+      }
+      k.group(g, fringe, f.w * 0.5, ink);
     });
   });
+  // 등에서 뜯겨 날아가는 깃 셋: 등에 붙어 들썩이다가 뒤 위로 날린다(되풀이)
+  const back = f.a.back;
+  for (let i = 0; i < 3; i++) {
+    const u = (f.t * 0.45 + i / 3) % 1;
+    const off = smooth(u / 0.35);
+    const fly = smooth((u - 0.3) / 0.7);
+    const x = back.x - 0.02 - i * 0.07 - fly * (0.42 + 0.1 * i);
+    const y = back.y - 0.02 - off * 0.04 - fly * (0.12 + 0.05 * i) + 0.03 * Math.sin(f.t * 6 + i);
+    const ang = -2.6 + 0.4 * Math.sin(f.t * 5 + i * 2) - fly * 1.2;
+    const len = 0.13 * (1 - 0.35 * fly);
+    looseFeather(g, k, x, y, len, ang, f.tone(i % 2 ? SNOW_DIM : SNOW), ink, f.w * 0.75, 0.35);
+  }
 }
 
 const rig: BossOverlayRig = {
