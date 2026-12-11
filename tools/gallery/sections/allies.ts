@@ -1,4 +1,4 @@
-/** 아군 8. 가만히 · 움직임 · 공격(recoil) · 왼쪽 보기. 아래 두 줄은 실제 크기(밤 · 종이). */
+/** 아군 13. 가만히 · 움직임 · 공격(recoil) · 왼쪽 보기. 아래 두 줄은 실제 크기(밤 · 종이). */
 import { allyRigs } from '@/render/rigs/index';
 import { kit } from '@/render/rigs/kit';
 import type { AllyRig } from '@/render/rigs/api';
@@ -69,7 +69,8 @@ export const section: GallerySection = {
         ALLIES.forEach((a, i) => {
           const rig = allyRigs[a.id];
           if (!rig) return;
-          const x0 = 110 + i * 148;
+          // 아군이 늘어도 한 줄에 들도록 간격을 좁힌다 (실제 크기는 작다: 키 13–46)
+          const x0 = 110 + i * Math.min(148, (w - 150) / ALLIES.length);
           const sr = Math.max(5, rig.height * 0.3);
           shadow(g, x0, y, sr, k === 1);
           allyAt(g, rig, x0, y, t + i, 1, 0, pulse(t + i * 0.3, 1.4, 0.2), 1);

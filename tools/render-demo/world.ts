@@ -190,8 +190,9 @@ export const ZONE_VISUALS: readonly ZoneVisual[] = [
   'moon',
   'wind',
   'heal',
+  'gonu',
 ];
-const FRIENDLY_VISUALS: readonly ZoneVisual[] = ['frost', 'moon', 'wind', 'heal', 'ink', 'shadow', 'poison', 'shock', 'fire', 'beam'];
+const FRIENDLY_VISUALS: readonly ZoneVisual[] = ['frost', 'moon', 'wind', 'heal', 'ink', 'shadow', 'poison', 'shock', 'fire', 'beam', 'gonu'];
 const SHAPE_KINDS: ReadonlyArray<ZoneShape['kind']> = ['circle', 'cone', 'line', 'ring', 'rect'];
 
 function makeShape(kind: ZoneShape['kind'], size: number): ZoneShape {

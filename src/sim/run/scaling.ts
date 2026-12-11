@@ -56,6 +56,47 @@ export const CROWER_HP: readonly number[] = [1.6, 2.5, 5, 12, 24];
  */
 export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.15, 1.05, 0.8];
 
+/**
+ * 깊이 자체의 몫 (조율 4차). 깊이(난이도 0–20) 하나마다 닭 · 우두머리가 조금씩 질겨지고 아파진다.
+ * 걸음(gipi01–gipi20) 위에 곱하는 매끈한 곡선이다: 걸음은 규칙을 바꾸고, 이 곡선은 걸음 사이에서도 깊이가 물게 한다.
+ * - 깊이 0 은 1 이다.
+ * - 경마다 DEPTH_ACT_SHARE 만큼만 탄다. 초경은 타지 않는다: 초경은 살림과 시작 구성만으로 싸우는 자리라, 몫을 고르게 얹으면
+ *   깊은 판의 진 판이 다 초경에서 났다(조율 4차, 130시간 · 깊이 15 에서 열에 일곱). 무는 몫은 판 안의 구성이 자란 삼경 · 사경 · 오경에 둔다.
+ * - 싸움의 배율(hpMul · damageMul)에만 들어가고 RunMods 는 건드리지 않는다. 그래서 우는 닭의 상한(crowerHpMul)과
+ *   우두머리 호위의 무리(director.ts)는 이 몫을 타지 않는다(울음 규칙: 깊은 판에서도 공정한 구성이 울음을 끊는다).
+ * - 패 · 재주의 고정 수치(lv)도 이 몫을 따라 크지 않는다(baseHpMul 에 같이 곱한다). 따라 크면 늦은 경 피해의 60–78% 를 내는 패가
+ *   몫을 거의 다 지웠다(깊이 15 에 닭 체력 ×3.25 를 얹어도 130시간의 사경 · 오경에서 진 판이 없었다).
+ */
+export const DEPTH_HP_STEP = 0;
+export const DEPTH_BOSS_STEP = 0;
+export const DEPTH_DAMAGE_STEP = 0;
+/** 경마다 깊이 몫을 타는 몫 (초경 · 이경 · 삼경 · 사경 · 오경. 끝없는 밤은 오경 값) */
+export const DEPTH_ACT_SHARE: readonly number[] = [0, 0.3, 0.7, 1, 1];
+/** 깊이의 위끝 (깊이 20 너머는 없다. 끝없는 밤도 고른 깊이를 그대로 쓴다) */
+const DEPTH_TOP = 20;
+
+/** 그 경에서 깊이 몫이 걸리는 걸음 수: 깊이 × 경의 몫 */
+function depthSteps(depth: number, act: number): number {
+  const d = Math.max(0, Math.min(DEPTH_TOP, Math.floor(depth)));
+  const a = Math.max(1, Math.min(LAST_ACT, Math.floor(act)));
+  return d * DEPTH_ACT_SHARE[a - 1];
+}
+
+/** 깊이 몫: 길목 닭의 체력 (우두머리 싸움이 아닌 싸움의 hpMul) */
+export function depthHpMul(depth: number, act: number): number {
+  return 1 + DEPTH_HP_STEP * depthSteps(depth, act);
+}
+
+/** 깊이 몫: 우두머리 싸움의 체력 (우두머리 · 곁닭) */
+export function depthBossHpMul(depth: number, act: number): number {
+  return 1 + DEPTH_BOSS_STEP * depthSteps(depth, act);
+}
+
+/** 깊이 몫: 닭 · 우두머리가 주는 피해 */
+export function depthDamageMul(depth: number, act: number): number {
+  return 1 + DEPTH_DAMAGE_STEP * depthSteps(depth, act);
+}
+
 export function actHpMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
   if (a <= LAST_ACT) return ACT_HP[a - 1];
@@ -106,7 +147,10 @@ export function crowerActHp(act: number): number {
   return CROWER_HP[LAST_ACT - 1] * Math.pow(ENDLESS_HP_STEP, a - LAST_ACT);
 }
 
-/** 우는 닭의 체력 배율 상한: 경 × 길목 × 깊이·변덕 × 인원 (spawnEnemy 가 싸움의 배율과 견주어 낮은 쪽을 쓴다) */
+/**
+ * 우는 닭의 체력 배율 상한: 경 × 길목 × 깊이·변덕 × 인원 (spawnEnemy 가 싸움의 배율과 견주어 낮은 쪽을 쓴다).
+ * 깊이 몫(depthHpMul)은 타지 않는다: 그 몫은 싸움의 배율(hpMul)에만 들어가고, 이 상한은 RunMods 만 본다.
+ */
 export function crowerHpMul(act: number, nodeIndex: number, mods: RunMods, players: number): number {
   return crowerActHp(act) * (1 + 0.05 * nodeIndex) * mods.enemyHp * (1 + CROWD_HP * (Math.max(1, players) - 1));
 }
@@ -163,11 +207,15 @@ export interface FightOrder {
   players: number;
   /** 판 전체에서 지나온 길목 수 */
   depth: number;
+  /** 고른 깊이(난이도 0–20). 깊이 몫(depthHpMul 등)을 정한다. 없으면 0 */
+  difficulty?: number;
 }
 
 /** 싸움 한 번의 주문서. 같은 주문이면 늘 같은 주문서가 나온다 */
 export function combatSpec(o: FightOrder): CombatSpec {
   const boss = o.kind === 'boss';
+  const deep = o.difficulty ?? 0;
+  const depthHp = boss ? depthBossHpMul(deep, o.act) : depthHpMul(deep, o.act);
   const spec: CombatSpec = {
     seed: hashString(`${o.seed}/fight/${o.act}/${o.nodeId}/${o.serial}`),
     biomeId: o.biomeId,
@@ -175,9 +223,10 @@ export function combatSpec(o: FightOrder): CombatSpec {
     nodeIndex: o.nodeIndex,
     kind: o.kind,
     objective: o.objective,
-    hpMul: boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players),
-    baseHpMul: flatBaseHp(o.act, boss),
-    damageMul: actDamageMul(o.act) * (boss ? bossDamageMul(o.act) : 1),
+    hpMul: (boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players)) * depthHp,
+    // 깊이 몫은 고정 수치가 따라가지 않는다 (DEPTH_HP_STEP 의 말)
+    baseHpMul: flatBaseHp(o.act, boss) * depthHp,
+    damageMul: actDamageMul(o.act) * (boss ? bossDamageMul(o.act) : 1) * depthDamageMul(deep, o.act),
     speedMul: actSpeedMul(o.act),
     budget: flockBudget(o.act, o.nodeIndex, o.mods, o.players),
     mods: o.mods,

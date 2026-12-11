@@ -774,6 +774,7 @@ export class Run implements RunState {
       mods: this.mods,
       players: this.world.players.length,
       depth: this.depth,
+      difficulty: this.config.depth,
     });
     this.flagCleared = false;
     this.flagWiped = false;

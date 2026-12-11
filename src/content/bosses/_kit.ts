@@ -211,6 +211,44 @@ export function stuck(x0: number, y0: number, b: Enemy, dist: number): boolean {
   return Math.hypot(b.x - x0, b.y - y0) < dist - 40;
 }
 
+// ── 읽기 (조율 4차: 잘 피하는 손을 무는 뒷수) ─────────────────────────────
+
+/**
+ * 표적이 비켜 가는 자리: 지금 자리에 지금 걸음(속도) × lead 초를 더한다. 걸음으로 가는 거리는 cap 까지만 본다
+ * (구르는 중의 빠른 걸음을 그대로 읽으면 싸움터 끝까지 내다본다). 싸움터 안 margin 까지로 자른다. 표적이 없으면 null.
+ * 뒷수(앞 공격을 피한 쪽을 노리는 수)가 쓴다. 장판은 깔 때 그 자리로 굳으므로 전조는 그대로 보인다.
+ */
+export function readDodge(ctx: BossCtx, lead: number, cap = 160, margin = 40): { x: number; y: number } | null {
+  const t = ctx.target(ctx.boss);
+  if (t === null) return null;
+  let dx = t.vx * lead;
+  let dy = t.vy * lead;
+  const d = Math.hypot(dx, dy);
+  if (d > cap) {
+    dx *= cap / d;
+    dy *= cap / d;
+  }
+  const hw = Math.max(0, ctx.arena.w / 2 - margin);
+  const hh = Math.max(0, ctx.arena.h / 2 - margin);
+  return { x: Math.max(-hw, Math.min(hw, t.x + dx)), y: Math.max(-hh, Math.min(hh, t.y + dy)) };
+}
+
+/**
+ * 표적이 걷는 쪽: (ox, oy) 에서 angle 로 본 표적 걸음의 옆(+1 이면 angle 을 키우는 쪽). 거의 서 있으면 rng 로 고른다.
+ * 쓸어 가는 무늬(계룡의 불 뿜기와 같은 셈)가 이쪽으로 한 장씩 옮겨 간다: 늘 하던 쪽으로 비키면 다음 장에 선다.
+ */
+export function walkSide(ctx: BossCtx, ox: number, oy: number, angle: number): 1 | -1 {
+  const t = ctx.target(ctx.boss);
+  const fallback: 1 | -1 = ctx.rng.chance(0.5) ? 1 : -1;
+  if (t === null) return fallback;
+  const cr = Math.cos(angle) * t.vy - Math.sin(angle) * t.vx;
+  if (Math.abs(cr) <= 20) return fallback;
+  // 표적이 (ox, oy) 의 반대편에 있어도 같은 뜻이 되게, 표적까지의 각으로 본다
+  const ta = Math.atan2(t.y - oy, t.x - ox);
+  const along = Math.cos(ta - angle) >= 0 ? 1 : -1;
+  return (cr > 0 ? 1 : -1) * along > 0 ? 1 : -1;
+}
+
 // ── 찾기 ───────────────────────────────────────────────────────────────────
 
 /** 살아 있는 그 id 의 닭 전부(새 배열) */

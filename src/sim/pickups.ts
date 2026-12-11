@@ -177,7 +177,8 @@ export function applyPickup(w: World, pl: SimPlayer, kind: PickupKind, value: nu
     }
     case 'bomb':
       w.emit('pickupItem', pl.x, pl.y, undefined, undefined, undefined, pl.slot, undefined, 'bomb');
-      bomb(w, pl);
+      // 싸움이 닫힌 뒤(정리 시간에 날아온 것) · 우두머리가 쓰러지는 동안은 칠 닭이 없다: 빈 마당에서 터지지 않는다
+      if (!w.combat.cleared && !w.truce) bomb(w, pl);
       break;
     case 'chest':
       w.emit('chest', pl.x, pl.y, undefined, undefined, undefined, pl.slot);

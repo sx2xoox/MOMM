@@ -78,6 +78,11 @@ export const ALLIES: readonly { id: string; name: string }[] = [
   { id: 'saekki', name: '새끼 족제비' },
   { id: 'banditbul', name: '반딧불 떼' },
   { id: 'dukkeobi_saekki', name: '새끼 두꺼비' },
+  { id: 'gulleongsoe', name: '굴렁쇠' },
+  { id: 'chumkkun', name: '춤꾼' },
+  { id: 'yeon', name: '연' },
+  { id: 'dongchae', name: '동채' },
+  { id: 'sajatal', name: '사자탈' },
 ];
 
 export function poseAt(t: number, over: Partial<CreaturePose> = {}): CreaturePose {

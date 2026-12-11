@@ -152,7 +152,11 @@ export const CURVE: CurvePoint[] = [
 
 /** docs/plan/meta.md §0: 이긴 판, 깊이 0 이 55분쯤 (지도 · 고르기 · 장터를 다 넣은 판 전체) */
 export const RUN_WIN_MINUTES = 55;
-/** 그 55분 가운데 싸움 시간(판의 시계 run.time 은 싸움 동안만 간다). 나머지는 지도 · 장 · 고르기 */
-export const RUN_COMBAT_MINUTES: [number, number] = [35, 45];
+/**
+ * 이긴 판의 싸움 시간(판의 시계 run.time 은 싸움 동안만 간다). 나머지는 지도 · 장 · 고르기 · 이야기.
+ * 조율 4차에서 [35, 45] → [28, 42]: 싸움 30분 남짓에 지도 · 장 · 고르기 · 이야기를 더하면 이긴 판이 45–55분이다(설계서의 55분 안쪽).
+ * 싸움을 체력으로 늘려 맞추지 않는다. 깊은 판이 깊이 몫(scaling.ts)으로 길어지는 것은 그 깊이의 값이다.
+ */
+export const RUN_COMBAT_MINUTES: [number, number] = [28, 42];
 /** 여느 길목(섬멸) 하나를 그 경에 맞는 구성으로 걷는 데 드는 초 */
 export const NODE_SECONDS: [number, number] = [60, 100];

@@ -16,7 +16,7 @@ import { Characters, Mutators, Weapons } from '@/sim/registry';
 import type { CharacterDef } from '@/sim/types';
 import { Button, Glyph, IconTile, Seal, Toggle, toast, tipProps } from '../components';
 import type { TipContent } from '../components';
-import { extrasOpen, signedPercent } from '../logic/depart';
+import { extrasOpen, signedPercent, whimGroups } from '../logic/depart';
 import { meta } from '../meta';
 import {
   ROOM_CODE_LENGTH,
@@ -35,6 +35,16 @@ import {
   type Problem,
 } from './lobby/store';
 import './lobby/lobby.css';
+
+const lines = (d?: ReadonlyArray<{ ko: string; en?: string }>): string[] => (d ?? []).map((l) => tx(l));
+
+/** 깊이 숫자와 그 줄의 풍선: 출발 장과 같은 꼴(이름 · 한 줄 · 더 보기) */
+function depthTipOf(depth: number): TipContent {
+  const def = Mutators.all().find((m) => m.kind === 'depth' && m.depth === depth);
+  return depth > 0 && def
+    ? { name: t('depart.depthName', { n: depth, name: tx(def.name) }), desc: tx(def.desc), detail: lines(def.detail) }
+    : { name: `${t('depart.depthLabel')} ${depth}`, desc: t('depart.depthBase') };
+}
 
 export function Lobby() {
   const c = conn.value;
@@ -476,7 +486,7 @@ function HostRules({ lobby, s }: { lobby: NetLobby; s: LobbyState }) {
             <button type="button" class="stepbtn" aria-label={t('depart.depthLess')} aria-disabled={st.depth <= 0 ? 'true' : undefined} onClick={() => setDepth(st.depth - 1)}>
               <Glyph name="minus" />
             </button>
-            <output class="lobby__depthnum num ink-rough" aria-label={`${t('depart.depthLabel')} ${st.depth}`}>
+            <output class="lobby__depthnum num ink-rough" aria-label={`${t('depart.depthLabel')} ${st.depth}`} tabIndex={0} {...tipProps(depthTipOf(st.depth))}>
               {st.depth}
             </output>
             <button
@@ -490,7 +500,9 @@ function HostRules({ lobby, s }: { lobby: NetLobby; s: LobbyState }) {
               <Glyph name="plus" />
             </button>
           </div>
-          <p class="lobby__line lobby__line--soft">{st.depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}</p>
+          <p class="lobby__line lobby__line--soft" {...tipProps(depthTipOf(st.depth))}>
+          {st.depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}
+        </p>
         </div>
       ) : (
         <p class="lobby__line lobby__line--soft">{t('depart.gate')}</p>
@@ -499,7 +511,7 @@ function HostRules({ lobby, s }: { lobby: NetLobby; s: LobbyState }) {
         <div class="lobby__block lobby__block--whims">
           <h4>{t('depart.whimsLabel')}</h4>
           <ul class="lobby__whims scroll">
-            {whimDefs.map((w) => {
+            {whimGroups(whimDefs).flatMap((g) => g.whims).map((w) => {
               const open = meta.isUnlocked(w);
               return (
                 <li key={w.id}>
@@ -509,7 +521,7 @@ function HostRules({ lobby, s }: { lobby: NetLobby; s: LobbyState }) {
                     disabled={!open}
                     label={tx(w.name)}
                     note={w.bounty ? signedPercent(w.bounty) : undefined}
-                    tip={open ? { name: tx(w.name), desc: tx(w.desc) } : { name: tx(w.name), desc: t('depart.whimLockedUnknown') }}
+                    tip={open ? { name: tx(w.name), desc: tx(w.desc), detail: lines(w.detail) } : { name: tx(w.name), desc: t('depart.whimLockedUnknown') }}
                   />
                 </li>
               );
@@ -533,8 +545,12 @@ function GuestRules({ s }: { s: LobbyState }) {
       </div>
       <div class="lobby__block">
         <h4>{t('depart.depthLabel')}</h4>
-        <p class="lobby__value lobby__depthnum num">{st.depth}</p>
-        <p class="lobby__line lobby__line--soft">{st.depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}</p>
+        <p class="lobby__value lobby__depthnum num" tabIndex={0} {...tipProps(depthTipOf(st.depth))}>
+          {st.depth}
+        </p>
+        <p class="lobby__line lobby__line--soft" {...tipProps(depthTipOf(st.depth))}>
+          {st.depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}
+        </p>
       </div>
       <div class="lobby__block lobby__block--whims">
         <h4>{t('depart.whimsLabel')}</h4>
@@ -546,7 +562,7 @@ function GuestRules({ s }: { s: LobbyState }) {
               const def = Mutators.find(id);
               if (!def) return null;
               return (
-                <li key={id} tabIndex={0} {...tipProps({ name: tx(def.name), desc: tx(def.desc) })}>
+                <li key={id} tabIndex={0} {...tipProps({ name: tx(def.name), desc: tx(def.desc), detail: lines(def.detail) })}>
                   {tx(def.name)}
                   {def.bounty ? <span class="num">{signedPercent(def.bounty)}</span> : null}
                 </li>

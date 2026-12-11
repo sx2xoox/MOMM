@@ -493,8 +493,8 @@ describe('판과 굴', () => {
     expect(bounty).toBeCloseTo(0.15);
   });
 
-  it('살림: 장독대 2단계면 최대 체력 +10', () => {
-    expect(upgradeMods({ 'guide-jangdokdae': 2 })).toEqual([{ stat: 'maxHp', add: 10 }]);
+  it('살림: 장독대 2단계면 최대 체력 +6', () => {
+    expect(upgradeMods({ 'guide-jangdokdae': 2 })).toEqual([{ stat: 'maxHp', add: 6 }]);
     expect(upgradePerks({ 'guide-jangdokdae': 2 })).toEqual([]);
     expect(MetaUpgrades.get('guide-jangdokdae').cost(0)).toBe(20);
   });

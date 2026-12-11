@@ -26,21 +26,31 @@ const SLASH = P.cinnabar;
 /** 자세(받아치기). draw = 먹 부채꼴이 그려지는 시간 · hold = 그려진 뒤 자세 [단계 0–1, 단계 2] · front = 칼 앞의 반폭 */
 export const STANCE = Object.freeze({ r: 640, arc: 1.6, draw: 0.45, hold: 1.4, hold2: 1.1, front: 0.8 });
 /** 받아치는 칼: 표적까지 + beyond */
-export const COUNTER = Object.freeze({ windup: 0.45, speed: 2000, beyond: 160, damage: 24, width: 44, rest: 0.5, gap: 1.2 });
+export const COUNTER = Object.freeze({ windup: 0.45, speed: 2000, beyond: 160, damage: 16, width: 44, rest: 0.5, gap: 1.2 });
 /** 한 칼 */
-export const ONE = Object.freeze({ windup: 1.1, windup2: 0.9, speed: 1800, dist: 540, damage: 22, width: 40, gap: 0.9 });
+export const ONE = Object.freeze({ windup: 1.1, windup2: 0.9, speed: 1800, dist: 540, damage: 10, width: 40, gap: 0.9 });
 /** 늦은 칼: 첫 선(cinnabar)의 전조 → 다시 놓인 선의 전조 */
-export const LATE = Object.freeze({ delay: 0.9, delay2: 0.8, windup: 0.8, windup2: 0.7 });
+export const LATE = Object.freeze({ delay: 0.9, delay2: 0.8, windup: 1.0, windup2: 0.85 });
 /** 세 칼 */
-export const THREE = Object.freeze({ r: 200, arc: 1.6, delay: 0.6, next: 0.45, turn: 0.8, damage: 16, pause: 0.7 });
-export const THRUST = Object.freeze({ windup: 0.5, speed: 1600, dist: 480, damage: 20, width: 36, gap: 0.8 });
+export const THREE = Object.freeze({ r: 200, arc: 1.6, delay: 0.6, next: 0.45, turn: 0.8, damage: 11, pause: 0.7 });
+export const THRUST = Object.freeze({ windup: 0.5, speed: 1600, dist: 480, damage: 13, width: 36, gap: 0.8 });
 /** 발도: 넓은 선 → 좁은 선(돌진의 전조) → 흉터 셋 → 무릎 */
-export const DRAW = Object.freeze({ wide: 70, first: 1.0, windup: 1.5, speed: 2400, dist: 1200, damage: 26, width: 44, after: 0.5 });
-export const SCARS = Object.freeze({ len: 360, width: 36, delay: 0.6, damage: 14, gap: 1.4 });
+export const DRAW = Object.freeze({ wide: 70, first: 1.0, windup: 1.5, speed: 2400, dist: 1200, damage: 18, width: 44, after: 0.5 });
+export const SCARS = Object.freeze({ len: 360, width: 36, delay: 0.6, damage: 10, gap: 1.4 });
 /** 검기 */
-export const WAVE = Object.freeze({ windup: 0.9, again: 0.45, speed: 420, damage: 14 });
+export const WAVE = Object.freeze({ windup: 0.9, again: 0.45, speed: 420, damage: 8 });
+/**
+ * 칼바람 벽(조율 4차). 초승달이 나란히 선 벽(한 자리가 빈다)이 표적 쪽으로 간다. 그림 너비 130 이 겹쳐 하나의 벽으로 보이고,
+ * 맞는 폭이 넓어(반지름 40) 구르기로는 지나가지 못한다: 빈자리로 들어가거나 끝을 돌아 나간다. 칼을 들었다가(raise, 전조) 낸다.
+ */
+export const WALL = Object.freeze({ count: 7, gap: 1, speed: 300, damage: 4, raise: 0.5 });
+/**
+ * 서두른 손(조율 4차): 무늬를 고를 때, 앞 무늬를 고른 뒤(since 초 넘게 지났으면) 1초에 최대 체력의 rate 넘게 깎였으면
+ * 하던 차례 대신 되받는다: 「서둘렀다.」 + 칼바람 벽 walls 개. 몰아치는 손일수록 자주 받는다(먼저 벤 쪽을 벤다)
+ */
+export const HASTE = Object.freeze({ rate: 0.02, since: 1.5, walls: 2 });
 /** 단계 2: 벤 자리 */
-export const SCAR_LINE = Object.freeze({ duration: 2.5, tick: 0.5, damage: 5 });
+export const SCAR_LINE = Object.freeze({ duration: 2.5, tick: 0.5, damage: 4 });
 
 const late = (ctx: BossCtx): boolean => ctx.phase >= 2;
 
@@ -99,6 +109,51 @@ function* cut(ctx: BossCtx, angle: number, o: { windup: number; speed: number; d
   ctx.fx('slash', b.x, b.y, { a: angle, s: 70, c: SLASH });
   if (scar) scarLine(ctx, x0, y0, angle, Math.hypot(b.x - x0, b.y - y0), o.width);
 }
+
+/** 칼바람 벽 하나: 표적 쪽으로 초승달 벽(한 자리 빈다) */
+function wall(ctx: BossCtx): void {
+  const b = ctx.boss;
+  const a = ctx.aim(b);
+  ctx.setAnim(b, 'attack');
+  ctx.pattern(b, { shape: 'wall', proj: 'eb.crescent', angle: a, count: WALL.count, gap: WALL.gap, speed: WALL.speed, damage: WALL.damage });
+  ctx.fx('slash', b.x, b.y, { a, s: 110, c: SLASH });
+  ctx.fx('sfx', b.x, b.y, { str: 'swish' });
+}
+
+/** 되받기: 벤 끝에서 돌아서 칼을 들었다가(windup, 전조) 칼바람 벽 하나 */
+function* answer(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  const t = ctx.target(b);
+  if (t !== null) face(ctx, t.x);
+  ctx.setAnim(b, 'windup');
+  yield* hold(ctx, WALL.raise, () => ctx.stop(b));
+  wall(ctx);
+}
+
+/** 서둘렀나: 앞 무늬를 고른 뒤로 깎인 체력의 빠르기가 HASTE.rate 를 넘는가. 고를 때마다 시계를 다시 잰다 */
+function hasty(ctx: BossCtx): boolean {
+  const b = ctx.boss;
+  const d = b.data;
+  const h0 = d.og_h;
+  const t0 = d.og_t;
+  d.og_h = b.hp;
+  d.og_t = ctx.time;
+  if (h0 === undefined || t0 === undefined) return false;
+  const dt = ctx.time - t0;
+  if (dt < HASTE.since) return false;
+  return (h0 - b.hp) / b.maxHp / dt >= HASTE.rate;
+}
+
+/** 서두른 손에 되받는다: 「서둘렀다.」 + 칼을 들었다가 칼바람 벽 → 0.6초 */
+function* hasteAnswer(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  ctx.stop(b);
+  ctx.bark(RUSHED);
+  for (let i = 0; i < HASTE.walls; i++) yield* answer(ctx);
+  yield* hold(ctx, 0.6, () => ctx.stop(b));
+  ctx.setAnim(b, 'idle');
+}
+const HASTE_P: BossPattern = { id: 'doebatgi', weight: 0.01, cooldown: 0, run: hasteAnswer };
 
 // ── 무늬 ───────────────────────────────────────────────────────────────────
 
@@ -343,6 +398,8 @@ const early = (): BossPattern[] => [
 ];
 
 const BALDO2 = pat('baldo', 2, 9, [300, 1100], baldo);
+/** 서두른 손이 하던 차례를 제친다(단계 2 는 첫 무늬 발도가 먼저) */
+const pick = (c: BossCtx): BossPattern | null => (hasty(c) ? HASTE_P : null);
 
 export default defineBoss({
   id: 'ogol',
@@ -388,14 +445,14 @@ export default defineBoss({
   phases: [
     {
       until: 0.6,
-      patterns: early(),
+      patterns: ahead(pick, [...early(), HASTE_P]),
       rest: [1.2, 1.8],
       move: { kind: 'orbit', radius: 240 },
     },
     {
       until: 0.25,
       enter: disciples,
-      patterns: [...early(), pat('baldo', 2, 9, [300, 1100], baldo), pat('geomgi', 2, 6, [260, 900], geomgi)],
+      patterns: ahead(pick, [...early(), pat('baldo', 2, 9, [300, 1100], baldo), pat('geomgi', 2, 6, [260, 900], geomgi), HASTE_P]),
       rest: [1.0, 1.5],
       move: { kind: 'orbit', radius: 240 },
     },
@@ -403,7 +460,7 @@ export default defineBoss({
       until: 0,
       enter: unveil,
       patterns: ahead(
-        (c) => (first(c) ? BALDO2 : null),
+        (c) => (first(c) ? BALDO2 : pick(c)),
         [
           pat('hankal', 3, 2.5, [140, 560], hankal),
           pat('neujeunkal', 2, 4, [140, 560], neujeunkal),
@@ -411,6 +468,7 @@ export default defineBoss({
           pat('batachigi', 3, 4, [0, 1100], batachigi),
           BALDO2,
           pat('geomgi', 2, 6, [260, 900], geomgi),
+          HASTE_P,
         ],
       ),
       rest: [0.7, 1.1],
