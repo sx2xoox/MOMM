@@ -305,7 +305,7 @@ interface Cell {
 function cellOf(id: BossArtBId, zoom: number): { w: number; up: number; down: number } {
   const look = BOSS_LOOKS[id];
   const z = look.size * zoom;
-  const wide = id === 'gyeryong' ? 2.9 : id === 'eomi' ? 1.8 : 2.1;
+  const wide = id === 'gyeryong' ? 2.9 : id === 'gajjabonghwang' ? 2.9 : id === 'eomi' ? 1.9 : 2.1;
   const up = id === 'huindak' || id === 'gajjabonghwang' ? 1.9 : 1.65;
   return { w: Math.ceil(z * wide), up: Math.ceil(z * up) + 16, down: Math.ceil(z * 0.36) };
 }
@@ -328,7 +328,7 @@ function mountGrid(host: HTMLElement, title: string, id: BossArtBId, rows: [stri
     rows.forEach(([, cells], r) => {
       const feet = (24 + r * rowH + c.up) * dpr;
       // 몸이 칸 가운데 오게: 뒤로 긴 몸(꼬리 · 뱀꼬리)은 앞으로 조금 민다
-      const shift = id === 'gyeryong' ? 0.55 : id === 'huindak' ? 0.2 : 0.12;
+      const shift = id === 'gyeryong' ? 0.55 : id === 'gajjabonghwang' ? 0.45 : id === 'huindak' ? 0.2 : 0.12;
       cells.forEach((cell, i) => {
         const cx = 20 + i * c.w + c.w / 2 + cell.facing * shift * BOSS_LOOKS[id].size * zoom;
         drawBoss(s.g, id, cell.shot, t, cell.phase, cx * dpr, feet, zoom * dpr, cell.facing, bounds);

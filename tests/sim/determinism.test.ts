@@ -44,8 +44,8 @@ function run(seed: number, frames: InputFrame[][] | 'bot', spec: Partial<CombatS
     // 3,000틱 내내 싸움이 이어지게 넉넉한 체력을 준다
     p.stats.setMods('test', [{ stat: 'maxHp', add: 5000 }]);
     giveSkill(p, 'jwibulnori');
-    giveCard(p, 'bulssi');
-    giveCard(p, 'sutbul');
+    giveCard(p, 'bulttong');
+    giveCard(p, 'gwansol');
     upgradeWeapon(p);
   }
   const hashes: number[] = [];

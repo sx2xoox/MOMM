@@ -16,6 +16,7 @@ import {
   headNumberOf,
   headTop,
   lockedSlots,
+  lockSpot,
   MAX_GAUGE_ROWS,
   moonOf,
   moonPhaseAt,
@@ -365,6 +366,7 @@ function enemy(over: Partial<Enemy> & { headNumber?: string } = {}): Enemy {
     elite: false,
     leader: false,
     lockImmune: 0,
+    facing: 1,
     x: 100,
     y: 100,
     px: 100,
@@ -468,6 +470,24 @@ describe('HUD 표식: 있으면 그린다', () => {
     expect(lockedSlots(p, locked)).toEqual([true, true, false, false, false]);
     expect(lockedSlots(p, () => false)).toEqual([false, false, false, false, false]);
     drawn('lock', (g) => createHudMarks({ locked }).panel(g, p, worldOf([]), layoutHud(1280, 720), env()));
+  });
+
+  it('자물쇠는 칸 안 오른쪽 위에 걸려 칸 위의 눈금과 겹치지 않는다', () => {
+    for (const [w, h] of [
+      [1280, 720],
+      [1920, 1080],
+      [800, 600],
+    ] as const) {
+      const lay = layoutHud(w, h);
+      for (const R of [lay.weapon, ...lay.skills]) {
+        const sp = lockSpot(R);
+        // 고리 꼭대기(몸통 높이 0.62 · 고리 0.29) 와 몸통 양 끝이 칸 안에 든다
+        expect(sp.y - sp.s * 0.31 - sp.s * 0.29, `${w}x${h}`).toBeGreaterThanOrEqual(R.y);
+        expect(sp.y + sp.s * 0.31, `${w}x${h}`).toBeLessThanOrEqual(R.y + R.h / 2);
+        expect(sp.x + sp.s / 2, `${w}x${h}`).toBeLessThanOrEqual(R.x + R.w);
+        expect(sp.x - sp.s / 2, `${w}x${h}`).toBeGreaterThan(R.x + R.w / 2 - sp.s);
+      }
+    }
   });
 
   it('정예 · 우두머리의 내성에 금줄, 머리 숫자에 도장', () => {

@@ -1,0 +1,337 @@
+/**
+ * 묶음 N1 — 초경 닭 여덟 (docs/plan/enemies.md §3).
+ * 닭마다 설계서가 적은 한 생각이 실제 싸움에서 일어나는지 본다: 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다.
+ * 서열을 읽는 닭(병아리 · 씨암탉 · 싸움닭)은 대장을 쓰러뜨려 본다.
+ */
+import { describe, expect, it } from 'vitest';
+import '@/content';
+import { allProblems, checkContent, registeredContent } from '@/content/_lib/gate';
+import type { ContentSet } from '@/content/_lib/gate';
+import { Props } from '@/sim/registry';
+import { countFx, holdStill, makeTestWorld as baseWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import type { Enemy, Player } from '@/sim/types';
+import { DT } from '@/sim/types';
+import type { SimProp } from '@/sim/internal';
+import type { World } from '@/sim/world';
+import { gateEnv } from './_gate';
+
+const IDS = ['byeongari', 'amtak', 'jangdak', 'moijumeoni', 'ureumdak', 'ssiamtak', 'ssaumdak', 'tojongdak'];
+const SOURCES = import.meta.glob(
+  [
+    '/src/content/enemies/byeongari.ts',
+    '/src/content/enemies/amtak.ts',
+    '/src/content/enemies/jangdak.ts',
+    '/src/content/enemies/moijumeoni.ts',
+    '/src/content/enemies/ureumdak.ts',
+    '/src/content/enemies/ssiamtak.ts',
+    '/src/content/enemies/ssaumdak.ts',
+    '/src/content/enemies/tojongdak.ts',
+  ],
+  { query: '?raw', import: 'default', eager: true },
+) as Record<string, string>;
+
+/** 시험 세상. 밤손님은 쏘지 않고, 처음 쥔 재주도 내려놓는다(닭을 건드리는 것은 시험만 한다) */
+function makeTestWorld(): ReturnType<typeof baseWorld> {
+  const w = baseWorld();
+  for (const s of [...w.player.skills]) removeSkill(w.player, s.defId);
+  expect(w.player.skills.length).toBe(0);
+  return w;
+}
+
+const sec = (s: number): number => Math.round(s / DT);
+const dist = (e: Enemy, p: Player): number => Math.hypot(e.x - p.x, e.y - p.y);
+const meanDist = (list: Enemy[], p: Player): number => list.reduce((s, e) => s + dist(e, p), 0) / Math.max(1, list.length);
+const speed = (e: Enemy): number => Math.hypot(e.vx, e.vy);
+const enemyTele = (world: World): boolean => world.zones.some((z) => !z.dead && z.team === 1 && z.visual === 'telegraph');
+
+/** 첫 피해까지: 전조가 먼저 섰는지, 전조에서 맞기까지 몇 초인지, 첫 피해가 얼마인지 */
+function firstHit(world: World, player: Player, e: Enemy, limit: number): { windupAt: number; hitAt: number; tele: boolean; damage: number } {
+  let windupAt = -1;
+  let tele = false;
+  let tick = 0;
+  const before = player.damageTaken;
+  runTicks(world, sec(limit), {}, () => {
+    tick++;
+    if (windupAt < 0 && e.anim === 'windup') windupAt = tick;
+    if (windupAt >= 0 && enemyTele(world)) tele = true;
+    return player.damageTaken > before;
+  });
+  return { windupAt: windupAt * DT, hitAt: tick * DT, tele, damage: player.damageTaken - before };
+}
+
+describe('N1 초경 닭: 문지기', () => {
+  it('여덟이 다 등록되고 검사를 지난다', () => {
+    const all = registeredContent();
+    const enemies = all.enemies.filter((d) => IDS.includes(d.id));
+    expect(enemies.map((d) => d.id).sort()).toEqual([...IDS].sort());
+    const report = checkContent({ enemies } as Partial<ContentSet>, gateEnv({ sources: SOURCES }));
+    const problems = allProblems(report);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+});
+
+describe('N1 초경 닭: 하는 일', () => {
+  it('병아리: 대장이 쓰러지면 기절이 풀린 뒤 2.2초 달아났다가 다시 몰려든다. 무리 없는 병아리는 달아나지 않는다', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 1e9;
+    const flock = spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'byeongari', count: 5 }], 420, 0);
+    const lone = spawnTestEnemy(world, 'byeongari', -420, 0);
+    const hen = flock[0]!;
+    expect(hen.leader).toBe(true);
+    holdStill(hen);
+    const chicks = flock.slice(1);
+    for (const c of chicks) expect(c.def.noLeader).toBe(true);
+    runTicks(world, sec(1));
+    // 몰려든다
+    const d0 = meanDist(chicks, player);
+    expect(d0).toBeLessThan(400);
+    const feathers0 = countFx(world, 'feathers');
+    playerCtx(player).hit(hen, { damage: 1e6, raw: true });
+    expect(hen.dead).toBe(true);
+    // 기절 0.8초가 풀리는 틱에 안다
+    runTicks(world, sec(1.1));
+    expect(countFx(world, 'feathers') - feathers0).toBeGreaterThanOrEqual(chicks.length);
+    const a = meanDist(chicks, player);
+    const loneA = dist(lone, player);
+    runTicks(world, sec(1.6));
+    // 대장이 쓰러진 지 2.7초: 아직 달아나는 중
+    expect(meanDist(chicks, player) - a).toBeGreaterThan(60);
+    // 무리 없는 병아리는 그동안 줄곧 다가왔다
+    expect(dist(lone, player)).toBeLessThan(loneA - 60);
+    runTicks(world, sec(0.6));
+    // 3.3초: 다시 몰려든다
+    const b = meanDist(chicks, player);
+    runTicks(world, sec(1));
+    expect(meanDist(chicks, player)).toBeLessThan(b - 40);
+  });
+
+  it('암탉: 다가와 전조 0.4초 뒤 짧게 내지른다 (피해 9)', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 0;
+    const e = spawnTestEnemy(world, 'amtak', 400, 0);
+    const r = firstHit(world, player, e, 12);
+    expect(r.windupAt).toBeGreaterThan(0);
+    expect(r.tele).toBe(true);
+    expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.4 - DT);
+    expect(r.damage).toBeCloseTo(9);
+    // 내지를 때 처음 선 자리는 110 안이다(붙어서 도는 밤손님만 걸린다)
+    expect(e.def.attacks?.[0]?.range).toEqual([0, 110]);
+  });
+
+  it('장닭: 1.5초 뒤부터 멀리서 전조 0.7초를 보이고 달려든다 (피해 14)', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 0;
+    const e = spawnTestEnemy(world, 'jangdak', 400, 0);
+    const r = firstHit(world, player, e, 8);
+    expect(r.windupAt).toBeGreaterThanOrEqual(1.5 - DT);
+    expect(r.tele).toBe(true);
+    expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.7 - DT);
+    expect(r.damage).toBeCloseTo(14);
+    // 너무 가까우면(150 안) 달려들지 않는다
+    const near = makeTestWorld();
+    const n = spawnTestEnemy(near.world, 'jangdak', 100, 0);
+    near.player.iframes = 1e9;
+    let wound = false;
+    runTicks(near.world, sec(4), {}, () => {
+      if (n.anim === 'windup' && dist(n, near.player) < 150) wound = true;
+      // 붙어 있게 붙든다
+      n.x = near.player.x + 100;
+      n.y = near.player.y;
+      return false;
+    });
+    expect(wound).toBe(false);
+  });
+
+  it('모이주머니: 거리를 재다 전조 0.55초 뒤 모이알 세 발을 부채로 뱉는다 (한 발 7)', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 0;
+    const e = spawnTestEnemy(world, 'moijumeoni', 120, 0);
+    // 너무 가까우면 물러선다
+    runTicks(world, sec(0.8));
+    expect(dist(e, player)).toBeGreaterThan(150);
+    let windupAt = -1;
+    let tick = 0;
+    runTicks(world, sec(8), {}, () => {
+      tick++;
+      if (windupAt < 0 && e.anim === 'windup') windupAt = tick;
+      return world.projectiles.some((p) => p.defId === 'eb.pellet');
+    });
+    expect(windupAt).toBeGreaterThan(0);
+    expect((tick - windupAt) * DT).toBeGreaterThanOrEqual(0.55 - DT);
+    const pellets = world.projectiles.filter((p) => p.defId === 'eb.pellet' && p.team === 1);
+    expect(pellets.length).toBe(3);
+    const angles = pellets.map((p) => p.angle).sort((x, y) => x - y);
+    expect(angles[2]! - angles[0]!).toBeCloseTo(0.36, 2);
+    runTicks(world, sec(4), {}, () => player.damageTaken > 0);
+    expect(player.damageTaken).toBeCloseTo(7);
+  });
+
+  it('울음닭: 2.5초 뒤 전조를 보이고 운다. 다 울면 거짓 새벽(16), 울다 쓰러지면 울음이 끊긴다', () => {
+    // 다 울게 둔다
+    {
+      const { world, player } = makeTestWorld();
+      player.iframes = 0;
+      const e = spawnTestEnemy(world, 'ureumdak', 380, 0);
+      let windup = false;
+      const n = runTicks(world, sec(10), {}, () => {
+        if (e.anim === 'windup') windup = true;
+        return e.anim === 'crow';
+      });
+      expect(windup).toBe(true);
+      expect(n * DT).toBeGreaterThanOrEqual(2.5);
+      expect(countFx(world, 'crowCharge')).toBe(1);
+      // 울음 고리 안으로 들어가 선다(게이지가 다 차기 전)
+      player.x = e.x - 150;
+      player.y = e.y;
+      runTicks(world, sec(5.5));
+      expect(countFx(world, 'crowRelease')).toBe(0);
+      runTicks(world, sec(1.5), {}, () => player.damageTaken > 0);
+      expect(countFx(world, 'crowRelease')).toBe(1);
+      expect(player.damageTaken).toBeCloseTo(16);
+    }
+    // 울다 쓰러지면 끊긴다
+    {
+      const { world, player, log } = makeTestWorld();
+      player.iframes = 1e9;
+      const e = spawnTestEnemy(world, 'ureumdak', 380, 0);
+      runTicks(world, sec(10), {}, () => e.anim === 'crow');
+      runTicks(world, sec(2));
+      const gauge = e.crow;
+      expect(gauge).toBeGreaterThan(0.2);
+      // 맞으면 게이지가 깎인다
+      playerCtx(player).hit(e, { damage: 10, raw: true });
+      expect(e.crow).toBeLessThan(gauge);
+      playerCtx(player).hit(e, { damage: 1e6, raw: true });
+      runTicks(world, 2);
+      expect(countFx(world, 'crowCut')).toBe(1);
+      expect(log.counters.crowCuts).toBe(1);
+      runTicks(world, sec(6));
+      expect(countFx(world, 'crowRelease')).toBe(0);
+    }
+  });
+
+  it('씨암탉: 전조 0.8초 뒤 병아리 셋을 제 무리로 부른다. 아홉까지. 쓰러지면 부른 병아리가 흩어진다', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 1e9;
+    const [hen] = spawnTestFlock(world, [{ enemy: 'ssiamtak', count: 1 }], 420, 0);
+    expect(hen!.leader).toBe(true);
+    const mine = (): Enemy[] => world.enemies.filter((o) => !o.dead && o.defId === 'byeongari' && o.flockId === hen!.flockId);
+    let windupAt = -1;
+    let tick = 0;
+    runTicks(world, sec(6), {}, () => {
+      tick++;
+      if (windupAt < 0 && hen!.anim === 'windup') windupAt = tick;
+      return mine().length > 0;
+    });
+    expect(windupAt * DT).toBeGreaterThanOrEqual(2 - DT);
+    expect((tick - windupAt) * DT).toBeGreaterThanOrEqual(0.8 - DT);
+    expect(mine().length).toBe(3);
+    let most = 0;
+    runTicks(world, sec(22), {}, () => {
+      most = Math.max(most, mine().length);
+      return false;
+    });
+    expect(most).toBe(9);
+    // 크다: 잘 밀리지 않는다
+    expect(hen!.def.mass).toBe(3);
+    const chicks = mine();
+    playerCtx(player).hit(hen!, { damage: 1e6, raw: true });
+    runTicks(world, sec(1.1));
+    const a = meanDist(chicks, player);
+    runTicks(world, sec(1.4));
+    expect(meanDist(chicks, player) - a).toBeGreaterThan(60);
+  });
+
+  it('싸움닭: 날아차기는 착지 원이 먼저 보이고 맞는다 (피해 12)', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 0;
+    const e = spawnTestEnemy(world, 'ssaumdak', 260, 0);
+    const r = firstHit(world, player, e, 8);
+    expect(r.windupAt).toBeGreaterThan(0);
+    expect(r.tele).toBe(true);
+    // 전조 0.5초 + 공중 0.55초
+    expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.5 + 0.55 - 2 * DT);
+    expect(r.damage).toBeCloseTo(12);
+  });
+
+  it('싸움닭: 대장을 잃으면 굳었다가 6초 동안 1.7배로 달린다(불씨를 흘린다). 그 뒤 가라앉는다', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 1e9;
+    const flock = spawnTestFlock(world, [{ enemy: 'jangdak', count: 1 }, { enemy: 'ssaumdak', count: 2 }], 600, 0);
+    holdStill(flock[0]!);
+    const fighters = flock.slice(1);
+    // 표적과 멀리 두어 날아차기(120 ~ 300)가 끼지 않게 한다
+    const park = (): void => {
+      for (const f of fighters) {
+        f.x = 620;
+        f.y = (f.y > 0 ? 1 : -1) * 40;
+      }
+    };
+    runTicks(world, 30);
+    const calm = fighters.map(speed);
+    for (const v of calm) expect(v).toBeGreaterThan(60);
+    const ring0 = countFx(world, 'ring');
+    park();
+    playerCtx(player).hit(flock[0]!, { damage: 1e6, raw: true });
+    // 0.8초 굳는다
+    runTicks(world, sec(0.5));
+    for (const f of fighters) expect(speed(f)).toBeLessThan(calm[0]! * 0.5);
+    expect(countFx(world, 'ring')).toBe(ring0);
+    runTicks(world, sec(0.7));
+    expect(countFx(world, 'ring')).toBeGreaterThan(ring0);
+    for (const f of fighters) expect(speed(f) / calm[0]!).toBeGreaterThan(1.5);
+    const ember0 = countFx(world, 'ember');
+    park();
+    runTicks(world, 30);
+    expect(countFx(world, 'ember')).toBeGreaterThan(ember0);
+    park();
+    runTicks(world, sec(5.5));
+    park();
+    runTicks(world, 20);
+    const ember1 = countFx(world, 'ember');
+    runTicks(world, 40);
+    expect(countFx(world, 'ember')).toBe(ember1);
+    for (const f of fighters) if (f.anim === 'walk') expect(speed(f) / calm[0]!).toBeLessThan(1.25);
+  });
+
+  it('토종닭: 통통 뛰어 다가오고, 땅닭은 못 넘는 울타리를 날아 넘어 몸으로 친다 (8)', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 0;
+    // 싸움터를 가로지르는 울타리 하나 (밤손님과 닭 사이)
+    const def = Props.get('ultari');
+    const fence: SimProp = {
+      id: world.newId(),
+      defId: def.id,
+      def,
+      x: 220,
+      y: 0,
+      r: world.arena.h / 2,
+      w: 30,
+      h: world.arena.h,
+      rect: true,
+      solid: true,
+      hp: Infinity,
+      destructible: false,
+      shake: 0,
+      dead: false,
+    };
+    world.props.push(fence);
+    world.propGrid.build(world.arena, world.props as SimProp[]);
+    const hopper = spawnTestEnemy(world, 'tojongdak', 480, 0);
+    const walker = spawnTestEnemy(world, 'amtak', 480, 260);
+    expect(hopper.flying).toBe(true);
+    // 뛰었다 쉬었다 한다
+    let flips = 0;
+    let last = hopper.anim;
+    runTicks(world, sec(3), {}, () => {
+      if (hopper.anim !== last && (hopper.anim === 'fly' || last === 'fly')) flips++;
+      last = hopper.anim;
+      return false;
+    });
+    expect(flips).toBeGreaterThanOrEqual(4);
+    runTicks(world, sec(6), {}, () => player.damageTaken > 0);
+    expect(hopper.x).toBeLessThan(fence.x - 15);
+    expect(walker.x).toBeGreaterThan(fence.x + 15);
+    expect(player.damageTaken).toBeCloseTo(8);
+  });
+});

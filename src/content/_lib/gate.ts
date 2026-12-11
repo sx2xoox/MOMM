@@ -247,6 +247,8 @@ export interface GateEnv {
   counters?: readonly string[];
   /** 소스 글자 (파일 경로 → 내용). 함수 안의 글 · id · 소리 · 연출을 읽는다 */
   sources?: Readonly<Record<string, string>>;
+  /** true 면 각성 열쇠 패 하나를 연장 여럿(재주 여럿)이 함께 써도 받는다. 패 하나로 두 연장을 보이는 안내서 예시만 쓴다 */
+  sharedKeys?: boolean;
 }
 
 /** 지금 등록소에 든 것 전부 */
@@ -337,6 +339,7 @@ class Report {
       return;
     }
     if (t.ko !== t.ko.trim()) this.add(id, `${field} 앞뒤에 빈칸이 있다: "${t.ko}"`);
+    if (/[\n\r\t]/.test(t.ko)) this.add(id, `${field} 안에 줄바꿈 · 탭이 있다. 한 줄씩 따로 적는다: ${JSON.stringify(t.ko)}`);
     const n = len(t.ko);
     if (n > max) this.add(id, `${field} 가 ${n}자다 (최대 ${max}자): "${t.ko}"`);
   }
@@ -448,6 +451,21 @@ function awaken(r: Report, id: string, known: Known, a: { requires: string; name
   r.text(id, 'awaken.desc', a.desc, LINE);
 }
 
+/** 각성 열쇠 패 하나는 연장 하나 · 재주 하나까지만 연다(cards.md §16). 검사하는 묶음 안에서 겹친 것을 찾는다 */
+function oneKey(r: Report, defs: ReadonlyArray<{ id: string; awaken?: { requires: string } }>, what: string): void {
+  const by = new Map<string, string[]>();
+  for (const d of defs) {
+    if (d.awaken === undefined) continue;
+    const ids = by.get(d.awaken.requires) ?? [];
+    ids.push(d.id);
+    by.set(d.awaken.requires, ids);
+  }
+  for (const [key, ids] of by) {
+    if (ids.length < 2) continue;
+    for (const id of ids) r.add(id, `각성 열쇠 "${key}" 를 ${what} ${ids.join(' · ')} 가 함께 쓴다. 패 하나는 ${what} 하나의 열쇠만 된다 (cards.md §16)`);
+  }
+}
+
 function levels(r: Report, id: string, list: Array<{ desc: LText }> | undefined): void {
   if (!Array.isArray(list) || list.length !== 4) {
     r.add(id, `levels 는 2~5단계의 설명 4줄이어야 한다 (지금 ${Array.isArray(list) ? list.length : 0}줄)`);
@@ -517,6 +535,8 @@ function mutatorFlags(d: MutatorDef): { names: Set<string>; threw: string | null
   } catch (err) {
     threw = err instanceof Error ? err.message : String(err);
   }
+  // mods.flags 를 통째로 바꿔 끼웠으면 프록시를 거치지 않는다: 남은 깃발 이름을 다 본다
+  for (const name of Object.keys(mods.flags ?? {})) names.add(name);
   return { names, threw };
 }
 
@@ -593,6 +613,7 @@ export function checkContent(check: Partial<ContentSet>, env: GateEnv = {}, know
       if (d.sound !== undefined && env.sound !== undefined && !env.sound(d.sound)) r.add(d.id, `sound "${d.sound}" 은(는) 없는 소리다 (src/audio/sounds 의 이름)`);
       r.vocabulary(d.id, d);
     }
+    if (env.sharedKeys !== true) oneKey(r, list('weapons'), '연장');
     out['연장'] = r.problems;
   }
 
@@ -612,6 +633,7 @@ export function checkContent(check: Partial<ContentSet>, env: GateEnv = {}, know
       if (!d.icon || typeof d.icon.motif !== 'string' || d.icon.motif === '') r.add(d.id, 'icon.motif 가 없다');
       r.vocabulary(d.id, d);
     }
+    if (env.sharedKeys !== true) oneKey(r, list('skills'), '재주');
     out['재주'] = r.problems;
   }
 
@@ -1100,35 +1122,64 @@ export function checkContent(check: Partial<ContentSet>, env: GateEnv = {}, know
  * 그래서 소스 글자를 직접 본다: ko 글, proj · enemy 로 가리킨 id, spawn · summon 에 넘긴 id, 수식어,
  * 소리(fx('sfx', …, { str })) · 연출 이름(fx('<이름>', …)), import 하는 곳, Math.random · Date.now.
  */
+/** 탄 id 의 꼴: p.x · eb.x · cp.x, 시험 예시면 앞에 guide- 같은 이름이 붙는다 */
+const PROJ_ID = /(['"`])((?:[a-z0-9]+-)?(?:p|eb|cp)\.[A-Za-z0-9_.-]+)\1/g;
+
+/** 콘텐츠가 값으로 import 해도 되는 엔진 모듈. 그 밖의 @/sim/* 는 엔진 속이라 ctx 를 건너뛰게 된다 */
+const SIM_OK = ['@/sim/registry', '@/sim/types'];
+
 function checkSources(sources: Readonly<Record<string, string>>, k: Known, env: GateEnv): string[] {
   const problems: string[] = [];
   const say = (file: string, line: number, what: string): void => {
     problems.push(`[${file.replace(/^.*?content\//, '')}:${line}] ${what}`);
   };
   const lineOf = (src: string, at: number): number => src.slice(0, at).split('\n').length;
-  const scan = (file: string, src: string, re: RegExp, each: (value: string, line: number) => void): void => {
-    for (const m of src.matchAll(re)) each(m[2]!, lineOf(src, m.index ?? 0));
-  };
   const projs = k.ref('projectiles', 'projectile');
   const enemies = k.ref('enemies', 'enemy');
   const allies = k.ref('allies', 'ally');
   const affixes = k.ref('affixes', 'affix');
   for (const [file, src] of Object.entries(sources)) {
     if (file.endsWith('/index.ts') || file.endsWith('/_lib/gate.ts')) continue;
-    scan(file, src, /\bko:\s*(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g, (text, line) => {
-      if (text.includes('${')) return;
+    // 파일 안의 글자 상수 (const SHOT = 'p.x'). 이름으로 넘긴 id 도 이것으로 풀어 본다
+    const consts = new Map<string, string>();
+    for (const m of src.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*string\s*)?=\s*(['"])([^'"\n]+)\2/g)) consts.set(m[1]!, m[3]!);
+    /** key: 뒤의 글자 또는 상수 이름. 상수가 아닌 이름(변수 · 식)은 보지 않는다 */
+    const scan = (re: RegExp, each: (value: string, line: number) => void): void => {
+      for (const m of src.matchAll(re)) {
+        const lit = m[2];
+        const value = lit !== undefined ? lit : consts.get(m[3] ?? '');
+        if (value !== undefined) each(value, lineOf(src, m.index ?? 0));
+      }
+    };
+    const arg = (head: string): RegExp => new RegExp(`${head}\\s*(?:(['"])([^'"\\n]+)\\1|([A-Za-z_$][\\w$]*)\\b(?!\\s*[.([]))`, 'g');
+
+    for (const m of src.matchAll(/\bko:\s*(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+      const text = m[2]!;
+      if (text.includes('${')) continue;
+      const line = lineOf(src, m.index ?? 0);
       for (const p of textProblems(text)) say(file, line, p);
-    });
-    scan(file, src, /\bproj:\s*(['"])([^'"\n]+)\1/g, (id, line) => {
+      if (/\\[nrt]/.test(text)) say(file, line, `글 안에 줄바꿈 · 탭이 있다. 한 줄씩 따로 적는다: "${text}"`);
+      // 대사(bark · say)는 한 줄 34자, 그 밖에 함수 안에 적은 글은 가장 긴 칸(도감 뒷이야기 40자)을 넘지 못한다
+      const spoken = /\.(?:bark|say)\(\s*\{\s*$/.test(src.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0));
+      const max = spoken ? LINE : LORE_LINE;
+      const n = len(text);
+      if (n > max) say(file, line, `${spoken ? '대사' : '글'}가 ${n}자다 (최대 ${max}자): "${text}"`);
+    }
+    scan(arg('\\bproj:'), (id, line) => {
       if (!projs.has(id)) say(file, line, `proj 가 가리키는 탄 "${id}" 이(가) 없다`);
     });
-    scan(file, src, /\benemy:\s*(['"])([^'"\n]+)\1/g, (id, line) => {
+    // 탄 id 꼴의 글자는 어디에 있든(배열 · 표) 있는 탄이어야 한다
+    for (const m of src.matchAll(PROJ_ID)) {
+      const id = m[2]!;
+      if (!projs.has(id) && !new RegExp(`proj:\\s*(['"])${id.replace(/[.]/g, '\\.')}\\1`).test(src)) say(file, lineOf(src, m.index ?? 0), `탄 id 꼴의 "${id}" 이(가) 없는 탄이다`);
+    }
+    scan(arg('\\benemy:'), (id, line) => {
       if (!enemies.has(id)) say(file, line, `enemy 가 가리키는 닭 "${id}" 이(가) 없다`);
     });
-    scan(file, src, /\.spawn\(\s*(['"])([^'"\n]+)\1/g, (id, line) => {
+    scan(arg('\\.spawn\\(\\s*'), (id, line) => {
       if (!enemies.has(id)) say(file, line, `spawn 에 넘긴 닭 "${id}" 이(가) 없다`);
     });
-    scan(file, src, /\.summon\(\s*(['"])([^'"\n]+)\1/g, (id, line) => {
+    scan(arg('\\.summon\\(\\s*'), (id, line) => {
       if (!allies.has(id)) say(file, line, `summon 에 넘긴 아군 "${id}" 이(가) 없다`);
     });
     for (const m of src.matchAll(/\baffixes:\s*\[([^\]\n]*)\]/g)) {
@@ -1137,18 +1188,20 @@ function checkSources(sources: Readonly<Record<string, string>>, k: Known, env: 
     }
     if (env.sound !== undefined) {
       const sound = env.sound;
-      for (const m of src.matchAll(/\.fx\(\s*(['"])sfx\1([^)]*)\)/g)) {
-        const name = /\bstr:\s*(['"])([^'"\n]+)\1/.exec(m[2]!)?.[2];
+      // 부름이 끝나는 ; 까지를 본다(인자 안의 괄호에 걸려 멈추지 않게)
+      for (const m of src.matchAll(/\.fx\(\s*(['"])sfx\1([^;]*)/g)) {
+        const hit = /\bstr:\s*(?:(['"])([^'"\n]+)\1|([A-Za-z_$][\w$]*))/.exec(m[2]!);
+        const name = hit === null ? undefined : (hit[2] ?? consts.get(hit[3] ?? ''));
         const line = lineOf(src, m.index ?? 0);
-        if (name === undefined) say(file, line, "fx('sfx') 에 소리 이름(str)이 없다");
-        else if (!sound(name)) say(file, line, `sfx 가 부른 소리 "${name}" 이(가) 없다 (src/audio/sounds 의 이름)`);
+        if (hit === null) say(file, line, "fx('sfx') 에 소리 이름(str)이 없다");
+        else if (name !== undefined && !sound(name)) say(file, line, `sfx 가 부른 소리 "${name}" 이(가) 없다 (src/audio/sounds 의 이름)`);
       }
     }
     if (env.fx !== undefined) {
       const fx = env.fx;
-      scan(file, src, /\.fx\(\s*(['"])([^'"\n]+)\1/g, (kind, line) => {
-        if (!fx(kind)) say(file, line, `연출 "${kind}" 이(가) 없다 (CORE_FX 나 src/render/fx 에 등록된 이름)`);
-      });
+      for (const m of src.matchAll(/\.fx\(\s*(['"])([^'"\n]+)\1/g)) {
+        if (!fx(m[2]!)) say(file, lineOf(src, m.index ?? 0), `연출 "${m[2]}" 이(가) 없다 (CORE_FX 나 src/render/fx 에 등록된 이름)`);
+      }
     }
     for (const m of src.matchAll(/^\s*import\s+(type\s+)?[^;]*?from\s+(['"])([^'"]+)\2/gm)) {
       const from = m[3]!;
@@ -1156,11 +1209,11 @@ function checkSources(sources: Readonly<Record<string, string>>, k: Known, env: 
       const ok =
         from.startsWith('.') ||
         from.startsWith('@/content/') ||
-        from.startsWith('@/sim') ||
-        from.startsWith('@/core') ||
+        SIM_OK.includes(from) ||
+        from.startsWith('@/core/') ||
         from === '@/render/palette' ||
         (typeOnly && from === '@/render/look');
-      if (!ok) say(file, lineOf(src, m.index ?? 0), `"${from}" 을(를) import 한다 (콘텐츠는 @/sim · @/core · @/content · @/render/palette, 타입만 @/render/look)`);
+      if (!ok) say(file, lineOf(src, m.index ?? 0), `"${from}" 을(를) import 한다 (콘텐츠는 @/sim/registry · @/sim/types · @/core · @/content · @/render/palette, 타입만 @/render/look)`);
     }
     if (/\bMath\.random\b|\bDate\.now\b|\bperformance\.now\b/.test(src)) say(file, 1, 'Math.random · Date.now 를 쓴다. 난수는 ctx.rng, 시간은 ctx.time');
   }

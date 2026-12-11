@@ -21,7 +21,7 @@ export default defineSkill({
     { desc: { ko: '깡통이 셋이 된다.' } },
   ],
   awaken: {
-    requires: 'sutbul',
+    requires: 'deulbul',
     name: { ko: '달집태우기' },
     desc: { ko: '다 돌고 난 깡통이 그 자리에서 터진다.' },
   },

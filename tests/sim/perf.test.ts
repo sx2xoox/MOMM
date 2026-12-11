@@ -20,8 +20,8 @@ describe('빠르기', () => {
     const { world, player } = makeTestWorld({ seed: 5, spec: { hpMul: 1e6, nodeIndex: 7 } });
     const p = player as SimPlayer;
     giveSkill(player, 'jwibulnori');
-    giveCard(player, 'bulssi');
-    giveCard(player, 'sutbul');
+    giveCard(player, 'bulttong');
+    giveCard(player, 'gwansol');
     world.maxEnemies = CHICKENS + 50;
     const ectx = enemyCtx(world);
     const hw = world.arena.w / 2 - 60;

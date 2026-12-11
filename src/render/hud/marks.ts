@@ -661,8 +661,10 @@ export function createHudMarks(opts: HudMarksOpts = {}): HudMarks {
         }
         if (rope > 0) {
           // 매단 고추·숯이 줄 아래로 9 쯤 늘어지므로 그만큼 띄운다
-          const sy = Math.max(env.clearTop + 4 * z, ((top - (e.boss ? 16 : 11)) * cam.scale + cam.ty) / D);
-          drawRope(g, sx, sy, Math.max(0.9, z) * (e.boss ? 1.75 : 1), rope, env.clock + e.id);
+          const sy = Math.max(env.clearTop + 4 * z, ((top - (e.boss ? 18 : 11)) * cam.scale + cam.ty) / D);
+          // 우두머리는 머리 위 표식이 따로 없고 몸이 커서, 몸 가운데보다 머리 쪽(앞)에 걸어야 제 것으로 읽힌다
+          const rx = e.boss ? sx + (e.facing * e.def.look.size * e.scale * 0.3 * cam.scale) / D : sx;
+          drawRope(g, rx, sy, Math.max(0.9, z) * (e.boss ? 1.75 : 1), rope, env.clock + e.id);
         }
       }
     },

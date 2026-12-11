@@ -144,21 +144,22 @@ function kerchief(g: G, k: DrawKit, f: BodyFrame, loose: boolean): void {
   const stripe = f.tone(P.cinnabar);
   const moving = f.p.walk >= 0 ? 1 : 0.4;
   // 풀린 수건은 뒤로 돌아가 이마가 드러난다
-  const h: HeadGeo = loose ? { ...h0, rot: h0.rot - 0.5, x: h0.x - h0.r * 0.12 } : h0;
+  const h: HeadGeo = loose ? { ...h0, rot: h0.rot - 0.6, x: h0.x - h0.r * 0.14 } : h0;
   const capLocal = [0.66, -0.36, 0.62, -0.92, 0.12, -1.3, -0.56, -1.22, -1.06, -0.74, -1.16, -0.06, -0.72, -0.12, -0.2, -0.36];
   const cap = k.blob(headPts(h, capLocal), 0.5);
   // 뒤통수 매듭과 두 자락
   const [kx, ky] = headPt(h, -1.12, -0.42);
   const tails: Part[] = [];
   for (let s = 0; s < 2; s++) {
-    const long = loose && s === 0 ? 2.1 : 1;
+    // 풀린 쪽 자락은 어깨까지 늘어진다(제 크기에서 단계가 바뀐 것이 이것으로 보인다)
+    const long = loose && s === 0 ? 3.4 : 1;
     const line: number[] = [];
     for (let j = 0; j <= 5; j++) {
       const u = j / 5;
       const wave = Math.sin(u * 4 - f.t * (3 + 5 * moving) + s * 1.9) * 0.014 * u * (0.5 + moving);
       line.push(kx - (0.05 + 0.04 * s) * u * long * (0.5 + 0.6 * moving) - 0.02 * u, ky + (0.07 + 0.03 * s) * u * long + wave);
     }
-    tails.push({ path: k.ribbon(line, 0.05, 0.034, { profile: 'even', seed: f.seed + 370 + s, wobble: 0.1 }), fill: s ? shade : cloth });
+    tails.push({ path: k.ribbon(line, long > 1 ? 0.06 : 0.05, long > 1 ? 0.04 : 0.034, { profile: 'even', seed: f.seed + 370 + s, wobble: 0.1 }), fill: s ? shade : cloth });
   }
   k.group(g, tails, f.w * 0.9, ink);
   k.group(g, [{ path: cap, fill: cloth, shade, shadeDx: -0.014, shadeDy: -0.02 }], f.w * 0.95, ink);

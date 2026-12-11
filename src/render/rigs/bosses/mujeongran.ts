@@ -12,7 +12,7 @@ import type { BossOverlayRig, G } from '../api';
 import { kit as baseKit } from '../kit';
 import type { DrawKit } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, flat, hullPathOf, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, flat, hullPathOf, lerp, onBody, onGround, outside, phaseOf, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 /** 쓰러질 때 금이 다 번지는 데 걸리는 시간(초). 이 뒤에 껍질이 열린다 */
@@ -197,21 +197,32 @@ function split(g: G, k: DrawKit, f: BodyFrame, e: EggFrame, s: number): void {
   const ink = f.tone(P.ink);
   // 윗쪽 자리: 허리 금에서 꼭대기 너머까지
   const top = k.poly(e.pts([...GIRDLE, 0.6, 0.02, 0.6, -0.8, -0.6, -0.8, -0.6, 0.02]));
-  // 원래 윗쪽 자리를 빈 속으로 칠한다
+  // 아랫쪽은 빈 잔이 된다: 앞 단(허리 금)과 위에서 내려다본 뒤 단 사이가 빈 어둠이다
+  const back: number[] = [];
+  for (let i = GIRDLE.length / 2 - 1; i >= 0; i--) {
+    const u = GIRDLE[i * 2]!;
+    const lift = 0.17 * Math.sqrt(Math.max(0, 1 - (u / 0.37) ** 2));
+    back.push(u, GIRDLE[i * 2 + 1]! * 0.4 - lift);
+  }
+  // 윗쪽이 있던 자리는 빈 어둠으로 덮는다(몸이 칠한 윗쪽 껍질을 지운다). 잔 속은 그보다 한 겹 더 어둡다
   k.clipped(g, shell, () => {
     g.fillStyle = f.tone(VOID);
     g.fill(top);
-    // 아랫쪽 껍질의 깨진 단(두께)
+    g.fillStyle = f.tone(baseKit.mix(VOID, P.ink, 0.5));
+    g.fill(k.blob(e.pts([...GIRDLE, ...back]), 0.35));
+    // 뒤 단의 껍질 두께
+    k.stroke(g, e.pts(back), f.w * 2.2, f.w * 2.2, { color: f.tone(P.paperShade), smooth: true, seed: f.seed + 739, profile: 'even' });
+    // 아랫쪽 껍질의 깨진 앞 단(두께)
     k.stroke(g, e.pts(GIRDLE), f.w * 2.4, f.w * 2.4, { color: f.tone(P.paperShade), smooth: false, seed: f.seed + 740, profile: 'even' });
     strokeCrack(g, k, f, e.pts(GIRDLE.map((v, i) => (i % 2 ? v + 0.018 : v))), f.w * 1.2, f.seed + 741);
   });
   // 젖혀진 윗쪽: 뒤 끝을 축으로 돈다
   const [hx, hy] = e.at(GIRDLE[0]!, GIRDLE[1]!);
-  const ang = -0.35 * s;
+  const ang = -0.72 * s;
   g.save();
   g.translate(hx, hy);
   g.rotate(ang);
-  g.translate(-hx, -hy - 0.02 * s);
+  g.translate(-hx, -hy - 0.05 * s);
   g.save();
   g.clip(top);
   k.group(g, [{ path: shell, fill: f.tone(P.bone), shade: f.tone(P.paperShade), shadeDx: 0.06, shadeDy: -0.085 }], f.w, ink);
@@ -226,20 +237,87 @@ function split(g: G, k: DrawKit, f: BodyFrame, e: EggFrame, s: number): void {
 
 // ── 바닥 ────────────────────────────────────────────────────────
 
-function coil(g: G, k: DrawKit, f: BodyFrame): void {
+/**
+ * 짚 똬리: 알이 구멍에 들어앉은 두툼한 고리. 리그의 알 몸은 다리를 달고 서므로, 앞 테(over)가 다리와 알 밑동을 덮어
+ * "서 있는 알"이 아니라 "똬리에 얹힌 알"로 읽힌다. 뒤 테와 구멍은 under, 앞 테와 구멍의 어둠은 over 에서 그린다.
+ */
+const COIL = { cy: -0.14, rx: 0.47, ry: 0.235 } as const;
+const COIL_HOLE = { cy: -0.265, rx: 0.26, ry: 0.07 } as const;
+
+function coilOuter(k: DrawKit, f: BodyFrame): Path2D {
+  return k.blob(k.jitter(k.ring(0, COIL.cy, COIL.rx, COIL.ry, 18, 0), 0.008, f.seed + 750), 0.5);
+}
+
+/** 감긴 새끼 결: 고리를 따라 비스듬한 획 */
+function coilTwist(g: G, k: DrawKit, f: BodyFrame, front: boolean): void {
+  const line = f.tone(P.henBrown);
+  const n = 22;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    const s = Math.sin(a);
+    if (front !== s > -0.15) continue;
+    const x = Math.cos(a) * (COIL.rx * 0.78);
+    const y = COIL.cy + s * (COIL.ry * 0.62) + (front ? 0.05 : -0.04);
+    const h = front ? 0.09 : 0.05;
+    k.stroke(g, [x - 0.03, y - h, x + 0.03, y + h], f.w * 0.9, f.w * 0.5, { color: line, smooth: false, seed: f.seed + 751 + i });
+  }
+}
+
+/** 뒤 테와 구멍(알보다 먼저) */
+function coilBack(g: G, k: DrawKit, f: BodyFrame): void {
   const ink = f.tone(P.ink);
-  const outer = k.blob(k.jitter(k.ring(0, -0.03, 0.46, 0.11, 16, 0), 0.01, f.seed + 750), 0.5);
-  const hole = k.ellipse(0, -0.045, 0.26, 0.055, 0);
-  k.group(g, [{ path: outer, fill: f.tone(STRAW), shade: f.tone(STRAW_DARK), shadeDx: 0, shadeDy: -0.03 }], f.w, ink);
-  k.group(g, [{ path: hole, fill: f.tone(baseKit.mix(STRAW_DARK, P.ink, 0.35)) }], f.w * 0.8, ink);
-  // 감긴 결
-  k.clipped(g, outer, () => {
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * TAU;
-      const x = Math.cos(a) * 0.37;
-      const y = -0.03 + Math.sin(a) * 0.085;
-      k.stroke(g, [x - 0.02, y - 0.03, x + 0.02, y + 0.03], f.w * 0.8, f.w * 0.5, { color: f.tone(P.henBrown), smooth: false, seed: f.seed + 751 + i });
-    }
+  const outer = coilOuter(k, f);
+  k.group(g, [{ path: outer, fill: f.tone(STRAW), shade: f.tone(STRAW_DARK), shadeDx: 0, shadeDy: 0.05 }], f.w * 1.1, ink);
+  k.clipped(g, outer, () => coilTwist(g, k, f, false));
+  const hole = k.ellipse(0, COIL_HOLE.cy, COIL_HOLE.rx, COIL_HOLE.ry, 0);
+  k.group(g, [{ path: hole, fill: f.tone(baseKit.mix(STRAW_DARK, P.ink, 0.55)) }], f.w * 0.8, ink);
+}
+
+/** 몸 테두리를 땅 좌표로: onBody 와 같은 변환(늘임 → 기울기 → 들림 → 묻힘 → 흔들림)을 점마다 손으로 건다 */
+function hullOnGround(k: DrawKit, f: BodyFrame): Path2D {
+  const p = f.p;
+  const c = Math.cos(p.rot);
+  const s = Math.sin(p.rot);
+  const dy = p.rootY + (p.sink > 0.002 ? p.sink * 1.12 : 0);
+  const pts: number[] = [];
+  for (let i = 0; i < f.hull.length; i += 2) {
+    const x = f.hull[i]! * p.sx;
+    const y = f.hull[i + 1]! * p.sy;
+    pts.push(x * c - y * s + p.shake, x * s + y * c + dy);
+  }
+  return k.blob(pts, 0.5);
+}
+
+/** 앞 테(알 뒤에): 구멍 아래쪽 고리 몸과, 알 밑으로 보이는 구멍의 어둠. 리그가 그린 다리는 여기서 가려진다 */
+function coilFront(g: G, k: DrawKit, f: BodyFrame): void {
+  const ink = f.tone(P.ink);
+  const outer = coilOuter(k, f);
+  const hole = k.ellipse(0, COIL_HOLE.cy, COIL_HOLE.rx, COIL_HOLE.ry, 0);
+  // 구멍 속 어둠: 알 껍질 밖만
+  outside(g, hullOnGround(k, f), () => {
+    k.clipped(g, hole, () => {
+      g.fillStyle = f.tone(baseKit.mix(STRAW_DARK, P.ink, 0.55));
+      g.fillRect(-1, COIL_HOLE.cy - 0.2, 2, 0.4);
+    });
+    g.strokeStyle = ink;
+    g.lineWidth = f.w * 0.8;
+    g.stroke(hole);
+  });
+  // 고리 몸 가운데 줄보다 앞쪽(아래) 반: 구멍은 뚫어 둔다
+  const front = new Path2D();
+  front.rect(-1, COIL_HOLE.cy, 2, 1);
+  g.save();
+  g.clip(front);
+  outside(g, hole, () => {
+    k.group(g, [{ path: outer, fill: f.tone(STRAW), shade: f.tone(STRAW_DARK), shadeDx: 0, shadeDy: 0.05 }], f.w * 1.1, ink);
+    k.clipped(g, outer, () => coilTwist(g, k, f, true));
+  });
+  g.restore();
+  // 구멍의 앞 가장자리 먹선(앞 테의 윗단)
+  k.clipped(g, front, () => {
+    g.strokeStyle = ink;
+    g.lineWidth = f.w * 0.9;
+    g.stroke(hole);
   });
 }
 
@@ -275,7 +353,7 @@ const rig: BossOverlayRig = {
     const ph = phaseOf(phase, LAST_PHASE);
     onGround(g, f, () => {
       groundCracks(g, k, f, GROUND_CRACKS[ph]!);
-      coil(g, k, f);
+      coilBack(g, k, f);
     });
   },
   over(g, look, pose, k, phase) {
@@ -295,6 +373,11 @@ const rig: BossOverlayRig = {
       const open = pose.anim === 'windup' ? smooth(f.t / 0.2) : 0;
       cracks(g, k, f, e, ph, open, 0);
       if (open > 0) dust(g, k, f, e, open);
+    });
+    onGround(g, f, () => coilFront(g, k, f));
+    if (dying) return;
+    onBody(g, f, () => {
+      // 떨어지는 껍질 조각과 울림 고리는 똬리 앞에 온다
       if (pose.anim === 'stun') chips(g, k, f, e);
       if (pose.anim === 'crow' && f.charge > 0) rings(g, k, f, e);
     });

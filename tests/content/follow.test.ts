@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { freshSave } from '@/meta/defaults';
 import { settle } from '@/meta/progress';
 import { giveCard, giveSkill, upgradeWeapon } from '@/sim';
-import { Bosses, Weapons } from '@/sim/registry';
+import { Bosses, Enemies, Weapons } from '@/sim/registry';
 import { buildRunMods, isOpen, Run } from '@/sim/run';
 import { countFx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
@@ -202,18 +202,22 @@ describe('5. 닭', () => {
     const { world, player } = followWorld();
     spawnTestEnemy(world, 'follow-ssiamtak', 300, 0);
     runTicks(world, 600, {}, () => world.enemies.some((e) => e.defId === 'follow-byeongari'));
-    // 알은 따로 없다: 깰 병아리가 hatch 초 동안 등장 중(spawn)으로 서 있다. 그동안은 맞지도 않는다
+    // 알은 나올 닭의 id 를 단 'egg' 몸이다. 0.2초 뒤부터 맞고, 체력은 나올 닭의 30% 다 (CONTENT_GUIDE 의 lay)
     const egg = world.enemies.find((e) => e.defId === 'follow-byeongari')!;
-    expect(egg.anim).toBe('spawn');
-    expect(egg.spawnT).toBeCloseTo(2.5);
-    playerCtx(player).hit(egg, { damage: 5, raw: true });
-    expect(egg.hp).toBe(egg.maxHp);
-    runTicks(world, 2.5 * 60 + 2);
-    expect(egg.spawnT).toBe(0);
-    expect(egg.anim).not.toBe('spawn');
-    // 낳은 수가 max(3) 에 이르면 더 낳지 않는다
+    expect(egg.def.look.body).toBe('egg');
+    expect(egg.maxHp).toBeLessThan(Enemies.get('follow-byeongari').hp * 0.31 * world.hpMul + 1e-6);
+    runTicks(world, 13);
+    playerCtx(player).hit(egg, { damage: 1, raw: true });
+    expect(egg.hp).toBeLessThan(egg.maxHp);
+    // 깨어나는 시계는 맞기 시작한 뒤(0.2초)부터 돈다
+    runTicks(world, Math.round(2.5 * 60) + 3);
+    // 깬 알은 비키고 그 자리에 병아리가 나온다
+    expect(egg.dead).toBe(true);
+    const chick = world.enemies.find((e) => !e.dead && e.defId === 'follow-byeongari' && e.def.look.body !== 'egg' && Math.hypot(e.x - egg.x, e.y - egg.y) < 1);
+    expect(chick).toBeDefined();
+    // 낳은 수(알 포함)가 max(3) 에 이르면 더 낳지 않는다
     runTicks(world, 20 * 60);
-    expect(world.enemies.filter((e) => e.defId === 'follow-byeongari').length).toBe(3);
+    expect(world.enemies.filter((e) => !e.dead && e.defId === 'follow-byeongari').length).toBe(3);
   });
 });
 

@@ -132,10 +132,10 @@ function grow(world: World, level: number): void {
         upgradeSkill(p, 'jwibulnori');
         break;
       case 0:
-        giveCard(p, 'bulssi');
+        giveCard(p, 'bulttong');
         break;
       default:
-        giveCard(p, level % 8 === 1 ? 'bokjumeoni' : 'sutbul');
+        giveCard(p, level % 8 === 1 ? 'bonghwa' : 'gwansol');
         break;
     }
   }
@@ -467,8 +467,8 @@ describe('오래 돌리기: 방장과 손님', () => {
           const p = w.getPlayer(slot)!;
           for (let i = 0; i < 5; i++) upgradeWeapon(p);
           for (let i = 0; i < 5; i++) upgradeSkill(p, 'jwibulnori');
-          for (let i = 0; i < 3; i++) giveCard(p, 'bulssi');
-          for (let i = 0; i < 3; i++) giveCard(p, 'sutbul');
+          for (let i = 0; i < 3; i++) giveCard(p, 'bulttong');
+          for (let i = 0; i < 3; i++) giveCard(p, 'gwansol');
           p.stats.setMods('meta', DEEP_META);
         }
       }

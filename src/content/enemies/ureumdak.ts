@@ -29,5 +29,6 @@ export default defineEnemy({
   touch: 6,
   xp: 3,
   move: { kind: 'keepRange', min: 300, max: 460 },
-  attacks: [{ kind: 'crow', cooldown: 9, warmup: 2.5, windup: 0.6, charge: 6, radius: 300, damage: 16, buff: 0.3 }],
+  // range: 화면 밖에서 울기 시작하지 않게 한다
+  attacks: [{ kind: 'crow', cooldown: 9, warmup: 2.5, range: [0, 620], windup: 0.6, charge: 6, radius: 300, damage: 16, buff: 0.3 }],
 });

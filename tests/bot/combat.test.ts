@@ -35,10 +35,10 @@ function growBuild(world: World, level: number): void {
         upgradeSkill(p, 'jwibulnori');
         break;
       case 0:
-        giveCard(p, 'bulssi');
+        giveCard(p, 'bulttong');
         break;
       default:
-        giveCard(p, 'sutbul');
+        giveCard(p, 'gwansol');
         break;
     }
   }

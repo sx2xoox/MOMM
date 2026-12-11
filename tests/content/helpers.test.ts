@@ -12,7 +12,7 @@ import { flockWatch, flockmates, free, leaderOf, sinceLost } from '@/content/ene
 import { defineBoss, defineCard, defineSkill, defineWeapon } from '@/sim/registry';
 import { giveCard, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
-import type { BossCtx, CardDef, Enemy, KillEvent, PlayerCtx, Script, WorldView } from '@/sim/types';
+import type { BossCtx, BossPattern, CardDef, Enemy, KillEvent, PlayerCtx, Script, WorldView } from '@/sim/types';
 import { DT } from '@/sim/types';
 
 import.meta.glob('./_guide/**/*.ts', { eager: true });
@@ -155,6 +155,45 @@ defineBoss({
         { id: 'stagger', weight: 1, cooldown: 1, run: stagger },
         { id: 'dig', weight: 1, cooldown: 1, run: dig },
       ]),
+      rest: [0.05, 0.05],
+      move: { kind: 'static' },
+    },
+  ],
+  intro: [{ ko: '시험이다.' }],
+  blurb: { ko: '시험에만 나온다.' },
+});
+
+/**
+ * ahead 의 재사용 시험: 첫 무늬 f(cd 5)가 a 의 차례에 끼어들어도, 엔진이 곧바로 f 를 고르면 ahead 가 a 로 바꾼다.
+ * 예전 ahead 는 여기서 f 를 0.1초 만에 다시 돌렸다(엔진은 a 에 재사용을 걸고 f 는 비워 두므로).
+ */
+const aheadLog: Array<{ id: string; t0: number; t1: number }> = [];
+const logged = (id: string, cooldown: number): BossPattern => ({
+  id,
+  weight: 1,
+  cooldown,
+  *run(ctx: BossCtx): Script {
+    const t0 = ctx.time;
+    yield 0.5;
+    aheadLog.push({ id, t0, t1: ctx.time });
+  },
+});
+const opener = logged('f', 5);
+defineBoss({
+  id: 'helpers-boss2',
+  name: { ko: '시험 우두머리' },
+  title: { ko: '시험' },
+  act: 1,
+  look: { body: 'rooster', size: 120, palette: { body: '#ffffff', wing: '#cccccc', tail: '#333333', comb: '#cc3333' } },
+  hp: 1000,
+  speed: 70,
+  radius: 40,
+  touch: 0,
+  bar: { paper: '#d6c59c', ink: '#e2472b', seal: '시', edge: 'ink' },
+  phases: [
+    {
+      until: 0,
+      patterns: kit.ahead((c) => (kit.first(c) ? opener : null), [opener, logged('a', 0)]),
       rest: [0.05, 0.05],
       move: { kind: 'static' },
     },
@@ -367,6 +406,42 @@ describe('weapons/_lib', () => {
     expect(n).toBe(11);
     expect(weapons.due(ctx)).toBe(0);
   });
+
+  it('mark · marks · markAt: 깐 장판의 자리 · 반지름 · 꺼지는 시각(스탯을 곱한 값)', () => {
+    const { world, player } = testWorld();
+    const ctx = playerCtx(player);
+    const area = ctx.stat('area');
+    const dur = ctx.stat('duration');
+    const lay = (x: number, y: number, r: number, t: number): ReturnType<typeof weapons.mark> =>
+      weapons.mark(ctx, 'pud', ctx.zone({ x, y, shape: { kind: 'circle', r }, visual: 'ink', duration: t, damage: 0 }));
+    const a = lay(0, 0, 50, 1);
+    expect(a.r).toBeCloseTo(50 * area, 9);
+    expect(a.until).toBeCloseTo(ctx.time + 1 * dur, 9);
+    lay(300, 0, 40, 3);
+    expect(weapons.marks(ctx, 'pud').length).toBe(2);
+    expect(weapons.markAt(ctx, 'pud', 10, 10)).toBe(a);
+    expect(weapons.markAt(ctx, 'pud', 150, 0)).toBeNull();
+    // pad 를 주면 가운데에서 pad 안만 본다
+    expect(weapons.markAt(ctx, 'pud', 30, 0, 20)).toBeNull();
+    expect(weapons.markAt(ctx, 'pud', 15, 0, 20)).toBe(a);
+    runTicks(world, Math.round((1 * dur + 0.05) / DT));
+    expect(weapons.marks(ctx, 'pud').map((m) => m.x)).toEqual([300]);
+    expect(weapons.markAt(ctx, 'pud', 0, 0)).toBeNull();
+    // 같은 이름은 cards · skills 에서도 나간다
+    expect(cards.mark).toBe(weapons.mark);
+    expect(skills.marks).toBe(weapons.marks);
+  });
+
+  it('extraShots · shotMul: 다발을 반올림해 덤 발 수로, 탄 없는 연장은 하나에 +15%', () => {
+    const { player } = testWorld();
+    const ctx = playerCtx(player);
+    expect(weapons.extraShots(ctx)).toBe(Math.max(0, Math.round(ctx.stat('multishot'))));
+    player.stats.setMods('helpers-ms', [{ stat: 'multishot', add: 1.6 }]);
+    const n = Math.round(ctx.stat('multishot'));
+    expect(weapons.extraShots(ctx)).toBe(n);
+    expect(weapons.shotMul(ctx)).toBeCloseTo(1 + 0.15 * n, 9);
+    player.stats.clearMods('helpers-ms');
+  });
 });
 
 // ── 재주 도우미 ─────────────────────────────────────────────────────────────
@@ -395,6 +470,12 @@ describe('skills/_lib', () => {
     const flock = spawnTestFlock(world, [{ enemy: 'guide-bangadak', count: 1 }, { enemy: 'guide-bangadak', count: 2 }], -300, 0);
     expect(skills.flockMates(ctx, flock[0]!.flockId, -300, 0, 200).length).toBe(3);
     expect(skills.flockMates(ctx, -1, 0, 0, 1000)).toEqual([]);
+    // 부른 쪽이 들고 있는 enemiesIn 결과를 덮어쓰지 않는다
+    const held = ctx.enemiesIn(0, 0, 150);
+    const before = [...held];
+    skills.biggest(ctx, 0, 0, 1000);
+    skills.densest(ctx, 1000, 400);
+    expect(held).toEqual(before);
   });
 
   it('soon: 헛나간 cast 를 seconds 뒤에 다시 부른다 (cooldown 을 주든 말든)', () => {
@@ -445,7 +526,11 @@ describe('bosses/_kit', () => {
       return 7;
     }
     let each = 0;
-    const g = kit.step(inner(), () => each++);
+    const ts: number[] = [];
+    const g = kit.step(inner(), (t) => {
+      each++;
+      ts.push(t);
+    });
     const ys: number[] = [];
     let r = g.next();
     while (r.done !== true) {
@@ -456,6 +541,27 @@ describe('bosses/_kit', () => {
     expect(ys.every((v) => v === 0)).toBe(true);
     expect(ys.length).toBe(31);
     expect(each).toBe(31);
+    // each 는 흐른 초를 받는다: 0, DT, 2·DT …
+    expect(ts[0]).toBe(0);
+    expect(ts[30]).toBeCloseTo(30 * DT, 9);
+    // beat: 0 과 0.3 의 배수를 막 넘은 틱에만 참 (0.9초 전조 동안 세 번)
+    expect(ts.filter((t) => kit.beat(t, 0.3)).length).toBe(2);
+    const hits: number[] = [];
+    for (let k = 0; k < 54; k++) if (kit.beat(k * DT, 0.3)) hits.push(k);
+    expect(hits).toEqual([0, 18, 36]);
+  });
+
+  it('ahead: 끼어든 무늬도 제 cooldown 을 지킨다 (엔진이 고른 무늬가 재사용 중이면 다른 것으로)', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      aheadLog.length = 0;
+      const { world, player } = testWorld({ seed, idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'helpers-boss2' } });
+      player.iframes = 1e9;
+      runTicks(world, Math.round(12 / DT));
+      const f = aheadLog.filter((l) => l.id === 'f');
+      expect(aheadLog[0]?.id, `seed ${seed}`).toBe('f');
+      expect(f.length, `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      for (let i = 1; i < f.length; i++) expect(f[i]!.t0 - f[i - 1]!.t1, `seed ${seed}`).toBeGreaterThanOrEqual(5 - 1e-6);
+    }
   });
 
   it('stuck · ray · trail · perches', () => {

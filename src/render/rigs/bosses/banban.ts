@@ -27,6 +27,8 @@ const CROCK = baseKit.mix(P.henBrown, P.ink, 0.5);
 const CROCK_LIT = baseKit.mix(P.henBrown, P.ink, 0.25);
 const WOOD = baseKit.mix(P.henBrown, P.ink, 0.2);
 const BRISTLE = P.paperAged;
+/** 멜빵 새끼줄: 몸 위를 가로지르므로 솔털보다 한 톤 죽인다 */
+const ROPE = baseKit.mix(P.paperShade, P.henBrown, 0.45);
 
 interface Jar {
   x: number;
@@ -61,7 +63,7 @@ function jarBody(g: G, k: DrawKit, f: BodyFrame, j: Jar, onBack: boolean): void 
   if (onBack) {
     // 멜빵: 등에서 가슴으로 두른 새끼줄
     const [sx, sy] = at(0, j.h * 0.5);
-    k.cased(g, [sx, sy, f.a.chest.x - 0.08, f.a.chest.y + 0.02], 0.018, f.tone(P.paperAged), f.w * 0.8, ink, false);
+    k.cased(g, [sx, sy, f.a.chest.x - 0.08, f.a.chest.y + 0.02], 0.014, f.tone(ROPE), f.w * 0.7, ink, false);
   }
   k.group(g, [{ path, fill: f.tone(CROCK), shade: f.tone(baseKit.darken(CROCK, 0.3)), shadeDx: 0.02, shadeDy: -0.02 }], f.w, ink);
   // 옹기 띠와 흘러내린 양념

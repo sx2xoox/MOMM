@@ -105,7 +105,8 @@ const rig: AllyRig = {
     const tufts = 15;
     for (let i = 0; i < tufts; i++) {
       const a = Math.PI * 0.45 + (i / (tufts - 1)) * Math.PI * 1.42;
-      const r = (i % 2 ? 9.4 : 12) + Math.sin(t * 7 + i * 1.3) * 0.5 * (0.4 + run);
+      // 술 길이를 고르지 않게: 고르면 해나 별처럼 읽힌다
+      const r = (i % 2 ? 9.4 : 12 - ((i * 5) % 3) * 0.9) + Math.sin(t * 7 + i * 1.3) * 0.5 * (0.4 + run);
       mane.push(Math.cos(a) * r - 1.4, Math.sin(a) * r + 0.2);
     }
     const maneP = kit.blob(mane, 0.35);

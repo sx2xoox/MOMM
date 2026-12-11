@@ -243,6 +243,7 @@ const SCRATCH_AT = [0, 0.3, 0.6] as const;
 /** 흙빛: 리그가 흙무더기에 쓰는 색과 같은 집안 */
 const EARTH = baseKit.mix(P.henBrown, P.ink, 0.4);
 const EARTH_LIT = baseKit.mix(P.henBrown, P.ink, 0.12);
+const EARTH_DEEP = baseKit.mix(P.henBrown, P.ink, 0.72);
 
 /** 발 뒤로 긁힌 흙 줄. 세어 볼 수 있게 서로 떨어뜨려 부채꼴로 편다: 줄마다 파인 골과 끝에 밀려 쌓인 흙 */
 function scratches(g: G, k: DrawKit, f: BodyFrame): void {
@@ -251,6 +252,7 @@ function scratches(g: G, k: DrawKit, f: BodyFrame): void {
   const ink = f.tone(P.ink);
   const earth = f.tone(EARTH);
   const lit = f.tone(EARTH_LIT);
+  const deep = f.tone(EARTH_DEEP);
   for (let i = 0; i < SCRATCH_AT.length; i++) {
     const age = t - SCRATCH_AT[i]!;
     if (age < 0) continue;
@@ -263,14 +265,15 @@ function scratches(g: G, k: DrawKit, f: BodyFrame): void {
     const ey = y0 + 0.03 + i * 0.025;
     const mx = (x0 + ex) / 2;
     const my = (y0 + ey) / 2 + 0.018;
-    // 밀려난 흙 두둑(밝은 흙, 먹 테두리) 위에 파인 골(먹)
-    const ridge = k.ribbon([x0, y0, mx, my, ex, ey], 0.075, 0.03, { profile: 'press', seed: f.seed + 40 + i, wobble: 0.25 });
-    k.group(g, [{ path: ridge, fill: lit, shade: earth, shadeDx: 0, shadeDy: -0.018 }], w * 0.8, ink);
-    k.stroke(g, [x0 - 0.01, y0 + 0.004, mx, my + 0.002, ex + 0.03, ey - 0.002], 0.03, 0.008, { color: ink, seed: f.seed + 44 + i, wobble: 0.3, profile: 'press' });
+    // 파인 골이 먼저 읽혀야 한다: 짙은 흙 골(가는 먹 테) 위쪽에 밀려 올라간 밝은 흙 입술 한 줄.
+    // 두둑을 굵은 먹선으로 두르면 바닥에 놓인 막대기처럼 보여서, 테는 가늘게 둔다
+    const groove = k.ribbon([x0, y0, mx, my, ex, ey], 0.062, 0.018, { profile: 'press', seed: f.seed + 40 + i, wobble: 0.25 });
+    k.group(g, [{ path: groove, fill: deep }], w * 0.5, ink);
+    k.stroke(g, [x0 - 0.01, y0 - 0.026, mx, my - 0.024, ex + 0.04, ey - 0.014], 0.022, 0.006, { color: lit, seed: f.seed + 44 + i, wobble: 0.3, profile: 'press' });
     // 골 끝에 밀려 쌓인 흙
     if (grow > 0.6) {
-      const heap = k.blob([ex - 0.06, ey + 0.016, ex - 0.04, ey - 0.03, ex + 0.0, ey - 0.042, ex + 0.035, ey - 0.018, ex + 0.04, ey + 0.016], 0.5);
-      k.group(g, [{ path: heap, fill: earth, shade: lit, shadeDx: 0.01, shadeDy: 0.02 }], w * 0.8, ink);
+      const heap = k.blob([ex - 0.05, ey + 0.014, ex - 0.035, ey - 0.024, ex + 0.0, ey - 0.034, ex + 0.03, ey - 0.014, ex + 0.034, ey + 0.014], 0.5);
+      k.group(g, [{ path: heap, fill: earth, shade: lit, shadeDx: 0.008, shadeDy: 0.016 }], w * 0.5, ink);
     }
     // 긁힐 때 튄 흙덩이(0.35초 동안 뒤로 날아 떨어진다)
     if (age < 0.35) {
@@ -280,20 +283,23 @@ function scratches(g: G, k: DrawKit, f: BodyFrame): void {
         const dx = -(0.1 + 0.22 * h) * (0.5 + 0.8 * u);
         const dy = -0.26 * Math.sin(u * Math.PI) * (0.6 + 0.6 * h);
         const r = (0.02 + 0.014 * h) * (1 - 0.4 * u);
-        k.group(g, [{ path: k.circle(x0 + dx, y0 + dy, r), fill: j % 2 ? lit : earth }], w * 0.6, ink);
+        k.group(g, [{ path: k.circle(x0 + dx, y0 + dy, r), fill: j % 2 ? lit : earth }], w * 0.5, ink);
       }
     }
   }
 }
 
-/** 벌린 부리 위로 솟는 빛줄 셋. 게이지가 1/3 찰 때마다 하나씩 다 자란다. 양 끝이 뾰족한 북 꼴 빛살 */
+/**
+ * 벌린 부리 위로 솟는 빛줄 셋. 게이지가 1/3 찰 때마다 하나씩 다 자란다. 양 끝이 뾰족한 북 꼴 빛살.
+ * 빛이라 먹선 대신 감빛 테를 두른다(거짓 새벽의 색).
+ */
 function crowRays(g: G, k: DrawKit, f: BodyFrame): void {
   const h = f.a.head;
   const c = f.charge;
   // 부리 끝(머리 좌표)과 부리가 향하는 쪽
   const [bx, by] = headPt(h, 1.5, -0.05);
   const dir = h.rot - 0.35;
-  const rim = f.tone(P.cinnabar);
+  const edge = f.tone(P.persimmon);
   const body = f.tone(P.dawn);
   const core = f.tone(P.dawnHot);
   const flick = 1 + 0.06 * Math.sin(f.t * 31);
@@ -301,10 +307,11 @@ function crowRays(g: G, k: DrawKit, f: BodyFrame): void {
     const grow = smooth(c * 3 - i);
     if (grow <= 0.01) continue;
     const order = [0, -1, 1][i]!;
-    const ang = dir + order * 0.62;
-    const r0 = 0.07;
-    const len = (0.2 + (order === 0 ? 0.06 : 0)) * (0.35 + 0.65 * grow) * flick;
-    const wide = 0.04 * (0.5 + 0.5 * grow);
+    // 길고 가는 쐐기: 짧고 통통하면 머리에 꽂은 깃털처럼 읽힌다
+    const ang = dir + order * 0.5;
+    const r0 = 0.05;
+    const len = (0.4 + (order === 0 ? 0.1 : 0)) * (0.35 + 0.65 * grow) * flick;
+    const wide = 0.048 * (0.5 + 0.5 * grow);
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const nx = -sa;
@@ -313,33 +320,39 @@ function crowRays(g: G, k: DrawKit, f: BodyFrame): void {
     const y0 = by + sa * r0;
     const x1 = bx + ca * (r0 + len);
     const y1 = by + sa * (r0 + len);
-    const mx = lerp(x0, x1, 0.62);
-    const my = lerp(y0, y1, 0.62);
+    const mx = lerp(x0, x1, 0.3);
+    const my = lerp(y0, y1, 0.3);
     const spindle = k.poly([x0, y0, mx + nx * wide, my + ny * wide, x1, y1, mx - nx * wide, my - ny * wide]);
-    k.group(g, [{ path: spindle, fill: body }], f.w * 1.1, rim);
-    k.stroke(g, [lerp(x0, x1, 0.25), lerp(y0, y1, 0.25), lerp(x0, x1, 0.85), lerp(y0, y1, 0.85)], wide * 0.5, wide * 0.15, { color: core, smooth: false, seed: f.seed + 70 + i, wobble: 0.1, profile: 'swell' });
+    // 먹테를 두르면 잿빛 풀잎처럼 죽고, 붉은 테는 볏에 묻힌다: 감빛 테에 새벽빛 몸, 흰빛 속줄
+    k.group(g, [{ path: spindle, fill: body }], f.w * 1.1, edge);
+    k.stroke(g, [lerp(x0, x1, 0.1), lerp(y0, y1, 0.1), lerp(x0, x1, 0.72), lerp(y0, y1, 0.72)], wide * 0.7, wide * 0.15, { color: core, smooth: false, seed: f.seed + 70 + i, wobble: 0.1, profile: 'swell' });
   }
 }
 
-/** 기절했을 때 머리 위에서 도는 빠진 깃 셋. back = 머리 뒤로 돈 것만 */
+/**
+ * 기절했을 때 머리 위에서 도는 빠진 깃 셋. back = 머리 뒤로 돈 것만.
+ * 깃은 옆으로 눕힌 채 살랑거리며 돈다(모로 서면 고리처럼 보여서 뒤집지 않는다).
+ */
 function lostFeathers(g: G, k: DrawKit, f: BodyFrame, back: boolean): void {
   const h = f.a.head;
-  const cx = h.x - 0.03;
-  const cy = h.y - h.r * 3.6;
+  const cx = h.x - 0.02;
+  const cy = h.y - h.r * 3.9;
   const spin = f.t * 3.4;
-  const fills = [P.henRust, P.henBlack, P.henRust];
+  // 몸깃(적갈)만 쓴다: 검은 꽁지깃은 밤 바닥에 묻히고, 모로 서면 고리처럼 보인다
+  const fills = [P.henRust, baseKit.mix(P.henRust, P.ink, 0.25), P.henRust];
   for (let i = 0; i < 3; i++) {
     const a = spin + (i * TAU) / 3;
     const front = Math.sin(a) > 0;
     if (front === back) continue;
-    const x = cx + Math.cos(a) * 0.24;
-    const y = cy + Math.sin(a) * 0.07;
-    const tumble = f.t * 5 + i * 2.1;
-    const len = 0.17 * (front ? 1 : 0.82);
-    const path = k.feather(x - Math.cos(tumble) * len * 0.5, y - Math.sin(tumble) * len * 0.3, len, len * 0.38, tumble, 0.4);
+    const x = cx + Math.cos(a) * 0.27;
+    const y = cy + Math.sin(a) * 0.08;
+    const sway = Math.sin(f.t * 6 + i * 2.1) * 0.5;
+    const len = 0.21 * (front ? 1 : 0.85);
+    const ang = Math.PI * 0.1 + sway;
+    const path = k.feather(x - Math.cos(ang) * len * 0.5, y - Math.sin(ang) * len * 0.5, len, len * 0.34, ang, 0.35);
     const fill = f.tone(fills[i]!);
-    const edge = k.lum(fill) < 0.05 ? f.tone(P.ash) : f.tone(P.ink);
-    k.group(g, [{ path, fill, shade: f.tone(baseKit.darken(fills[i]!, 0.25)), shadeDx: 0, shadeDy: 0.02 }], f.w * 0.8, edge);
+    k.group(g, [{ path, fill, shade: f.tone(baseKit.darken(fills[i]!, 0.25)), shadeDx: 0, shadeDy: 0.02 }], f.w * 0.9, f.tone(P.ink));
+    k.stroke(g, [x - Math.cos(ang) * len * 0.45, y - Math.sin(ang) * len * 0.45, x + Math.cos(ang) * len * 0.42, y + Math.sin(ang) * len * 0.42], f.w * 0.7, f.w * 0.3, { color: f.tone(baseKit.darken(fills[i]!, 0.45)), smooth: false, seed: f.seed + 80 + i });
   }
 }
 
@@ -350,8 +363,9 @@ const COMB_SCALE_ROOSTER = 1.75;
 function tallComb(g: G, k: DrawKit, f: BodyFrame): void {
   const h = f.a.head;
   const hs: HeadGeo = { ...h, rot: h.rot * 0.85 };
-  // 전조 때 볏이 서는 만큼은 따라가되, 탑처럼 솟지는 않게 누른다
-  const lift = Math.min(f.p.comb, 1.3) * COMB_SCALE_ROOSTER * 1.3;
+  // 리그 볏(장닭 1.75 배)보다 확실히 높게: 제 크기에서도 단계가 바뀐 것이 보여야 한다.
+  // 전조 때 볏이 서는 만큼은 조금만 따라간다(머리 위에 뜨는 전조 표식과 겹치지 않게)
+  const lift = Math.min(f.p.comb, 1.12) * COMB_SCALE_ROOSTER * 1.6;
   const local = CROWN.slice();
   for (let i = 0; i < local.length; i += 2) {
     const up = -0.5 - local[i + 1]!;

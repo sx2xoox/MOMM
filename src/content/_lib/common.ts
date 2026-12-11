@@ -3,7 +3,8 @@
  * 보통은 이 파일을 직접 부르지 않고 종류별 도우미(cards/_lib · weapons/_lib · skills/_lib)에서 가져온다. 같은 것을 다시 내보낸다.
  *
  * 약속: 전부 PlayerCtx 의 메서드와 읽기만 쓴다. 엔티티를 고치지 않는다.
- * 도우미가 ctx.mem 에 적는 칸은 이름이 밑줄로 시작한다(_q, _dash …). 콘텐츠는 밑줄 없는 이름을 쓴다.
+ * 도우미가 ctx.mem 에 적는 칸은 이름이 밑줄로 시작한다(_q, _dash …). 콘텐츠는 밑줄 없는 이름을 쓴다(mark 의 key 도 콘텐츠가 고른다).
+ * clamp · hasStatus · crowing · massOf 는 엔티티만 읽으니 닭 쪽(EnemyCtx) 콘텐츠도 여기서 가져다 쓴다.
  */
 import { clamp } from '@/core/math';
 import type { Enemy, PlayerCtx, StatusId, Zone } from '@/sim/types';

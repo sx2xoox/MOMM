@@ -20,7 +20,7 @@ export default defineWeapon({
     { desc: { ko: '피해가 더 늘고 벽에 한 번 튕긴다.' } },
   ],
   awaken: {
-    requires: 'bulssi',
+    requires: 'janggu',
     name: { ko: '불새총' },
     desc: { ko: '달군 조약돌이 나간다. 맞힌 닭이 불탄다.' },
   },

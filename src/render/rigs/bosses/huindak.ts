@@ -379,5 +379,5 @@ const rig: BossOverlayRig = {
 
 export default rig;
 
-/** 닭 몸 둘레(chickenBounds) 밖으로 더 쓰는 자리: 꼬리깃이 뒤로, 솟구치는 깃이 위로 간다 */
-export const reach: OverlayReach = [0.25, 0.05, 0.35, 0.05];
+/** 닭 몸 둘레(chickenBounds) 밖으로 더 쓰는 자리: 꼬리깃 · 깃 고리 · 날개가 모두 동작마다의 몸 둘레 안에 든다(가짜 캔버스로 잰 값) */
+export const reach: OverlayReach = [0, 0, 0, 0];

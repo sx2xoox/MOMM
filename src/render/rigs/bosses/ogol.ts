@@ -252,5 +252,5 @@ const rig: BossOverlayRig = {
 
 export default rig;
 
-/** 닭 몸 둘레(chickenBounds) 밖으로 더 쓰는 자리: 먹 한 획이 뒤로 길게 간다 */
-export const reach: OverlayReach = [1.45, 0.05, 0.1, 0.05];
+/** 닭 몸 둘레(chickenBounds) 밖으로 더 쓰는 자리: 벤 뒤의 먹 한 획만 뒤로 몸 둘레를 넘는다(가짜 캔버스로 잰 0.57 + 여유) */
+export const reach: OverlayReach = [0.62, 0, 0, 0];

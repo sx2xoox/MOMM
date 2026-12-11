@@ -483,6 +483,8 @@ export function applyStatus(
     }
     case 'freeze':
       if (e.chillImmune > 0 && fresh) return;
+      // 우두머리·정예: 걸려 있는 빙결은 다시 걸어도 늘지 않는다. 늘면 넷이 번갈아 걸어 영영 묶어 두고, 풀리지 않으니 틈도 서지 않는다
+      if (!fresh && lockable(e)) return;
       s.power = 1;
       s.t = Math.max(s.t, boss ? Math.min(duration, FREEZE_TIME_BOSS) : duration);
       if (fresh) {
@@ -502,6 +504,8 @@ export function applyStatus(
       if (fresh) w.emitShared('statusCurse', e.x, e.y, undefined, undefined, undefined, e.id);
       break;
     case 'stun':
+      // 빙결과 같다: 우두머리·정예의 기절은 걸려 있는 동안 늘지 않는다
+      if (!fresh && lockable(e)) return;
       s.power = 1;
       s.t = Math.max(s.t, boss ? Math.min(duration, STUN_CAP_BOSS) : duration);
       if (fresh) interrupt(w, e);

@@ -56,9 +56,9 @@ import { eggDefOf, makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateR
 import { updateFlocks } from './flocks';
 import { updatePatterns } from './patterns';
 import type { PatternRun } from './patterns';
-import { hitProp, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
+import { clearEnemyShots, hitProp, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
 import { Projectiles } from './registry';
-import { createReplicaZone, sweepZones, updateZones } from './zones';
+import { clearEnemyZones, createReplicaZone, sweepZones, updateZones } from './zones';
 import { creditPickup, spawnPickup, sweepPickups, updatePickups } from './pickups';
 import { sweepAllies, updateAllies } from './allies';
 import { createPlayer, resetForCombat, updatePlayers } from './players';
@@ -187,8 +187,8 @@ export class World implements WorldView {
   /** 막기(guard)에 넘기는 "온 자리". 막기는 읽기만 하는 순수 함수라 하나를 다시 쓴다 */
   readonly fromScratch: HitFrom = { x: 0, y: 0, dir: 0 };
   /**
-   * 이 싸움에서 우두머리가 울음을 끝까지 운 횟수 (BossRun.crowsDone 의 합). 싸움마다 0 으로 돌아간다.
-   * 판 진행 층이 우두머리 싸움 끝에 읽는다(울음을 다 울게 둔 횟수에 매기는 규칙용).
+   * 이 싸움에서 우두머리가 울음을 끝까지 운 횟수 (BossRun.crowsDone 의 합). 다음 싸움을 열 때(beginCombat) 0 으로 돌아간다 —
+   * 싸움을 닫은 뒤(endCombat)에도 남아 있어, 판 진행 층이 우두머리 싸움을 마치고 지도로 갈 때 읽을 수 있다.
    */
   bossCrowsDone = 0;
   /**
@@ -208,6 +208,8 @@ export class World implements WorldView {
   private readonly shots: VolleySpec[] = [];
   private shotDepth = 0;
   private wipedSent = false;
+  /** [손님] 방장이 닭의 탄 · 장판을 걷었다(우두머리 쓰러짐, 싸움 닫힘). 다음 틱 머리에 이 기기의 복제본도 걷는다 */
+  private guestSweep = false;
 
   constructor(opts: { seed: number; isHost: boolean; hooks?: Partial<WorldHooks> }) {
     this.seed = opts.seed >>> 0;
@@ -253,6 +255,8 @@ export class World implements WorldView {
     this.tick = 0;
     this.paused = false;
     this.wipedSent = false;
+    this.guestSweep = false;
+    this.bossCrowsDone = 0;
     this.clearEntities();
     this.rng = new Rng(spec.seed >>> 0);
     this.nextId = FIRST_ID;
@@ -298,6 +302,12 @@ export class World implements WorldView {
     this.grid.rebuild(this.enemies);
     updatePlayers(this, inputs);
     updateAllies(this);
+    if (!host && this.guestSweep) {
+      // 편지 하나에 "쓰러지기 직전에 뿌린 탄"과 "쓰러짐"이 함께 올 수 있어, 받은 그 자리가 아니라 다음 틱 머리에 걷는다
+      this.guestSweep = false;
+      clearEnemyShots(this);
+      clearEnemyZones(this);
+    }
     if (host) {
       updateEnemies(this);
       updatePatterns(this);
@@ -521,7 +531,6 @@ export class World implements WorldView {
     this.truce = false;
     this.combat.bossId = -1;
     this.combat.dawn = 0;
-    this.bossCrowsDone = 0;
   }
 
   private checkWipe(): void {
@@ -684,6 +693,8 @@ export class World implements WorldView {
   applyEnemyState(s: NetEnemyState): void {
     const e = this.enemyById.get(s.id);
     if (e === undefined) return;
+    // 우두머리가 이번 상태로 쓰러지기 시작하는가 (손님의 미리 깎기는 체력을 1 아래로 내리지 않는다)
+    const wasDown = e.hp <= 0;
     e.px = e.x;
     e.py = e.y;
     e.x = s.x;
@@ -727,6 +738,8 @@ export class World implements WorldView {
       mine.barkT = b.barkT;
       // 이 싸움의 우두머리가 쓰러지는 중이면 손님 기기의 밤손님도 다치지 않는다 (방장의 truce 와 같은 뜻)
       if (!this.isHost && e.id === this.combat.bossId) this.truce = s.hp <= 0 && b.invuln && b.introT <= 0;
+      // 방장은 우두머리가 쓰러질 때(beginBossDeath) 닭의 탄 · 장판을 걷는다. 손님은 그 소식을 따로 받지 않는다
+      if (!this.isHost && !wasDown && s.hp <= 0 && b.invuln) this.guestSweep = true;
     }
   }
 
@@ -898,6 +911,8 @@ export class World implements WorldView {
   /** [손님] 방장의 목표 진행 상황을 받아 적는다 */
   applyCombatState(c: Readonly<CombatState>): void {
     const mine = this.combat;
+    // 방장은 싸움이 닫힐 때(director clear) 닭의 탄 · 장판을 걷는다. 손님은 닫힘을 보고 따라 걷는다
+    if (!this.isHost && c.cleared && !mine.cleared) this.guestSweep = true;
     mine.objective = c.objective;
     mine.progress = c.progress;
     mine.count = c.count;

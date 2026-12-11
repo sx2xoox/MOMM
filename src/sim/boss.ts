@@ -440,4 +440,6 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
   if (custom !== undefined) openScript(run, 'death', () => custom(run.ctx));
   else run.script = pause(1.5);
   run.scriptWait = 0;
+  // 감시 시계를 새로 잰다: 긴 무늬 도중에 쓰러졌으면 그 무늬가 돈 시간이 남아 연출을 첫 틱에 끊는다
+  run.scriptT = 0;
 }
