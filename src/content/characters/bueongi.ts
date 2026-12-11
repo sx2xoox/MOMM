@@ -150,7 +150,7 @@ export default defineCharacter({
     desc: { ko: '겨눈 쪽의 대장닭 하나를 멀리서 꿰뚫는다.' },
     detail: [{ ko: '피해 120 · 벽도 닭도 가리지 않는다' }, { ko: '대장닭이 없으면 가장 큰 닭을 고른다' }, { ko: '재사용 13초' }],
     cooldown: 13,
-    icon: { motif: 'bueongi', tint: P.moon },
+    icon: { motif: 'eye', variant: 2, tint: P.moon },
     cast(ctx) {
       const pl = ctx.player;
       const e = quarry(ctx);

@@ -20,7 +20,8 @@ function bite(ally: Ally, ctx: PlayerCtx, e: Enemy): void {
   ally.animT = 0;
   const elite = e.def.tier === 'elite' || e.elite;
   if (e.boss === null && e.hp < (elite ? TAKE_ELITE : TAKE) * e.maxHp) {
-    ctx.hit(e, { damage: e.hp, raw: true });
+    // raw 여도 내성은 곱해진다: 몸이 단단한 닭도 끝나게 넉넉히 준다(들어가는 양은 남은 체력까지)
+    ctx.hit(e, { damage: e.maxHp * 4, element: 'shadow', raw: true });
     ctx.fx('ink', e.x, e.y, { s: 1.2, c: P.shade });
     ctx.fx('slash', e.x, e.y, { a: Math.atan2(e.y - ally.y, e.x - ally.x), s: 30, c: P.white });
   } else {

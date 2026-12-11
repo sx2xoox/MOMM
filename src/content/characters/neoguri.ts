@@ -1,3 +1,4 @@
+import { P } from '@/render/palette';
 import { defineCharacter } from '@/sim/registry';
 import { aimAt, lv } from '../weapons/_lib';
 
@@ -52,7 +53,7 @@ export default defineCharacter({
     desc: { ko: '허수아비를 세운다. 닭이 그쪽을 쫀다.' },
     detail: [{ ko: '8초 동안 둘레 260의 닭을 끈다' }, { ko: '쓰러지거나 때가 되면 터진다. 피해 40' }, { ko: '재사용 15초' }],
     cooldown: 15,
-    icon: { motif: 'jangseung' },
+    icon: { motif: 'jangseung', tint: P.celadon },
     cast(ctx) {
       // 터지는 일은 허수아비의 두뇌가 한다(allies/heosuabi)
       const pt = aimAt(ctx, POST_MIN, POST_MAX);

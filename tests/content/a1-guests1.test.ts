@@ -21,12 +21,14 @@ import {
   spawnTestEnemy,
   spawnTestFlock,
   swapWeapon,
+  testSpec,
+  upgradeWeapon,
 } from '@/sim/testkit';
 import type { TestLog } from '@/sim/testkit';
 import type { InputFrame } from '@/input/types';
 import type { Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
-import type { World } from '@/sim/world';
+import { World } from '@/sim/world';
 import { botInputs } from '../../tools/bot/bot';
 
 // ── 시험용 정의 ─────────────────────────────────────────────────────────────
@@ -39,6 +41,8 @@ defineEnemy({ ...BASE, id: 'a1t.post', name: T('말뚝'), tier: 'grunt', hp: 100
 defineEnemy({ ...BASE, id: 'a1t.big', name: T('덩치'), tier: 'heavy', hp: 400, mass: 1000 });
 /** 한 대에 쓰러지는 과녁 */
 defineEnemy({ ...BASE, id: 'a1t.soft', name: T('허수'), tier: 'fodder', hp: 1, mass: 1 });
+/** 눈길이 가는 쪽으로 걸어가기만 하는 닭(때리지 않는다) */
+defineEnemy({ ...BASE, id: 'a1t.walker', name: T('걷는 닭'), tier: 'grunt', hp: 100, mass: 1, speed: 120, move: { kind: 'chase' } });
 
 /** 0.5초마다 나가기만 하는 재주(여우의 꼬리 시험용) */
 defineSkill({
@@ -223,6 +227,24 @@ describe('족제비', () => {
     expect(hits(ink.world, b)[0]).toBeCloseTo(splash);
   });
 
+  it('단골 솜씨: 회피 뒤 첫 돌은 줄 선 닭 셋을 꿰뚫는다. 그냥 쏜 돌은 첫 닭에서 멈춘다', () => {
+    const { world, player } = guest('jokjebi');
+    const row = (): Enemy[] => [90, 135, 180, 225].map((x) => post(world, player.x + x, player.y));
+    const struck = (es: Enemy[]): number => es.filter((e) => hits(world, e).length > 0).length;
+    const plain = row();
+    pull(world, player);
+    idle(world, 0.6);
+    expect(struck(plain)).toBe(1);
+    for (const e of plain) Object.assign(e, { x: -700, y: 480 });
+    dash(world, 0, 1);
+    idle(world, 0.3);
+    const keen = row();
+    world.fx.length = 0;
+    pull(world, player);
+    idle(world, 0.6);
+    expect(struck(keen)).toBe(3);
+  });
+
   it('구린내: 둘레 150 의 닭을 밀치고 1.2초 기절시키고, 독 구름이 1.6초 남는다. 재사용 14초', () => {
     const { world, player } = guest('jokjebi');
     const near = post(world, 90, 0, 1000, 'a1t.soft');
@@ -265,6 +287,24 @@ describe('여우', () => {
     idle(world, 1.5);
     expect(allyOf(world, 'geurimja')).toHaveLength(0);
     expect(Allies.get('geurimja').life).toBe(1.5);
+  });
+
+  it('그림자 분신: 닭은 회피한 여우를 두고 분신 쪽으로 걷는다. 분신이 사라지면 다시 여우를 쫓는다', () => {
+    const { world, player } = guest('yeou');
+    const x0 = player.x;
+    const y0 = player.y;
+    const walker = spawnTestEnemy(world, 'a1t.walker', x0, y0 + 220);
+    walker.hp = walker.maxHp = 1e6;
+    dash(world, 1, 0);
+    idle(world, 1.2);
+    // 여우는 오른쪽으로 150 건너갔는데, 닭은 분신이 선 자리(x0)로 곧장 내려왔다
+    expect(player.x - x0).toBeGreaterThan(140);
+    expect(Math.abs(walker.x - x0)).toBeLessThan(20);
+    expect(walker.y - y0).toBeLessThan(110);
+    // 분신이 사라진 뒤에는 여우 쪽으로 꺾는다
+    idle(world, 1);
+    expect(allyOf(world, 'geurimja')).toHaveLength(0);
+    expect(walker.x - x0).toBeGreaterThan(40);
   });
 
   it('아홉 꼬리: 재주가 나가면 4초에 하나씩 꼬리가 서고(재주 피해 +5%씩), 아홉에서 「아홉.」. 맞으면 셋을 잃는다', () => {
@@ -345,6 +385,24 @@ describe('부엉이', () => {
     const leadPlain = shoot(world, player, lead!);
     idle(world, 1.6);
     expect(shoot(world, player, lead!)).toBeCloseTo(leadPlain * 2.7);
+  });
+
+  it('숨죽이기 · 연날리기: 연줄이 닭을 베는 동안에도 숨은 찬다. 연은 연장을 쏘지 않는다', () => {
+    const { world, player } = guest('bueongi');
+    // 왼쪽으로 달려 연을 오른쪽 뒤에 끌어다 놓는다
+    runTicks(world, 60, { mx: -1, aim: Math.PI });
+    idle(world, 0.3, Math.PI);
+    const [kite] = allyOf(world, 'yeon');
+    expect(kite).toBeDefined();
+    const cut = post(world, (player.x + kite!.x) / 2, (player.y + kite!.y) / 2);
+    const b = post(world, player.x - 260, player.y);
+    shoot(world, player, b);
+    const plain = shoot(world, player, b);
+    world.fx.length = 0;
+    idle(world, 1.6, Math.PI);
+    expect(hits(world, cut).length).toBeGreaterThan(0);
+    expect(world.fx.some((f) => f.kind === 'spark' && f.c === P.moon)).toBe(true);
+    expect(shoot(world, player, b)).toBeCloseTo(plain * 1.7);
   });
 
   it('숨죽이기: 대장닭을 잡으면 재주와 고유 재주의 재사용이 4초씩 준다', () => {
@@ -450,6 +508,40 @@ describe('삵', () => {
     expect(player.dashCharges).toBe(0);
   });
 
+  it('덮치기: 할퀴는 쪽은 회피한 쪽이다(왼쪽으로 뛰면 왼쪽 닭을, 지나온 등 뒤의 닭은 두고)', () => {
+    const { world, player } = guest('sak');
+    const x0 = player.x;
+    const y0 = player.y;
+    const ahead = post(world, x0 - 190, y0, 1, 'a1t.soft');
+    const behind = post(world, x0 - 100, y0 + 30, 1, 'a1t.soft');
+    dash(world, -1, 0);
+    runTicks(world, 12, {}, () => ahead.dead);
+    expect(ahead.dead).toBe(true);
+    expect(behind.dead).toBe(false);
+    expect(world.fx.some((f) => f.kind === 'slash' && f.a !== undefined && Math.cos(f.a) < -0.9)).toBe(true);
+  });
+
+  it('피 맛: 딱총을 코앞에서 쏘면 맞힌 피해의 4% 를 돌려받고, 5단계로 퍼부으면 1초에 3에서 막힌다', () => {
+    const { world, player } = guest('sak');
+    const e = post(world, player.x + 60, player.y);
+    player.hp = 20;
+    runTicks(world, Math.round(3 / DT), { fire: true, aim: 0, aimDist: 60 });
+    const dealt = hits(world, e).reduce((a, b) => a + b, 0);
+    expect(dealt).toBeGreaterThan(60);
+    expect(player.hp - 20).toBeCloseTo(dealt * 0.04, 5);
+    // 5단계: 한 번 당기면 두 번 터지고 알이 여덟이다. 돌려받는 체력은 한도에 닿는다
+    for (let i = 1; i < 5; i++) upgradeWeapon(player);
+    player.hp = 20;
+    world.fx.length = 0;
+    runTicks(world, Math.round(3 / DT), { fire: true, aim: 0, aimDist: 60 });
+    const dealt5 = hits(world, e).reduce((a, b) => a + b, 0);
+    const fed = player.hp - 20;
+    expect(fed).toBeLessThan(dealt5 * 0.04 - 1.5);
+    // 창은 맞힐 때 1초씩 열린다: 3초 동안 창 둘이 꽉 찬다(당기는 틈 때문에 셋째 창은 3초 뒤에 열린다)
+    expect(fed).toBeGreaterThan(6 - 1e-6);
+    expect(fed).toBeLessThanOrEqual(9 + 1e-9);
+  });
+
   it('피바람: 둘레 110 을 0.16초마다 여섯 번 할퀸다(피해 9, 가까우니 +25%). 쓰러질 때마다 체력 +2, 12까지', () => {
     const { world, player } = guest('sak');
     const tough = [post(world, 60, 0), post(world, -60, 30)];
@@ -469,6 +561,20 @@ describe('삵', () => {
     }
     expect(hits(world, out)).toEqual([]);
     expect(world.fx.filter((f) => f.kind === 'slash' && f.c === P.celadon)).toHaveLength(6);
+  });
+});
+
+describe('삵: 피바람 동안 잡은 닭', () => {
+  it('피바람이 할퀴는 동안 연장으로 잡은 닭도 체력 +2 를 준다. 피바람이 끝나면 주지 않는다', () => {
+    const { world, player } = guest('sak');
+    const far = (): Enemy => post(world, player.x + 300, player.y, 1, 'a1t.soft');
+    player.hp = 30;
+    runTicks(world, 1, { skill: true });
+    playerCtx(player).hit(far(), { damage: 50 });
+    expect(player.hp).toBeCloseTo(32, 5);
+    idle(world, 1.5);
+    playerCtx(player).hit(far(), { damage: 50 });
+    expect(player.hp).toBeCloseTo(32, 5);
   });
 });
 
@@ -534,6 +640,94 @@ describe('A1 밤손님 ㄱ: 진짜 싸움', () => {
     expect(cat.world.fx.some((f) => f.kind === 'slash' && f.c === P.celadon)).toBe(true);
     const owl = brawl('bueongi');
     expect(owl.world.fx.some((f) => f.kind === 'beam' && f.c === P.white)).toBe(true);
+  });
+});
+
+describe('A1 밤손님 ㄱ: 시작 재주와 함께', () => {
+  it('여우 · 숨바꼭질 · 재주넘기: 넘는 동안 숨바꼭질이 세 배로 돌아 일찍 나가고, 나가면 꼬리가 선다', () => {
+    const run = (flip: boolean): { tails: number; hiders: number } => {
+      const { world, player } = guest('yeou');
+      const s = player.skills[0]!;
+      expect(s.defId).toBe('sumbakkokjil');
+      s.cd = 12;
+      if (flip) runTicks(world, 1, { skill: true });
+      idle(world, 4.5);
+      return { tails: counter(player, 'yeou', 'tails'), hiders: allyOf(world, 'sumeunbunsin').length };
+    };
+    expect(run(false)).toEqual({ tails: 0, hiders: 0 });
+    const flipped = run(true);
+    expect(flipped.tails).toBe(1);
+    expect(flipped.hiders).toBe(1);
+  });
+});
+
+/** 넷이 한 판: 자리마다 다른 밤손님을 세운다 */
+function party(ids: readonly string[], seed: number): { world: World; kills: number[]; wiped: () => boolean } {
+  const kills = ids.map(() => 0);
+  let wiped = false;
+  const world = new World({
+    seed,
+    isHost: true,
+    hooks: {
+      kill: (_ev, slot) => {
+        kills[slot] = (kills[slot] ?? 0) + 1;
+      },
+      wiped: () => {
+        wiped = true;
+      },
+    },
+  });
+  ids.forEach((charId, slot) => world.addPlayer({ slot, name: `손님${slot + 1}`, charId, local: true, metaMods: [], perks: [] }));
+  world.beginCombat(testSpec({ seed }));
+  return { world, kills, wiped: () => wiped };
+}
+
+describe('A1 밤손님 ㄱ: 넷이 함께', () => {
+  it('족제비 · 여우 · 부엉이 · 삵이 한 판에서 함께 싸우면 저마다 제 버릇과 고유 재주를 낸다', () => {
+    const ids = ['jokjebi', 'yeou', 'bueongi', 'sak'] as const;
+    const { world, kills, wiped } = party(ids, 5);
+    const frames: Array<InputFrame | null> = [];
+    const actives = ids.map(() => 0);
+    const last = world.players.map((p) => p.activeCd);
+    let clones = 0;
+    let poisonCloud = false;
+    runTicks(
+      world,
+      Math.round(40 / DT),
+      (i) => {
+        const f = botInputs(world, frames, 1);
+        for (const p of world.players) {
+          const me = f[p.slot];
+          if (!me) continue;
+          const t = world.nearestEnemy(p.x, p.y);
+          me.skill = t !== null && Math.hypot(t.x - p.x, t.y - p.y) < (p.charId === 'bueongi' ? 900 : 260);
+          if (p.weapon.defId === 'hwal') me.fire = me.fire && (i + p.slot * 13) % 66 < 54;
+        }
+        return f;
+      },
+      () => {
+        world.players.forEach((p, k) => {
+          if (p.activeCd > last[k]! + 1) actives[k]!++;
+          last[k] = p.activeCd;
+        });
+        clones = Math.max(clones, allyOf(world, 'geurimja').length);
+        poisonCloud ||= world.zones.some((z) => !z.dead && z.team === 0 && z.visual === 'poison');
+        return wiped() || world.combat.cleared;
+      },
+    );
+    expect(wiped()).toBe(false);
+    expect(world.players.every((p) => p.alive)).toBe(true);
+    // 넷 다 닭을 잡고 고유 재주를 썼다
+    for (const k of ids.keys()) {
+      expect(kills[k]).toBeGreaterThan(0);
+      expect(actives[k]).toBeGreaterThanOrEqual(1);
+    }
+    // 족제비의 독 구름, 여우의 분신과 꼬리, 부엉이의 밤 사냥, 삵의 피바람
+    expect(poisonCloud).toBe(true);
+    expect(clones).toBeGreaterThan(0);
+    expect(counter(world.players[1]!, 'yeou', 'tails')).toBeGreaterThanOrEqual(1);
+    expect(world.fx.some((f) => f.kind === 'beam' && f.c === P.white)).toBe(true);
+    expect(world.fx.some((f) => f.kind === 'slash' && f.c === P.celadon)).toBe(true);
   });
 });
 

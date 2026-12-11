@@ -1,8 +1,8 @@
 import { angleDiff, angleTo } from '@/core/math';
 import { P } from '@/render/palette';
 import { defineCharacter } from '@/sim/registry';
-import type { Enemy } from '@/sim/types';
-import { ar, lv, massOf } from '../weapons/_lib';
+import type { Enemy, PlayerCtx } from '@/sim/types';
+import { alive, ar, lv, massOf } from '../weapons/_lib';
 
 /** 배짱: 이 둘레의 닭 하나에 받는 피해 −6%, 다섯까지 */
 const NERVE_R = 150;
@@ -14,20 +14,26 @@ const RAM_R = 46;
 const GRAB_R = 140;
 const THROW = 150;
 const SLAM_R = 110;
+/** 던진 닭이 떨어지는 때(초). 떨어진 둘레도 이때 친다 */
+const LAND = 0.35;
 /** 대장을 메치면 굳는 무리는 이만큼까지 */
 const FLOCK_CAP = 40;
 
 interface PassiveMem {
   /** 이번 회피에 이미 민 닭 */
   ram?: Record<number, 1>;
+  /** 메친 닭과 그 닭이 떨어지는 때 */
+  toss?: number;
+  tossAt?: number;
 }
 
-/** 겨눈 쪽과 각이 가장 덜 벌어진 닭 */
-function nearestToAim(list: readonly Enemy[], x: number, y: number, aim: number): Enemy | null {
+/** 메치기가 잡는 닭: 둘레 140 안에서 겨눈 쪽과 각이 가장 덜 벌어진 닭. 고유 재주와 버릇이 같은 틱에 같은 닭을 고른다 */
+function grab(ctx: PlayerCtx): Enemy | null {
+  const pl = ctx.player;
   let best: Enemy | null = null;
   let bd = Infinity;
-  for (const e of list) {
-    const da = Math.abs(angleDiff(aim, angleTo(x, y, e.x, e.y)));
+  for (const e of ctx.enemiesIn(pl.x, pl.y, GRAB_R)) {
+    const da = Math.abs(angleDiff(pl.aim, angleTo(pl.x, pl.y, e.x, e.y)));
     if (da < bd) {
       bd = da;
       best = e;
@@ -62,10 +68,24 @@ export default defineCharacter({
       onDash(ctx) {
         (ctx.mem as PassiveMem).ram = {};
       },
+      onActive(ctx) {
+        // 던진 닭은 떨어질 때 40 을 맞는다. 잡을 때 치면 웬만한 닭은 그 자리에서 쓰러져 날아갈 것이 없다.
+        // 고유 재주에는 틱이 없어 버릇이 센다
+        const t = grab(ctx);
+        if (t === null || t.boss !== null) return;
+        const mem = ctx.mem as PassiveMem;
+        mem.toss = t.id;
+        mem.tossAt = ctx.time + LAND;
+      },
       onTick(ctx) {
         const pl = ctx.player;
-        if (pl.dashT <= 0) return;
         const mem = ctx.mem as PassiveMem;
+        if (mem.toss !== undefined && ctx.time >= (mem.tossAt ?? 0)) {
+          const t = alive(ctx, mem.toss);
+          mem.toss = undefined;
+          if (t !== null) ctx.hit(t, { damage: lv(ctx, 40), element: 'phys' });
+        }
+        if (pl.dashT <= 0) return;
         const seen = (mem.ram ??= {});
         const a = Math.atan2(pl.vy, pl.vx);
         const fx = Math.cos(a);
@@ -97,7 +117,7 @@ export default defineCharacter({
     cast(ctx) {
       const pl = ctx.player;
       const aim = pl.aim;
-      const t = nearestToAim(ctx.enemiesIn(pl.x, pl.y, GRAB_R).slice(), pl.x, pl.y, aim);
+      const t = grab(ctx);
       if (t === null) {
         // 헛손질
         ctx.fx('dust', pl.x + Math.cos(aim) * 40, pl.y + Math.sin(aim) * 40, { s: 1 });
@@ -117,7 +137,7 @@ export default defineCharacter({
       const dy = Math.sin(aim);
       const lx = t.x + dx * THROW;
       const ly = t.y + dy * THROW;
-      ctx.hit(t, { damage: lv(ctx, 40), element: 'phys' });
+      // 던진 닭의 피해 40 은 떨어질 때 버릇이 준다(onActive)
       ctx.knock(t, dx, dy, 1200 * Math.min(4, massOf(t)));
       ctx.zone({
         x: lx,
@@ -125,7 +145,7 @@ export default defineCharacter({
         shape: { kind: 'circle', r: SLAM_R },
         visual: 'slam',
         color: P.celadon,
-        delay: 0.35,
+        delay: LAND,
         duration: 0,
         damage: lv(ctx, 30),
         element: 'phys',

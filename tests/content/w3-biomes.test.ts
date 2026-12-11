@@ -3,6 +3,7 @@
  * 정의가 설계서대로 섰는지 보고, 그 정의로 실제 싸움터와 무리가 설계서가 말한 대로 짜이는지 돌려 본다:
  * 첫 길목의 암탉 무리, 길목 번호, 울음 끊기 길목의 울음닭, 물려받을 자리(후계란 · 서자), 대장으로만 서는 선소리,
  * 경이 깊을수록 빽빽해지는 무리, 우두머리 길목의 호위, 그리고 다섯 경 어디서도 목표가 끝까지 도는지.
+ * 끝 묶음(실제 싸움에서)은 연출가를 돌려 본다: 초경 첫 무리의 대장과 흩어짐, 물려받을 자리, 깊이 깃발(호위 · 정예 마실)과 경의 표.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
@@ -560,7 +561,7 @@ describe('W3 경: 실제 싸움에서', () => {
     ['ogyeong', 'seoja'],
   ];
   for (const [id, who] of HEIRS) {
-    it(`${id}: 연출가가 낸 무리에서 ${who} 는 대장 바로 아래(서열 1)에 서고, 선소리는 대장으로만 선다`, () => {
+    it(`${id}: 연출가가 낸 무리에서 ${who} 는 대장 바로 아래(서열 1)에 선다${id === 'ogyeong' ? ' · 선소리는 대장으로만 선다' : ''}`, () => {
       let heirs = 0;
       let leads = 0;
       for (let seed = 1; seed <= 16 && heirs < 3; seed++) {
@@ -608,7 +609,7 @@ describe('W3 경: 실제 싸움에서', () => {
       expect(ok.lead.has(f.members[0].defId), f.members[0].defId).toBe(true);
       for (const m of f.members.slice(1)) expect(ok.follow.has(m.defId), m.defId).toBe(true);
       // 길목 1 부터 나오는 닭(설계서의 [1, 6] 줄)도 우두머리 길목의 호위에 든다: nodes 의 끝이 6 이면 빠진다
-      const late = new Set(plan.rows.filter(([, , , from]) => from >= 1).map(([e]) => e));
+      const late = new Set(plan.rows.map(([e]) => e).filter((e) => plan.rows.every(([o, , , from]) => o !== e || from >= 1)));
       let lateSeen = 0;
       for (let i = 0; i < 60; i++) for (const m of composeFlock(world, flockBudget(plan.act, 3, mods, 1))) if (late.has(m.enemy)) lateSeen++;
       expect(lateSeen).toBeGreaterThan(5);

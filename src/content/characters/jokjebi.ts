@@ -100,7 +100,7 @@ export default defineCharacter({
     desc: { ko: '둘레의 닭을 밀치고 기절시킨다.' },
     detail: [{ ko: '둘레 150 · 기절 1.2초' }, { ko: '독 구름이 1.6초 남는다' }, { ko: '재사용 14초' }],
     cooldown: 14,
-    icon: { motif: 'jokjebi', tint: P.venom },
+    icon: { motif: 'gust', variant: 1, tint: P.venom },
     cast(ctx) {
       const pl = ctx.player;
       const r = ar(ctx, STENCH_RADIUS);

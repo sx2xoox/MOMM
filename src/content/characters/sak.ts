@@ -102,10 +102,10 @@ export default defineCharacter({
         ctx.fx('slash', pl.x, pl.y, { a, s: POUNCE_R, c: P.celadon });
       },
       onKill(ctx, ev) {
-        if (ev.source.kind !== 'char') return;
         const m = ctx.mem as Mem;
         const now = ctx.time;
-        if (now - (m.pounce ?? -9) < 0.1 && dashBack(ctx, POUNCE_REDASH)) {
+        // 덮치기의 몫은 제 발톱으로 잡은 것만. 피바람 동안에는 무엇으로 잡든 쓰러질 때마다 낫는다(arsenal §4)
+        if (ev.source.kind === 'char' && now - (m.pounce ?? -9) < 0.1 && dashBack(ctx, POUNCE_REDASH)) {
           const pl = ctx.player;
           ctx.fx('spark', pl.x, pl.y, { c: P.celadon });
         }
@@ -139,7 +139,7 @@ export default defineCharacter({
     desc: { ko: '둘레를 여섯 번 할퀸다. 잡은 만큼 낫는다.' },
     detail: [{ ko: '1초 동안 둘레 110에 피해 9씩 6번' }, { ko: '닭이 쓰러질 때마다 체력 +2. 12까지' }, { ko: '재사용 16초' }],
     cooldown: 16,
-    icon: { motif: 'sak', tint: P.celadon },
+    icon: { motif: 'gust', variant: 2, tint: P.celadon },
     cast(ctx) {
       const pl = ctx.player;
       ctx.fx('ring', pl.x, pl.y, { s: ar(ctx, GUST_R), c: P.celadon });

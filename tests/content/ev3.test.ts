@@ -707,6 +707,53 @@ function appears(run: Run, enemyId: string): boolean {
   return false;
 }
 
+/** 닭의 몸통 박치기 하나를 밤손님에게 넣고 깎인 체력을 잰다. 몸이 흘려 낼 수도 있으니(evade) 맞을 때까지 다시 친다 */
+function landHit(run: Run, dmg: number): number {
+  const p = run.world.players[0]!;
+  for (let k = 0; k < 50; k++) {
+    p.iframes = 0;
+    const hp = p.hp;
+    if (hurtPlayer(run.world, p, dmg, -1, null, p.x + 10, p.y, null, false, 'touch')) return hp - p.hp;
+  }
+  throw new Error('한 번도 맞지 않았다');
+}
+
+/** 싸움터의 과녁: 서 있기만 하고 쓰러지지 않는다 */
+function target(e: Enemy): Enemy {
+  holdStill(e);
+  e.maxHp = 1e6;
+  e.hp = 1e6;
+  return e;
+}
+
+/** 연장 손잡이로 기본 피해 10을 한 번 넣고 들어간 피해를 잰다. critAdd 를 주지 않으면 치명타 없이 친다 */
+function strike(p: Player, e: Enemy, critAdd = -10): number {
+  const hp = e.hp;
+  playerCtx(p).hit(e, { damage: 10, noProc: true, critAdd });
+  return hp - e.hp;
+}
+
+/** 견줄 판: 같은 씨앗으로 같은 경까지 와서 사건 없이 싸움에 든 밤손님 */
+function control(act: number, seed: string): Run {
+  const run = mapRun(act, seed);
+  enterFight(run);
+  return run;
+}
+
+/** 사냥을 끝까지 이긴다: 선 닭을 다 쓰러뜨리고 단계 올림은 대신 고른다. 뜬 사냥 보상을 돌려준다 */
+function winHunt(run: Run): Offer {
+  for (let t = 0; t < 60 * 30 && run.phase !== 'offer'; t++) {
+    if (run.phase === 'combat') {
+      killAll(run.world);
+      run.step([null]);
+    } else if (run.phase === 'levelup') pilotStep(run);
+    else break;
+  }
+  const o = run.offer;
+  if (o === null || o.kind !== 'reward') throw new Error(`사냥 보상이 뜨지 않았다: ${run.phase}`);
+  return o;
+}
+
 // ── 시험 ────────────────────────────────────────────────────────────────────
 
 describe('사건 ㄷ (EV3)', () => {
@@ -848,18 +895,9 @@ describe('사건 ㄷ (EV3)', () => {
     enterFight(run);
     for (let t = 0; t < 10; t++) run.step([null]);
     const p = run.world.players[0]!;
-    const land = (dmg: number): number => {
-      // 몸이 흘려 낼 수도 있으니(evade) 맞을 때까지 다시 친다
-      for (let k = 0; k < 50; k++) {
-        p.iframes = 0;
-        const hp = p.hp;
-        if (hurtPlayer(run.world, p, dmg, -1, null, p.x + 10, p.y, null, false, 'touch')) return hp - p.hp;
-      }
-      throw new Error('한 번도 맞지 않았다');
-    };
     p.hp = p.maxHp;
-    expect(land(10)).toBeCloseTo(8.5, 9);
-    expect(land(2)).toBeCloseTo(1, 9);
+    expect(landHit(run, 10)).toBeCloseTo(8.5, 9);
+    expect(landHit(run, 2)).toBeCloseTo(1, 9);
   });
 
   it('품은 알은 싸움 동안 1초에 체력 0.3을 채운다', () => {
@@ -1003,5 +1041,193 @@ describe('사건 ㄷ (EV3)', () => {
     // 받은 패를 바로 써 본다: 싸움이 서도 패는 쥐고 있다
     const p = run.world.players[0]!;
     for (const g of got) expect(p.cards.some((c) => c.defId === g.id)).toBe(true);
+  });
+});
+
+describe('사건 ㄷ (EV3): 고른 것이 다음 싸움에서 일을 한다', () => {
+  it('성난 얼굴 · 덜어 온 빛: 다음 싸움에서 같은 닭에게 들어가는 피해가 10% 는다', () => {
+    const angry = pick(spec('geoul'), 1, 'ev3/fight/dmg').run;
+    expect(angry.eventDone()).toBe(true);
+    enterFight(angry);
+    // 빛을 덜어 가면 닭이 깨서 싸움이 곧장 선다
+    const light = pick(spec('ppuriteum'), 2, 'ev3/fight/dmg').run;
+    expect(light.eventDone()).toBe(true);
+    expect(light.phase).toBe('combat');
+    for (const [run, act] of [
+      [angry, 3],
+      [light, 5],
+    ] as const) {
+      const base = control(act, 'ev3/fight/dmg');
+      const p = run.world.players[0]!;
+      const q = base.world.players[0]!;
+      const got = strike(p, target(spawnTestEnemy(run.world, 'tojongdak', p.x + 300, p.y)));
+      expect(got).toBeGreaterThan(0);
+      expect(got / strike(q, target(spawnTestEnemy(base.world, 'tojongdak', q.x + 300, q.y)))).toBeCloseTo(1.1, 6);
+    }
+  });
+
+  it('족보 끝자리: 다음 싸움에서 대장닭이 졸개보다 15% 더 아프게 맞는다 (이름을 올리지 않으면 같다)', () => {
+    const run = mapRun(4, 'ev3/fight/leader');
+    openEvent(run, 'jokbo');
+    run.world.players[0]!.coins = 35;
+    expect(run.eventChoose(0)).toBe(true);
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    const ratio = (r: Run): number => {
+      const p = r.world.players[0]!;
+      const flock = spawnTestFlock(r.world, [{ enemy: 'tojongdak', count: 3 }], p.x + 300, p.y);
+      const head = flock.find((e) => e.leader);
+      const tail = flock.find((e) => !e.leader);
+      if (head === undefined || tail === undefined) throw new Error('대장과 졸개가 갈리지 않았다');
+      return strike(p, target(head)) / strike(p, target(tail));
+    };
+    expect(ratio(run)).toBeCloseTo(1.15, 6);
+    expect(ratio(control(4, 'ev3/fight/leader'))).toBeCloseTo(1, 6);
+  });
+
+  it('해 껍데기를 쥐면 다음 싸움에서 치명타가 6%쯤 더 터진다', () => {
+    const { run } = pick(spec('haejogak'), 0, 'ev3/fight/crit');
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    const rate = (r: Run): number => {
+      const p = r.world.players[0]!;
+      const e = target(spawnTestEnemy(r.world, 'tojongdak', p.x + 300, p.y));
+      const plain = strike(p, e);
+      const N = 4000;
+      let crits = 0;
+      for (let k = 0; k < N; k++) if (strike(p, e, 0) > plain * 1.01) crits++;
+      return crits / N;
+    };
+    const more = rate(run) - rate(control(5, 'ev3/fight/crit'));
+    expect(more).toBeGreaterThan(0.04);
+    expect(more).toBeLessThan(0.08);
+  });
+
+  it('웃는 얼굴의 운은 다음 고르기에서 높은 급 패를 더 끌어오고, 까치(패)의 운과 더해진다', () => {
+    const { run } = pick(spec('geoul'), 0, 'ev3/fight/luck');
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    const p = run.world.players[0]!;
+    const q = control(3, 'ev3/fight/luck').world.players[0]!;
+    /** 사냥 보상의 급 굴림을 3000번 해서 열끗 · 광이 나온 몫 */
+    const high = (pl: Player): number => {
+      const ctx = { rng: new Rng('ev3/luck'), unlocked: new Set<string>(), banished: new Set<string>(), act: 3, mods: baseRunMods() };
+      const N = 3000;
+      let n = 0;
+      for (let k = 0; k < N; k++) {
+        const c = rollCard(pl, ctx, ODDS_HUNT, new Set());
+        if (c !== null && (c.rank === 'kkut' || c.rank === 'gwang')) n++;
+      }
+      return n / N;
+    };
+    expect(p.stats.get('luck')).toBeCloseTo(q.stats.get('luck') + 0.3, 9);
+    const smile = high(p);
+    expect(smile).toBeGreaterThan(high(q) + 0.015);
+    expect(giveCard(p, 'kkachi')).toBe(true);
+    expect(p.stats.get('luck')).toBeCloseTo(q.stats.get('luck') + 0.5, 9);
+    expect(high(p)).toBeGreaterThan(smile);
+  });
+
+  it('족보를 들고 뛰거나 새치기하면 그 경의 이름난 닭이 서고, 잡으면 사냥 보상이 뜬다 (받은 열끗은 쥔 채로)', () => {
+    for (const [id, i] of [
+      ['jokbo', 2],
+      ['uljul', 1],
+    ] as const) {
+      const { run, gains } = pick(spec(id), i, `ev3/fight/hunt/${id}`);
+      const card = gains.find((g) => g.type === 'card');
+      if (card === undefined || card.type !== 'card') throw new Error(`${id}: 패가 들지 않았다`);
+      expect(Cards.get(card.id).rank).toBe('kkut');
+      expect(run.eventDone()).toBe(true);
+      const cs = run.world.spec!;
+      expect(cs.kind, id).toBe('hunt');
+      expect(Biomes.get(cs.biomeId).elites, id).toContain(cs.eliteId);
+      run.world.players[0]!.hp = run.world.players[0]!.maxHp;
+      expect(appears(run, cs.eliteId!), id).toBe(true);
+      const o = winHunt(run);
+      expect(o.kind === 'reward' && o.from, id).toBe('hunt');
+      expect(
+        run.world.players[0]!.cards.some((c) => c.defId === card.id),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  it('회초리를 훔치면 오른 연장으로 훈장과 싸우고, 잡으면 사냥 보상이 뜬다', () => {
+    const { run, before } = pick(spec('seodang'), 1, 'ev3/fight/hunjang');
+    expect(run.eventDone()).toBe(true);
+    run.world.players[0]!.hp = run.world.players[0]!.maxHp;
+    expect(appears(run, 'hunjang')).toBe(true);
+    // 훈장 앞에 선 연장은 오른 단계다 (잡은 뒤의 단계 올림은 연장을 더 올릴 수도 있다)
+    expect(run.world.players[0]!.weapon.level).toBe(before.weapon + 1);
+    const o = winHunt(run);
+    expect(o.kind === 'reward' && o.from).toBe('hunt');
+  });
+
+  it('손을 덴 체력과 깎은 깃대(연장)는 다음 싸움까지 그대로 간다', () => {
+    const burnt = pick(spec('haejogak'), 0, 'ev3/fight/carry', { hp: 1 });
+    const hp = burnt.run.world.players[0]!.hp;
+    expect(hp).toBeLessThan(burnt.before.hp);
+    expect(burnt.run.eventDone()).toBe(true);
+    enterFight(burnt.run);
+    expect(burnt.run.world.players[0]!.hp).toBe(hp);
+    const shaft = pick(spec('keungit'), 2, 'ev3/fight/carry');
+    expect(shaft.run.eventDone()).toBe(true);
+    enterFight(shaft.run);
+    expect(shaft.run.world.players[0]!.weapon.level).toBe(shaft.before.weapon + 1);
+  });
+
+  it('큰 깃털의 20닢과 줄탁 카운터는 판이 끝나면 판 결과에 실려 굴로 간다', () => {
+    const drag = pick(spec('keungit'), 1, 'ev3/result').run;
+    const rest = pick(spec('keungit'), 0, 'ev3/result').run;
+    drag.abandon();
+    rest.abandon();
+    expect(drag.result!.feathers - rest.result!.feathers).toBe(20);
+    const peck = pick(spec('jultak'), 0, 'ev3/result').run;
+    peck.abandon();
+    expect(peck.result!.counters['lore:l.27.jultak']).toBe(1);
+    expect(rest.result!.counters['lore:l.27.jultak']).toBeUndefined();
+  });
+});
+
+describe('사건 ㄷ (EV3): 다른 콘텐츠와 함께', () => {
+  it('튀김옷은 핫바지(패)와 겹친다: 받는 피해 -3, 걸음 -9%, 그래도 최소 1은 들어온다', () => {
+    const { run, before } = pick(spec('twigimot'), 0, 'ev3/mix/hatbaji');
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    const p = run.world.players[0]!;
+    expect(giveCard(p, 'hatbaji')).toBe(true);
+    p.hp = p.maxHp;
+    expect(landHit(run, 10)).toBeCloseTo(7, 9);
+    expect(landHit(run, 3)).toBeCloseTo(1, 9);
+    const ms = before.stats.get('moveSpeed')!;
+    expect(p.stats.get('moveSpeed')).toBeCloseTo(valueOf({ ...ms, pct: ms.pct - 0.09 }), 9);
+    expect(run.notesOf(0).map((n) => n.ko)).toEqual(['튀김옷. 받는 피해 -1.5, 이동 속도 -4%']);
+  });
+
+  it('이경의 튀김옷과 삼경의 품은 알을 한 판에 고르면 둘 다 판 끝까지 가고, 다음 싸움에서 함께 일한다', () => {
+    const run = mapRun(2, 'ev3/mix/two');
+    const base = sheet(run.world.players[0]!);
+    const ms0 = partsOf(run.world.players[0]!, 'moveSpeed');
+    openEvent(run, 'twigimot');
+    expect(run.eventChoose(0)).toBe(true);
+    expect(run.eventDone()).toBe(true);
+    jumpAct(run, 3);
+    expect(run.act).toBe(3);
+    openEvent(run, 'ttatteuthanal');
+    expect(run.eventChoose(0)).toBe(true);
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    const p = run.world.players[0]!;
+    expect(run.notesOf(0).map((n) => n.ko)).toEqual(['튀김옷. 받는 피해 -1.5, 이동 속도 -4%', '품은 알. 1초에 체력 +0.3, 이동 속도 -3%']);
+    expect(p.stats.get('moveSpeed')).toBeCloseTo(valueOf({ ...ms0, pct: ms0.pct - 0.07 }), 9);
+    expect(p.stats.get('regen')).toBeCloseTo(base.getBase('regen') + 0.3, 9);
+    p.hp = Math.round(p.maxHp / 2);
+    expect(landHit(run, 10)).toBeCloseTo(8.5, 9);
+    const hp0 = p.hp;
+    const t0 = run.world.time;
+    const taken0 = p.damageTaken;
+    for (let t = 0; t < 120; t++) run.step([null]);
+    expect(p.damageTaken).toBe(taken0);
+    expect(p.hp - hp0).toBeCloseTo(0.3 * (run.world.time - t0), 3);
   });
 });

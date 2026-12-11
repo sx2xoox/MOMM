@@ -98,7 +98,7 @@ export default defineCharacter({
     desc: { ko: '한 바퀴 넘는다. 재주가 전부 빨리 돈다.' },
     detail: [{ ko: '6초 동안 재주 재사용이 3배로 흐른다' }, { ko: '넘는 0.6초 동안은 맞지 않는다' }, { ko: '재사용 20초' }],
     cooldown: 20,
-    icon: { motif: 'yeou', tint: P.shade },
+    icon: { motif: 'pinwheel', variant: 1, tint: P.shade },
     cast(ctx) {
       const pl = ctx.player;
       ctx.addIframes(FLIP_IFRAMES);

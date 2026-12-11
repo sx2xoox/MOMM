@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineSkill } from '@/sim/registry';
 import type { StatusApply } from '@/sim/types';
 import type { DriveMem } from '../allies/dongchae';
-import { LIFE, mark, REACH } from '../allies/dongchae';
+import { LIFE, quarry, REACH } from '../allies/dongchae';
 import { alive, due, flockMates, soon } from './_lib';
 
 const COOLDOWN = 10;
@@ -41,7 +41,7 @@ export default defineSkill({
   },
   cast(ctx) {
     const pl = ctx.player;
-    const t = mark(ctx, pl.x, pl.y);
+    const t = quarry(ctx, pl.x, pl.y);
     if (t === null) {
       soon(ctx, 0.5);
       return;

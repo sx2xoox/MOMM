@@ -38,6 +38,14 @@ export function topples(ctx: PlayerCtx, e: Enemy): boolean {
   return e.boss === null && !e.dead && e.hp <= threshold(ctx, e) * e.maxHp;
 }
 
+/**
+ * 남은 체력을 통째로 거둔다. raw 여도 닭의 내성은 곱해지니 몸이 단단한 닭(후라이드 0.7)도 끝나게 넉넉히 준다.
+ * 들어가는 양은 남은 체력까지다(저승 명부와 같다)
+ */
+function finish(ctx: PlayerCtx, e: Enemy): void {
+  ctx.hit(e, { damage: e.maxHp * 4, element: 'shadow', raw: true });
+}
+
 /** e 둘레(몸 + 70)에서 (dx, dy) 쪽 반평면에 선, 아직 넘기지 않은 가장 가까운 닭 */
 function nextInLine(ctx: PlayerCtx, x: number, y: number, reach: number, dx: number, dy: number, done: Set<number>): Enemy | null {
   let best: Enemy | null = null;
@@ -92,7 +100,7 @@ export function knockOver(ctx: PlayerCtx, first: Enemy, dx: number, dy: number):
     const x = e.x;
     const y = e.y;
     const reach = e.radius + NEXT_REACH;
-    if (!e.dead) ctx.hit(e, { damage: e.hp, raw: true });
+    if (!e.dead) finish(ctx, e);
     ctx.fx('dust', x, y, { s: 0.8 });
     ctx.fx('slash', x, y, { a: Math.atan2(ay, ax), s: 26, c: P.shade });
     const n = nextInLine(ctx, x, y, reach, ax, ay, done);

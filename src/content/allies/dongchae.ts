@@ -31,7 +31,7 @@ const RAM_REACH = 30;
 const AGAIN_MUL = 0.7;
 
 /** 표적: (x, y) 둘레 520 안의 가장 가까운 대장닭, 없으면 가장 큰 닭 */
-export function mark(ctx: PlayerCtx, x: number, y: number): Enemy | null {
+export function quarry(ctx: PlayerCtx, x: number, y: number): Enemy | null {
   return ctx.nearestEnemy(x, y, REACH, (e) => e.leader) ?? biggest(ctx, x, y, REACH);
 }
 
@@ -103,7 +103,7 @@ export default defineAlly({
     let t = alive(ctx, d.t ?? -1);
     if (t === null) {
       const pl = ctx.player;
-      t = mark(ctx, pl.x, pl.y);
+      t = quarry(ctx, pl.x, pl.y);
       if (t === null) {
         ally.life = 0;
         return;

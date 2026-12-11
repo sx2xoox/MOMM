@@ -35,6 +35,14 @@ export interface RigOptions {
   depth?: number;
   /** 봇의 조심성 (0..1) */
   care?: number;
+  /** 판의 설정을 손본다 (모든 기기에 같게) */
+  tune?(config: RunConfig): void;
+  /** 이 기기는 싸움 밖에서 고르지 않는다 (손을 놓은 사람) */
+  afk?(m: Machine): boolean;
+  /** 싸움 한 틱 뒤, 편지를 보내기 전 (재기용) */
+  onStep?(m: Machine): void;
+  /** [방장] 지도에서 이 길목을 고른다 (null 이면 pilotStep) */
+  chooseNode?(run: Run): number | null;
 }
 
 export interface Rig {
@@ -75,6 +83,7 @@ export function makeRig(o: RigOptions): Rig {
     perks: transports.map(() => []),
     unlocked: [],
   };
+  o.tune?.(base);
   const machines: Machine[] = transports.map((transport, slot) => {
     const config: RunConfig = JSON.parse(JSON.stringify(base)) as RunConfig;
     config.players[slot].local = true;
@@ -135,11 +144,18 @@ export function makeRig(o: RigOptions): Rig {
           if (rig.bots) botInputs(run.world, m.frames, care);
           else m.frames.length = 0;
           run.step(m.frames);
+          o.onStep?.(m);
           coop.afterTick();
           run.world.fx.length = 0;
         } else if (run.phase !== 'ended') {
           // 손님은 지도에서 고르지 않는다 (방장의 길목을 기다린다)
-          if (!(coop instanceof CoopGuest && run.phase === 'map')) pilotStep(run);
+          if (o.afk?.(m) === true) {
+            /* 손을 놓았다 */
+          } else if (run.phase === 'map' && coop instanceof CoopHost && o.chooseNode) {
+            const id = o.chooseNode(run);
+            if (id === null) pilotStep(run);
+            else run.pickNode(id);
+          } else if (!(coop instanceof CoopGuest && run.phase === 'map')) pilotStep(run);
         }
       }
       rig.ticks++;

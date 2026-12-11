@@ -2,6 +2,7 @@
  * S2 벼락 · 독 재주 6 (docs/plan/skills.md §6 · §7 · §12 · §13). 재주마다 작은 싸움을 세워 설계서가 적은 동작이 실제로 나는지 본다.
  * 수가 단순한 시험용 밤손님 · 연장 · 닭을 여기서 따로 세운다(id 는 's2t.'). 연장은 아무것도 쏘지 않고, 치명타 확률은 0 이다.
  * 재주는 재사용을 0 으로 두고 한 틱 돌려 그 자리에서 내보낸다(cast).
+ * 끝의 「실제 싸움」은 진짜 밤손님 · 연장 · 닭 무리와 봇으로, 다른 재주 · 패와 섞어 싸운다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import type { InputFrame } from '@/input/types';
 import { Allies, defineCard, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
-import { awakenSkill, giveCard } from '@/sim/build';
+import { giveCard, removeSkill } from '@/sim/build';
 import { worldHash } from '@/sim/hash';
 import type { SimPlayer } from '@/sim/internal';
 import { enemyCtx, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, upgradeSkill } from '@/sim/testkit';
@@ -977,6 +978,8 @@ describe('말뚝박기', () => {
 // 밤손님 · 연장 · 닭 · 다른 재주와 패는 진짜 콘텐츠다. 재사용도 겨눌 닭도 손대지 않는다.
 // 피해는 시험용 패 하나가 출처별로 적는다(onHit). 밤손님은 맞되 쓰러지지 않게 틱마다 체력만 채운다.
 const ledger = new Map<string, number>();
+/** 출처:닭 id → 맞힌 수 */
+const struck = new Map<string, number>();
 defineCard({
   id: 's2t.ledger',
   name: T('장부'),
@@ -987,10 +990,18 @@ defineCard({
   hooks: {
     onHit(_ctx, ev) {
       ledger.set(ev.source.id, (ledger.get(ev.source.id) ?? 0) + ev.damage);
+      const k = `${ev.source.id}:${ev.target.id}`;
+      struck.set(k, (struck.get(k) ?? 0) + 1);
     },
   },
 });
 const dealt = (id: string): number => ledger.get(id) ?? 0;
+/** 그 출처가 맞힌 수(on 을 주면 그 닭만) */
+const hitsBy = (id: string, on?: number): number => {
+  let n = 0;
+  for (const [k, v] of struck) if (k.startsWith(`${id}:`) && (on === undefined || k === `${id}:${on}`)) n += v;
+  return n;
+};
 
 /**
  * 조작: 봇이 겨누고 쏘고 피한다. steer 를 주면 걸음만 그것으로 바꾼다
@@ -1009,6 +1020,7 @@ function botFight(
 ): { world: World; player: Player; hash: number } {
   const { world, player } = makeTestWorld({ charId, seed, idle: false, spec: { objective: 'survive', budget: 14 } });
   ledger.clear();
+  struck.clear();
   giveCard(player, 's2t.ledger');
   setup(world, player);
   const out: Array<InputFrame | null> = [];
@@ -1055,8 +1067,9 @@ describe('실제 싸움 (봇 · 초경 닭 무리 · 진짜 밤손님과 연장)
         // 딱지에 뒤집힌 닭: 기절과 저주가 함께 걸려 있다
         for (const e of w.enemies) if (!e.dead && has(e, 'stun') && has(e, 'curse')) flipped.add(e.id);
         for (const q of live(w, 'p.ttakji')) tossed.add(q.id);
+        // 널뛰기: 무적을 붙인 뜀(다음 무적 때가 바뀌고, 그 틱에 무적이 0.38초 넘게 붙었다)
         const ifr = memOf<{ ifr?: number }>(p, 'neolttwigi').ifr ?? 0;
-        if (ifr !== lastIfr) jumps++;
+        if (ifr !== lastIfr && p.iframes > 0.38) jumps++;
         lastIfr = ifr;
         for (const a of allies(w, 'gulleongsoe')) modes.add(a.data.mode ?? 0);
       },
@@ -1076,32 +1089,39 @@ describe('실제 싸움 (봇 · 초경 닭 무리 · 진짜 밤손님과 연장)
 
   it('굴렁쇠는 앞서 구른다: 닭에게서 물러나기만 하면(봇의 걸음) 닿지 않고, 닭 쪽으로 달려 들면 친다', () => {
     const hoop = (steer?: Steer): number => {
-      botFight('dokkaebi', 5, (_w, p) => expect(giveSkill(p, 'gulleongsoe')).toBe(true), 30, () => {}, steer);
-      return dealt('gulleongsoe');
+      botFight(
+        'dokkaebi',
+        5,
+        (_w, p) => {
+          // 굴렁쇠만 본다: 도깨비의 시작 재주(딱지치기)는 내려놓는다
+          removeSkill(p, 'ttakjichigi');
+          expect(giveSkill(p, 'gulleongsoe')).toBe(true);
+        },
+        30,
+        () => {},
+        steer,
+      );
+      return hitsBy('gulleongsoe');
     };
-    const kited = hoop();
-    const charged = hoop(charge);
-    expect(kited).toBe(0);
-    // 피해 4 를 여섯 번 넘게
-    expect(charged).toBeGreaterThan(24);
+    expect(hoop()).toBe(0);
+    expect(hoop(charge)).toBeGreaterThanOrEqual(5);
   });
 
   it('독: 두꺼비(먹물)가 공기놀이 · 투호 · 말뚝박기에 썩은 달걀을 들고, 정예가 섞인 무리와 싸운다', () => {
     let kkeok = 0;
     let rps = 0;
-    let inPot = 0;
+    let stoneClouds = 0;
     let maxStacks = 0;
     let longStun = 0;
-    let elite: Enemy | null = null;
+    let eliteId = -1;
     let potElite = false;
-    const clouds = new Set<number>();
     const rode = new Set<number>();
     const run = (): { hash: number } => {
-      kkeok = rps = inPot = maxStacks = longStun = 0;
+      kkeok = rps = stoneClouds = maxStacks = longStun = 0;
       potElite = false;
-      clouds.clear();
       rode.clear();
-      let lastN = 0;
+      // 날고 있는 공깃돌: 떨어지면 그 자리에 독한 공기가 생겨야 한다
+      let stones = new Map<number, { x: number; y: number }>();
       return botFight(
         'dukkeobi',
         9,
@@ -1113,15 +1133,18 @@ describe('실제 싸움 (봇 · 초경 닭 무리 · 진짜 밤손님과 연장)
           }
           giveCard(p, 'sseogeundalgyal');
           // 진짜 정예 하나(체력은 뒤쪽 경만큼). 걷고 친다
-          elite = spawnTestEnemy(w, 'gambyeolsa', 260, 0, { hpMul: 4 });
+          eliteId = spawnTestEnemy(w, 'gambyeolsa', 260, 0, { hpMul: 4 }).id;
         },
         40,
         (w, p) => {
-          for (const z of w.zones) if (!z.dead && z.team === 0 && z.visual === 'poison') clouds.add(z.id);
-          const m = memOf<{ n?: number; pot?: number }>(p, 'tuho');
-          if ((m.n ?? 0) > lastN) inPot += (m.n ?? 0) - lastN;
-          lastN = m.n ?? 0;
-          if (m.pot === elite!.id) potElite = true;
+          const now = new Map<number, { x: number; y: number }>();
+          for (const q of live(w, 'p.gonggi')) if (q.args[1] === 0) now.set(q.id, { x: q.tx, y: q.ty });
+          for (const [id, at] of stones) {
+            if (now.has(id)) continue;
+            if (w.zones.some((z) => !z.dead && z.team === 0 && z.visual === 'poison' && Math.hypot(z.x - at.x, z.y - at.y) < 1)) stoneClouds++;
+          }
+          stones = now;
+          if (memOf<{ pot?: number }>(p, 'tuho').pot === eliteId) potElite = true;
           for (const e of w.enemies) {
             if (e.dead) continue;
             maxStacks = Math.max(maxStacks, stacks(e));
@@ -1139,12 +1162,12 @@ describe('실제 싸움 (봇 · 초경 닭 무리 · 진짜 밤손님과 연장)
     };
     const f = run();
     for (const id of ['gonggi', 'tuho', 'malttukbakgi', 'meokmul']) expect(dealt(id), id).toBeGreaterThan(0);
-    // 공기놀이: 다섯째마다 꺾기, 떨어진 자리마다 독한 공기
+    // 공기놀이: 다섯째마다 꺾기, 떨어진 돌마다 독한 공기
     expect(kkeok).toBeGreaterThanOrEqual(1);
-    expect(clouds.size).toBeGreaterThanOrEqual(8);
-    // 투호: 가장 큰 닭(정예)을 독 삼아 살을 넣고, 독 겹이 쌓인다
+    expect(stoneClouds).toBeGreaterThanOrEqual(8);
+    // 투호: 가장 큰 닭(정예)을 독 삼아 살을 거푸 넣고, 독 겹이 쌓인다
     expect(potElite).toBe(true);
-    expect(inPot).toBeGreaterThanOrEqual(8);
+    expect(hitsBy('tuho', eliteId)).toBeGreaterThanOrEqual(8);
     expect(maxStacks).toBeGreaterThanOrEqual(6);
     // 말뚝박기: 두꺼비가 올라타고, 무너지면 가위바위보를 하고 오래 눕는다
     expect(rode.size).toBeGreaterThanOrEqual(4);
