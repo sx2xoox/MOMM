@@ -1,6 +1,6 @@
 /**
  * 깊이 자체의 몫 (scaling.ts DEPTH_*, 조율 4차): 걸음 위에 깊이마다 매끈하게 얹는 닭 · 우두머리의 체력과 피해.
- * 깊이 0 은 그대로, 초경은 타지 않고, 싸움의 배율에만 들어가 우는 닭 · 패의 고정 수치 · 호위 무리는 따라가지 않는다.
+ * 깊이 0 은 그대로, 초경 · 이경은 타지 않고, 싸움의 배율에만 들어가 우는 닭 · 패의 고정 수치 · 호위 무리는 따라가지 않는다.
  */
 import './_defs';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +11,8 @@ import {
   DEPTH_ACT_SHARE,
   DEPTH_BOSS_STEP,
   DEPTH_DAMAGE_STEP,
+  DEPTH_EARLY,
+  DEPTH_EARLY_FADE,
   DEPTH_HP_STEP,
   depthBossHpMul,
   depthDamageMul,
@@ -50,9 +52,12 @@ describe('깊이 몫의 꼴', () => {
     }
   });
 
-  it('초경은 타지 않는다: 깊이 20 의 초경 싸움은 걸음만 다르다', () => {
+  it('초경 · 이경은 타지 않는다: 깊이 20 의 초경 · 이경 싸움은 걸음만 다르다 (진 판이 앞 경으로 옮겨 가지 않게)', () => {
     expect(DEPTH_ACT_SHARE[0]).toBe(0);
-    for (const kind of [{}, BOSS]) expect(combatSpec(order({ ...kind, difficulty: 20 }))).toEqual(combatSpec(order(kind)));
+    expect(DEPTH_ACT_SHARE[1]).toBe(0);
+    for (const act of [1, 2]) {
+      for (const kind of [{}, BOSS]) expect(combatSpec(order({ act, ...kind, difficulty: 20 }))).toEqual(combatSpec(order({ act, ...kind })));
+    }
   });
 
   it('경의 몫은 뒤 경일수록 크고, 사경 · 오경 · 끝없는 밤은 다 탄다', () => {
@@ -66,7 +71,7 @@ describe('깊이 몫의 꼴', () => {
     expect(DEPTH_HP_STEP).toBeGreaterThan(0);
     expect(DEPTH_BOSS_STEP).toBeGreaterThan(0);
     expect(DEPTH_DAMAGE_STEP).toBeGreaterThanOrEqual(0);
-    for (let act = 2; act <= 5; act++) {
+    for (let act = 3; act <= 5; act++) {
       for (let d = 0; d < 20; d++) {
         expect(depthHpMul(d + 1, act)).toBeGreaterThan(depthHpMul(d, act));
         expect(depthBossHpMul(d + 1, act)).toBeGreaterThan(depthBossHpMul(d, act));
@@ -76,6 +81,19 @@ describe('깊이 몫의 꼴', () => {
     }
     // 피해는 체력보다 순하게 탄다
     for (let d = 1; d <= 20; d++) expect(depthDamageMul(d, 5)).toBeLessThan(depthHpMul(d, 5));
+  });
+
+  it('얕은 깊이에 혹이 있다: 걸음이 약한 깊이 1–5 를 곡선이 메우고, 깊이 15 부터는 깊이 그대로다', () => {
+    expect(DEPTH_EARLY).toBeGreaterThan(0);
+    expect(DEPTH_EARLY_FADE).toBeGreaterThan(0);
+    /** 오경에서 걸리는 걸음 수 */
+    const steps = (d: number): number => Math.log(depthHpMul(d, 5)) / Math.log(1 + DEPTH_HP_STEP);
+    for (let d = 1; d <= 20; d++) expect(steps(d)).toBeGreaterThanOrEqual(d);
+    expect(steps(2)).toBeGreaterThan(4);
+    expect(steps(5)).toBeGreaterThan(6.5);
+    expect(steps(10)).toBeLessThan(11);
+    expect(steps(15)).toBeCloseTo(15, 0);
+    expect(steps(20)).toBeCloseTo(20, 1);
   });
 });
 
@@ -129,9 +147,9 @@ describe('판이 고른 깊이를 넘긴다', () => {
     throw new Error(`${act}경 싸움에 닿지 못했다 (${run.phase}, ${run.act}경)`);
   }
 
-  it('초경은 깊이 몫이 없고, 이경부터는 그 경의 몫이 주문서에 들어간다', () => {
+  it('초경 · 이경은 깊이 몫이 없고, 삼경부터는 그 경의 몫이 주문서에 들어간다', () => {
     for (const depth of [0, 8]) {
-      for (const act of [1, 2]) {
+      for (const act of [1, 2, 3]) {
         const run = firstFightOf(depth, act);
         const spec = run.world.spec!;
         const want = spec.kind === 'boss' ? depthBossHpMul(depth, act) : depthHpMul(depth, act);
@@ -151,7 +169,8 @@ describe('판이 고른 깊이를 넘긴다', () => {
         });
         expect(spec.hpMul / base.hpMul).toBeCloseTo(want, 9);
         expect(spec.damageMul / base.damageMul).toBeCloseTo(depthDamageMul(depth, act), 9);
-        if (act === 1) expect(spec.hpMul).toBe(base.hpMul);
+        if (act <= 2) expect(spec.hpMul).toBe(base.hpMul);
+        else if (depth > 0) expect(spec.hpMul).toBeGreaterThan(base.hpMul);
       }
     }
   });
