@@ -14,7 +14,7 @@ import type { ResultsView } from '@/game/state';
 import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
-import { Achievements, Biomes, Bosses, Cards, Characters, Lores, MetaUpgrades, Mutators, Sets, Skills, Weapons } from '@/sim/registry';
+import { Achievements, Biomes, Bosses, Cards, Characters, Enemies, Lores, MetaUpgrades, Mutators, Sets, Skills, Weapons } from '@/sim/registry';
 import type { LText } from '@/sim/types';
 import { Button, IconCanvas, Meter, Paper, Seal, VTitle, dialogOpen, tipProps } from '../../../components';
 import type { TipContent } from '../../../components';
@@ -212,6 +212,8 @@ function ResultsOverlay() {
   const feathers = countAt(w.feathers, e - time.featherAt, time.featherMs);
   const eggs = countAt(w.eggs, e - time.featherAt, Math.min(time.featherMs, 480));
   const bosses = res.bossKills.map((id) => Bosses.find(id)).filter((b) => b !== undefined);
+  // 진 판: 마지막에 친 닭 (판이 기록한 killedBy 가 닭이나 우두머리일 때만)
+  const downBy = !r.won && res.killedBy ? (Bosses.find(res.killedBy) ?? Enemies.find(res.killedBy)) : undefined;
   const titleText = r.won ? t('night.results.won') : t('night.results.lost');
   const empty = stamps.length === 0 && !leveled && w.eggs === 0;
   const allStamps: Stamp[] = leveled
@@ -268,6 +270,12 @@ function ResultsOverlay() {
                   <dt>{t('night.results.bosses')}</dt>
                   <dd>{bosses.length > 0 ? bosses.map((b) => tx(b.name)).join(' · ') : <span class="rres__none">{t('night.results.none')}</span>}</dd>
                 </div>
+                {downBy && (
+                  <div class="rres__down">
+                    <dt>{t('night.results.downBy')}</dt>
+                    <dd>{tx(downBy.name)}</dd>
+                  </div>
+                )}
               </dl>
               <h3 class="rres__sub">{t('night.results.build')}</h3>
               <BuildStrip build={buildOfResult(res.build)} />

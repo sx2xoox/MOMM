@@ -2117,8 +2117,8 @@ export function createBossBar(): BossBarView {
     const t = model.clock;
     const { sp, tp } = nameSprites(s, env);
     const p = model.introDone ? 1 : easeOut3((t - TIMING.NAME_AT) / TIMING.NAME_DUR);
-    // 붓으로 쓰듯 왼쪽부터 드러난다
-    g.globalAlpha = veil;
+    // 붓으로 쓰듯 왼쪽부터 드러난다. 종이가 옅어져도(veil) 이름은 덜 옅어진다: 비친 바닥 위에서도 이름이 읽힌다
+    g.globalAlpha = 1 - (1 - veil) * 0.35;
     if (p > 0) reveal(g, sp, snap(G.nameX - sp.ox / dpr, dpr), snap(G.nameY - sp.oy / dpr, dpr), p, dpr);
     g.globalAlpha = 1;
     if (tp === null) return;
