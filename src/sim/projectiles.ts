@@ -11,7 +11,7 @@ import type { Element, EnemyShootSpec, HitSpec, ProjectileDef, ShootSpec, Team }
 import { ELEMENT_STAT } from './stats';
 import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer, SimProjectile, SimProp } from './internal';
-import { damageEnemy, F_PRESCALED, F_RAW, hurtPlayer, playerHit } from './damage';
+import { calm, damageEnemy, F_PRESCALED, F_RAW, hurtPlayer, playerHit } from './damage';
 import type { NetStatus } from './net';
 import { propAt } from './arena';
 import { dropFromProp } from './pickups';
@@ -529,7 +529,8 @@ function move(w: World, p: SimProjectile): void {
         let has = false;
         if (p.team === 0) {
           let t = p.homeId >= 0 ? w.enemyById.get(p.homeId) : undefined;
-          if (t === undefined || t.dead || t.fleeT > 0 || p.age >= p.homeAt) {
+          // 쓰러지는 중인 닭(휴전 · 체력이 다한 우두머리)은 쫓지 않는다: 쫓던 것이 그리 되면 다시 고른다
+          if (t === undefined || t.dead || t.fleeT > 0 || calm(w, t) || p.age >= p.homeAt) {
             const n = w.nearestEnemy(p.x, p.y, range) as SimEnemy | null;
             p.homeId = n !== null ? n.id : -1;
             p.homeAt = p.age + HOMING_RETARGET;
@@ -767,7 +768,8 @@ function hitEnemies(w: World, p: SimProjectile, rehit: number, front = false, fx
   const at = p.hitAt;
   for (let k = 0; k < n; k++) {
     const e = list[k];
-    if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+    // 쓰러지는 중인 닭은 탄이 소리 없이 지나간다(맞은 셈 · 꿰뚫기 · onHit 이 없다)
+    if (e.dead || e.spawnT > 0 || e.fleeT > 0 || calm(w, e)) continue;
     if (front && (e.x - p.ox) * fx + (e.y - p.oy) * fy <= 0) continue;
     let slot = -1;
     for (let j = 0; j < ids.length; j++) {

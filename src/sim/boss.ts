@@ -27,6 +27,13 @@ const INTRO_TIME = 2.2;
 const BOSS_XP = 120;
 /** 손수 짠 쓰러지는 연출이 이보다 길어지면 끊는다 (끝나지 않는 스크립트가 싸움을 붙잡지 못하게) */
 const DEATH_MAX = 8;
+/**
+ * 쓰러진 몸이 걷힌 뒤에도 낟알을 이만큼(초) 더 붙잡아 둔다 (World.xpHoldUntil): 쓰러지는 연출이 끝나고 다 이룬 표시
+ * (목표 쪽지 · 고리)가 먼저 선 다음, 한 박자 뒤에 단계 올림(고리 한 쌍 · 고르기)이 온다
+ */
+export const XP_HOLD_AFTER = 0.45;
+/** 휴전 끝에 물러나는 보통 닭의 달아나는 시간: 엔진이 걷기 전에 제풀에 사라지지 않을 만큼 넉넉히 (걷힐 때 처치로 센다) */
+const TRUCE_FLEE = DEATH_MAX + 1;
 /** 단계 진입 연출(enter)·무늬 하나가 이보다 길어지면 끊고 이어 간다 (개발판에서는 알린다) */
 export const ENTER_MAX = 15;
 export const PATTERN_MAX = 30;
@@ -492,6 +499,20 @@ function settleForTruce(o: SimEnemy): void {
   setAnim(o, 'stun');
 }
 
+/**
+ * 우두머리가 가라앉기 시작하면 넋을 놓고 있던 보통 닭이 정신을 차리고 달아난다.
+ * 곁닭(함께 가라앉는다) · 호위(이미 흩어졌다) · 알은 빼고. 달아나는 닭은 겨눌 수 없고, 쓰러지는 연출이 끝날 때
+ * 엔진이 처치로 세며 조용히 걷는다(제풀에 사라지지 않게 달아나는 시간을 넉넉히 준다)
+ */
+function sendOff(w: World, boss: SimEnemy): void {
+  for (const o of w.enemies) {
+    if (o === boss || o.dead || o.boss !== null || o.fleeT > 0 || o.hatchId !== null || o.spawnT > 0) continue;
+    if (isCompanion(truceBase.get(o.def) ?? o.def)) continue;
+    if (o.crowing) endCrow(o);
+    o.fleeT = TRUCE_FLEE;
+  }
+}
+
 /** 덧그림이 읽는다: 이 생김새에 붙은 표시(돌진 전조 · 쓰러지는 중). 없으면 null */
 export function bossLookMark(look: ChickenLook): BossLookMark | null {
   return marked.get(look) ?? null;
@@ -553,26 +574,36 @@ function stepBoss(w: World, e: SimEnemy, held: boolean): void {
   }
   if (run.dying) {
     run.deathT += DT;
-    if (e.anim === 'burrow' && w.truce && w.combat.bossId === e.id) sinkCompanions(w, e);
-    if (!stepGuarded(run, 'death', DEATH_MAX) || run.deathT >= DEATH_MAX) {
-      run.script = null;
-      run.done = true;
-      const slot = run.deathSlot;
-      const src = run.deathSrc;
-      const mine = w.combat.bossId === e.id;
-      killEnemy(w, e, slot, src);
-      if (mine) {
-        // 우두머리가 쓰러지면 남은 닭도 함께 쓰러진다. 호위(bossEscort)는 낟알 없이 흩어져 사라진다
-        const arr = w.enemies;
-        for (let i = 0; i < arr.length; i++) {
-          const o = arr[i];
-          if (o.dead || o === e) continue;
-          if (isEscort(w, o)) vanishEnemy(w, o);
-          // 깨기 전의 알(공격 'lay')은 쓰러뜨린 닭이 아니다: 처치 · 낟알로 치지 않는다. 껍데기는 알의 onDeath 가 흩는다
-          else if (o.hatchId !== null) expireEnemy(w, o);
-          else killEnemy(w, o, slot, src);
+    const mine = w.combat.bossId === e.id;
+    if (e.anim === 'burrow' && w.truce && mine) {
+      sinkCompanions(w, e);
+      sendOff(w, e);
+    }
+    if (stepGuarded(run, 'death', DEATH_MAX) && run.deathT < DEATH_MAX) return;
+    run.script = null;
+    run.done = true;
+    const slot = run.deathSlot;
+    const src = run.deathSrc;
+    // 몸은 이미 연출로 쓰러져 가라앉았다: 걷을 때 다시 터지지 않는다(자국은 그림 쪽이 남긴다). 처치 셈 · 낟알은 그대로
+    killEnemy(w, e, slot, src, true);
+    if (mine) {
+      // 우두머리가 쓰러지면 남은 닭도 함께 쓰러진다(처치로 센다). 호위(bossEscort)는 낟알 없이 흩어져 사라진다
+      const arr = w.enemies;
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i];
+        if (o.dead || o === e) continue;
+        if (isEscort(w, o)) vanishEnemy(w, o);
+        // 깨기 전의 알(공격 'lay')은 쓰러뜨린 닭이 아니다: 처치 · 낟알로 치지 않는다. 껍데기는 알의 onDeath 가 흩는다
+        else if (o.hatchId !== null) expireEnemy(w, o);
+        else {
+          // 터지지 않고 걷힌다: 함께 가라앉은 곁닭은 소리 없이, 아직 땅 위에 있는 닭은 작은 연기 한 줌으로
+          if (o.def.quietDeath !== true && o.anim !== 'burrow') {
+            w.emitShared('spawnPoof', o.x, o.y, undefined, (o.def.look.size * o.scale) / 30, undefined, o.id);
+          }
+          killEnemy(w, o, slot, src, true);
         }
       }
+      if (w.truce) w.xpHoldUntil = w.time + XP_HOLD_AFTER;
     }
     return;
   }

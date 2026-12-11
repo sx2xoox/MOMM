@@ -90,6 +90,15 @@ export interface PendingKill {
   crowCut: boolean;
 }
 
+/**
+ * 아무것도 닿지 않는 닭: 이 싸움의 우두머리가 쓰러지는 동안(휴전)의 모든 닭(우두머리 · 곁닭 · 호위 · 남은 닭),
+ * 그리고 체력이 다해 쓰러지는 중인 우두머리. 겨누기 · 탄 · 범위 · 연쇄 · 지속 피해가 모두 지나친다
+ * (피해 · 번쩍임 · 숫자 · 맞은 연출이 없다). 방장과 손님이 같은 규칙을 쓴다(손님의 휴전은 우두머리 상태로 안다)
+ */
+export function calm(w: World, e: SimEnemy): boolean {
+  return w.truce || (e.boss !== null && e.hp <= 0);
+}
+
 /** 우두머리의 정의. 방장은 bossRun 에, 손님의 복제본은 등록소에서 찾는다 */
 function bossDefOf(e: SimEnemy): BossDef | undefined {
   if (e.bossRun !== null) return e.bossRun.def;
@@ -155,7 +164,7 @@ export function playerHit(
   fromY = oy,
   fromDir?: number,
 ): number {
-  if (target.dead || target.spawnT > 0 || target.fleeT > 0) return 0;
+  if (target.dead || target.spawnT > 0 || target.fleeT > 0 || calm(w, target)) return 0;
   const boss = target.boss;
   if (boss !== null && boss.invuln) return 0;
   const depth = w.hitDepth;
@@ -333,7 +342,7 @@ export function damageEnemy(
   canArc: boolean,
   from: HitFrom | null = null,
 ): number {
-  if (e.dead || e.spawnT > 0 || e.fleeT > 0) return 0;
+  if (e.dead || e.spawnT > 0 || e.fleeT > 0 || calm(w, e)) return 0;
   const boss = e.boss;
   if (boss !== null && boss.invuln) return 0;
 
@@ -408,7 +417,7 @@ function arcFrom(w: World, e: SimEnemy, dmg: number, slot: number): void {
   let bd = Infinity;
   for (let i = 0; i < n; i++) {
     const o = list[i];
-    if (o === e || o.spawnT > 0 || o.fleeT > 0) continue;
+    if (o === e || o.spawnT > 0 || o.fleeT > 0 || calm(w, o)) continue;
     const d = (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y);
     if (d < bd) {
       bd = d;
@@ -663,8 +672,12 @@ function statusList(e: SimEnemy): StatusId[] {
   return out;
 }
 
-/** 닭이 쓰러졌다 (방장). 우두머리는 쓰러지는 연출을 먼저 거친다 */
-export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): void {
+/**
+ * 닭이 쓰러졌다 (방장). 우두머리는 쓰러지는 연출을 먼저 거친다.
+ * quiet: 쓰러지는 연출이 끝나 걷는 것(우두머리의 몸 · 휴전 끝의 남은 닭). 처치 셈 · 낟알 · onDeath · 찬탈 셈은 그대로이고,
+ * 터지는 연출(kill · killBig · crowCut)과 대장을 잃은 무리의 굳음(leaderDown)만 없다. 걷히는 모습은 부른 쪽이 정한다
+ */
+export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef, quiet = false): void {
   if (e.dead) return;
   if (e.bossRun !== null && !e.bossRun.done) {
     beginBossDeath(w, e, slot, src);
@@ -702,16 +715,17 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
       const gen = e.leaderGen > 0 ? e.leaderGen : 1;
       if (gen > f.usurps) f.usurps = gen;
       ev.usurp = gen;
-      leaderDown(w, f, e);
+      if (quiet) leaderLeft(w, f);
+      else leaderDown(w, f, e);
     }
   }
 
-  if (e.def.quietDeath !== true) {
+  if (!quiet && e.def.quietDeath !== true) {
     const big = e.elite || e.leader || e.boss !== null;
     w.emitShared(big ? 'killBig' : 'kill', e.x, e.y, undefined, (e.def.look.size * e.scale) / 30, undefined, e.id, e.def.look.palette.body);
   }
   if (crowCut) {
-    w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
+    if (!quiet) w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
     w.hooks.counter('crowCuts', 1);
     dropCrowBounty(w, e.x, e.y);
   }
@@ -956,7 +970,7 @@ export function shove(w: World, p: SimPlayer, radius: number, force: number, stu
   one.duration = stun;
   for (let i = 0; i < n; i++) {
     const e = list[i];
-    if (e.spawnT > 0) continue;
+    if (e.spawnT > 0 || calm(w, e)) continue;
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     const d = Math.hypot(dx, dy) || 1;

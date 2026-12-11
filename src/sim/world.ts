@@ -53,7 +53,7 @@ import { blockedAt, buildArena, playerStart, PropGrid } from './arena';
 import { EnemyCtxImpl } from './ctx';
 import type { PlayerCtxImpl } from './ctx';
 import { clearBuffs, dispatch, enterNode } from './build';
-import { damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
+import { calm, damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
 import type { PendingKill } from './damage';
 import { enemyDefOf, syncBossLook } from './boss';
 import { eggDefOf, makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
@@ -104,6 +104,9 @@ const NO_HOOKS: WorldHooks = {
 
 /** 손님 기기: touchOff 알림을 받은 닭이 몸통 박치기를 쉬는 시간 (방장은 4틱마다 알린다) */
 const TOUCH_OFF_HOLD = 6 * DT;
+
+/** 휴전 동안의 찾기용 격자: 비어 있다(쓰러지는 우두머리 · 곁닭 · 남은 닭 모두에 탄 · 범위 · 아군의 몸이 닿지 않는다) */
+const NO_TARGETS: readonly SimEnemy[] = [];
 
 /** 연출이 소비되지 않고 쌓일 때(머리 없는 실행)의 안전 한도 */
 const FX_CAP = 4096;
@@ -205,12 +208,20 @@ export class World implements WorldView {
    * 이긴 싸움을 연출이 도는 1.5초 사이에 지는 일이 없게 한다.
    */
   truce = false;
+  /**
+   * 낟알을 붙잡아 두는 끝(world.time). 이 싸움의 우두머리가 쓰러지는 동안(몸이 걷히기 전)과 걷힌 뒤 이 때까지 들어온 낟알은
+   * 판 진행 층에 넘기지 않고 모아 두었다가 한꺼번에 넘긴다: 쓰러지는 연출 위로 단계 올림이 튀어나오지 않는다(손님은 방장의 단계를 따른다)
+   */
+  xpHoldUntil = -1;
+  private heldXp = 0;
   readonly arcScratch: SimEnemy[] = [];
   readonly projScratch: SimEnemy[] = [];
   readonly sepScratch: SimEnemy[] = [];
   readonly killQueue: PendingKill[] = [];
   drainingKills = false;
 
+  /** 판 진행 층의 낟알 훅 (붙잡지 않고 바로 넘긴다) */
+  private readonly passXp: (amount: number) => void;
   private nextId = FIRST_ID;
   private readonly lists: SimEnemy[][] = [];
   private listDepth = 0;
@@ -225,7 +236,14 @@ export class World implements WorldView {
   constructor(opts: { seed: number; isHost: boolean; hooks?: Partial<WorldHooks> }) {
     this.seed = opts.seed >>> 0;
     this.isHost = opts.isHost;
-    this.hooks = { ...NO_HOOKS, ...opts.hooks };
+    const hooks = { ...NO_HOOKS, ...opts.hooks };
+    const passXp = hooks.xp;
+    hooks.xp = (n) => {
+      if (this.holdingXp()) this.heldXp += n;
+      else passXp(n);
+    };
+    this.passXp = passXp;
+    this.hooks = hooks;
     this.rng = new Rng(this.seed);
     this.ectx = new EnemyCtxImpl(this);
   }
@@ -311,7 +329,7 @@ export class World implements WorldView {
     this.tick++;
     this.time = this.tick * DT;
     const host = this.isHost;
-    this.grid.rebuild(this.enemies);
+    this.rebuildGrid();
     updatePlayers(this, inputs);
     updateAllies(this);
     if (!host && this.guestSweep) {
@@ -324,7 +342,7 @@ export class World implements WorldView {
       updateEnemies(this);
       updatePatterns(this);
       // 닭이 움직였으니 탄·장판 판정 전에 다시 채운다
-      this.grid.rebuild(this.enemies);
+      this.rebuildGrid();
     } else {
       updateReplicaEnemies(this);
     }
@@ -351,7 +369,28 @@ export class World implements WorldView {
       const p = props[i];
       if (p.shake > 0) p.shake = p.shake > 0.1 ? p.shake * 0.82 : 0;
     }
+    if (this.heldXp > 0 && !this.holdingXp()) this.releaseXp();
     this.checkWipe();
+  }
+
+  /** 찾기용 격자를 다시 채운다. 휴전 동안은 비운다(겨눌 것도 맞을 것도 없다) */
+  private rebuildGrid(): void {
+    this.grid.rebuild(this.truce ? NO_TARGETS : this.enemies);
+  }
+
+  /** 낟알을 붙잡아 둘 때인가: 이 싸움의 우두머리가 쓰러지는 중이거나, 몸이 걷힌 뒤 xpHoldUntil 전이다 */
+  private holdingXp(): boolean {
+    if (!this.truce) return false;
+    const b = this.enemyById.get(this.combat.bossId);
+    if (b !== undefined && !b.dead) return true;
+    return this.time < this.xpHoldUntil - 1e-9;
+  }
+
+  /** 붙잡아 둔 낟알을 판 진행 층에 넘긴다 */
+  private releaseXp(): void {
+    const n = this.heldXp;
+    this.heldXp = 0;
+    this.passXp(n);
   }
 
   /** 팀의 단계가 올랐다. 이 기기의 밤손님에게 onLevelUp 훅이 돈다 */
@@ -386,22 +425,23 @@ export class World implements WorldView {
     return this.bySlot[slot] ?? null;
   }
 
-  /** 원 안의, 겨눌 수 있는 닭 (등장 중·달아나는 중 제외). out 을 주면 비우고 다시 쓴다 */
+  /** 원 안의, 겨눌 수 있는 닭 (등장 중·달아나는 중·쓰러지는 중 제외). out 을 주면 비우고 다시 쓴다 */
   enemiesInCircle(x: number, y: number, r: number, out: Enemy[] = []): Enemy[] {
     const list = out as SimEnemy[];
     const n = this.grid.query(x, y, r, list);
     let k = 0;
     for (let i = 0; i < n; i++) {
       const e = list[i];
-      if (e.spawnT > 0 || e.fleeT > 0) continue;
+      if (e.spawnT > 0 || e.fleeT > 0 || calm(this, e)) continue;
       list[k++] = e;
     }
     list.length = k;
     return list;
   }
 
-  /** 가장 가까운, 겨눌 수 있는 닭. 거리는 중심끼리 잰다 */
+  /** 가장 가까운, 겨눌 수 있는 닭 (등장 중·달아나는 중·쓰러지는 중 제외). 거리는 중심끼리 잰다 */
   nearestEnemy(x: number, y: number, maxDist = Infinity, filter?: (e: Enemy) => boolean): Enemy | null {
+    if (this.truce) return null;
     let best: SimEnemy | null = null;
     let bd = maxDist === Infinity ? Infinity : maxDist * maxDist;
     if (maxDist <= 360) {
@@ -409,7 +449,7 @@ export class World implements WorldView {
       const n = this.grid.query(x, y, maxDist, list);
       for (let i = 0; i < n; i++) {
         const e = list[i];
-        if (e.spawnT > 0 || e.fleeT > 0) continue;
+        if (e.spawnT > 0 || e.fleeT > 0 || calm(this, e)) continue;
         const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
         if (d < bd && (filter === undefined || filter(e))) {
           bd = d;
@@ -422,7 +462,7 @@ export class World implements WorldView {
     const arr = this.enemies;
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
-      if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+      if (e.dead || e.spawnT > 0 || e.fleeT > 0 || calm(this, e)) continue;
       const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
       if (d < bd && (filter === undefined || filter(e))) {
         bd = d;
@@ -544,6 +584,9 @@ export class World implements WorldView {
     this.liveEnemies = 0;
     this.targets = 0;
     this.director = null;
+    // 붙잡아 둔 낟알은 버리지 않는다 (쓰러지는 연출 도중에 싸움을 접었을 때)
+    if (this.heldXp > 0) this.releaseXp();
+    this.xpHoldUntil = -1;
     this.truce = false;
     this.combat.bossId = -1;
     this.combat.dawn = 0;

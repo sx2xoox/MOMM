@@ -7,6 +7,7 @@ import { DT } from './types';
 import { SB_FREEZE, SB_STUN } from './internal';
 import type { SimAlly } from './internal';
 import { clampToArena } from './arena';
+import { calm } from './damage';
 import type { PlayerCtxImpl } from './ctx';
 import type { World } from './world';
 
@@ -93,7 +94,8 @@ export function updateAllies(w: World): void {
       const m = w.grid.query(a.x, a.y, a.radius, list);
       for (let k = 0; k < m; k++) {
         const e = list[k];
-        if (e.spawnT > 0 || e.fleeT > 0 || e.touchCd > 0 || e.airborne) continue;
+        // 쓰러지는 중인 닭(휴전 · 체력이 다한 우두머리)의 몸은 아군을 다치게 하지 않는다
+        if (e.spawnT > 0 || e.fleeT > 0 || e.touchCd > 0 || e.airborne || calm(w, e)) continue;
         if ((e.afflicted & (SB_STUN | SB_FREEZE)) !== 0) continue;
         const touch = e.def.touch;
         if (touch <= 0) continue;
