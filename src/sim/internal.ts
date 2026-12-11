@@ -173,6 +173,13 @@ export interface SimEnemy extends Enemy {
   airborne: boolean;
   /** 직전 틱에 벽이나 소품에 부딪혔다 */
   bumped: boolean;
+  /** 낳기로 나온 알: 깨어날 닭의 정의 id 와 남은 시간. 알이 아니면 null · 0 */
+  hatchId: string | null;
+  hatchT: number;
+  /** 기절 틈 표시('resist')를 다시 내기까지 남은 시간 */
+  resistT: number;
+  /** 스크립트 공격(kind 'script')이 돈 시간. 너무 길면 끊는다 */
+  scriptT: number;
 }
 
 export interface SimProjectile extends Projectile {

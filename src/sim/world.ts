@@ -18,6 +18,7 @@ import type {
   Enemy,
   FxEvent,
   HitEvent,
+  HitFrom,
   HitSpec,
   KillEvent,
   PickupKind,
@@ -51,7 +52,7 @@ import { clearBuffs, dispatch, enterNode } from './build';
 import { damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
 import type { PendingKill } from './damage';
 import { enemyDefOf } from './boss';
-import { makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
+import { eggDefOf, makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
 import { updateFlocks } from './flocks';
 import { updatePatterns } from './patterns';
 import type { PatternRun } from './patterns';
@@ -95,6 +96,9 @@ const NO_HOOKS: WorldHooks = {
   wiped() {},
   pickup() {},
 };
+
+/** 손님 기기: touchOff 알림을 받은 닭이 몸통 박치기를 쉬는 시간 (방장은 4틱마다 알린다) */
+const TOUCH_OFF_HOLD = 6 * DT;
 
 /** 연출이 소비되지 않고 쌓일 때(머리 없는 실행)의 안전 한도 */
 const FX_CAP = 4096;
@@ -180,6 +184,13 @@ export class World implements WorldView {
   readonly hitEvents: HitEvent[] = [];
   /** 타격 깊이(hitDepth)마다 하나씩: 굴려서 걸리기로 한 상태이상 목록 */
   readonly statusScratch: NetStatus[][] = [];
+  /** 막기(guard)에 넘기는 "온 자리". 막기는 읽기만 하는 순수 함수라 하나를 다시 쓴다 */
+  readonly fromScratch: HitFrom = { x: 0, y: 0, dir: 0 };
+  /**
+   * 이 싸움에서 우두머리가 울음을 끝까지 운 횟수 (BossRun.crowsDone 의 합). 싸움마다 0 으로 돌아간다.
+   * 판 진행 층이 우두머리 싸움 끝에 읽는다(울음을 다 울게 둔 횟수에 매기는 규칙용).
+   */
+  bossCrowsDone = 0;
   /**
    * 우두머리가 쓰러지는 연출 동안 true: 밤손님은 다치지 않고, 남은 닭은 굳는다.
    * 이긴 싸움을 연출이 도는 1.5초 사이에 지는 일이 없게 한다.
@@ -510,6 +521,7 @@ export class World implements WorldView {
     this.truce = false;
     this.combat.bossId = -1;
     this.combat.dawn = 0;
+    this.bossCrowsDone = 0;
   }
 
   private checkWipe(): void {
@@ -545,7 +557,7 @@ export class World implements WorldView {
       const x = e.x;
       const y = e.y;
       const st = h.statuses;
-      const got = damageEnemy(this, e, h.damage, h.slot, h.source, h.element, h.crit, h.kx, h.ky, st, st !== null ? st.length : 0, true);
+      const got = damageEnemy(this, e, h.damage, h.slot, h.source, h.element, h.crit, h.kx, h.ky, st, st !== null ? st.length : 0, true, h.from ?? null);
       if (got > 0) this.emit(h.crit ? 'crit' : 'hit', x, y, got, 0.6, Math.atan2(h.ky, h.kx), e.id);
     }
     drainKills(this);
@@ -603,7 +615,8 @@ export class World implements WorldView {
     } else {
       const def = Enemies.find(n.defId);
       if (def === undefined) return null;
-      e = makeEnemy(this, def, n.x, n.y, n.maxHp, n.spawnT, n.elite);
+      e = makeEnemy(this, n.egg !== undefined ? eggDefOf(def) : def, n.x, n.y, n.maxHp, n.spawnT, n.elite);
+      if (n.egg !== undefined) e.hatchId = n.egg;
     }
     this.enemyById.delete(e.id);
     e.id = n.id;
@@ -644,6 +657,12 @@ export class World implements WorldView {
       s.facing = e.facing;
       s.crow = e.crow;
       s.afflicted = e.afflicted;
+      if (e.lockImmune > 0) s.lock = e.lockImmune;
+      else if (s.lock !== undefined) delete s.lock;
+      const hk = e.def.headNumber;
+      const hv = hk !== undefined ? e.data[hk] : undefined;
+      if (typeof hv === 'number') s.head = hv;
+      else if (s.head !== undefined) delete s.head;
       const b = e.boss;
       if (b === null) {
         s.boss = null;
@@ -677,6 +696,12 @@ export class World implements WorldView {
     e.facing = s.facing;
     e.crow = s.crow;
     e.crowing = s.crow > 0;
+    e.lockImmune = s.lock ?? 0;
+    const hk = e.def.headNumber;
+    if (hk !== undefined) {
+      if (s.head !== undefined) e.data[hk] = s.head;
+      else delete e.data[hk];
+    }
     if (e.afflicted !== s.afflicted) {
       // 그리는 쪽은 statuses 를 읽는다: 비트에 맞춰 "걸려 있다 / 없다"만 맞춰 둔다
       e.afflicted = s.afflicted;
@@ -803,6 +828,11 @@ export class World implements WorldView {
   applyEnemyStrikes(strikes: readonly NetStrike[]): void {
     for (let i = 0; i < strikes.length; i++) {
       const s = strikes[i];
+      if (s.touchOff === true) {
+        // 돌진·자폭 중인 닭: 판정은 이 strike 가 맡는다. 몸통 박치기는 다음 알림(4틱 뒤)까지 쉰다
+        const e = this.enemyById.get(s.attackerId);
+        if (e !== undefined && e.touchCd < TOUCH_OFF_HOLD) e.touchCd = TOUCH_OFF_HOLD;
+      }
       strikePlayers(this, s.x, s.y, s.r, s.damage, s.status, s.attackerId, s.attacker, 0);
     }
   }

@@ -1112,13 +1112,13 @@ export class Run implements RunState {
     syncStats(p);
   }
 
-  /** 엽전을 준다 (엽전 배율 적용). 실제로 준 양을 돌려준다 */
   /** 배율(판의 보정 · 밤손님의 coinGain)을 붙인 엽전. 주지는 않는다 */
   private coinsFor(p: SimPlayer, base: number): number {
     if (!(base > 0)) return 0;
     return Math.max(1, Math.round(base * this.mods.coins * p.stats.get('coinGain')));
   }
 
+  /** 엽전을 준다 (엽전 배율 적용). 실제로 준 양을 돌려준다 */
   private payCoins(p: SimPlayer, base: number): number {
     const n = this.coinsFor(p, base);
     if (n <= 0) return 0;

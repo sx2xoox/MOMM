@@ -86,6 +86,8 @@ export function dropLoot(w: World, e: SimEnemy, ev: KillEvent, slot: number): vo
     const parts = xp >= 20 ? Math.min(8, Math.ceil(xp / 8)) : 1;
     for (let i = 0; i < parts; i++) dropXp(w, x, y, xp / parts);
   }
+  // 깨진 알은 낟알 말고는 아무것도 떨구지 않는다
+  if (e.hatchId !== null) return;
   const killer = slot >= 0 ? w.bySlot[slot] : null;
   const luck = killer ? killer.stats.get('luck') : 0;
   if (e.elite || e.boss !== null) {

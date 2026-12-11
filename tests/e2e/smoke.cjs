@@ -10,8 +10,8 @@
  * ?pilot 은 쓰지 않는다. ?samples 는 콘텐츠에 사건·이야기가 아직 없을 때 견본을 하나씩 들인다.
  * 길은 사건 · 장터 · 쉼터를 한 번씩 지나게 고르고, 한 경을 끝내고 그것들을 다 거쳤으면(아니면 둘째 경 끝에서) 멈춘다.
  * 그 뒤: Esc 로 멈춤 창 → 설정을 펴 보고(굴 지우기 갈래가 없어야 한다) → 밤을 접는다 → 묻는 창에서 접는다 →
- * 결과(세는 중 · 다 센 뒤) → 다시 → 새 판에 앞 판이 남지 않았나 → 첫 싸움까지 가서 다시 접고 → 결과에서 굴로 →
- * 굴에서 다시 출발 → 또 처음부터인가.
+ * 결과(세는 중 · 다 센 뒤) → 다시 → 새 판에 앞 판이 남지 않았나 → 첫 싸움까지 가서 봇을 끄고 체력 1로 서 있다가
+ * 닭에게 쓰러진다 → 결과에서 굴로 → 굴에서 다시 출발 → 또 처음부터인가 (시작 → 죽음 → 시작).
  * 처음 마주친 화면마다 한 장씩 찍는다 (번호-이름.png).
  * 끝으로 이어하기: 진짜 저장소를 쓰는 새 창에서 두 길목을 간 뒤 다시 불러와 "이어하기"로 같은 자리에 서는지,
  * 깨진 이어하기 저장은 치우고 알리는지 본다 (resume-*.png). 이 부분만 빨리 가려고 ?pilot 을 쓴다.
@@ -323,10 +323,37 @@ async function keysCheck(browser) {
       await shot('again-map');
     }
 
-    // 두 번째 판: 첫 싸움까지 덧판으로 가서, 멈춤 창에서 접고, 결과에서 "굴로"
+    // 두 번째 판: 첫 싸움까지 덧판으로 가서, 봇을 끄고 체력을 1로 깎아 닭에게 쓰러진다 → 결과에서 "굴로"
     await play(page, { seconds: 40, shot: async () => undefined, note, fail, stop: (c, s) => s && s.phase === 'combat' && s.live > 0 });
-    await giveUp(page, { fail });
-    await waitState(page, (s) => s.results !== null, 5000, '두 번째 결과');
+    await page.evaluate(() => window.__cheotdak.bot(null));
+    let dead = null;
+    for (let i = 0; i < 300 && !dead; i++) {
+      dead = await page.evaluate(() => {
+        const d = window.__cheotdak;
+        const st = d.state();
+        if (st.results !== null) return st;
+        const p = d.run && d.run.world.players[0];
+        if (p && p.alive && !p.downed && p.hp > 1) p.hp = 1;
+        return null;
+      });
+      if (!dead) await page.waitForTimeout(100);
+    }
+    if (!dead) {
+      fail('30초 동안 서 있어도 쓰러지지 않았다');
+      await giveUp(page, { fail });
+      await waitState(page, (s) => s.results !== null, 5000, '두 번째 결과');
+    } else {
+      if (dead.results !== 'lost') fail('쓰러졌는데 결과가 "날이 밝았다"가 아니다', dead.results);
+      if (dead.story) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+      }
+      await page.locator('.rres').waitFor({ state: 'visible', timeout: 5000 });
+      await page.waitForTimeout(300);
+      const head = (await page.locator('.rres').innerText()).split('\n').filter(Boolean).slice(0, 3).join(' / ');
+      notes.push(`쓰러졌다: 결과 ${dead.results} · ${head}`);
+      await shot('results-dead');
+    }
     await results(page, {}, 'home', null);
     const hub = await page.evaluate(() => ({
       screen: window.__cheotdak.state().screen,

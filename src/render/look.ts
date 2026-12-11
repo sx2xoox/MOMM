@@ -153,7 +153,8 @@ export type BulletShape =
   | 'bead'
   | 'smoke'
   | 'star'
-  | 'kernel'; // 옥수수 알
+  | 'kernel' // 옥수수 알
+  | 'ttakji'; // 네모나게 접은 종이 딱지
 
 export type TrailKind = 'none' | 'line' | 'dots' | 'smoke' | 'spark' | 'ink' | 'frost' | 'ember';
 
@@ -190,7 +191,8 @@ export type ZoneVisual =
   | 'slam' // 내려찍기 충격
   | 'beam'
   | 'heal'
-  | 'web';
+  | 'web'
+  | 'gonu'; // 고누판: 겹친 네모 셋과 그 사이를 잇는 줄, 줄 위를 뛰는 말
 
 /** 아이콘/패 그림. motif 는 src/render/icons 가 제공하는 도안 이름. */
 export interface IconSpec {

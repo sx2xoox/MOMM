@@ -10,7 +10,7 @@
  *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
  */
 import type { Anim } from '@/render/look';
-import type { Element, FxEvent, KillEvent, LText, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
+import type { Element, FxEvent, HitFrom, KillEvent, LText, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
 import type { ZoneVisual } from '@/render/look';
 
 /** 확률·스탯 계산이 끝난 상태이상 */
@@ -34,6 +34,8 @@ export interface NetHit {
   statuses: NetStatus[] | null;
   slot: number;
   source: SourceRef;
+  /** 막기(guard)에 넘길 "온 자리". 없으면 막기는 from 없이 불린다 */
+  from?: HitFrom;
 }
 
 /** 투사체 생성 값 전부. 받는 쪽은 겉모습만 만든다(닭의 탄은 받는 쪽이 제 밤손님과의 충돌을 본다) */
@@ -99,6 +101,8 @@ export interface NetEnemySpawn {
   affixes: string[];
   scale: number;
   spawnT: number;
+  /** 알이면 깨어날 병아리의 닭 id (defId 와 같다). 받는 쪽은 알의 겉모습으로 세운다 */
+  egg?: string;
 }
 
 export interface NetEnemyDeath {
@@ -119,6 +123,8 @@ export interface NetStrike {
   status: NetStatus[] | null;
   attackerId: number;
   attacker: string | null;
+  /** 돌진·자폭처럼 몸이 무기인 판정: 이번 틱 그 닭의 몸통 박치기를 끈다(같은 몸에 두 번 맞지 않게) */
+  touchOff?: boolean;
 }
 
 export interface NetPickup {
@@ -157,6 +163,10 @@ export interface NetEnemyState {
   afflicted: number;
   /** 우두머리일 때만 */
   boss: NetBossState | null;
+  /** 기절 틈(lockImmune) 남은 초. 0 이면 생략해도 된다 */
+  lock?: number;
+  /** 머리 위 숫자(EnemyDef.headNumber 가 가리키는 e.data 값). 없으면 생략 */
+  head?: number;
 }
 
 /** 밤손님 하나의 스냅숏(주인 기기 → 모두) */

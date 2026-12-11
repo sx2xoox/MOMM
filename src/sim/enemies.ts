@@ -19,6 +19,7 @@ import { hitProp } from './projectiles';
 import { createEnemyZone, CROW_RING_MIN } from './zones';
 import { updateBoss } from './boss';
 import { directorOnCrow } from './director';
+import { devWarn } from './dev';
 import type { World } from './world';
 
 export const MIN_WINDUP = 0.35;
@@ -33,6 +34,12 @@ const CROW_BUFF_TIME = 4;
 const DAWN_SWEEP_TIME = 0.5;
 const COS60 = 0.5;
 const SIN60 = 0.8660254;
+/** 알: 깨기 직전 흔들리는 시간, 갓 낳은 알이 맞지 않는 시간, 기본 체력 몫 */
+const EGG_WOBBLE = 0.5;
+const EGG_SPAWN_T = 0.2;
+const EGG_HP_SHARE = 0.3;
+/** 직접 쓴 공격(script)이 이보다 오래 끝나지 않으면 엔진이 끊는다 */
+export const SCRIPT_CAP = 30;
 
 export function setAnim(e: SimEnemy, anim: Anim): void {
   if (e.anim !== anim) {
@@ -76,6 +83,7 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
     spawnT,
     crow: 0,
     flashT: 0,
+    lockImmune: 0,
     scale: 1,
     flying: def.flying === true,
     dead: false,
@@ -136,6 +144,10 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
     taunt: null,
     airborne: false,
     bumped: false,
+    hatchId: null,
+    hatchT: 0,
+    resistT: 0,
+    scriptT: 0,
   };
   w.enemies.push(e);
   w.enemyById.set(e.id, e);
@@ -193,6 +205,7 @@ export function announceSpawn(w: World, e: SimEnemy): void {
     affixes: e.affixes.slice(),
     scale: e.scale,
     spawnT: e.spawnT,
+    ...(e.hatchId !== null ? { egg: e.hatchId } : null),
   };
   for (let i = list.length - 1; i >= 0; i--) {
     if (list[i].id === e.id) {
@@ -217,6 +230,7 @@ export function strike(
   status: readonly StatusApply[] | null,
   skip = 0,
   announce = true,
+  touchOff = false,
 ): number {
   const dmg = damage * w.threat * (e !== null ? e.dmgMul : 1);
   const id = e !== null ? e.id : -1;
@@ -230,6 +244,7 @@ export function strike(
       status: status ? status.map((s) => ({ id: s.id, power: s.power, duration: s.duration, stacks: s.stacks ?? 0 })) : null,
       attackerId: id,
       attacker: defId,
+      ...(touchOff ? { touchOff: true } : null),
     });
   }
   return strikePlayers(w, x, y, r, dmg, status, id, defId, skip);
@@ -462,7 +477,7 @@ function telegraph(w: World, e: SimEnemy, a: AttackSpec, windup: number): void {
           x: e.x,
           y: e.y,
           angle: e.atkAngle,
-          shape: { kind: 'line', len: a.dist, width: e.radius * 2 + 6 },
+          shape: { kind: 'line', len: a.dist, width: a.width ?? e.radius * 2 + 6 },
           visual: 'telegraph',
           delay: windup,
           duration: 0,
@@ -665,8 +680,7 @@ function execute(w: World, e: SimEnemy): void {
       beginCrow(w, e, a.charge, a.radius, a.damage, a.buff ?? 0.3);
       break;
     case 'lay': {
-      const s = spawnEnemy(w, a.enemy, e.x - e.facing * (e.radius + 10), e.y + 4, { spawnT: Math.max(DEFAULT_SPAWN_T, a.hatch) });
-      if (s !== null) s.summonerId = e.id;
+      layEgg(w, e, a.enemy, e.x - e.facing * (e.radius + 10), e.y + 4, a.hatch, a.eggHp);
       e.stateT = 0.2;
       break;
     }
@@ -681,11 +695,108 @@ function execute(w: World, e: SimEnemy): void {
       break;
     }
     case 'script':
-      e.script = a.run(e, w.ectx);
       e.scriptWait = 0;
+      e.scriptT = 0;
       e.stateT = Infinity;
+      try {
+        e.script = a.run(e, w.ectx);
+      } catch (err) {
+        devWarn(`script-throw:${e.defId}`, `[닭] ${e.defId} 의 script 공격이 던졌다. 공격을 끊고 이어 간다`, err);
+        finishAttack(e);
+      }
       break;
   }
+}
+
+// ── 알 ──────────────────────────────────────────────────────────────────────
+
+const eggDefs = new WeakMap<EnemyDef, EnemyDef>();
+
+/**
+ * 낳은 알의 정의. 나올 닭의 정의에서 뽑는다(등록하지 않는다).
+ * id 는 나올 닭과 같다 — 손님 기기가 같은 정의를 다시 뽑을 수 있게. 그리는 쪽은 look 만 본다.
+ */
+export function eggDefOf(chick: EnemyDef): EnemyDef {
+  let d = eggDefs.get(chick);
+  if (d === undefined) {
+    const size = Math.max(10, Math.round(chick.look.size * 0.7));
+    d = {
+      id: chick.id,
+      name: { ko: '알' },
+      blurb: chick.blurb,
+      tier: 'fodder',
+      look: { body: 'egg', size, palette: chick.look.palette },
+      hp: chick.hp * EGG_HP_SHARE,
+      speed: 0,
+      radius: Math.max(7, Math.round(size * 0.45)),
+      mass: 4,
+      touch: 0,
+      xp: 0,
+      move: { kind: 'static' },
+      noLeader: true,
+      quietDeath: true,
+      onDeath: (e, ctx) => ctx.fx('shell', e.x, e.y, { n: 8, s: size / 22, c: chick.look.palette.body }),
+    };
+    eggDefs.set(chick, d);
+  }
+  return d;
+}
+
+/**
+ * [방장] 알을 낳는다. 알은 맞고 깨지는 닭이다: 체력이 다 닳으면 깨지고(보상 없음), 버티면 hatch 초 뒤 닭이 나온다.
+ * 기절·빙결 동안은 깨어나는 시계가 멈춘다.
+ */
+export function layEgg(w: World, layer: SimEnemy | null, chickId: string, x: number, y: number, hatch: number, eggHp?: number): SimEnemy | null {
+  if (!w.isHost || w.liveEnemies >= w.maxEnemies) return null;
+  const chick = Enemies.find(chickId);
+  if (chick === undefined) {
+    devWarn(`lay:${chickId}`, `[닭] 낳을 닭 '${chickId}' 이(가) 등록되어 있지 않다`);
+    return null;
+  }
+  const def = eggDefOf(chick);
+  const e = makeEnemy(w, def, x, y, (eggHp ?? chick.hp * EGG_HP_SHARE) * w.hpMul, EGG_SPAWN_T, false);
+  pushOutOfProps(w, e, e.radius);
+  clampToArena(w.arena, e, e.radius);
+  e.px = e.x;
+  e.py = e.y;
+  e.hatchId = chick.id;
+  e.hatchT = Math.max(DEFAULT_SPAWN_T, hatch);
+  if (layer !== null) {
+    e.summonerId = layer.id;
+    e.facing = layer.facing;
+  }
+  w.emitShared('spawnPoof', e.x, e.y, undefined, def.look.size / 30, undefined, e.id);
+  announceSpawn(w, e);
+  return e;
+}
+
+/** 알이 깨어난다: 알은 보상 없이 비키고 그 자리에 닭이 나온다 */
+function hatchEgg(w: World, e: SimEnemy): void {
+  const x = e.x;
+  const y = e.y;
+  const layer = e.summonerId;
+  e.dead = true;
+  e.hp = 0;
+  w.enemyById.delete(e.id);
+  if (e.flock !== null) e.flock.alive--;
+  if (w.outbox.enabled) w.outbox.enemyDeaths.push({ id: e.id, slot: -1, kill: null, crowCut: false });
+  w.emitShared('shell', x, y, 5, e.def.look.size / 22, undefined, undefined, e.def.look.palette.body);
+  const s = spawnEnemy(w, e.hatchId!, x, y, { spawnT: 0.15 });
+  if (s !== null) s.summonerId = layer;
+}
+
+/** 알의 한 틱: 상태이상, 깨어나는 시계, 밀림 */
+function updateEgg(w: World, e: SimEnemy): void {
+  tickStatuses(w, e);
+  if (e.dead) return;
+  const held = (e.afflicted & (SB_STUN | SB_FREEZE)) !== 0;
+  if (!held && !w.truce) e.hatchT -= DT;
+  if (e.hatchT <= 0) {
+    hatchEgg(w, e);
+    return;
+  }
+  setAnim(e, e.hatchT <= EGG_WOBBLE ? 'windup' : 'idle');
+  integrate(w, e, true);
 }
 
 function slamFx(w: World, x: number, y: number, r: number): void {
@@ -725,7 +836,10 @@ function exec(w: World, e: SimEnemy): void {
       }
       e.wantX = Math.cos(e.atkAngle) * a.speed;
       e.wantY = Math.sin(e.atkAngle) * a.speed;
-      e.atkHit |= strike(w, e, e.x, e.y, e.radius + 4, a.damage, null, e.atkHit, (w.tick & 3) === 0);
+      // 돌진하는 동안 몸통 박치기는 쉰다: 몸이 곧 돌진의 판정이다(먼저 닿아 무적 시간을 주고 돌진을 삼키지 않게)
+      bodyIsWeapon(e);
+      const hr = (a.width ?? e.radius * 2) / 2 + 4;
+      e.atkHit |= strike(w, e, e.x, e.y, hr, a.damage, null, e.atkHit, (w.tick & 3) === 0 || e.animT <= DT * 1.5, true);
       break;
     }
     case 'leap': {
@@ -743,6 +857,7 @@ function exec(w: World, e: SimEnemy): void {
       break;
     }
     case 'burst': {
+      bodyIsWeapon(e);
       if (e.hasAim) {
         const dx = e.aimX - e.x;
         const dy = e.aimY - e.y;
@@ -760,17 +875,37 @@ function exec(w: World, e: SimEnemy): void {
       }
       break;
     }
-    case 'script':
-      if (!stepScript(e)) {
+    case 'script': {
+      let more: boolean;
+      try {
+        more = stepScript(e);
+      } catch (err) {
+        devWarn(`script-throw:${e.defId}`, `[닭] ${e.defId} 의 script 공격이 던졌다. 공격을 끊고 이어 간다`, err);
+        more = false;
+      }
+      if (more) {
+        e.scriptT += DT;
+        if (e.scriptT > SCRIPT_CAP) {
+          devWarn(`script-cap:${e.defId}`, `[닭] ${e.defId} 의 script 공격이 ${SCRIPT_CAP}초 넘게 끝나지 않아 끊었다`);
+          more = false;
+        }
+      }
+      if (!more) {
         finishAttack(e);
         return;
       }
       break;
+    }
     default:
       break;
   }
   e.stateT -= DT;
   if (e.stateT <= 0) finishAttack(e);
+}
+
+/** 이번 틱 이 닭의 몸통 박치기를 끈다 (touchPlayers 는 닭이 움직인 뒤에 돈다) */
+function bodyIsWeapon(e: SimEnemy): void {
+  if (e.touchCd < 2 * DT) e.touchCd = 2 * DT;
 }
 
 function think(w: World, e: SimEnemy): void {
@@ -969,6 +1104,10 @@ export function updateEnemies(w: World): void {
       }
       fleeStep(w, e);
       integrate(w, e, false);
+      continue;
+    }
+    if (e.hatchId !== null) {
+      updateEgg(w, e);
       continue;
     }
     tickStatuses(w, e);

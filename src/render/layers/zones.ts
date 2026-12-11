@@ -32,6 +32,7 @@ const HOSTILE: Record<ZoneVisual, Tone> = {
   beam: { a: P.vermilion, b: P.dawnHot },
   heal: { a: P.persimmon, b: P.dawn },
   web: { a: '#e9b48a', b: P.dawnHot },
+  gonu: { a: '#e9b48a', b: P.dawnHot },
 };
 
 const FRIENDLY: Record<ZoneVisual, Tone> = {
@@ -49,6 +50,7 @@ const FRIENDLY: Record<ZoneVisual, Tone> = {
   beam: { a: P.wisp, b: P.white },
   heal: { a: P.jade, b: P.celadon },
   web: { a: P.celadon, b: P.ice },
+  gonu: { a: P.ice, b: P.white },
 };
 
 type EdgeKind = 'smooth' | 'flame' | 'spike' | 'wobble' | 'zig' | 'splat' | 'ray';
@@ -68,6 +70,7 @@ const EDGE: Record<ZoneVisual, EdgeKind> = {
   beam: 'smooth',
   heal: 'wobble',
   web: 'smooth',
+  gonu: 'smooth',
 };
 
 /** 스스로 빛나는 장판의 빛 세기 (빛 층이 읽는다). 0 이면 빛을 내지 않는다 */
@@ -86,6 +89,7 @@ const GLOW: Record<ZoneVisual, number> = {
   beam: 0.9,
   heal: 0.45,
   web: 0.2,
+  gonu: 0.3,
 };
 
 const tone = (z: Zone): Tone => {
@@ -611,13 +615,163 @@ function motif(g: G, z: Zone, tn: Tone, t: number, k: number): void {
       g.stroke();
       break;
     }
+    case 'gonu':
+      drawGonu(g, z, tn, t, k, ux, uy);
+      break;
     case 'telegraph':
       break;
   }
 }
 
+// ── 고누판 ───────────────────────────────────────────────────────────────────
+
+/** 판의 자리: 겹친 네모 셋(바깥 → 안)마다 모서리와 변 가운데 여덟 점. 0 = 오른쪽 위 모서리, 시계 방향 */
+function gonuNode(ring: number, i: number, s: number, out: { x: number; y: number }): void {
+  const h = s * (1 - ring * 0.33);
+  const j = ((i % 8) + 8) % 8;
+  // 모서리(짝수)와 변 가운데(홀수)를 차례로
+  const cx = [1, 1, 1, 0, -1, -1, -1, 0][j]!;
+  const cy = [-1, 0, 1, 1, 1, 0, -1, -1][j]!;
+  out.x = cx * h;
+  out.y = cy * h;
+}
+
+const nodeA = { x: 0, y: 0 };
+const nodeB = { x: 0, y: 0 };
+
+/** a→b 를 p 만큼만 긋는다 (판이 그려져 들어가는 모습) */
+function partSeg(g: G, x0: number, y0: number, x1: number, y1: number, p: number): void {
+  if (p <= 0) return;
+  g.moveTo(x0, y0);
+  g.lineTo(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p);
+}
+
+/**
+ * 고누판: 겹친 네모 셋, 변 가운데를 잇는 줄, 모서리를 잇는 빗금. 판이 깔리며 줄이 그어져 들어가고,
+ * 줄 위의 돌 셋이 1초에 한 번씩 이웃 점으로 뛴다(위로 살짝 떴다 내려앉는다).
+ */
+function drawGonu(g: G, z: Zone, tn: Tone, t: number, k: number, ux: number, uy: number): void {
+  const shape = z.shape;
+  const id = z.id;
+  const R = zoneReach(shape);
+  // 판의 가운데와 크기. 막대 꼴은 판을 길이를 따라 늘어놓는다
+  let s: number;
+  let count = 1;
+  let step = 0;
+  let x0 = 0;
+  let rot = 0;
+  if (shape.kind === 'rect') s = (Math.min(shape.w, shape.h) / 2) * 0.88;
+  else if (shape.kind === 'line') {
+    s = (shape.width / 2) * 0.86;
+    step = s * 2.3;
+    count = Math.max(1, Math.min(8, Math.floor(shape.len / step)));
+    x0 = (shape.len - step * (count - 1)) / 2;
+  } else if (shape.kind === 'cone') {
+    s = shape.r * 0.3;
+    x0 = shape.r * 0.6;
+  } else {
+    s = R * 0.68;
+    rot = (hash01(id * 7 + 3) - 0.5) * 0.7;
+  }
+  if (s < 3) return;
+  const drawIn = clamp01((z.age - z.delay) / 0.45);
+  const lw = z.team === 1 ? 1.8 : 1.35;
+
+  for (let b = 0; b < count; b++) {
+    g.save();
+    g.translate(x0 + b * step, 0);
+    if (rot !== 0) g.rotate(rot);
+
+    // 줄: 바깥 네모부터 차례로 그어진다
+    g.strokeStyle = tn.b;
+    g.lineWidth = lw;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.globalAlpha = (z.team === 1 ? 0.7 : 0.55) * k;
+    g.beginPath();
+    for (let ring = 0; ring < 3; ring++) {
+      for (let i = 0; i < 8; i++) {
+        const p = clamp01(drawIn * 4 - ring * 0.7 - i * 0.12);
+        gonuNode(ring, i, s, nodeA);
+        gonuNode(ring, i + 1, s, nodeB);
+        partSeg(g, nodeA.x, nodeA.y, nodeB.x, nodeB.y, p);
+      }
+    }
+    // 바깥에서 안으로: 변 가운데를 잇는 열십자와 모서리 빗금
+    for (let i = 0; i < 8; i++) {
+      const p = clamp01(drawIn * 3 - 1.6 - (i % 2) * 0.3);
+      gonuNode(0, i, s, nodeA);
+      gonuNode(2, i, s, nodeB);
+      partSeg(g, nodeA.x, nodeA.y, nodeB.x, nodeB.y, p);
+    }
+    g.stroke();
+
+    // 줄이 만나는 점
+    g.fillStyle = tn.b;
+    g.globalAlpha = (z.team === 1 ? 0.75 : 0.6) * k * drawIn;
+    g.beginPath();
+    for (let ring = 0; ring < 3; ring++) {
+      for (let i = 0; i < 8; i++) {
+        gonuNode(ring, i, s, nodeA);
+        g.moveTo(nodeA.x + lw * 1.2, nodeA.y);
+        g.arc(nodeA.x, nodeA.y, lw * 1.2, 0, TAU);
+      }
+    }
+    g.fill();
+
+    // 돌 셋: 네모마다 하나가 제 줄을 따라 뛴다
+    if (drawIn >= 1) {
+      const lift = Math.max(2.5, s * 0.16);
+      const rs = Math.max(2.2, Math.min(4.6, s * 0.085));
+      for (let i = 0; i < 3; i++) {
+        const seed = id * 13 + b * 5 + i * 3;
+        const dir = hash01(seed) < 0.5 ? 1 : -1;
+        const beat = t * 1 + i / 3 + hash01(seed + 1);
+        const n = Math.floor(beat);
+        const e = clamp01((beat - n) / 0.3);
+        const start = Math.floor(hash01(seed + 2) * 8);
+        gonuNode(i, start + n * dir, s, nodeA);
+        gonuNode(i, start + (n + 1) * dir, s, nodeB);
+        const ease = e * e * (3 - 2 * e);
+        const gx = nodeA.x + (nodeB.x - nodeA.x) * ease;
+        const gy = nodeA.y + (nodeB.y - nodeA.y) * ease;
+        const up = Math.sin(e * Math.PI) * lift;
+        // 꼴은 rot 만큼 돌아 있으므로, 화면 위쪽도 그만큼 되돌려 쓴다
+        const cr = Math.cos(-rot);
+        const sr = Math.sin(-rot);
+        const vx = ux * cr - uy * sr;
+        const vy = ux * sr + uy * cr;
+        // 그림자
+        g.fillStyle = P.black;
+        g.globalAlpha = 0.3 * k;
+        g.beginPath();
+        g.ellipse(gx, gy, rs * (1.1 - up / lift / 4), rs * 0.6, 0, 0, TAU);
+        g.fill();
+        // 돌
+        const sx = gx + vx * up;
+        const sy = gy + vy * up;
+        g.globalAlpha = 0.95 * k;
+        g.fillStyle = P.black;
+        g.beginPath();
+        g.arc(sx, sy, rs + 1, 0, TAU);
+        g.fill();
+        g.fillStyle = tn.b;
+        g.beginPath();
+        g.arc(sx, sy, rs, 0, TAU);
+        g.fill();
+        g.fillStyle = tn.a;
+        g.globalAlpha = 0.8 * k;
+        g.beginPath();
+        g.arc(sx - vx * rs * 0.25 + vy * rs * 0.2, sy - vy * rs * 0.25 - vx * rs * 0.2, rs * 0.45, 0, TAU);
+        g.fill();
+      }
+    }
+    g.restore();
+  }
+}
+
 /** 가운데서 뻗는 무늬는 꼴 밖으로 삐져나오므로 꼴로 오려 낸다 */
-const NEEDS_CLIP: Partial<Record<ZoneVisual, true>> = { dawn: true, web: true, slam: true, wind: true, moon: true };
+const NEEDS_CLIP: Partial<Record<ZoneVisual, true>> = { dawn: true, web: true, slam: true, wind: true, moon: true, gonu: true };
 
 function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
   const shape = z.shape;

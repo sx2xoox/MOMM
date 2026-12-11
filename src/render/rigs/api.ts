@@ -32,7 +32,18 @@ export interface HeldRig {
 /** 아군(소환물) */
 export interface AllyRig {
   height: number;
+  /**
+   * 몸 그림. 렌더러가 Ally 에서 채우는 pose 의 뜻:
+   *  move = 속도 ÷ 110 · aim = 가는 쪽 · facing = Ally.facing · recoil = anim 'attack' 직후 1 → 0 ·
+   *  downed = anim 'stun'(누운 꼴) · dash = anim 'windup' 이면 0.5(힘을 모은 꼴) · hurt 는 늘 0.
+   */
   draw(g: G, pose: CreaturePose, kit: DrawKit): void;
+  /**
+   * 몸 칸(셀) 밖에 바로 그리는 것: 주인까지 잇는 줄(연줄). 몸보다 먼저 그린다. 주인이 없으면 부르지 않는다.
+   * 원점 = 아군의 발, 단위 = 월드, 뒤집지 않는다. (ox, oy) = 주인이 연장을 쥔 손 자리(아군 발 기준).
+   * data = Ally.data (읽기만).
+   */
+  tether?(g: G, ox: number, oy: number, pose: CreaturePose, kit: DrawKit, data: Readonly<Record<string, number>>): void;
 }
 
 /** 싸움터 소품. 원점 = 바닥 중심. */

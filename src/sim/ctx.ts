@@ -329,6 +329,50 @@ export class PlayerCtxImpl implements PlayerCtx {
     if (skillId === undefined) pl.activeCd = Math.max(0, pl.activeCd - seconds);
   }
 
+  /** 부른 출처 하나만: 재주면 그 재주, 밤손님(타고난 재주·고유 재주)이면 고유 재주. 그 밖의 출처는 아무 일도 없다 */
+  refundSelf(seconds: number): void {
+    if (!(seconds > 0)) return;
+    const pl = this.player;
+    const k = this.source.kind;
+    if (k === 'skill') {
+      const inst = this.inst as SkillInstance | null;
+      if (inst !== null && pl.skills.indexOf(inst) >= 0) inst.cd = Math.max(0, inst.cd - seconds);
+    } else if (k === 'char') {
+      pl.activeCd = Math.max(0, pl.activeCd - seconds);
+    }
+  }
+
+  addDash(n = 1): void {
+    const pl = this.player;
+    const add = Math.floor(n);
+    if (!(add > 0) || pl.dashCharges >= pl.dashMax) return;
+    pl.dashCharges = Math.min(pl.dashMax, pl.dashCharges + add);
+    if (pl.dashCharges >= pl.dashMax) pl.dashRecharge = 0;
+  }
+
+  gauge(key: string, g: { value: number; max: number; style?: 'pips' | 'bar' } | null): void {
+    const all = this.player.gauges;
+    const id = `${this.counterKey}#${key}`;
+    if (g === null) {
+      delete all[id];
+      return;
+    }
+    const max = g.max > 0 ? g.max : 0;
+    const v = g.value > 0 ? Math.min(g.value, max) : 0;
+    const style = g.style ?? 'pips';
+    const cur = all[id];
+    if (cur === undefined) all[id] = { value: v, max, style };
+    else {
+      cur.value = v;
+      cur.max = max;
+      cur.style = style;
+    }
+  }
+
+  count(key: string, n = 1): void {
+    if (n !== 0 && n === n) this.world.hooks.counter(key, n);
+  }
+
   nearestEnemy(x?: number, y?: number, maxDist?: number, filter?: (e: Enemy) => boolean): Enemy | null {
     return this.world.nearestEnemy(x ?? this.player.x, y ?? this.player.y, maxDist, filter);
   }

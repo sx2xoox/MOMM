@@ -33,12 +33,13 @@
  *   levelup  options[i] · rerolls · banishes · pending(뒤에 더 남은 단계 올림 수)
  *            → choose(i) · reroll() · banish(i) · skipOffer()
  *   reward   options[i] · coins(이미 받은 엽전, 보이기만) · from('chest' = 상자, 'boss' = 우두머리, …) · heal? · eggs?
+ *            · skipCoins?(넘기면 받는 엽전, 배율 적용 뒤)
  *            → choose(i) · skipOffer()
  *   shop     items[i] = { option, price, sold } · rerollPrice · 가진 엽전은 hudTick.coins
  *            → buy(i) · buy(i, cardId)(option.kind 'removeCard': 버릴 패는 hudTick.build.cards 에서) · reroll() · leaveOffer()
  *   event    eventId(Events.get(eventId) → title · body · choices[label · hint · cost]) · resolved(null = 아직) · after · gains?
  *            → eventChoose(i) · (resolved ≠ null 이면) eventDone() · (canLeaveEvent() 이면) leaveOffer()
- *   rest     canHeal · canTrain · train?(단련하면 오르는 것, null = 올릴 것이 없다)
+ *   rest     canHeal · canTrain · train?(단련하면 오르는 것, null = 올릴 것이 없다) · heal?(쉬면 찰 체력)
  *            → restChoose('heal' | 'train') · leaveOffer()
  *   UpgradeOption { kind, id, level }: card → Cards(id), level = 고른 뒤 장수 · skill → Skills(id) 새 재주 ·
  *     skillUp → Skills(id), level = 오른 뒤 단계 · weaponUp → Weapons(id), 오른 뒤 단계 · awakenWeapon · awakenSkill ·

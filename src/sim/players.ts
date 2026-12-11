@@ -89,6 +89,7 @@ export function createPlayer(w: World, init: PlayerInit): SimPlayer {
     kills: 0,
     damageDealt: 0,
     damageTaken: 0,
+    gauges: {},
     input: { ...EMPTY_INPUT },
     rng: new Rng(w.seed).fork(`player:${init.slot}`),
     charDef: ch,

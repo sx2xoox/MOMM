@@ -7,7 +7,8 @@
  * 손님 기기에서는 playerHit 의 앞부분만 돌고, 뒷부분은 편지함(outbox.hits)을 거쳐 방장이 처리한다.
  */
 import { DT } from './types';
-import type { Element, HitEvent, HitSpec, HurtEvent, HurtKind, KillEvent, SourceRef, StatusApply, StatusId } from './types';
+import type { BossDef, Element, HitEvent, HitFrom, HitSpec, HurtEvent, HurtKind, KillEvent, SourceRef, StatusApply, StatusId } from './types';
+import { Bosses } from './registry';
 import { ELEMENT_STAT } from './stats';
 import {
   HURT_IFRAMES,
@@ -48,6 +49,12 @@ const FREEZE_TIME = 1.6;
 const FREEZE_TIME_BOSS = 0.4;
 const STUN_CAP_BOSS = 0.35;
 const CHILL_IMMUNE = 3;
+/** 우두머리·정예: 기절·빙결이 풀린 뒤 새 기절·빙결을 받지 않는 시간 (기절 틈) */
+export const LOCK_IMMUNE = 2;
+/** 버팀 표시('resist')를 다시 내기까지 */
+const RESIST_FX_GAP = 0.3;
+/** 되살아나기·부축이 일으키는 체력 몫 (healing 을 곱하지 않는다) */
+export const REVIVE_SHARE = 0.5;
 const POISON_MAX = 20;
 
 export const SRC_BURN: SourceRef = Object.freeze({ kind: 'status', id: 'burn' });
@@ -77,20 +84,29 @@ export interface PendingKill {
   crowCut: boolean;
 }
 
-/** 닭이 지금 기운 el 의 피해를 몇 배로 받는가 (저항 × 저주) */
+/** 우두머리의 정의. 방장은 bossRun 에, 손님의 복제본은 등록소에서 찾는다 */
+function bossDefOf(e: SimEnemy): BossDef | undefined {
+  if (e.bossRun !== null) return e.bossRun.def;
+  return e.boss !== null ? Bosses.find(e.boss.defId) : undefined;
+}
+
 /**
- * 닭과 수식어의 막기(guard)를 거친 피해. 막는 닭이 아니면 그대로 돌려준다.
- * 방장의 판정과 손님의 미리 보기가 같은 함수를 쓴다.
+ * 우두머리·닭·수식어의 막기(guard)를 거친 피해. 막는 닭이 아니면 그대로 돌려준다.
+ * 차례: 우두머리(BossDef.guard) → 닭(EnemyDef.guard) → 수식어(붙은 차례).
+ * 방장의 판정과 손님의 미리 보기가 같은 함수를 쓴다. from 은 피해가 온 자리와 방향(모르면 null).
  */
-export function guarded(w: World, e: SimEnemy, dmg: number, slot: number, el: Element): number {
+export function guarded(w: World, e: SimEnemy, dmg: number, slot: number, el: Element, from: HitFrom | null = null): number {
   const own = e.def.guard;
   const affixes = e.affixDefs;
-  if (own === undefined && affixes.length === 0) return dmg;
+  const bg = e.boss !== null ? bossDefOf(e)?.guard : undefined;
+  if (own === undefined && bg === undefined && affixes.length === 0) return dmg;
   const by = slot >= 0 ? (w.bySlot[slot] ?? null) : null;
-  if (own !== undefined) dmg = guardOut(own(e, dmg, by, el, w), dmg);
+  const fr = from ?? undefined;
+  if (bg !== undefined) dmg = guardOut(bg(e, dmg, by, el, w, fr), dmg);
+  if (own !== undefined && dmg > 0) dmg = guardOut(own(e, dmg, by, el, w, fr), dmg);
   for (let i = 0; i < affixes.length && dmg > 0; i++) {
     const fn = affixes[i].guard;
-    if (fn !== undefined) dmg = guardOut(fn(e, dmg, by, el, w), dmg);
+    if (fn !== undefined) dmg = guardOut(fn(e, dmg, by, el, w, fr), dmg);
   }
   return dmg;
 }
@@ -115,7 +131,9 @@ export function resistMul(e: SimEnemy, el: Element): number {
 
 /**
  * 밤손님이 닭에게 주는 모든 피해가 지나는 곳.
- * (ox, oy) 는 넉백의 기준점. 들어간 피해를 돌려준다.
+ * (ox, oy) 는 넉백의 기준점이고, 막기(guard)에 넘기는 "온 자리"다. 날아온 방향은 spec 의 dirX/dirY(탄은 진행 방향),
+ * 없으면 (ox, oy) → 닭. fromDir 을 주면 온 자리 (fromX, fromY) 와 방향을 그것으로 쓴다(광선: 뻗기 시작한 자리와 각도).
+ * 들어간 피해를 돌려준다.
  */
 export function playerHit(
   w: World,
@@ -127,6 +145,9 @@ export function playerHit(
   oy: number,
   flags: number,
   noProc: boolean,
+  fromX = ox,
+  fromY = oy,
+  fromDir?: number,
 ): number {
   if (target.dead || target.spawnT > 0 || target.fleeT > 0) return 0;
   const boss = target.boss;
@@ -215,15 +236,20 @@ export function playerHit(
 
   const tx = target.x;
   const ty = target.y;
+  // 막기에 넘기는 "온 자리": 막기는 그 자리에서 끝나는 순수 함수라 틱마다 같은 객체를 다시 쓴다
+  const from = w.fromScratch;
+  from.x = fromX;
+  from.y = fromY;
+  from.dir = fromDir ?? (dl > 1e-4 ? Math.atan2(dy, dx) : 0);
   let applied: number;
   let killed: boolean;
   if (w.isHost) {
-    applied = damageEnemy(w, target, dmg, pl.slot, src, el, crit, kx, ky, ns > 0 ? scratch : null, ns, true);
+    applied = damageEnemy(w, target, dmg, pl.slot, src, el, crit, kx, ky, ns > 0 ? scratch : null, ns, true, from);
     killed = target.dead || (boss !== null && target.hp <= 0);
   } else {
     // 손님: 방장에 알리고, 화면에서는 미리 깎아 보인다
     let est = dmg * resistMul(target, el);
-    if (est > 0 && src.kind !== 'status') est = guarded(w, target, est, pl.slot, el);
+    if (est > 0 && src.kind !== 'status') est = guarded(w, target, est, pl.slot, el, from);
     applied = est < target.hp ? est : target.hp;
     killed = est > 0 && est >= target.hp;
     target.hp = killed ? 1 : target.hp - est;
@@ -244,6 +270,7 @@ export function playerHit(
         statuses,
         slot: pl.slot,
         source: { kind: src.kind, id: src.id },
+        from: { x: from.x, y: from.y, dir: from.dir },
       });
     }
   }
@@ -280,6 +307,7 @@ export function playerHit(
 /**
  * 방장의 뒷부분: 저항 → 적용 → 상태이상 → 감전 연쇄 → 넉백 → 쓰러짐.
  * 손님이 보낸 타격(applyRemoteHits)과 상태이상 틱도 여기로 온다. 들어간 피해를 돌려준다.
+ * from = 막기에 넘길 "온 자리"(모르면 null).
  */
 export function damageEnemy(
   w: World,
@@ -294,6 +322,7 @@ export function damageEnemy(
   statuses: readonly NetStatus[] | null,
   ns: number,
   canArc: boolean,
+  from: HitFrom | null = null,
 ): number {
   if (e.dead || e.spawnT > 0 || e.fleeT > 0) return 0;
   const boss = e.boss;
@@ -301,7 +330,7 @@ export function damageEnemy(
 
   dmg *= resistMul(e, el);
   if (dmg > 0 && src.kind !== 'status') {
-    dmg = guarded(w, e, dmg, slot, el);
+    dmg = guarded(w, e, dmg, slot, el, from);
     if (dmg <= 0) w.emitShared('spark', e.x, e.y, undefined, undefined, undefined, e.id);
   }
   let applied = 0;
@@ -404,6 +433,15 @@ export function applyStatus(
   const immune = e.def.immune;
   if (immune !== undefined && immune.indexOf(id) >= 0) return;
   const boss = e.boss !== null;
+  // 기절 틈: 우두머리·정예는 기절·빙결이 한 번 들면 그것이 풀릴 때까지 늘지 않고, 풀린 뒤 2초는 새로 받지 않는다
+  if ((id === 'stun' || id === 'freeze') && lockable(e)) {
+    if (e.lockImmune > 0) {
+      resisted(w, e);
+      return;
+    }
+    const held = e.statuses[id];
+    if (held !== undefined && held.t > 0) return;
+  }
   let s = e.statuses[id];
   if (s === undefined) s = e.statuses[id] = { t: 0, power: 0, stacks: 0, by: -1 };
   const fresh = s.t <= 0;
@@ -423,6 +461,11 @@ export function applyStatus(
     case 'chill': {
       if (e.chillImmune > 0 || (e.afflicted & SB_FREEZE) !== 0) return;
       if (immune !== undefined && immune.indexOf('freeze') >= 0 && s.power + power >= 1) power = 0.99 - s.power;
+      // 기절 틈 동안 냉기는 얼음이 되지 못하고 서리로만 남는다
+      if (e.lockImmune > 0 && s.power + power >= 1 && lockable(e)) {
+        power = Math.max(0, 0.99 - s.power);
+        resisted(w, e);
+      }
       if (fresh) {
         s.power = 0;
         w.emitShared('statusFrost', e.x, e.y, undefined, undefined, undefined, e.id);
@@ -472,6 +515,16 @@ export function applyStatus(
   e.afflicted |= STATUS_BIT[id];
 }
 
+/** 기절 틈을 두는 닭: 우두머리와 정예 */
+export const lockable = (e: SimEnemy): boolean => e.boss !== null || e.elite;
+
+/** 기절·빙결을 버텼다: 상태이상 고리 대신 작은 버팀 표시 (자주 맞아도 0.3초에 한 번) */
+function resisted(w: World, e: SimEnemy): void {
+  if (e.resistT > 0) return;
+  e.resistT = RESIST_FX_GAP;
+  w.emitShared('resist', e.x, e.y, undefined, (e.def.look.size * e.scale) / 30, undefined, e.id);
+}
+
 /** 기절·빙결이 걸리면 하던 전조를 놓친다. 울음은 멈출 뿐 끊기지 않는다 */
 function interrupt(w: World, e: SimEnemy): void {
   if (e.bossRun !== null) return;
@@ -492,6 +545,11 @@ export function tickStatuses(w: World, e: SimEnemy): void {
   const st = e.statuses;
   let bits = e.afflicted;
   if (e.chillImmune > 0) e.chillImmune -= DT;
+  if (e.lockImmune > 0) {
+    e.lockImmune -= DT;
+    if (e.lockImmune < 1e-6) e.lockImmune = 0;
+  }
+  if (e.resistT > 0) e.resistT -= DT;
   if (bits === 0) return;
 
   // 지속 피해는 틱 수로 센다(초로 세면 0.25 가 15틱에 딱 떨어지지 않아 한 번씩 밀린다).
@@ -535,6 +593,7 @@ export function tickStatuses(w: World, e: SimEnemy): void {
     if (s.t <= 0) {
       bits &= ~SB_FREEZE;
       e.chillImmune = CHILL_IMMUNE;
+      if (lockable(e)) e.lockImmune = LOCK_IMMUNE;
     }
   }
   if ((bits & SB_SHOCK) !== 0) {
@@ -553,7 +612,10 @@ export function tickStatuses(w: World, e: SimEnemy): void {
   if ((bits & SB_STUN) !== 0) {
     const s = st.stun!;
     s.t -= DT;
-    if (s.t <= 0) bits &= ~SB_STUN;
+    if (s.t <= 0) {
+      bits &= ~SB_STUN;
+      if (lockable(e)) e.lockImmune = LOCK_IMMUNE;
+    }
   }
   if ((bits & SB_SLOW) !== 0) {
     const s = st.slow!;
@@ -615,6 +677,7 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
     source: { kind: src.kind, id: src.id },
     statuses: statusList(e),
   };
+  if (e.hatchId !== null) ev.egg = true;
 
   const f = e.flock;
   if (f !== null) {
@@ -626,8 +689,10 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
     }
   }
 
-  const big = e.elite || e.leader || e.boss !== null;
-  w.emitShared(big ? 'killBig' : 'kill', e.x, e.y, undefined, (e.def.look.size * e.scale) / 30, undefined, e.id, e.def.look.palette.body);
+  if (e.def.quietDeath !== true) {
+    const big = e.elite || e.leader || e.boss !== null;
+    w.emitShared(big ? 'killBig' : 'kill', e.x, e.y, undefined, (e.def.look.size * e.scale) / 30, undefined, e.id, e.def.look.palette.body);
+  }
   if (crowCut) {
     w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
     w.hooks.counter('crowCuts', 1);
@@ -808,7 +873,8 @@ function playerDown(w: World, p: SimPlayer): void {
   if (p.stats.get('revives') >= 1) {
     p.revivesUsed++;
     p.stats.setMods('revivesUsed', [{ stat: 'revives', add: -p.revivesUsed }]);
-    p.hp = Math.max(1, p.maxHp * 0.5);
+    // 정해진 몫으로 일으킨다: healing(굶는 밤 0)을 곱하지 않는다
+    p.hp = Math.max(1, p.maxHp * REVIVE_SHARE);
     p.iframes = 2;
     w.emit('revive', p.x, p.y, undefined, undefined, undefined, p.slot);
     w.emit('ring', p.x, p.y, undefined, 220);

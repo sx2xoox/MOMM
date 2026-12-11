@@ -16,7 +16,7 @@ const TAU = Math.PI * 2;
 
 export const BULLET_SHAPES: readonly BulletShape[] = [
   'orb', 'pellet', 'egg', 'feather', 'arrow', 'needle', 'blade', 'flame', 'coin', 'bolt', 'shard', 'ink', 'ring', 'wisp',
-  'stone', 'seed', 'bone', 'ricecake', 'bead', 'smoke', 'star', 'kernel',
+  'stone', 'seed', 'bone', 'ricecake', 'bead', 'smoke', 'star', 'kernel', 'ttakji',
 ];
 
 /** 진영 기본색 */
@@ -29,7 +29,7 @@ const TEAM = [
 const REACH: Record<BulletShape, number> = {
   orb: 1.0, pellet: 1.3, egg: 1.35, feather: 1.75, arrow: 2.1, needle: 1.9, blade: 1.5, flame: 2.2, coin: 1.0, bolt: 2.0,
   shard: 2.05, ink: 1.9, ring: 1.0, wisp: 2.3, stone: 1.1, seed: 1.55, bone: 1.65, ricecake: 1.2, bead: 1.4, smoke: 1.7, star: 1.3,
-  kernel: 1.2,
+  kernel: 1.2, ttakji: 1.42,
 };
 
 interface Shape {
@@ -223,6 +223,23 @@ function shapeOf(shape: BulletShape, seed: number): Shape {
         body: kit.blob([1.0, -0.5, 1.12, 0, 1.0, 0.5, 0.3, 0.82, -0.7, 0.42, -1.2, 0, -0.7, -0.42, 0.3, -0.82], 0.5),
         core: kit.ellipse(0.42, 0, 0.36, 0.42),
       };
+
+    case 'ttakji': {
+      // 딱지: 네모난 종이. 네 날개가 가운데로 접혀 들어간 금(엇갈린 대각선)이 보이고, 맨 위 날개 하나만 밝다
+      const q = kit.jitter([-0.96, -0.96, 0.96, -0.94, 0.95, 0.96, -0.94, 0.95], 0.035, seed + 9);
+      const cx = 0.07;
+      const cy = -0.05;
+      return {
+        body: kit.poly(q),
+        core: kit.poly([q[0]!, q[1]!, q[2]!, q[3]!, cx + 0.16, cy]),
+        marks: [
+          { pts: [q[0]!, q[1]!, cx + 0.16, cy], width: 0.12 },
+          { pts: [q[2]!, q[3]!, cx, cy + 0.16], width: 0.12 },
+          { pts: [q[4]!, q[5]!, cx - 0.16, cy], width: 0.12 },
+          { pts: [q[6]!, q[7]!, cx, cy - 0.16], width: 0.12 },
+        ],
+      };
+    }
   }
 }
 

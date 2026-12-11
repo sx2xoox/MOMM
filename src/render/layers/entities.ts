@@ -16,7 +16,7 @@ import type { ChickenLook, ChickenPose, CreaturePose } from '../look';
 import { P } from '../palette';
 import type { AllyRig, CreatureRig, PropRig } from '../rigs/api';
 import { fallbackAlly, fallbackCreature, fallbackHeld, fallbackProp, warnMissing } from './fallback';
-import { creatureRigName, heldRigName, Kind, propRigName, type Shared } from './shared';
+import { creatureRigName, FOOT, heldRigName, Kind, propRigName, type Shared } from './shared';
 import { freeze, idPhase, imgH, imgW, makeCanvas, release, type Sprite } from './util';
 
 type G = CanvasRenderingContext2D;
@@ -558,7 +558,7 @@ export function createEntityLayers(sh: Shared): EntityLayers {
 
   // ── 아군 ──────────────────────────────────────────────────────────────────
 
-  function drawAlly(g: G, a: Ally, x: number, fy: number, cam: Camera): void {
+  function drawAlly(g: G, a: Ally, x: number, fy: number, cam: Camera, world: WorldView, alpha: number): void {
     let rig = sh.rigs.allies[a.def.rig];
     if (!rig) {
       warnMissing('ally', a.def.rig);
@@ -570,13 +570,28 @@ export function createEntityLayers(sh: Shared): EntityLayers {
     pose.move = clamp01(speed / 110);
     pose.aim = speed > 4 ? Math.atan2(a.vy, a.vx) : a.facing > 0 ? 0 : Math.PI;
     pose.facing = a.facing;
-    pose.dash = 0;
+    // 아군의 꼴은 anim 으로 받는다: 'stun' 누운 꼴, 'windup' 힘을 모은 꼴 (AllyRig.draw 참고)
+    pose.dash = a.anim === 'windup' ? 0.5 : 0;
     pose.hurt = 0;
-    pose.downed = false;
+    pose.downed = a.anim === 'stun';
     pose.recoil = a.anim === 'attack' ? clamp01(1 - a.animT / 0.2) : 0;
     const s = cam.scale;
     // 수명이 다해 가면 옅어진다
     if (a.life < 0.6) g.globalAlpha = clamp01(a.life / 0.6);
+    if (rig.tether) {
+      // 주인까지 잇는 줄(연줄): 셀 밖이라 바로 그린다. 주인이 쥔 손 자리까지
+      const o = world.getPlayer(a.ownerId);
+      if (o && (o.alive || o.downed)) {
+        const ox = o.px + (o.x - o.px) * alpha;
+        const oy = o.py + (o.y - o.py) * alpha + o.radius * FOOT;
+        const body = sh.rigs.creatures[creatureRigName(o.charId)];
+        const hx = o.downed || !body ? ox : ox + body.hand.x * o.facing;
+        const hy = o.downed || !body ? oy - 6 : oy + body.hand.y;
+        g.setTransform(s, 0, 0, s, cam.dx(x), cam.dy(fy));
+        rig.tether(g, hx - x, hy - fy, pose, sh.kit, a.data);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+      }
+    }
     const cel = celOf(allyCels, a.id, rig, pose, s, 3, CEL_FPS_ALLY);
     g.drawImage(cel.canvas, cam.dx(x) - cel.ox, cam.dy(fy) - cel.oy);
     g.globalAlpha = 1;
@@ -642,7 +657,7 @@ export function createEntityLayers(sh: Shared): EntityLayers {
   const entities: RenderLayer = {
     order: LAYER.ENTITIES,
     space: 'screen',
-    draw(g, _world, cam, _alpha, dt) {
+    draw(g, world, cam, alpha, dt) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       // 사라진 아군의 셀을 거둔다
       if (sh.frame % 240 === 0) {
@@ -659,7 +674,7 @@ export function createEntityLayers(sh: Shared): EntityLayers {
             drawPlayer(g, it.ref as Player, it.x, it.fy, cam, dt);
             break;
           case Kind.Ally:
-            drawAlly(g, it.ref as Ally, it.x, it.fy, cam);
+            drawAlly(g, it.ref as Ally, it.x, it.fy, cam, world, alpha);
             break;
           case Kind.Prop:
             drawProp(g, it.ref as Prop, cam);
