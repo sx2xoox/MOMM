@@ -1065,9 +1065,26 @@ describe('B5: 싸움을 처음부터 끝까지', () => {
     const boss = world.getEnemy(world.combat.bossId)!;
     const phases = new Set<number>();
     const patterns = new Set<string>();
+    // 전조: 우두머리가 쏜 탄은 1.2초 안에 windup 동작이 있었거나, 2.5초 안에 우두머리가 깐 장판(전조 원 · 선 · 부채)이 있다
+    const seenShots = new Set<number>();
+    let lastWindup = -1e9;
+    let lastZone = -1e9;
+    const seenZones = new Set<number>();
+    const bare: string[] = [];
     let k = 0;
     runTicks(world, sec(900), {}, () => {
       k++;
+      if (boss.anim === 'windup') lastWindup = world.time;
+      for (const z of world.zones) {
+        if (z.dead || z.team !== 1 || seenZones.has(z.id)) continue;
+        seenZones.add(z.id);
+        if (z.ownerId === boss.id) lastZone = world.time;
+      }
+      for (const q of world.projectiles) {
+        if (q.dead || q.team !== 1 || q.ownerId !== boss.id || seenShots.has(q.id)) continue;
+        seenShots.add(q.id);
+        if (world.time - lastWindup > 1.2 && world.time - lastZone > 2.5) bare.push(`${q.defId} @${world.time.toFixed(2)} ${boss.anim}`);
+      }
       const r = runOf(boss);
       phases.add(boss.boss!.phase);
       if (r.mode === M_PATTERN && r.current >= 0) patterns.add(r.def.phases[boss.boss!.phase]!.patterns[r.current]!.id);
@@ -1082,6 +1099,8 @@ describe('B5: 싸움을 처음부터 끝까지', () => {
       return boss.dead;
     });
     expect(boss.dead, `${bossId} seed ${seed}`).toBe(true);
+    expect(bare, bare.slice(0, 5).join('\n')).toEqual([]);
+    expect(seenShots.size).toBeGreaterThan(20);
     const mine = warn.mock.calls.map((c) => String(c[0])).filter((m) => [...BOSS_IDS, ...ENEMY_IDS].some((id) => m.includes(id)));
     expect(mine, mine.join('\n')).toEqual([]);
     return { phases, patterns, t: world.time, world };
@@ -1113,3 +1132,443 @@ describe('B5: 싸움을 처음부터 끝까지', () => {
 });
 
 
+
+// ── 검토: 빠졌던 무늬 · 실제 싸움 · 다른 콘텐츠와 함께 ────────────────────────────
+
+/** 우두머리 말고 산 닭을 다 쓰러뜨린다(곁닭 · 불러낸 무리가 시험을 흐리지 않게) */
+function clearOthers(world: World, player: Player, boss: Enemy): void {
+  for (const e of [...world.enemies]) if (!e.dead && e !== boss) smash(player, e);
+  for (const p of world.projectiles) if (p.team === 1) (p as Projectile & { dead: boolean }).dead = true;
+}
+const bossShots = (world: World, boss: Enemy, id: string): Projectile[] => shots(world, id).filter((p) => p.ownerId === boss.id);
+/** 새로 나온 탄을 id 로 모은다 */
+function shotsDuring(world: World, owner: Enemy, id: string, n: number, each?: () => void): Array<{ id: number; angle: number; t: number }> {
+  const seen = new Map<number, { id: number; angle: number; t: number }>();
+  const t0 = world.time;
+  runTicks(world, n, {}, () => {
+    for (const p of world.projectiles) if (!p.dead && p.defId === id && p.ownerId === owner.id && !seen.has(p.id)) seen.set(p.id, { id: p.id, angle: p.angle, t: world.time - t0 });
+    each?.();
+    return false;
+  });
+  return [...seen.values()];
+}
+/** 같은 동작이 이어진 가장 긴 시간 */
+function longest(world: World, boss: Enemy, anim: string, n: number, each?: () => void): number {
+  let run = 0;
+  let best = 0;
+  runTicks(world, n, {}, () => {
+    run = boss.anim === anim ? run + 1 : 0;
+    best = Math.max(best, run);
+    each?.();
+    return false;
+  });
+  return best * DT;
+}
+
+describe('B5 검토: 가짜 봉황의 나머지 무늬', () => {
+  it('불꽃 부채: 0.5초 windup 뒤 불씨 7 × 2(단계 2: 9 × 3)', () => {
+    const { world, player, boss } = bossWorld('gajjabonghwang', 5);
+    const T = inside(world, boss.x + 400, boss.y);
+    force(boss, 'bulkkotbuchae');
+    const a = shotsDuring(world, boss, 'eb.ember', sec(1.6), () => pin(player, T.x, T.y));
+    expect(a).toHaveLength(14);
+    expect(Math.min(...a.map((s) => s.t))).toBeGreaterThanOrEqual(0.45);
+    const far = inside(world, boss.x + 700, boss.y);
+    toPhase(world, boss, 1, () => pin(player, far.x, far.y));
+    toPhase(world, boss, 2, () => pin(player, far.x, far.y));
+    clearOthers(world, player, boss);
+    force(boss, 'bulkkotbuchae');
+    const b = shotsDuring(world, boss, 'eb.ember', sec(2.0), () => pin(player, far.x, far.y));
+    expect(b).toHaveLength(27);
+  });
+
+  it('날개 펴기: 좌우 부채 둘이라 앞이 빈다. 단계 2 부터는 앞으로 하나 더 와서 앞에 선 밤손님이 맞는다', () => {
+    const { world, player, boss } = bossWorld('gajjabonghwang', 5);
+    const front = (): { x: number; y: number } => inside(world, boss.x + 200, boss.y);
+    let F = front();
+    pin(player, F.x, F.y);
+    player.iframes = 0;
+    const hp0 = player.hp;
+    force(boss, 'nalgaepyeogi');
+    const zs = collect(world, sec(2.0), () => pin(player, F.x, F.y)).filter((z) => z.ownerId === boss.id && z.shape.kind === 'cone');
+    expect(zs).toHaveLength(2);
+    for (const z of zs) {
+      expect(z.shape).toEqual({ kind: 'cone', r: 280, arc: 1.7 });
+      expect(z.delay).toBeCloseTo(0.7, 5);
+      expect(z.t).toBeGreaterThanOrEqual(0.55);
+      const rel = Math.abs(Math.atan2(Math.sin(z.angle - Math.atan2(F.y - boss.y, F.x - boss.x)), Math.cos(z.angle - Math.atan2(F.y - boss.y, F.x - boss.x))));
+      expect(rel).toBeCloseTo(Math.PI / 2, 1);
+    }
+    expect(player.hp).toBe(hp0);
+    player.iframes = 1e9;
+    const far = inside(world, boss.x + 700, boss.y);
+    toPhase(world, boss, 1, () => pin(player, far.x, far.y));
+    toPhase(world, boss, 2, () => pin(player, far.x, far.y));
+    clearOthers(world, player, boss);
+    F = front();
+    pin(player, F.x, F.y);
+    player.iframes = 0;
+    const hp1 = player.hp;
+    force(boss, 'nalgaepyeogi');
+    const z2 = collect(world, sec(2.0), () => pin(player, F.x, F.y)).filter((z) => z.ownerId === boss.id && z.shape.kind === 'cone');
+    expect(z2).toHaveLength(3);
+    expect(z2.filter((z) => z.shape.kind === 'cone' && z.shape.r === 320)).toHaveLength(1);
+    expect(player.hp).toBeLessThan(hp1);
+  });
+
+  it('봉황 자세: 2초 날개를 펴고 아무것도 안 한다(쏘면 맞는다). 단계 2 부터 셋에 하나꼴로 진짜 울음이 잇따른다', () => {
+    const { world, player, boss } = bossWorld('gajjabonghwang', 5);
+    const T = inside(world, boss.x + 400, boss.y);
+    force(boss, 'bonghwangjase');
+    const x0 = boss.x;
+    const zs0 = world.zones.length;
+    const fly = longest(world, boss, 'fly', sec(2.3), () => pin(player, T.x, T.y));
+    expect(fly).toBeGreaterThan(1.9);
+    expect(barkOf(boss) ?? '').toBe('봉황의 자태를 보아라.');
+    expect(Math.abs(boss.x - x0)).toBeLessThan(2);
+    expect(bossShots(world, boss, 'eb.ember')).toHaveLength(0);
+    expect(world.zones.filter((z) => !z.dead && z.ownerId === boss.id).length).toBeLessThanOrEqual(zs0);
+    const far = inside(world, boss.x + 600, boss.y);
+    toPhase(world, boss, 1, () => pin(player, far.x, far.y));
+    toPhase(world, boss, 2, () => pin(player, far.x, far.y));
+    let chained = 0;
+    const tries = 15;
+    for (let i = 0; i < tries; i++) {
+      clearOthers(world, player, boss);
+      force(boss, 'bonghwangjase');
+      hold(world, player, far.x, far.y, sec(2.2));
+      if (boss.crow > 0) chained++;
+      boss.boss!.invuln = false;
+      (boss as SimEnemy).crowing = false;
+      (boss as SimEnemy).crow = 0;
+      runOf(boss).mode = M_REST;
+      runOf(boss).script = null;
+    }
+    expect(chained).toBeGreaterThan(0);
+    expect(chained).toBeLessThan(tries);
+  });
+
+  it('딱총: 날아가는 동안 단계가 바뀌어도 떨어질 자리의 전조 원이 남는다', () => {
+    const { world, player, boss } = bossWorld('gajjabonghwang', 5);
+    const far = inside(world, boss.x + 500, boss.y);
+    toPhase(world, boss, 1, () => pin(player, far.x, far.y));
+    toPhase(world, boss, 2, () => pin(player, far.x, far.y));
+    clearOthers(world, player, boss);
+    force(boss, 'ttakchong');
+    hold(world, player, far.x, far.y, sec(0.7));
+    const flying = shots(world, 'eb.ttakchong');
+    expect(flying).toHaveLength(5);
+    (boss as SimEnemy).hp = boss.maxHp * 0.05 - 5;
+    hold(world, player, far.x, far.y, 2);
+    expect(boss.boss!.phase).toBe(3);
+    const live = shots(world, 'eb.ttakchong');
+    expect(live.length).toBeGreaterThan(0);
+    const tells = world.zones.filter((z) => !z.dead && z.visual === 'telegraph' && z.shape.kind === 'circle' && z.shape.r === TTAKCHONG_BLAST);
+    for (const p of live) expect(tells.some((z) => Math.hypot(z.x - p.tx, z.y - p.ty) < 1)).toBe(true);
+  });
+});
+
+describe('B5 검토: 첫닭의 나머지 무늬', () => {
+  it('가지 옮기기: 다른 홰로 뛰어 내려앉으며 깃 열 개를 고리로', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const ps = perches(world);
+    const spot = inside(world, 0, 0.35 * world.arena.h);
+    const from = ps.findIndex((p) => Math.hypot(p.x - boss.x, p.y - boss.y) < 40);
+    force(boss, 'gajiomgigi');
+    const ring = shotsDuring(world, boss, 'eb.feather', sec(1.2), () => pin(player, spot.x, spot.y));
+    const to = ps.findIndex((p) => Math.hypot(p.x - boss.x, p.y - boss.y) < 40);
+    expect(to).toBeGreaterThanOrEqual(0);
+    expect(to).not.toBe(from);
+    expect(ring).toHaveLength(10);
+    expect(Math.min(...ring.map((s) => s.t))).toBeGreaterThan(0.75);
+  });
+
+  it('횃대 박차기: 벽에 박히면 「발톱이 박혔다.」 틈 2초. 단계 2 의 첫 돌진에 박혀도 틈이고 둘째 돌진은 없다', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const spot = inside(world, 0, 0.35 * world.arena.h);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
+    clearOthers(world, player, boss);
+    const P2 = perches(world)[2]!;
+    const s = boss as SimEnemy;
+    s.x = s.px = P2.x;
+    s.y = s.py = P2.y;
+    const T = { x: world.arena.w / 2 - 70, y: P2.y };
+    pin(player, T.x, T.y);
+    force(boss, 'hwaetdaebakchagi');
+    let claw = false;
+    let stun = 0;
+    let best = 0;
+    const zs = collect(world, sec(4.2), () => {
+      pin(player, T.x, T.y);
+      if (barkOf(boss) === '발톱이 박혔다.') claw = true;
+      stun = boss.anim === 'stun' ? stun + 1 : 0;
+      best = Math.max(best, stun);
+    });
+    expect(claw).toBe(true);
+    expect(best * DT).toBeGreaterThan(1.9);
+    const rushes = zs.filter((z) => z.ownerId === boss.id && z.visual === 'telegraph' && z.shape.kind === 'line');
+    expect(rushes).toHaveLength(1);
+  });
+
+  it('깃 뿌리기: 0.5초 windup 뒤 깃 7 × 3(단계 2: 9 × 3)', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const spot = inside(world, 0, 0.35 * world.arena.h);
+    force(boss, 'gitppurigi');
+    const a = shotsDuring(world, boss, 'eb.feather', sec(1.6), () => pin(player, spot.x, spot.y));
+    expect(a).toHaveLength(21);
+    expect(Math.min(...a.map((s) => s.t))).toBeGreaterThanOrEqual(0.45);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
+    clearOthers(world, player, boss);
+    force(boss, 'gitppurigi');
+    expect(shotsDuring(world, boss, 'eb.feather', sec(1.6), () => pin(player, spot.x, spot.y))).toHaveLength(27);
+  });
+
+  it('홰치기: 홰 밑에 붙은 밤손님을 날개(부채 r 300 · 0.6초)로 치고 깃 고리 열둘 → 홰로 돌아간다', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const T = inside(world, boss.x + 160, boss.y + 120);
+    pin(player, T.x, T.y);
+    player.iframes = 0;
+    const hp0 = player.hp;
+    force(boss, 'hwaechigi');
+    const ring: Array<{ t: number }> = [];
+    const zs = collect(world, sec(2.6), () => {
+      pin(player, T.x, T.y);
+      for (const p of bossShots(world, boss, 'eb.feather')) if (!ring.some((r) => (r as { id?: number }).id === p.id)) ring.push({ t: world.time, id: p.id } as { t: number });
+    });
+    const cone = zs.filter((z) => z.ownerId === boss.id && z.shape.kind === 'cone');
+    expect(cone).toHaveLength(1);
+    expect(cone[0]!.shape).toEqual({ kind: 'cone', r: 300, arc: 1.6 });
+    expect(cone[0]!.delay).toBeCloseTo(0.6, 5);
+    expect(ring.length).toBe(12);
+    expect(player.hp).toBeLessThan(hp0);
+    expect(perches(world).some((p) => Math.hypot(p.x - boss.x, p.y - boss.y) < 40)).toBe(true);
+  });
+
+  it('받는 소리: 산 선소리가 없을 때만 가장 먼 홰에 선소리 하나와 뒷소리 둘을 부른다', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const spot = inside(world, 0, 0.35 * world.arena.h);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    expect(alive(world, 'seonsori')).toHaveLength(1);
+    force(boss, 'banneunsori');
+    hold(world, player, spot.x, spot.y, sec(2));
+    expect(alive(world, 'seonsori')).toHaveLength(1);
+    clearOthers(world, player, boss);
+    const ps = perches(world);
+    const far = ps.reduce((a, p) => (Math.hypot(p.x - boss.x, p.y - boss.y) > Math.hypot(a.x - boss.x, a.y - boss.y) ? p : a));
+    force(boss, 'banneunsori');
+    let said = false;
+    hold(world, player, spot.x, spot.y, sec(2), () => {
+      if (barkOf(boss) === '옆 가지, 받아라.') said = true;
+      return false;
+    });
+    expect(said).toBe(true);
+    const lead = alive(world, 'seonsori');
+    expect(lead).toHaveLength(1);
+    expect(alive(world, 'dwitsori')).toHaveLength(2);
+    expect(Math.hypot(lead[0]!.x - far.x, lead[0]!.y - far.y)).toBeLessThan(160);
+  });
+
+  it('첫 울음을 끊으면 동쪽이 도로 캄캄해지고(D = 0) 틈이 길다', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const spot = inside(world, 0, 0.35 * world.arena.h);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 3, () => pin(player, spot.x, spot.y));
+    boss.data[K.dawn] = 0.5;
+    hold(world, player, spot.x, spot.y, sec(4), () => boss.crow > 0);
+    expect(boss.crow).toBeGreaterThan(0);
+    hold(world, player, spot.x, spot.y, sec(1));
+    expect(dawnOf(boss)).toBeGreaterThan(0.5);
+    playerCtx(player).hit(boss, { damage: boss.maxHp * 0.05, raw: true });
+    let choke = false;
+    const st = longest(world, boss, 'stun', sec(7), () => {
+      pin(player, spot.x, spot.y);
+      if (barkOf(boss) === '목이 막혔다.') choke = true;
+    });
+    expect(choke).toBe(true);
+    expect(dawnOf(boss)).toBe(0);
+    expect(st).toBeGreaterThan(3.9);
+  });
+
+  it('실제 싸움: 쏘지 않고 두면 알 받기와 뚜껑 받기가 번갈아 오고, 다 운 만큼 동쪽 볕이 선다', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const H = world.arena.h;
+    const W = world.arena.w;
+    let eggs = 0;
+    let lids = 0;
+    let band = 0;
+    runTicks(world, sec(40), {}, () => {
+      const q = inside(world, -0.3 * W + 200 * Math.sin(world.time * 0.4), 0.3 * H);
+      pin(player, q.x, q.y);
+      eggs = Math.max(eggs, alive(world, 'majial').length);
+      lids = Math.max(lids, alive(world, 'ttukkeongjabi').length);
+      band = Math.max(band, world.zones.filter((z) => !z.dead && z.visual === 'dawn' && z.shape.kind === 'rect' && z.damage > 0).length);
+      return false;
+    });
+    expect(eggs).toBeGreaterThanOrEqual(1);
+    expect(lids).toBe(3);
+    expect(dawnOf(boss)).toBeGreaterThanOrEqual(DAWN.done);
+    expect(band).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('B5 검토: 어미의 나머지 무늬', () => {
+  it('날개 쓸기: 왼날개(표적 −0.6, 0.7초) → 0.4초 뒤 오른날개(표적 +0.6, 0.5초)', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const T = inside(world, boss.x + 250, boss.y + 60);
+    pin(player, T.x, T.y);
+    force(boss, 'nalgaesseulgi');
+    const zs = collect(world, sec(1.5), () => pin(player, T.x, T.y))
+      .filter((z) => z.ownerId === boss.id && z.shape.kind === 'cone')
+      .sort((a, b) => a.t - b.t);
+    expect(zs).toHaveLength(2);
+    const aim = Math.atan2(T.y - boss.y, T.x - boss.x);
+    const off = (z: Seen): number => Math.atan2(Math.sin(z.angle - aim), Math.cos(z.angle - aim));
+    expect(off(zs[0]!)).toBeCloseTo(-0.6, 1);
+    expect(off(zs[1]!)).toBeCloseTo(0.6, 1);
+    expect(zs[0]!.delay).toBeCloseTo(0.7, 5);
+    expect(zs[1]!.delay).toBeCloseTo(0.5, 5);
+    expect(zs[1]!.t - zs[0]!.t).toBeCloseTo(0.4, 1);
+    for (const z of zs) expect(z.shape).toEqual({ kind: 'cone', r: 360, arc: 1.5 });
+  });
+
+  it('모이 쪼기: 네 번 쪼며(140 앞 r 100) 표적 쪽으로 걸어가고, 두리번거린다(틈 1.6초)', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const spot = inside(world, boss.x + 200, boss.y + 600);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    const T = inside(world, boss.x + 560, boss.y);
+    const x0 = boss.x;
+    const y0 = boss.y;
+    force(boss, 'moijjokgi');
+    let said = false;
+    let st = 0;
+    let best = 0;
+    const zs = collect(world, sec(6), () => {
+      pin(player, T.x, T.y);
+      if (barkOf(boss) === '어미가 모이를 찾는다.') said = true;
+      st = boss.anim === 'stun' ? st + 1 : 0;
+      best = Math.max(best, st);
+    });
+    const pecks = zs.filter((z) => z.ownerId === boss.id && z.shape.kind === 'circle' && z.shape.r === 100).sort((a, b) => a.t - b.t);
+    expect(said).toBe(true);
+    expect(pecks).toHaveLength(4);
+    for (const z of pecks) expect(z.delay).toBeCloseTo(0.6, 5);
+    expect(Math.hypot(pecks[0]!.x - x0, pecks[0]!.y - y0)).toBeCloseTo(140, -1);
+    expect(Math.hypot(pecks[3]!.x - pecks[0]!.x, pecks[3]!.y - pecks[0]!.y)).toBeGreaterThan(300);
+    expect(best * DT).toBeGreaterThan(1.5);
+  });
+
+  it('날개 털기: 0.8초 windup 뒤 깃 고리 24, 0.5초 뒤 반 칸 돌린 24', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const spot = inside(world, boss.x + 200, boss.y + 600);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
+    clearOthers(world, player, boss);
+    force(boss, 'nalgaeteolgi');
+    const a = shotsDuring(world, boss, 'eb.feather', sec(1.6), () => pin(player, spot.x, spot.y)).sort((p, q) => p.t - q.t);
+    expect(a).toHaveLength(48);
+    expect(a[0]!.t).toBeGreaterThanOrEqual(0.75);
+    const first = a.slice(0, 24).map((s) => s.angle);
+    const second = a.slice(24).map((s) => s.angle);
+    expect(a[24]!.t - a[0]!.t).toBeCloseTo(0.5, 1);
+    const step = (Math.PI * 2) / 24;
+    const frac = (x: number): number => (((x - first[0]!) % step) + step) % step / step;
+    for (const s of second) expect(Math.abs(frac(s) - 0.5)).toBeLessThan(0.02);
+  });
+
+  it('해돋이를 끊으면 「어미가 뒤척이다 만다.」 하고 3초쯤 선다. 볕살 서른둘은 오지 않는다', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const spot = inside(world, boss.x + 300, boss.y + 600);
+    // 단계 0 의 해돋이는 제 시계로 나온다(무늬 자리는 비어 있다): 시계를 지금으로 당긴다
+    boss.data[KE.dawn0] = world.time;
+    hold(world, player, spot.x, spot.y, sec(8), () => boss.crow > 0);
+    expect(boss.crow).toBeGreaterThan(0);
+    hold(world, player, spot.x, spot.y, sec(1));
+    playerCtx(player).hit(boss, { damage: boss.maxHp * 0.04, raw: true });
+    let stir = false;
+    const zs = collect(world, sec(4), () => {
+      pin(player, spot.x, spot.y);
+      if (barkOf(boss) === '어미가 뒤척이다 만다.') stir = true;
+    });
+    expect(stir).toBe(true);
+    expect(dawnLines(zs).filter((z) => z.shape.kind === 'line' && z.shape.width === SUNRISE.width)).toHaveLength(0);
+  });
+
+  it('걸음: 단계 2 는 72 × 1.15 로 걷고, 단계 3 은 72 로 해알을 쫓는다', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const spot = inside(world, boss.x + 200, boss.y + 600);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
+    const speedIn = (secs: number, where: () => { x: number; y: number }): number => {
+      let best = 0;
+      let lx = boss.x;
+      let ly = boss.y;
+      runTicks(world, sec(secs), {}, () => {
+        const q = where();
+        pin(player, q.x, q.y);
+        if (runOf(boss).mode === M_PATTERN && boss.anim === 'walk') best = Math.max(best, Math.hypot(boss.x - lx, boss.y - ly) / DT);
+        lx = boss.x;
+        ly = boss.y;
+        return false;
+      });
+      return best;
+    };
+    const v2 = speedIn(20, () => inside(world, -world.arena.w / 2 + 120, world.arena.h / 2 - 120));
+    expect(v2).toBeCloseTo(72 * 1.15, -1);
+    expect(v2).toBeGreaterThan(80);
+    toPhase(world, boss, 3, () => pin(player, spot.x, spot.y));
+    const v3 = speedIn(12, () => spot);
+    expect(v3).toBeGreaterThan(60);
+    expect(v3).toBeLessThan(76);
+  });
+
+  it('품기는 실제 싸움에서 나온다: 구르는 해알이 돌아와 어미 곁에 오면 앉아 품고, 2초에 여섯 가닥(r0 150) → 4초에 다시 굴린다', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const spot = inside(world, boss.x + 200, boss.y + 600);
+    toPhase(world, boss, 1, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 2, () => pin(player, spot.x, spot.y));
+    toPhase(world, boss, 3, () => pin(player, spot.x, spot.y));
+    const egg = alive(world, 'haeal')[0]!;
+    let start = -1;
+    runTicks(world, sec(120), {}, () => {
+      pin(player, spot.x, spot.y);
+      if (boss.data[EM.egg] === EGG_NEST && boss.anim === 'stun') start = world.time;
+      return start >= 0;
+    });
+    expect(start).toBeGreaterThan(0);
+    const at = { x: egg.x, y: egg.y };
+    const zs = collect(world, sec(4.2), () => pin(player, spot.x, spot.y));
+    const hug = dawnLines(zs).filter((z) => z.ownerId === boss.id && z.shape.kind === 'line' && z.delay > 0.95 && z.delay < 1.05);
+    expect(hug.length).toBeGreaterThanOrEqual(4);
+    expect(hug.length).toBeLessThanOrEqual(6);
+    for (const z of hug) expect(Math.hypot(z.x - at.x, z.y - at.y)).toBeCloseTo(BEAM.r0Sit, 0);
+    // 품기 앞에 깔린 볕살(아직 타지 않은 것)은 빼고, 품는 동안 새로 깔린 구르는 볕살이 없다
+    const rolling = dawnLines(zs).filter((z) => z.ownerId === boss.id && z.delay > 0.85 && z.delay < 0.95 && z.t > 2 * DT && z.t < 3.8);
+    expect(rolling).toHaveLength(0);
+    expect(boss.data[EM.egg]).toBe(EGG_ROLL);
+  });
+
+  it('해 껍데기는 밤손님의 진짜 탄을 막는다: 껍데기 뒤에서 쏘면 어미가 맞지 않는다', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const shell = alive(world, 'haekkeopdegi').sort((a, b) => a.x - b.x)[0]!;
+    expect(shell.x).toBeLessThan(boss.x);
+    const behind = { x: shell.x - 160, y: shell.y };
+    const aimAt = Math.atan2(boss.y - behind.y, boss.x - behind.x);
+    const hpB = boss.hp;
+    const hpS = shell.hp;
+    runTicks(world, sec(1.0), { fire: true, aim: aimAt, aimDist: 500 }, () => {
+      pin(player, behind.x, behind.y);
+      return shell.dead;
+    });
+    expect(shell.hp).toBeLessThan(hpS);
+    expect(boss.hp).toBe(hpB);
+    const open = inside(world, boss.x - 260, boss.y + 260);
+    runTicks(world, sec(1.5), { fire: true, aim: Math.atan2(boss.y - open.y, boss.x - open.x), aimDist: 500 }, () => {
+      pin(player, open.x, open.y);
+      return false;
+    });
+    expect(boss.hp).toBeLessThan(hpB);
+  });
+});

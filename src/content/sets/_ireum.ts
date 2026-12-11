@@ -1,6 +1,7 @@
 import { SUIT_COLOR } from '@/render/palette';
 import { Cards } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
+import { stoodName, takeStood } from './_stood';
 
 /**
  * 이름 족보(cards.md §14)가 선 것을 알린다. onAcquire 에서 ctx.counter('stood', 1) 로 적어 두고 onTick 에서 부른다.
@@ -8,9 +9,7 @@ import type { PlayerCtx } from '@/sim/types';
  * 세 패의 기운 색 고리가 세 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
  */
 export function stood(ctx: PlayerCtx, name: string, cards: readonly string[]): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
+  if (!takeStood(ctx)) return;
   const pl = ctx.player;
   cards.forEach((id, i) => {
     const suit = Cards.find(id)?.suit;
@@ -18,5 +17,5 @@ export function stood(ctx: PlayerCtx, name: string, cards: readonly string[]): v
   });
   ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
   ctx.fx('sfx', pl.x, pl.y, { str: 'jing' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: name, id: pl.slot });
+  stoodName(ctx, name);
 }

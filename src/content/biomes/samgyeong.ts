@@ -22,6 +22,8 @@ export default defineBiome({
     night: P.nightDeep,
     fog: mix(P.nightDeep, P.ash, 0.22),
     light: mix(P.moon, P.henWhite, 0.5),
+    // 다섯 경 가운데 가장 어둡다(enemies.md §10): 빛 밖이 다른 경보다 한 치 더 가라앉는다
+    depth: 0.54,
   },
   props: [
     { prop: 'seoksun', density: 2.4 },

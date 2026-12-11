@@ -9,9 +9,14 @@ import '@/audio/sounds';
 import type { FloatTextOpts } from '@/render/numbers';
 import type { BurstSpec } from '@/render/particles';
 import { findFx, hasFx } from '@/render/fx/index';
+import { gaugeRows, MAX_GAUGE_ROWS } from '@/render/hud/marks';
+import { darknessOf, NIGHT_DEPTH, NIGHT_DEPTH_RANGE } from '@/render/light';
+import { P as PAL } from '@/render/palette';
+import { Biomes } from '@/sim/registry';
+import '@/content';
 import type { FxApi } from '@/render/fx/registry';
 import { CORE_FX } from '@/sim/types';
-import type { FxEvent } from '@/sim/types';
+import type { FxEvent, PlayerGauge } from '@/sim/types';
 
 interface Calls {
   bursts: Array<{ kind: string; n: number; angle: number | undefined; spread: number | undefined }>;
@@ -127,5 +132,55 @@ describe('어두운 몸의 닭 (henBlack)', () => {
     const light = resolveColours({ body: 'hen', size: 40, palette: { body: P.henWhite } }, 0);
     expect(light.dark).toBe(false);
     expect(light.outline).toBe(P.ink);
+  });
+});
+
+describe('화면의 눈금 줄', () => {
+  it('연장의 눈금이 먼저, 그다음 밤손님, 나머지는 이름 순으로 셋까지: 패 · 족보 눈금이 연장 눈금을 밀어내지 않는다', () => {
+    const keys: string[] = [];
+    const rows: PlayerGauge[] = [];
+    const g = (v: number): PlayerGauge => ({ value: v, max: 5, style: 'pips' });
+    const gauges = {
+      'set:gium1#a': g(1),
+      'card:dongjitdal#b': g(2),
+      'skill:seokjeon#c': g(3),
+      'weapon:hwal#d': g(4),
+      'char:sak#e': g(5),
+    };
+    expect(gaugeRows(gauges, keys, rows)).toBe(MAX_GAUGE_ROWS);
+    expect(keys).toEqual(['weapon:hwal#d', 'char:sak#e', 'card:dongjitdal#b']);
+    expect(rows.map((r) => r.value)).toEqual([4, 5, 2]);
+    // 생긴 차례가 달라도 줄은 같다
+    const flipped = Object.fromEntries(Object.entries(gauges).reverse());
+    gaugeRows(flipped, keys, rows);
+    expect(keys).toEqual(['weapon:hwal#d', 'char:sak#e', 'card:dongjitdal#b']);
+    // 연장 눈금이 둘이면 둘 다 위에 선다
+    gaugeRows({ ...gauges, 'weapon:hwal#a': g(0) }, keys, rows);
+    expect(keys).toEqual(['weapon:hwal#a', 'weapon:hwal#d', 'char:sak#e']);
+  });
+});
+
+describe('경마다 어둠의 깊이', () => {
+  const max = (c: string): number => Math.max(parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16));
+
+  it('depth 를 적지 않은 경은 예전 그대로이고, 삼경이 가장 어둡다', () => {
+    expect(darknessOf(PAL.night, undefined)).toBe(darknessOf(PAL.night));
+    expect(max(darknessOf(PAL.night, NIGHT_DEPTH))).toBe(max(darknessOf(PAL.night)));
+    // 초경은 깊이를 적지 않는다(모습이 그대로다)
+    expect(Biomes.get('chogyeong').ambient.depth).toBeUndefined();
+    const acts = ['chogyeong', 'igyeong', 'samgyeong', 'sagyeong', 'ogyeong'].map((id) => {
+      const a = Biomes.get(id).ambient;
+      return { id, level: max(darknessOf(a.night, a.depth)) };
+    });
+    const darkest = acts.reduce((a, b) => (b.level < a.level ? b : a));
+    expect(darkest.id).toBe('samgyeong');
+    for (const a of acts) if (a.id !== 'samgyeong') expect(a.level).toBeGreaterThan(darkest.level + 10);
+  });
+
+  it('깊이는 받는 범위로 잘린다', () => {
+    expect(darknessOf(PAL.night, 5)).toBe(darknessOf(PAL.night, NIGHT_DEPTH_RANGE[1]));
+    expect(darknessOf(PAL.night, -1)).toBe(darknessOf(PAL.night, NIGHT_DEPTH_RANGE[0]));
+    expect(darknessOf(PAL.night, Number.NaN)).toBe(darknessOf(PAL.night));
+    expect(max(darknessOf(PAL.night, 0.5))).toBeLessThan(max(darknessOf(PAL.night)));
   });
 });

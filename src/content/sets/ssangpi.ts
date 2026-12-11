@@ -1,19 +1,8 @@
-import { SUIT_COLOR } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
-import type { PlayerCtx, StatusApply } from '@/sim/types';
+import type { StatusApply } from '@/sim/types';
+import { stood } from './_stood';
 
 const NAME = { ko: '쌍피' };
-
-/** 족보가 선 것을 알린다(흔들기와 같다) */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.poison });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /**
  * 쌍피 (cards.md §13). 독 3장. 중독을 걸 때마다 한 겹이 더 붙는다. 쌍피는 한 장이 피 두 장 몫이다.
@@ -32,7 +21,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'poison', false);
     },
     modifyHit(_ctx, spec) {
       const list = spec.status;

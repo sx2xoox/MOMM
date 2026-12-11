@@ -43,6 +43,9 @@ const LEASH = 520;
 const HUG = 175;
 /** 어미의 기본 걸음(스탯 전) */
 const SPEED = 72;
+/** 단계마다 걷는 배율. 단계 move 가 static 이라 엔진은 speedMul 을 걸음에 쓰지 않는다: 걷는 쪽(roam)이 직접 곱한다.
+ *  단계 3 은 72 그대로다(구르는 해알 88 보다 느려서, 꺾여 돌아올 때에야 따라잡는다) */
+const WALK: readonly number[] = [1, 1, 1.15, 1];
 /** 품기 뒤 해알이 이만큼은 구른 뒤에 다시 품는다 */
 const HUG_GAP = 6;
 
@@ -275,10 +278,11 @@ function roam(ctx: BossCtx): void {
     ctx.stop(b);
     return;
   }
+  const mul = WALK[ctx.phase] ?? 1;
   if (ctx.phase >= 3) {
     const d = Math.hypot(egg.x - b.x, egg.y - b.y);
     if (d < b.radius + HAEAL_RADIUS + 10) ctx.stop(b);
-    else walkTick(ctx, egg.x, egg.y);
+    else walkTick(ctx, egg.x, egg.y, mul);
     return;
   }
   const p = nearest(ctx, b.x, b.y);
@@ -299,7 +303,7 @@ function roam(ctx: BossCtx): void {
     if (b.anim === 'walk') ctx.setAnim(b, 'idle');
     return;
   }
-  walkTick(ctx, tx, ty);
+  walkTick(ctx, tx, ty, mul);
 }
 
 function* wait(ctx: BossCtx, sec: number, each?: (t: number) => void): Script {
@@ -531,6 +535,8 @@ function* pumgi(ctx: BossCtx): Script {
       ctx.setAnim(b, 'stun');
       beams(ctx, 6, ctx.rng.angle(), BEAM.r0Sit, 110, 1.0, 16);
     }
+    // 깃 고리의 전조: 일어나기 0.4초 전에 몸을 추스른다
+    if (Math.abs(t - 3.6) < ctx.dt / 2) ctx.setAnim(b, 'windup');
   });
   b.data[KE.rotHold] = 0;
   const away = crowdAngle(ctx, egg.x, egg.y);
@@ -731,7 +737,7 @@ export default defineBoss({
       patterns: ahead((c) => (first(c) ? P_SUN_LATE : null), [P_TURN, P_PECK, P_RAIN, P_SWEEP, P_SUN_LATE, P_SHAKE]),
       rest: [0.05, 0.05],
       move: { kind: 'static' },
-      speedMul: 1.15,
+      speedMul: WALK[2],
     },
     {
       until: 0,
@@ -739,7 +745,6 @@ export default defineBoss({
       patterns: ahead(lead3, [P_PECK, P_RAIN, P_SWEEP, P_SHAKE, P_SUN_LATE]),
       rest: [0.05, 0.05],
       move: { kind: 'static' },
-      speedMul: 1.15,
     },
   ],
   intro: [{ ko: '뿌리 밑에서 커다란 닭이 고개를 든다.' }, { ko: '자다 깬 얼굴이다.' }],

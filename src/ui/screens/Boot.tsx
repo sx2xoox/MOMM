@@ -46,11 +46,7 @@ export function BootVeil() {
     if (gone) return;
     const lift = (): void => setGone(true);
     window.addEventListener('keydown', lift, true);
-    window.addEventListener('pointerdown', lift, true);
-    return () => {
-      window.removeEventListener('keydown', lift, true);
-      window.removeEventListener('pointerdown', lift, true);
-    };
+    return () => window.removeEventListener('keydown', lift, true);
   }, [gone]);
   if (gone) return null;
   return (
@@ -58,6 +54,8 @@ export function BootVeil() {
       class="boot boot--veil"
       aria-hidden="true"
       style={{ animationDelay: `${Math.round(left)}ms` }}
+      // 누름이 끝날 때(click) 걷는다: 누르기 시작할 때 걷으면 터치의 click 이 걷힌 뒤 아래 단추에 떨어진다
+      onClick={() => setGone(true)}
       onAnimationEnd={(ev) => {
         if (ev.target === ev.currentTarget) setGone(true);
       }}

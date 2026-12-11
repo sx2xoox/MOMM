@@ -1,6 +1,5 @@
-import { SUIT_COLOR } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
-import type { PlayerCtx } from '@/sim/types';
+import { stood } from './_stood';
 
 const NAME = { ko: '쓰리고' };
 /** 한 마리에 쏘는 속도 */
@@ -13,19 +12,6 @@ const WINDOW = 3;
 interface Mem {
   k?: number;
   until?: number;
-}
-
-/** 족보가 선 것을 알린다(흔들기와 같다). 6장 족보라 고리가 둘이고 징이 함께 운다 */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.shock });
-  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.shock });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
 }
 
 /**
@@ -47,7 +33,7 @@ export default defineSet({
       ctx.gauge('go', null);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'shock', true);
       const m = ctx.mem as Mem;
       if ((m.k ?? 0) > 0 && ctx.time > (m.until ?? 0)) {
         m.k = 0;

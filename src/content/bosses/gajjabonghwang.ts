@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { TTAKCHONG_AIRTIME, TTAKCHONG_BLAST } from '../projectiles/eb-ttakchong';
+import { TTAKCHONG_AIRTIME } from '../projectiles/eb-ttakchong';
 import { ahead, beat, daze, first, hold, step, stuck } from './_kit';
 
 /**
@@ -259,7 +259,7 @@ function* bulsaedoljin(ctx: BossCtx): Script {
   }
 }
 
-/** 7. 딱총: 표적 둘레에 딱총 다섯(단계 3: 일곱). 자리마다 전조 원 */
+/** 7. 딱총: 표적 둘레에 딱총 다섯(단계 3: 일곱). 자리마다 전조 원(딱총의 lobTell) */
 function* ttakchong(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
@@ -281,8 +281,8 @@ function* ttakchong(ctx: BossCtx): Script {
     if (spots.every((s) => Math.hypot(s.x - x, s.y - y) > 90) || tries >= 60) spots.push({ x, y });
   }
   ctx.setAnim(b, 'attack');
+  // 떨어질 자리의 전조 원 r 40(1.0초)은 딱총이 깐다(lobTell). 단계가 바뀌어도 날아가는 딱총과 함께 남는다
   for (const s of spots) {
-    ctx.zone(b, { x: s.x, y: s.y, shape: { kind: 'circle', r: TTAKCHONG_BLAST }, visual: 'telegraph', color: P.dawnHot, delay: TTAKCHONG_AIRTIME, duration: 0, damage: 0 });
     const far = Math.hypot(s.x - b.x, s.y - b.y);
     ctx.shoot(b, { proj: 'eb.ttakchong', x: b.x, y: b.y - b.radius * 0.5, angle: Math.atan2(s.y - b.y, s.x - b.x), speed: Math.max(60, far / TTAKCHONG_AIRTIME), damage: 10, tx: s.x, ty: s.y });
   }

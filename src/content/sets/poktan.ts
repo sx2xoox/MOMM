@@ -1,7 +1,8 @@
-import { P, SUIT_COLOR } from '@/render/palette';
+import { P } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
 import type { Enemy, PlayerCtx } from '@/sim/types';
 import { alive, ar, lv } from '../cards/_lib';
+import { stood } from './_stood';
 
 const NAME = { ko: '폭탄' };
 /** 이만큼 불타면 터진다 */
@@ -34,19 +35,6 @@ interface Mem {
   q?: Fuse[];
   next?: number;
   said?: boolean;
-}
-
-/** 족보가 선 것을 알린다(흔들기와 같다). 6장 족보라 고리가 둘이고 징이 함께 운다 */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.fire });
-  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.fire });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
 }
 
 /** 줄 선 닭을 0.05초마다 여섯씩 터뜨린다. 처음 터질 때 「폭탄.」 */
@@ -94,7 +82,7 @@ export default defineSet({
       ctx.gauge('lit', null);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'fire', true);
       const m = ctx.mem as Mem;
       if (ctx.every('p', LOOK)) {
         if ((m.cd ?? 0) > ctx.time) ctx.gauge('lit', null);

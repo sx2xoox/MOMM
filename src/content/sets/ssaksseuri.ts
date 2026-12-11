@@ -1,7 +1,8 @@
-import { P, SUIT_COLOR } from '@/render/palette';
+import { P } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
 import { ar, lv } from '../cards/_lib';
+import { stood } from './_stood';
 
 const NAME = { ko: '싹쓸이' };
 /** 몇 마리마다 돌풍이 부는가 */
@@ -12,22 +13,6 @@ const PUSH = 600;
 /** 돌풍 뒤 잠깐 넓히는 줍는 범위 */
 const PULL = 2000;
 const PULL_TIME = 1;
-
-/**
- * 족보가 선 것을 알린다. onAcquire 는 고르기 창이 떠 있을 때 불리므로 알림은 싸움이 다시 도는 첫 틱에 낸다
- * (길목 사이에 서도 ctx.counter 라 다음 싸움까지 남는다). 기운 색 고리가 두 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.wind });
-  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.wind });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /** 다음 돌풍까지 채운 몫을 눈금(막대)으로 띄운다 */
 function show(ctx: PlayerCtx): void {
@@ -55,7 +40,7 @@ export default defineSet({
       show(ctx);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'wind', true);
     },
     onKill(ctx, ev) {
       // 깨진 알은 닭이 아니다(판 통계도 kill:<id> 로 세지 않는다)

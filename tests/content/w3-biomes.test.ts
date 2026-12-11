@@ -31,7 +31,7 @@ interface Plan {
   line: string;
   ground: string;
   jangdan: number;
-  ambient: { night: string; fog: string; light: string };
+  ambient: { night: string; fog: string; light: string; depth?: number };
   arena: { w: [number, number]; h: [number, number] };
   props: Array<[string, number]>;
   elites: string[];
@@ -105,7 +105,8 @@ const PLAN: Record<string, Plan> = {
     line: '식은 알이 쌓여 있다. 가끔 움직인다.',
     ground: 'hatchery',
     jangdan: 3,
-    ambient: { night: '#080b14', fog: '#25262a', light: '#eeedec' },
+    // 가장 어두운 경: 어둠의 깊이를 따로 적는다(다른 경은 기본 깊이)
+    ambient: { night: '#080b14', fog: '#25262a', light: '#eeedec', depth: 0.54 },
     arena: { w: [1900, 2300], h: [1400, 1700] },
     props: [['seoksun', 2.4], ['aldeomi', 1.5], ['dungji', 1.2], ['bawi', 0.9]],
     elites: ['gambyeolsa', 'ssangnan'],

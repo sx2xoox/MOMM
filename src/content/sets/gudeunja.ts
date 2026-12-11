@@ -1,21 +1,10 @@
 import { SUIT_COLOR } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
-import type { PlayerCtx } from '@/sim/types';
+import { stood } from './_stood';
 
 const NAME = { ko: '굳은자' };
 /** 길목마다 두르는 보호막(최대 체력의 몫) */
 const SHARE = 0.2;
-
-/** 족보가 선 것을 알린다(흔들기와 같다) */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.frost });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /**
  * 굳은자 (cards.md §13). 서리 3장. 길목에 들어설 때 보호막을 최대 체력의 20% 까지 채운다.
@@ -33,7 +22,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'frost', false);
     },
     onNodeEnter(ctx) {
       const pl = ctx.player;

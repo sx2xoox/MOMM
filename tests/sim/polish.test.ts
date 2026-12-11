@@ -14,6 +14,8 @@ import { dawnBreaks } from '@/sim/director';
 import { baseRunMods } from '@/sim/mods';
 import { countFx, enemyCtx, giveCard, giveSkill, holdStill, spawnTestFlock, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
 import { DT } from '@/sim/types';
+import { SUIT_COLOR } from '@/render/palette';
+import { STOOD_TEXT } from '@/content/sets/_stood';
 import type { HurtKind } from '@/sim/types';
 import type { World } from '@/sim';
 
@@ -646,12 +648,20 @@ describe('10. 엔진 다듬기 목록 (알 · 소품)', () => {
     holdStill(stray);
     runTicks(world, 1);
     const ctx = playerCtx(player);
+    let shells = 0;
+    world.fx.length = 0;
     for (let i = 0; i < 40 && !b.dead; i++) {
       ctx.hit(b, { damage: 1e9, raw: true });
-      runTicks(world, 30);
+      runTicks(world, 30, {}, () => {
+        shells += countFx(world, 'shell');
+        world.fx.length = 0;
+        return false;
+      });
     }
     expect(b.dead).toBe(true);
     expect(egg.dead).toBe(true);
+    // 껍데기는 한 번(알의 onDeath)만 흩는다
+    expect(shells).toBe(1);
     expect(stray.dead).toBe(true);
     expect(log.kills.some((k) => k.enemyId === egg.id)).toBe(false);
     expect(log.kills.some((k) => k.enemyId === stray.id)).toBe(true);
@@ -703,6 +713,8 @@ describe('14. 알이 조용히 깨어나는 길 · summonFlock 이 무리를 돌
       const { world, player } = makeTestWorld();
       giveCard(player, 'pe.hurtlog');
       (player as SimPlayer).stats.setMods('test', [{ stat: 'evade', add: 0.6 }]);
+      // 싸움 첫 1초의 무적이 남아 있으면 hurtPlayer 가 그 앞에서 돌아가 피해 0 의 길을 보지 못한다
+      (player as SimPlayer).iframes = 0;
       const egg = spawnTestEnemy(world, quiet ? 'pe.egg.quiet' : 'pe.egg.loud', 10, 0, { spawnT: 0 }) as SimEnemy;
       world.fx.length = 0;
       let teles = 0;
@@ -771,5 +783,32 @@ describe('14. 알이 조용히 깨어나는 길 · summonFlock 이 무리를 돌
     expect(got[0]!.leader).toBe(true);
     expect(new Set(got.map((e) => e.flockId)).size).toBe(1);
     expect(got[0]!.flockId).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('13. 족보가 선 알림은 한 곳(src/content/sets/_stood.ts)에서 낸다', () => {
+  it('기운 족보 파일은 저마다 알림을 베껴 두지 않고, 이름 글은 한 치수 크게 뜬다', () => {
+    const files = import.meta.glob('../../src/content/sets/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const own = Object.keys(files).filter((f) => !/\/_[^/]*$/.test(f) && /function stood\(/.test(files[f]!));
+    expect(own).toEqual([]);
+    const shared = Object.keys(files).filter((f) => !/\/_[^/]*$/.test(f) && /from '\.\/_(stood|ireum)'/.test(files[f]!));
+    expect(shared.length).toBe(24);
+
+    const { world, player } = makeTestWorld({});
+    runTicks(world, 30);
+    for (let i = 0; i < 3; i++) giveCard(player, 'maeunyeongi');
+    expect(player.sets).toContain('heundeulgi');
+    world.fx.length = 0;
+    runTicks(world, 1);
+    const name = world.fx.filter((f) => f.kind === 'text' && f.str === '흔들기');
+    expect(name.length).toBe(1);
+    expect(name[0]!.s).toBe(STOOD_TEXT);
+    expect(name[0]!.id).toBe(player.slot);
+    expect(world.fx.filter((f) => f.kind === 'ring').map((f) => [f.s, f.c])).toEqual([[140, SUIT_COLOR.fire]]);
+    expect(world.fx.filter((f) => f.kind === 'sfx').map((f) => f.str)).toEqual(['bak']);
+    // 알림은 한 번
+    world.fx.length = 0;
+    runTicks(world, 30);
+    expect(world.fx.filter((f) => f.kind === 'text' && f.str === '흔들기')).toEqual([]);
   });
 });

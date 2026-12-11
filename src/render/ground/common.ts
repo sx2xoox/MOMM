@@ -17,6 +17,8 @@ export interface Ambient {
   night: Color;
   fog: Color;
   light: Color;
+  /** 어둠의 깊이(0..1, 빛 밖에서 화면이 가라앉는 몫). 생략하면 모든 경이 같다(light.ts 의 NIGHT_DEPTH) */
+  depth?: number;
 }
 
 export interface Rect {

@@ -78,10 +78,12 @@ function* cut(e: Enemy, ctx: EnemyCtx): Script {
   ctx.setAnim(e, 'attack');
   ctx.fx('dust', x0, y0, { a, s: 0.6 });
   const most = CUT.len / CUT.speed + 0.15;
+  const step = CUT.speed * ctx.dt;
   for (let t = 0; t < most; t += ctx.dt) {
     if (Math.hypot(e.x - x0, e.y - y0) >= CUT.len - 6) break;
     ctx.moveToward(e, ex, ey, mul);
-    ctx.hurtPlayersIn(e, e.x, e.y, CUT.hitR, CUT.damage);
+    // 이번 틱에 닿을 자리를 벤다. 몸통 박치기는 움직인 뒤에 보므로, 지금 자리를 베면 칼보다 몸이 먼저 닿는다
+    ctx.hurtPlayersIn(e, e.x + Math.cos(a) * step, e.y + Math.sin(a) * step, CUT.hitR, CUT.damage);
     yield 0;
   }
   ctx.stop(e);

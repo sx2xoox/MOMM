@@ -726,7 +726,7 @@ function* gajiomgigi(ctx: BossCtx): Script {
   yield* rest(ctx);
 }
 
-/** 3. 횃대 박차기: 발로 세 번 긁고 돌진. 박히면 틈 2.0초. 단계 2–3 은 두 번 */
+/** 3. 횃대 박차기: 발로 세 번 긁고 돌진. 박히면 틈 2.0초(둘째 돌진은 없다). 안 박히면 0.4초 미끄러진다. 단계 2–3 은 두 번 */
 function* hwaetdaebakchagi(ctx: BossCtx): Script {
   const b = ctx.boss;
   const n = ctx.phase >= 2 ? 2 : 1;
@@ -734,24 +734,21 @@ function* hwaetdaebakchagi(ctx: BossCtx): Script {
     const x0 = b.x;
     const y0 = b.y;
     const windup = i === 0 ? 0.9 : 0.6;
-    yield* step(ctx.charge(ctx.aim(b), { windup, speed: 820, dist: 1600, damage: 20, width: 70 }), (t) => {
+    const a = ctx.aim(b);
+    yield* step(ctx.charge(a, { windup, speed: 820, dist: 1600, damage: 20, width: 70 }), (t) => {
       keep(ctx);
       if (t < windup && beat(t, 0.3)) ctx.fx('dust', b.x + b.facing * 16, b.y + 14, { s: 0.8 });
     });
-    const last = i === n - 1;
     if (stuck(x0, y0, b, 1600)) {
       ctx.fx('shake', b.x, b.y, { s: 0.5 });
       ctx.fx('feathers', b.x, b.y - 20, { n: 10, c: P.henRust });
-      if (last) {
-        ctx.bark(CLAW);
-        yield* step(daze(ctx, 2.0), () => keep(ctx));
-      } else {
-        yield* wait(ctx, 0.3);
-      }
-    } else {
-      ctx.fx('dust', b.x, b.y + 12, { s: 1.2 });
-      yield* wait(ctx, 0.4);
+      ctx.bark(CLAW);
+      yield* step(daze(ctx, 2.0), () => keep(ctx));
+      break;
     }
+    ctx.impulse(b, Math.cos(a), Math.sin(a), 300);
+    ctx.fx('dust', b.x, b.y + 12, { a: a + Math.PI, s: 1.2 });
+    yield* hold(ctx, 0.4, () => keep(ctx));
   }
   yield* leapTo(ctx, nearestPerch(ctx), { airtime: 0.8, radius: 80, damage: 12 });
   yield* rest(ctx);

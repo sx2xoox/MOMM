@@ -816,7 +816,7 @@ export interface KillEvent {
   elite: boolean;
   leader: boolean;
   boss: boolean;
-  /** 대장닭이었다면 그 무리에서 몇 번째 찬탈인가 (1부터). 아니면 0 */
+  /** 대장닭이었다면 그 무리에서 몇 대째 대장인가 (1부터: 처음 선 대장이 1, 물려받은 닭이 2 …. twoLeaders 로 함께 선 두 대장은 같은 대). 아니면 0 */
   usurp: number;
   maxHp: number;
   source: SourceRef;
@@ -1665,8 +1665,11 @@ export interface BiomeDef {
   line?: LText;
   /** 바닥 그림 (src/render/ground 의 이름) */
   ground: string;
-  /** 화면 분위기 색 */
-  ambient: { night: Color; fog: Color; light: Color };
+  /**
+   * 화면 분위기 색. night 는 어둠의 빛깔만 정하고 깊이는 모든 경이 같다(약 44%).
+   * depth 를 적으면 그 깊이로 가라앉는다(0.3~0.62, 클수록 어둡다): 가장 어두운 경처럼 일부러 정할 때만
+   */
+  ambient: { night: Color; fog: Color; light: Color; depth?: number };
   props: Array<{ prop: string; density: number }>;
   spawns: SpawnEntry[];
   /** 사냥 길목의 정예 (EnemyDef id, tier 'elite') */

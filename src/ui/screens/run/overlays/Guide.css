@@ -72,6 +72,8 @@
   font-weight: 700;
   font-size: var(--fs-body);
   line-height: 1.4;
+  /* 좁은 화면에서 둘째 줄에 낱말 하나만 남지 않게 */
+  text-wrap: pretty;
 }
 .rguide__foot {
   display: contents;

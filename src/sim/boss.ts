@@ -352,11 +352,9 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
           const o = arr[i];
           if (o.dead || o === e) continue;
           if (isEscort(w, o)) vanishEnemy(w, o);
-          else if (o.hatchId !== null) {
-            // 깨기 전의 알(공격 'lay')은 쓰러뜨린 닭이 아니다: 껍데기만 흩고 처치 · 낟알로 치지 않는다
-            w.emitShared('shell', o.x, o.y, 5, o.def.look.size / 22, undefined, undefined, o.def.look.palette.body);
-            expireEnemy(w, o);
-          } else killEnemy(w, o, slot, src);
+          // 깨기 전의 알(공격 'lay')은 쓰러뜨린 닭이 아니다: 처치 · 낟알로 치지 않는다. 껍데기는 알의 onDeath 가 흩는다
+          else if (o.hatchId !== null) expireEnemy(w, o);
+          else killEnemy(w, o, slot, src);
         }
       }
     }

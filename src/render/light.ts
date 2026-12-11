@@ -12,7 +12,7 @@
  * 종이결과 가장자리 어둠은 어둠의 바탕에 미리 얹어 둔다(따로 화면을 덮지 않는다).
  * 그 위에 얹는 것: 거짓 새벽의 누런 물(화면이 밝아질수록 위험하다), 번쩍임.
  */
-import { clamp01, TAU } from '@/core/math';
+import { clamp, clamp01, TAU } from '@/core/math';
 import type { Camera } from './camera';
 import type { Ambient } from './ground/common';
 import { makeCanvas } from './layers/util';
@@ -22,6 +22,10 @@ import { mix, P } from './palette';
 /** 어둠의 밝기(가장 밝은 채널)와, 밤 색의 빛깔을 얼마나 따르는가 */
 const NIGHT_LEVEL = 0.56;
 const NIGHT_HUE = 0.58;
+/** 어둠의 깊이(빛 밖에서 화면이 가라앉는 몫, 가장 밝은 채널 기준). ambient.depth 를 생략하면 이 값이다 */
+export const NIGHT_DEPTH = 1 - NIGHT_LEVEL;
+/** ambient.depth 로 받는 범위: 빛 밖도 길과 닭의 윤곽이 읽히고, 빛 안과 밖이 갈릴 만큼 */
+export const NIGHT_DEPTH_RANGE: readonly [number, number] = [0.3, 0.62];
 /** 둘레 빛이 빛 색의 빛깔을 얼마나 따르는가 */
 const LIGHT_HUE = 0.42;
 const PULSE_MAX = 48;
@@ -42,13 +46,15 @@ function rgb(c: Color): [number, number, number] {
 }
 
 /**
- * 빛이 없는 곳에 곱해지는 색. 밤 색(ambient.night)에서 빛깔만 빌리고 세기는 고정한다 —
- * 경마다 밤 색을 얼마나 어둡게 적었든 어둠의 깊이는 같고(밝기 약 40%), 물드는 빛깔만 달라진다.
+ * 빛이 없는 곳에 곱해지는 색. 밤 색(ambient.night)에서 빛깔만 빌린다 —
+ * 경마다 밤 색을 얼마나 어둡게 적었든 어둠의 깊이는 같고(NIGHT_DEPTH, 약 44%), 물드는 빛깔만 달라진다.
+ * 깊이를 바꾸는 것은 ambient.depth 하나다(가장 어두운 경처럼 일부러 정할 때. NIGHT_DEPTH_RANGE 로 자른다).
  */
-export function darknessOf(night: Color): Color {
+export function darknessOf(night: Color, depth?: number): Color {
   const [r, g, b] = rgb(night);
   const m = Math.max(r, g, b, 1);
-  const ch = (v: number): number => Math.round(255 * NIGHT_LEVEL * (1 - NIGHT_HUE + (NIGHT_HUE * v) / m));
+  const level = depth === undefined || !Number.isFinite(depth) ? NIGHT_LEVEL : 1 - clamp(depth, NIGHT_DEPTH_RANGE[0], NIGHT_DEPTH_RANGE[1]);
+  const ch = (v: number): number => Math.round(255 * level * (1 - NIGHT_HUE + (NIGHT_HUE * v) / m));
   return `#${((1 << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b)).toString(16).slice(1)}`;
 }
 
@@ -78,6 +84,7 @@ export class LightBuffer {
   private nightKey = '';
   private pulses: Pulse[] = [];
   private night: Color = '#101a3a';
+  private depth: number | undefined = undefined;
   private dark: Color = darknessOf('#101a3a');
   private base: Color = this.dark;
   /** 빛판 픽셀 / 월드 단위, 이동량 */
@@ -101,9 +108,10 @@ export class LightBuffer {
   }
 
   setAmbient(ambient: Ambient): void {
-    if (ambient.night === this.night) return;
+    if (ambient.night === this.night && ambient.depth === this.depth) return;
     this.night = ambient.night;
-    this.dark = darknessOf(ambient.night);
+    this.depth = ambient.depth;
+    this.dark = darknessOf(ambient.night, ambient.depth);
   }
 
   /** 프레임의 시작: 어둠을 깐다. dawn = 싸움터의 거짓 새벽 0..1 */

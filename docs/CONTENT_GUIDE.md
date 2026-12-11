@@ -125,6 +125,7 @@ expect(allProblems(report)).toEqual([]);
 | `spawnTestEnemy(world, id, x, y, opts)` | 닭 하나를 등장 연출 없이 세운다. `opts` 는 `hpMul` · `affixes` · `elite` · `spawnT` · `flockId` |
 | `spawnTestFlock(world, members, x, y)` | 무리 하나를 세운다. 첫 항목이 대장이다. 혼자 선 닭은 대장이 되지 않으니 대장닭 · `onUsurp` 시험은 이것으로 한다 |
 | `holdStill(e)` | 닭을 과녁으로 세워 둔다(걷지도 치지도 않는다) |
+| `placeTestProp(world, id, x, y)` | 소품 하나를 그 자리에 세우고 돌려준다(부서지는 것이면 `world.breakables` 에도 센다). `makeTestWorld` 는 `props` 를 주지 않으면 소품을 걷으니, 소품 시험은 이것으로 필요한 것만 세운다. 겹침은 따지지 않는다 |
 | `runTicks(world, n, input, until)` | n 틱(1초 = 60틱) 돌린다. `input` 은 `{ fire, aim, skill, dash, mx, my }` 가운데 필요한 것. `until` 이 참이면 멈추고, 돌린 틱 수를 돌려준다 |
 | `playerCtx(player)` · `enemyCtx(world)` | 밤손님의 손잡이(출처는 들고 있는 연장) · 닭 쪽 손잡이 |
 | `killAll(world, slot)` | 겨눌 수 있는 닭을 다 쓰러뜨린다(그 밤손님이 잡은 것으로 친다) |
@@ -240,6 +241,8 @@ export default defineProjectile({
 - 밤손님 탄의 `p.damage` 는 쏠 때 스탯(피해 · 기운 · 재주 위력)을 이미 곱한 값이다. `onExpire` 에서 `p.damage` 를 `ctx.hitCircle` 에 넘기면 두 번 곱해진다. 기본 피해를 `args` 에 실어 넘기거나(`p-seokjeon.ts`), `raw: true` 로 준다. `raw` 는 패의 `modifyHit` · 치명타 · 대장닭 배율 · 상태이상 위력까지 다 건너뛴다.
 - 수명 = 사거리(`range`, 기본 480) × range 스탯 ÷ 속도. `life` 를 주면 그 값 × range 스탯. 탄 크기는 × √area, 관통·튕김에는 스탯이 더해진다.
 - `lob` 은 날아가는 동안 맞지 않는다. `airtime` 이 곧 수명이고, `tx` · `ty` 에 떨어진다(없으면 사거리만큼 앞). 떨어진 판정은 `onExpire` 에서 한다.
+- **닭이 던지는 탄의 전조.** 탄 정의에 `lobTell: <반지름>` 을 적으면 닭이 `lob` 탄을 던질 때 엔진이 떨어질 자리에 전조 원을 깔고, 원은 체공 시간 동안 차오른다. 탄이 걷히면 원도 걷히고, 던진 닭이 쓰러져도 원은 남는다(탄은 그래도 떨어진다). 쏘는 쪽은 한 발마다 `ctx.shoot(e, { …, tell, airtime })` 로 바꾼다: `tell` 은 원의 반지름(0 이면 깔지 않는다), `airtime` 은 그 한 발의 체공 시간(원도 그 시간에 맞춘다). 둘 다 없으면 예전처럼 쏘는 쪽이 원을 직접 깐다.
+- **총구 안쪽.** 밤손님의 곧은 탄은 첫 틱에 쏜 이에게서 탄이 나온 자리까지의 길도 본다. 총구(18) 안쪽에 바싹 붙은 작은 닭도 맞는다. 부채꼴 · 옆으로 비킨 탄도 같고, 총구보다 멀리서 내놓은 탄 · 도는 탄 · 던지는 탄은 그러지 않는다. `ctx.hitLine` 은 이 길을 보지 않으니 줄 판정은 쏜 이의 자리에서 시작한다.
 - `onHit` 이 `false` 를 돌려주면 관통 수를 쓰지 않는다. `rehit` 을 생략하면 한 닭을 한 번만 맞힌다. `orbit` · `boomerang` 은 생략해도 0.25초마다 다시 맞힌다.
 - `update` 와 움직임은 손님 기기의 복제본에서도 돈다. `p` 와 `world` 만 읽고, 난수는 `p.seed` 로만 만들고, 피해를 내지 않는다. `args` 는 4개까지 복제된다.
 - 닭의 탄의 `p.damage` 는 적은 값 그대로이고 위협 배율은 따로 곱해진다. `onExpireEnemy` 에서 `ctx.hurtPlayersIn(…, p.damage)` 로 그대로 넘긴다. 닭 탄의 기본 사거리는 900, `lob` 은 300.
@@ -550,8 +553,11 @@ expect(player.activeCd).toBeGreaterThan(7);
 - `modifyHit` 은 `raw: true` 인 타격에는 돌지 않는다. `ctx.applyStatus` 에는 돈다(피해는 0).
 - 패의 `ctx.level` 은 겹친 장수다.
 - `ctx.addDash(n = 1)` 는 몸날리기를 n 번 채운다(최대를 넘지 않고, 다 차면 다시 차는 시계를 비운다).
-- `ctx.gauge(key, { value, max, style })` 는 화면(연장 칸 위)에 이 출처의 눈금을 띄운다(`style`: `'pips'` 기본 · `'bar'`). 값은 0..max 로 잘린다. `ctx.gauge(key, null)` 로 내린다. 출처를 내려놓으면 함께 내려간다. 저장에는 실리지 않으니 값은 `ctx.mem` · `ctx.counter` 에 두고, 바뀔 때와 `onNodeEnter` 에서 다시 띄운다. 그리는 것은 화면의 몫이다.
+- `ctx.gauge(key, { value, max, style })` 는 화면(연장 칸 위)에 이 출처의 눈금을 띄운다(`style`: `'pips'` 기본 · `'bar'`). 값은 0..max 로 잘린다. `ctx.gauge(key, null)` 로 내린다. 출처를 내려놓으면 함께 내려간다. 화면은 세 줄까지 띄운다: 연장의 눈금 → 밤손님(고유 재주 · `passive`)의 눈금 → 나머지(재주 · 패 · 족보, 출처 이름 순). 저장에는 실리지 않으니 값은 `ctx.mem` · `ctx.counter` 에 두고, 바뀔 때와 `onNodeEnter` 에서 다시 띄운다. 그리는 것은 화면의 몫이다.
 - `ctx.count(key, n = 1)` 은 업적 · 도감이 읽는 판의 통계 카운터에 더한다(`ctx.counter` 는 이 출처만의 것). key 는 제 이름을 넣어 겹치지 않게 한다.
+- `ctx.hit(e, spec)` 은 돌려주는 것이 없다. 그 한 대로 닭이 쓰러졌는지 알려면 `ctx.hitKilled(e, spec)`(쓰러뜨렸으면 `true`. 우두머리는 쓰러지는 연출에 들어갔으면). 들어간 피해가 필요하면 부르기 전후의 `e.hp` 를 견준다.
+- `modifyHurt(ctx, damage, attackerId, kind, through)`: `through` 가 `true` 면 무적 · 흘리기 · 방어를 넘는 피해다(새벽이 싸움터를 덮을 때). `damage` 는 방어를 빼기 전 값이라, 방어를 셈에 넣는 패는 `through` 일 때 방어를 0 으로 본다(`dongjitdal.ts`).
+- 피해가 0 인 판정(피해 0 인 자폭 · 장판 따위)은 밤손님을 맞힌 것이 아니다: `modifyHurt` · `onHurt` · 흘리기 글 · 무적 시간이 다 없다.
 
 ### 3.5 패
 
@@ -840,6 +846,9 @@ export default defineEnemy({
 - **조용한 쓰러짐.** `quietDeath: true` 면 쓰러질 때 엔진이 `'kill'` · `'killBig'` 연출을 내지 않는다(자폭 뒤, 우두머리가 쓰러지며 함께 쓰러뜨릴 때도). 스스로 연출을 내는 닭(`onDeath` 의 `ctx.fx`)에 쓴다.
 - **머리 위 숫자.** `headNumber: '<key>'` 면 화면이 `e.data[key]` 를 머리 위에 작은 숫자로 그린다(내림, 0 이하면 안 그린다). 손님 기기에도 그 값만 실려 간다. 숫자를 읽는 규칙은 엔진에 없다 — 보여 주기만 한다.
 - **정면 방패.** `guard` 의 여섯째 인자 `from` 은 피해가 온 자리와 방향이다: `{ x, y, dir }`(`dir` 은 피해가 날아간 방향, 라디안). 탄이면 탄의 자리와 진행 방향, `hitLine` 은 뻗기 시작한 자리와 각도, `hitCircle` · `hitCone` · 장판은 그 한가운데와 한가운데 → 닭, `ctx.hit` 은 밤손님 → 닭. 뒤에서 맞았는가는 `Math.cos(from.dir) * e.facing > 0` 처럼 `from.dir` 과 `e.facing` 을 견줘 가른다(앞에서 날아오는 탄은 닭 쪽을 향하니 `cos(dir) * facing < 0`). 상태이상 피해에는 `from` 이 없고 막기도 돌지 않는다. `e.facing` 은 왼쪽 −1 · 오른쪽 1 뿐이라 위아래를 가리는 방패는 지금도 만들 수 없다.
+- **몸짓 붙잡기 · 바라보는 쪽 굳히기.** 엔진의 걸음 판단이 틱마다 `anim` 을 걷기 · 서기로 덮으니 `onTick` 의 `ctx.setAnim` 은 첫 장면에 멈춰 보인다. 한동안 보일 몸짓은 `ctx.holdAnim(e, anim, 초)` 로 한 번 건다(같은 몸짓으로 다시 불러도 처음부터 돌리지 않는다. 공격의 전조 · 기절 · 울음은 그대로 앞선다. 0 이하면 푼다). 각도가 굳은 공격(서서 뿜는 불) 동안은 `ctx.lockFacing(e, 초, facing?)` 로 몸이 표적 쪽으로 돌지 않게 한다(`facing` 을 주면 그쪽으로 돌려 세운다).
+- **장판 걷기.** `ctx.zone` 이 돌려준 장판은 `ctx.endZone(z)`(또는 `z.id`)로 일찍 걷는다. 손님 기기의 복제본도 걷힌다. 밤손님의 `PlayerCtx.endZone` 도 같다(제 장판만).
+- **스스로 끝나기.** `ctx.expire(e)` 는 닭을 처치 없이 거둔다: `onDeath` 는 돌고, `'kill'` · `'explode'` 연출 · 낟알 · 처치 셈 · 맞는 판정은 없다(우두머리에는 듣지 않는다. 연출은 부른 쪽이 `ctx.fx` 로 낸다). 자폭의 원만 시계로 빌려 쓸 때는 `burst` 에 `quiet: true` 를 적는다: 다 차도 치지 않고 `'explode'` 도 없이 쓰러지기만 한다. `ctx.hatchNow(e)` 는 엔진이 낳은 알(`lay`)을 지금 깨운다.
 - **닭의 기억.** `EnemyCtx` 에는 `mem` · `every` 가 없다. 닭마다의 숫자는 `e.data` 에 두고(닭의 것과 수식어의 것이 한 칸을 같이 쓰니 key 에 제 이름을 넣는다), 주기 효과는 `enemyEvery`(`src/content/_lib/clock.ts`)로 낸다. `PlayerCtx.every` 와 같이 처음 부를 때는 `false` 다.
 
 **확인**: 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다.
@@ -1020,18 +1029,19 @@ export default defineBoss({
 
 **놀라는 것**
 - 등장 2.2초 동안은 맞지 않는다. 첫 단계에 `enter` 가 있으면 그것도 맞지 않는 채로 돈다. 기절은 0.35초로 줄고, 밀려나지 않는다. 기절·빙결이 무늬를 끊지도 않는다.
-- **기절 틈.** 우두머리와 정예는 기절 · 빙결이 풀린 뒤 2초(`e.lockImmune`) 동안 새 기절 · 빙결을 받지 않는다. 그동안 걸면 작은 `'resist'` 연출만 나고(0.3초에 한 번), 냉기는 얼음이 되지 못한 채 서리로 남는다. 피해 · 둔화 · 넉백은 그대로 든다. 걸려 있는 기절 · 빙결은 다시 걸어도 늘지 않는다(여럿이 번갈아 걸어 묶어 둘 수 없다: 우두머리는 한 번에 많아야 0.35초 · 0.4초, 정예는 처음 건 길이까지). 기절로 묶는 패 · 재주는 이 틈을 셈에 넣는다.
+- **기절 틈.** 우두머리와 정예는 기절 · 빙결이 풀린 뒤 2초(`e.lockImmune`) 동안 새 기절 · 빙결을 받지 않는다. 그동안 걸면 작은 `'resist'` 연출만 나고(0.3초에 한 번), 냉기는 얼음이 되지 못한 채 서리로 남는다. 피해 · 둔화 · 넉백은 그대로 든다. 걸려 있는 기절 · 빙결은 다시 걸어도 늘지 않는다(여럿이 번갈아 걸어 묶어 둘 수 없다: 우두머리는 한 번에 많아야 0.35초 · 0.4초, 정예는 처음 건 길이까지). 기절로 묶는 패 · 재주는 이 틈을 셈에 넣는다. 닭이 제풀에 걸린 기절(돌진하다 벽에 박힌 어지럼, 대장을 잃은 무리의 굳음)은 이 틈을 세우지도 않고 틈에 막히지도 않는다.
 - `guard(b, damage, by, element, world, from)` 은 직접 맞은 피해에만, 닭 · 수식어의 막기보다 먼저 돈다(3.9 의 정면 방패와 같은 규칙: 손님 기기에서도 돌아서 읽기만 한다).
 - 한 방에 단계를 건너뛰지 못한다. 체력은 다음 경계(`until × 최대 체력`)에서 멈추고, 우두머리의 다음 틱에 단계가 바뀐다. 바뀔 때 돌던 무늬·울음·그 우두머리의 장판이 다 걷히고 `bossPhase` 연출이 난다. 그 뒤 `enter` 가 맞지 않는 채로 돌거나, 없으면 1초 멈춘다.
 - `enter` 는 단계가 바뀐 틱에는 아직 한 줄도 돌지 않는다(제너레이터는 다음 틱부터 돈다). 그래서 `bark` 같은 첫 줄의 일은 한 틱 뒤에 보인다.
 - `ctx.charge` 의 판정 폭은 `width / 2 + 4`(기본 `width` 는 몸 지름)이고, 몸이 움직이기 전 자리에서 본다. 돌진하는 동안은 몸통 박치기(`touch`)가 쉰다(3.9). 전조의 선도 그 폭으로 그려진다.
 - 무늬는 재사용 · 거리 · 가중치로 고르고, 바로 앞의 무늬는 되도록 다시 고르지 않는다.
 - 무늬는 제너레이터다. `yield 초` 로 기다리고, `yield* ctx.charge(…)` · `ctx.leap` · `ctx.crow` · `ctx.patternAndWait` · `ctx.moveTo` 로 끝날 때까지 기다린다. `charge` 는 선 전조(0.35초 이상), `leap` 은 떨어질 자리 원(공중 0.45초 이상)을 알아서 깐다. `crow` 는 모으는 동안 최대 체력의 5%(`cut`)를 맞으면 끊기고, 끊기면 1.4초 비틀거린다. 끊기면 통계 `crowCuts` 와 `bossCrowCuts` 가 함께 오르고, 끝까지 울면 그 우두머리의 울음 셈(`world.bossCrowsDone`, 싸움마다 0 부터)이 오른다.
-- `enter` 와 무늬는 끝나야 한다. 엔진은 끝나지 않는 `enter` 를 15초, 무늬를 30초에서 끊고(개발판에서는 콘솔에 알린다) 다음으로 넘어간다. 던지는 `enter` · 무늬 · `death` 도 개발판에서 알리고 끝난 것으로 친다 — 싸움은 멈추지 않지만 그 무늬는 빠진 것이니 고친다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다.
+- `enter` 와 무늬는 끝나야 한다. 엔진은 끝나지 않는 `enter` 를 15초, 무늬를 30초에서 끊고(개발판에서는 콘솔에 알린다) 다음으로 넘어간다. 끊긴 무늬가 울음을 모으던 중이면 울음도 함께 걷힌다(다 운 것으로 치지 않고, 새벽 띠도 비운다). 던지는 `enter` · 무늬 · `death` 도 개발판에서 알리고 끝난 것으로 친다 — 싸움은 멈추지 않지만 그 무늬는 빠진 것이니 고친다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다. 그때 엔진이 낳은 알(`lay`)은 껍데기만 흩어지고 처치 · 낟알로 치지 않는다(알처럼 생긴 보통 닭은 다른 닭처럼 쓰러진다).
+- `ctx.summonFlock(members, around?)` 는 부른 무리의 닭을 서열 차례로 돌려준다(맨 앞이 서열 0, 대장이 될 수 있는 닭이면 대장). 하나도 못 불렀으면 빈 배열이다.
 - 어느 경에 나오는지는 경의 `bosses` 가 정한다. `act` 는 그 목록이 빌 때 쓰인다.
 - 깊이가 우두머리 싸움에 얹는 것(6장의 깃발). 무늬를 짤 때 셈에 넣는다.
   - `bossCrows`(깊이 15): 25초 동안 울지 않은 우두머리는 무늬 하나를 마치고 숨을 고르기 전에 `ctx.crow({ charge: 3, damage: 16, radius: 380 })` 를 한 번 끼워 운다. 시계는 우두머리가 선 때, 그리고 `ctx.crow` 가 시작한 때와 끝난 때(다 울었든 끊겼든)에 다시 잰다. 제 무늬에 울음이 있으면 그만큼 덜 끼운다. `enter` 와 쓰러지는 연출 중에는 끼우지 않는다. id 가 `cheotdak` · `eomi` 인 우두머리는 끼우지 않는다.
-  - `bossEscort`(깊이 10): 싸움 15초에 첫 무리, 그 뒤 30초마다 그 경의 무리 하나(길목 3 기준 예산, 대장 있음)가 온다. 우두머리가 맞지 않는 동안(등장 · `enter` · `setInvuln(true)` · 쓰러지는 연출)은 기다렸다가 풀리면 보낸다. 우두머리가 쓰러지면 호위는 낟알 없이 흩어져 사라지고, 우두머리가 부른 닭(`summonFlock`)은 지금처럼 함께 쓰러진다. `eomi` 싸움에는 보내지 않는다.
+  - `bossEscort`(깊이 10): 싸움 15초에 첫 무리, 그 뒤 30초마다 그 경의 무리 하나(길목 3 기준 예산, 대장 있음)가 온다. 우두머리가 맞지 않는 동안(등장 · `enter` · `setInvuln(true)` · 쓰러지는 연출)은 기다렸다가 풀리면 보낸다. 호위의 체력은 우두머리 싸움의 배율이 아니라 그 경 길목 3 의 닭 체력 배율(인원 · 깊이 포함)을 따른다. 우두머리가 쓰러지면 호위는 낟알 없이 흩어져 사라지고, 우두머리가 부른 닭(`summonFlock`)은 지금처럼 함께 쓰러진다. `eomi` 싸움에는 보내지 않는다.
   - `dawnLingers`(깊이 12): 우두머리가 다 운 자리에 원 160 의 불길이 4초 남는다(3.9).
 
 **확인**
@@ -1099,7 +1109,7 @@ export default defineProp({
 **필드**: `rig` · `r`(원) 또는 `rect`(사각) · `solid`(길과 탄을 막는다) · `hp`(있으면 부서진다) · `drop`(부서질 때 굴리는 것) · `burst`(부서지면 터진다) · `onBreak`(부서진 뒤 한 번, 방장에서).
 
 **놀라는 것**: 소품은 밤손님의 탄과 장판(`ctx.zone`)에 부서진다(`ctx.hitCircle` 같은 범위 피해는 소품을 치지 않는다). 닭의 탄은 막기만 한다.
-`burst: { radius, enemyDamage, playerDamage, element?, status?, zone? }` 면 부서질 때 터진다: 둘레의 닭은 곧바로 `enemyDamage` × 길목 체력 배율을 맞고(스탯 없음, 밀려난다, 막기는 돈다), 밤손님은 0.45초 전조 원이 찬 뒤 `playerDamage` × 위협 배율을 맞는다. 둘레의 부서지는 소품도 `enemyDamage` 를 맞아 이어 터질 수 있다. `zone` 이 있으면 그 자리에 닭의 장판을 남긴다(`x` · `y` 는 무시). 터져서 쓰러진 닭은 소품을 부순 밤손님이 잡은 것으로 친다(출처 `{ kind: 'env', id: <소품 id> }`). `onBreak(prop, ctx)` 는 떨어뜨리기와 터짐 뒤에 돈다 — 그래서 이어 터진 통의 `onBreak` 가 먼저 불린다. `density` 는 백만 px² 당 개수다. 우두머리 싸움에서는 40%만 놓인다. 밤손님이 서는 자리 둘레 280, 우두머리 싸움이면 우두머리 자리 둘레 300 은 비워 둔다.
+`burst: { radius, enemyDamage, playerDamage, element?, status?, zone? }` 면 부서질 때 터진다: 둘레의 닭은 곧바로 `enemyDamage` × 길목 체력 배율을 맞고(스탯 없음, 밀려난다, 막기는 돈다), 밤손님은 0.45초 전조 원이 찬 뒤 `playerDamage` × 위협 배율을 맞는다. 둘레의 부서지는 소품도 `enemyDamage` 를 맞아 이어 터질 수 있다. `zone` 이 있으면 그 자리에 닭의 장판을 남긴다(`x` · `y` 는 무시). 그 장판은 밤손님만 친다. `zone.enemyDamage` 를 적으면 닭도 틱마다 그만큼(× 길목 체력 배율, 스탯 없음, 기운은 `zone.element`) 맞는다(`gireumtong.ts` 의 불길). 밤손님이 이 터짐 · 장판에 쓰러지면 진 까닭(`killedBy`)은 그 소품의 id 다. 터져서 쓰러진 닭은 소품을 부순 밤손님이 잡은 것으로 친다(출처 `{ kind: 'env', id: <소품 id> }`). `onBreak(prop, ctx)` 는 떨어뜨리기와 터짐 뒤에 돈다 — 그래서 이어 터진 통의 `onBreak` 가 먼저 불린다. `density` 는 백만 px² 당 개수다. 우두머리 싸움에서는 40%만 놓인다. 밤손님이 서는 자리 둘레 280, 우두머리 싸움이면 우두머리 자리 둘레 300 은 비워 둔다.
 
 ### 3.13 경
 
@@ -1129,7 +1139,7 @@ export default defineBiome({
 });
 ```
 
-**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role` · `rank`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4) · `line`(지도의 경 이름표 아래 한 줄. 34자 안. 없으면 경마다 정해 둔 줄).
+**필드**: `act` · `place` · `ground`(바닥 그림) · `ambient`(밤 · 안개 · 빛의 색. `night` 는 어둠의 빛깔만 정하고 깊이는 모든 경이 같다. `depth`(0.3~0.62, 기본 0.44, 클수록 어둡다)를 적으면 그 경만 더 가라앉거나 밝아진다: 가장 어두운 삼경이 0.54) · `props` · `spawns`(`enemy` · `cost` · `weight` · `nodes` · `role` · `rank`) · `elites` · `bosses` · `arena`(가로 · 세로 범위) · `jangdan`(장단 0~4) · `line`(지도의 경 이름표 아래 한 줄. 34자 안. 없으면 경마다 정해 둔 줄).
 
 **놀라는 것**
 - 판은 그 경에 맞는 무대 가운데 하나를 고른다. 맞는 것이 없으면 가장 가까운 경의 무대를 쓴다.
@@ -1347,18 +1357,20 @@ expect(bounty).toBeCloseTo(0.15);
 ```ts
 import { defineMetaUpgrade } from '@/sim/registry';
 
-/** 장독대. 단계마다 최대 체력이 는다. 살림의 기본형: 값, 단계, 보정. */
+/** 장독대 · 몸 줄의 뿌리. 값은 round5(20 × 1.62^r) 를 표로 적었다(meta.md §3). 2시간이면 1~3단계를 든다. */
+const COST = [20, 30, 50, 85, 140, 225, 360, 585, 950, 1535];
+
 export default defineMetaUpgrade({
   id: 'jangdokdae',
   name: { ko: '장독대' },
   desc: { ko: '어느 밤손님으로 나가도 체력이 는다.' },
-  detail: [{ ko: '단계마다 최대 체력 +5' }, { ko: '값: 깃털 20 · 40 · 60' }],
+  detail: [{ ko: '단계마다 최대 체력 +5. 10단계까지' }],
   icon: { motif: 'moonjar' },
-  maxRank: 3,
-  cost: (rank) => 20 + 20 * rank,
+  maxRank: COST.length,
+  cost: (r) => COST[r],
   currency: 'feathers',
-  mods: (rank) => [{ stat: 'maxHp', add: 5 * rank }],
-  at: [0, 4],
+  mods: (n) => [{ stat: 'maxHp', add: 5 * n }],
+  at: [0, 0],
 });
 ```
 
@@ -1553,6 +1565,8 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 - 색은 `src/render/palette.ts` 의 `P` 에서 고른다. 더운 색(주홍 · 감 · 새벽)은 닭의 것, 찬 색(청자 · 옥 · 도깨비불 · 얼음)은 밤손님의 것, 치자색은 주울 것. 밤손님의 탄은 찬 색, 닭의 탄은 더운 색만 쓴다.
 - 패 · 재주 도안의 `tint` 는 기운 색(`SUIT_COLOR`): 불 `P.wisp` · 서리 `P.ice` · 벼락 `P.violet` · 독 `P.venom` · 그림자 `P.shade` · 달 `P.moon` · 바람 `P.jade` · 복 `P.gardenia`.
 - 바닥마다 어울리는 `ambient` 는 `GROUND_AMBIENT`(`src/render/ground/index.ts`)에 있다.
+- 몸이 어두운 닭(`palette.body` 가 `P.henBlack` 처럼 거의 검은 색)도 다른 닭처럼 먹선(`P.ink`)을 두른다. 몸의 윗면에 달빛 띠가 서고, 무늬에는 재를 조금만 섞는다. 잿빛 선을 따로 적을 까닭은 없다. 다른 선이 꼭 필요하면 `palette.outline` 을 적는다.
+- 연출의 칸(`ctx.fx` 의 `opts`)은 연출마다 뜻이 다르다(`CORE_FX` 의 주석). 자주 쓰는 것: `'text'` 는 `str` · `s`(글 크기 배율, 기본 1, 0.6~2.2) · `c`(색) · `id`(따라다닐 밤손님의 자리), `'ember'` 는 `a` 를 주면 그쪽으로 불티가 날린다(없으면 제자리에서 피어오른다), `'resist'` 는 기절 틈에 막힌 자리의 작은 고리(`s` = 크기). 화상 · 독의 틱 피해는 닭을 번쩍이게 하지 않고 큰 닭에만 옅게 비친다(작은 닭은 숫자만 뜬다).
 
 ## 6. 해금 · 카운터 · 특전 · 깃발
 
@@ -1566,7 +1580,7 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 | 판 진행 층(`src/sim/run/run.ts`) | `coins` · `cards` · `chests` · `events` · `awakens` · `bossKills` · `eliteKills` · `boss:<id>` · `kill:<닭 id>`(깨진 알은 세지 않는다) · `lore:<id>` · `max:level` · `max:act` · `max:endless` · `max:cardsHeld` · `max:noHitBoss` · `quietCheotdak` · `max:awakensRun` · `max:whimsWon` · `coopWins` |
 | 굴(`src/meta`) | `runs` · `kills` · `wins` · `dawns` · `char:<id>` · `win:<밤손님 id>` · `weapon:<연장 id>`(그 연장으로 이긴 판) · `max:depthWon` · `daily` · `playSeconds` · `earned:feathers` · `earned:eggs` · `max:account` · `max:mastery` · `max:mastery:<id>` · `max:upgrades` · `max:seen` · `max:roster` · `max:setKinds` · `max:dailyStreak` · `lostTo:<닭 · 우두머리 id>` |
 
-새로 더한 것의 뜻: `quietCheotdak` 첫닭이 한 번도 다 울지 못한 채 쓰러진 판 +1 · `max:awakensRun` 한 판에서 연 각성 · 비기의 수 · `max:whimsWon` 이긴 판에 켠 변덕의 수 · `coopWins` 밤손님 둘 이상으로 이긴 판 +1 · `max:roster` 이겨 본 밤손님의 수 · `max:setKinds` 한 번이라도 맞춘 족보의 가짓수 · `max:dailyStreak` 오늘 밤 판을 하루도 빠짐없이 한 날 수(UTC 날짜, 지든 이기든) · `lostTo:<id>` 진 판의 `killedBy`. `playSeconds` 는 초로 쌓이고 업적 장은 시간으로 읽는다.
+새로 더한 것의 뜻: `usurps` 잡은 대장닭의 수 · `max:usurpChain` 한 무리에서 잡은 대장의 가장 늦은 대(처음 선 대장이 1대, 그 자리를 물려받은 닭이 2대 …. `twoLeaders` 로 함께 선 두 대장은 같은 대라, 둘 다 잡아도 1대다. `onUsurp` 의 `ev.usurp` 도 이 값) · `quietCheotdak` 첫닭이 한 번도 다 울지 못한 채 쓰러진 판 +1 · `max:awakensRun` 한 판에서 연 각성 · 비기의 수 · `max:whimsWon` 이긴 판에 켠 변덕의 수 · `coopWins` 밤손님 둘 이상으로 이긴 판 +1 · `max:roster` 이겨 본 밤손님의 수 · `max:setKinds` 한 번이라도 맞춘 족보의 가짓수 · `max:dailyStreak` 오늘 밤 판을 하루도 빠짐없이 한 날 수(그 판의 씨앗에 적힌 날짜 = 판을 연 기기의 날짜로 센다, 지든 이기든) · `lostTo:<id>` 진 판의 `killedBy`. `playSeconds` 는 초로 쌓이고 업적 장은 시간으로 읽는다.
 
 콘텐츠의 `ctx.counter` 는 이 통계가 아니다(3.4). 콘텐츠가 통계 카운터를 올리는 길은 `ctx.count(key, n)` 하나다(3.4). 그 이름도 업적 · 도감의 조건이 될 수 있다.
 
@@ -1593,13 +1607,13 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 | `lowestLeads` | 싸움 | 무리를 짤 때 급 · 체력이 낮은 줄부터 세운다(3.13) |
 | `noFodderXp` | 싸움 | `tier: 'fodder'` 의 낟알 0, 다른 급 ×1.3 |
 | `crowBounty` | 싸움 | 울음이 끊길 때마다(울던 닭이 쓰러질 때, 우두머리의 `crow` 가 끊길 때) 그 자리에 엽전 3 · 낟알 5 |
-| `skillEcho` | 싸움 | 재주의 `cast` 가 나간 0.3초 뒤 같은 `cast` 를 한 번 더(같은 ctx · mem). 재사용은 다시 돌지 않고 `onSkill` 은 한 번. 그 사이 재주가 바뀌면 메아리는 흩어진다. `cast` 가 없는 재주(재사용 0)를 쥔 동안은 판의 보정 `'echo'` 로 `skillPower` +60% |
+| `skillEcho` | 싸움 | 재주의 `cast` 가 나간 0.3초 뒤 같은 `cast` 를 한 번 더(같은 ctx · mem). 재사용은 다시 돌지 않고 `onSkill` 은 한 번. 그 사이 재주가 바뀌면 메아리는 흩어진다. 메아리의 `cast` 안에서는 `ctx.echo` 가 `true` 이고 `refund` · `refundSelf` · `addCoins` · `count` 가 아무 일도 하지 않는다(한 번만 할 `mem` 셈은 `ctx.echo` 를 보고 건너뛴다). `cast` 가 없는 재주(재사용 0)를 쥔 동안은 판의 보정 `'echo'` 로 `skillPower` +60% |
 | `noShops` | 둘 다 | 싸움: 엽전을 주우면 엽전 대신 낟알(값 × 2 × `xpGain`)이 팀에 든다. 엽전 · `coins` 알림은 오르지 않는다. 지도: 장 길목이 모두 쉼터가 된다(판 진행. 지도 모양은 그대로) |
 | `allSilence` | 판 진행 | 지도의 싸움 길목 목표가 모두 울음 끊기(`silence`) |
-| `doubleBoss` | 둘 다 | 경의 우두머리 길목에 그 경의 다른 우두머리가 하나 더 정해진다(`MapNode.bossNext` · `CombatSpec.bossNext`). 첫째가 쓰러지고 `NEXT_BOSS_WAIT`(1.5초, `director`) 뒤 둘째가 같은 싸움터에 선다. 사이에 회복 · 보상은 없고, 보상과 황금알은 끝에 한 번. 그 경에 우두머리가 하나뿐이면 아무것도 안 한다 |
+| `doubleBoss` | 둘 다 | 경의 우두머리 길목에 그 경의 다른 우두머리가 하나 더 정해진다(`MapNode.bossNext` · `CombatSpec.bossNext`). 첫째가 쓰러지고 `NEXT_BOSS_WAIT`(1.5초, `director`) 뒤 둘째가 같은 싸움터에 선다. 사이에 회복 · 보상은 없고, 보상(고르기 · 회복)은 끝에 한 번. 깃털 · 황금알은 우두머리마다 센다. 둘째에게 져도 첫째는 잡은 것으로 센다(`bossKills` · `boss:<id>` 도). 그 경에 우두머리가 하나뿐이면 아무것도 안 한다 |
 | `blindCards` | 판 진행 | 단계 올림 · 보상 · 보따리의 패가 한 급 올라(피 → 띠, 띠 → 열끗, 풀린 것이 있을 때만) 뒷면으로 깔린다(`offer.blind`). 기운과 급만 보이고 고르면 뒤집힌다. 장은 엎지 않는다 |
 | `quickNight` | 게임 | 싸움 동안 게임 고리가 화면 한 장에 1.5 틱(`QUICK_NIGHT_PACE`)을 민다. 시뮬레이션의 틱은 그대로라 같은 씨앗이면 같은 판이다. 함께하기에서는 방장의 싸움 주문서를 손님도 받는다 |
-| `shortActs` | 판 진행 | 경마다 우두머리 앞 열이 6 → 4(`SHORT_MAP_COLS`). 마지막 열은 그대로 쉼터 · 장 |
+| `shortActs` | 판 진행 | 경마다 우두머리 앞 열이 7 → 4(`MAP_COLS` → `SHORT_MAP_COLS`). 마지막 열은 그대로 쉼터 · 장. 사냥 길목은 셋째 열 대신 둘째 열부터 하나만 선다(보통은 하나나 둘, `extraHunt` 면 하나 더) |
 | `heavyPurse` | 싸움 | 가진 엽전 20 마다 판의 보정 `'purse'` 로 걸음 −1%, −30% 까지. 엽전이 어디서 바뀌든 다음 틱에 맞춘다 |
 
 수는 엔진에서 이름 붙은 상수로 가져다 쓸 수 있다: `CROW_SHAVE_STUBBORN`(`damage`) · `DAWN_LINGER`(`enemies`) · `ESCORT_FIRST` · `ESCORT_EVERY` · `RAID_AT` · `RAID_FROM_NODE` · `TWO_LEADERS_MIN`(`director`) · `BOSS_CROW` · `BOSS_CROW_EVERY`(`boss`) · `QUICK_PROMOTE_DELAY`(`flocks`) · `NO_FODDER_XP_MUL` · `NO_SHOPS_XP_PER_COIN` · `CROW_BOUNTY_COINS` · `CROW_BOUNTY_XP`(`pickups`) · `PURSE_STEP` · `PURSE_MAX_STEPS` · `ECHO_DELAY` · `ECHO_POWER`(`players`).

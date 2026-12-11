@@ -86,7 +86,24 @@ export function moonOf(p: Pick<Player, 'cards'>, time: number, out: MoonState = 
   return out;
 }
 
-/** 그릴 눈금 줄(최대 셋, 이름 순). max 가 0 이하인 것은 뺀다. 돌려주는 값 = 줄 수 */
+/**
+ * 눈금의 앞뒤: 연장의 것(weapon:…) → 밤손님의 것(char:…) → 나머지(재주 · 패 · 족보 …).
+ * 패 · 족보의 눈금이 늘어도 연장 칸 바로 위의 연장 눈금은 밀려나지 않는다
+ */
+function gaugeRank(key: string): number {
+  if (key.startsWith('weapon:')) return 0;
+  if (key.startsWith('char:')) return 1;
+  return 2;
+}
+
+/** 무리 안에서는 이름 순: 눈금이 생기고 지는 차례와 상관없이 줄이 제자리에 있다 */
+function byGaugeOrder(a: string, b: string): number {
+  const d = gaugeRank(a) - gaugeRank(b);
+  if (d !== 0) return d;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** 그릴 눈금 줄(최대 셋: 연장 → 밤손님 → 나머지, 같은 무리는 이름 순). max 가 0 이하인 것은 뺀다. 돌려주는 값 = 줄 수 */
 export function gaugeRows(gauges: Readonly<Record<string, PlayerGauge>> | undefined, keys: string[], rows: PlayerGauge[]): number {
   keys.length = 0;
   rows.length = 0;
@@ -96,7 +113,7 @@ export function gaugeRows(gauges: Readonly<Record<string, PlayerGauge>> | undefi
     if (v && v.max > 0 && Number.isFinite(v.value)) keys.push(k);
   }
   if (keys.length === 0) return 0;
-  keys.sort();
+  keys.sort(byGaugeOrder);
   if (keys.length > MAX_GAUGE_ROWS) keys.length = MAX_GAUGE_ROWS;
   for (let i = 0; i < keys.length; i++) rows.push(gauges[keys[i]!]!);
   return rows.length;

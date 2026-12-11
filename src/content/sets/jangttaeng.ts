@@ -1,24 +1,9 @@
-import { P, SUIT_COLOR } from '@/render/palette';
+import { P } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
+import { stood } from './_stood';
 
 const NAME = { ko: '장땡' };
-
-/**
- * 족보가 선 것을 알린다. onAcquire 는 고르기 창이 떠 있을 때 불리므로 알림은 싸움이 다시 도는 첫 틱에 낸다
- * (길목 사이에 서도 ctx.counter 라 다음 싸움까지 남는다). 기운 색 고리가 두 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.luck });
-  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.luck });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /** 지나온 싸움 길목 수만큼 다시 뽑기를 더한다. 0 이면 걷는다 */
 function apply(ctx: PlayerCtx, n: number): void {
@@ -44,7 +29,7 @@ export default defineSet({
       apply(ctx, ctx.counter('n'));
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'luck', true);
     },
     onNodeClear(ctx) {
       apply(ctx, ctx.counter('n', 1));

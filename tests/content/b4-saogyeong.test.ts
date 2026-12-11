@@ -1059,7 +1059,8 @@ describe('B4: 맞으면 든다', () => {
     hold(world, player, 180, 0, sec(CUT.windup) - 2);
     expect(player.hp).toBe(hp0);
     hold(world, player, 180, 0, sec(0.5));
-    expect(player.hp).toBeLessThan(hp0);
+    // 몸통 박치기(8)보다 칼(12)이 먼저 닿는다
+    expect(hp0 - player.hp).toBeCloseTo(CUT.damage * world.threat, 5);
   });
 
   it('앉은 문하생은 곁에 선 밤손님에게도 칼을 들지 않는다', () => {
@@ -1104,7 +1105,7 @@ describe('B4: 맞으면 든다', () => {
     }
   });
 
-  it('똬리: 마디에 닿으면 맞고, 마디는 머리를 겨눈 돌을 막는다(머리의 울음은 끊기지 않는다)', () => {
+  it('똬리: 마디에 닿으면 맞고, 마디는 몸 너머로 쏜 돌을 막는다(머리는 다치지 않는다)', () => {
     const { world, player, boss } = bossWorld('gyeryong', 5, 5);
     // 마디에 닿는다
     const k12 = segments(world).find((e) => e.data[TT.k] === 12)!;

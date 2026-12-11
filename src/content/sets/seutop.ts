@@ -1,23 +1,10 @@
-import { P, SUIT_COLOR } from '@/render/palette';
+import { P } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
-import type { PlayerCtx } from '@/sim/types';
+import { stood } from './_stood';
 
 const NAME = { ko: '스톱' };
 const RADIUS = 500;
 const COOLDOWN = 12;
-
-/** 족보가 선 것을 알린다(흔들기와 같다). 6장 족보라 고리가 둘이고 징이 함께 운다 */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.frost });
-  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.frost });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /**
  * 스톱 (cards.md §13). 서리 6장. 맞으면(피해가 실제로 들어간 때) 둘레 500 의 닭이 전부 언다. 12초에 한 번, 길목마다 처음부터.
@@ -35,7 +22,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, 'frost', true);
     },
     onHurt(ctx) {
       const m = ctx.mem as { cd?: number };
