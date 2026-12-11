@@ -31,6 +31,7 @@ export function optionScore(opt: UpgradeOption, p: Player): number {
       return def === undefined ? 0 : RANK_SCORE[def.rank];
     }
     case 'weaponSwap':
+    case 'skillSwap':
       return 5;
     case 'boon':
       if (opt.id === 'heal') return hpShare(p) < 0.5 ? 70 : 20;

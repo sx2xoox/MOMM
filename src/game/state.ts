@@ -43,7 +43,8 @@
  *            → restChoose('heal' | 'train') · leaveOffer()
  *   UpgradeOption { kind, id, level }: card → Cards(id), level = 고른 뒤 장수 · skill → Skills(id) 새 재주 ·
  *     skillUp → Skills(id), level = 오른 뒤 단계 · weaponUp → Weapons(id), 오른 뒤 단계 · awakenWeapon · awakenSkill ·
- *     weaponSwap → Weapons(id) 로 바꾼다 · boon → id 'heal' | 'coins' | 'maxHp' (패가 바닥났을 때의 덤)
+ *     weaponSwap → Weapons(id) 로 바꾼다 · skillSwap → from 재주를 내려놓고 Skills(id) 를 그 단계로 든다 ·
+ *     boon → id 'heal' | 'coins' | 'maxHp' (패가 바닥났을 때의 덤)
  *
  * 덧판을 띄워 보려면 (개발 서버): ?force=<map|combat|hunt|levelup|reward|chest|shop|rest|event|story|bossintro|boss|
  *   pause|guide|results|victory|crash> — 그 국면까지 몰고 가서 멈춘다. ?coins=<n> 엽전, ?act=<n> 경, ?guide=1 안내도.

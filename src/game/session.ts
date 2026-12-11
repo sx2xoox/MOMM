@@ -773,7 +773,7 @@ export class RunSession {
 
   private seeOffer(o: Offer): void {
     if (o.kind === 'levelup' || o.kind === 'reward') {
-      for (const opt of o.options) if (opt.kind === 'card' || opt.kind === 'skill' || opt.kind === 'weaponSwap') this.see(opt.id);
+      for (const opt of o.options) if (opt.kind === 'card' || opt.kind === 'skill' || opt.kind === 'weaponSwap' || opt.kind === 'skillSwap') this.see(opt.id);
     } else if (o.kind === 'shop') {
       for (const it of o.items) if (it.option.kind === 'card' || it.option.kind === 'skill') this.see(it.option.id);
     }

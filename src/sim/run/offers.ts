@@ -1,7 +1,7 @@
 /**
  * 고를 것을 짓고, 고른 것을 밤손님에게 들인다.
  *
- * 단계가 오르면 셋(특전이 있으면 넷) 가운데 하나: 새 재주 · 재주 올리기 · 연장 올리기 · 패 · 각성.
+ * 단계가 오르면 셋(특전이 있으면 넷) 가운데 하나: 새 재주(칸이 다 찼으면 재주 바꿔 들기) · 재주 올리기 · 연장 올리기 · 패 · 각성.
  * 싸움을 넘기면 패 셋 가운데 하나. 장터는 패 셋, 올리기 하나, 홍시 하나, 패 버리기.
  * 여기 함수들은 월드를 굴리지 않는다 — 함께하기의 손님 기기도 제 밤손님 몫을 이 함수들로 지을 수 있다.
  */
@@ -18,6 +18,7 @@ import {
   MAX_LEVEL,
   maxStacksOf,
   skillSlots,
+  swapSkill,
   swapWeapon,
   upgradeSkill,
   upgradeWeapon,
@@ -142,6 +143,21 @@ function newSkillOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string
   return { kind: 'skill', id: ctx.rng.pick(pool).id, level: 1 };
 }
 
+/**
+ * 재주 칸이 다 찼을 때 새 재주 고르기 대신 나오는 것: 쥔 재주 하나를 내려놓고 그 단계 그대로 새 재주를 든다
+ * (연장 바꿔 들기와 같다). 한 우물(칸 하나)에서도 재주를 갈아탈 길이 남는다.
+ */
+function skillSwapOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>): UpgradeOption | null {
+  if (player.skills.length === 0 || player.skills.length < skillSlots(player)) return null;
+  const pool = Skills.all().filter(
+    (s) => isOpen(s, ctx.unlocked) && !ctx.banished.has(`skill:${s.id}`) && !taken.has(`skillSwap:${s.id}`) && !player.skills.some((o) => o.defId === s.id),
+  );
+  if (pool.length === 0) return null;
+  const id = ctx.rng.pick(pool).id;
+  const out = ctx.rng.pick(player.skills);
+  return { kind: 'skillSwap', id, level: out.level, from: out.defId };
+}
+
 function skillUpOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>): UpgradeOption | null {
   const pool = player.skills.filter((s) => s.level < MAX_LEVEL && !taken.has(`skillUp:${s.defId}`));
   if (pool.length === 0) return null;
@@ -163,13 +179,17 @@ function boonOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>): 
 
 type Category = 'skill' | 'skillUp' | 'weaponUp' | 'card';
 
+/** 재주 칸이 다 찼을 때 '재주' 몫(바꿔 들기)의 가중치. 새 재주(26 · 42)보다 드물다 */
+export const SKILL_SWAP_WEIGHT = 14;
+
 /** 각성 말고 고를 것 하나. 줄 것이 떨어지면 덤(회복·엽전·체력)으로 채운다 */
 function rollOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>, odds: RankOdds): UpgradeOption {
   const cats: Category[] = ['skill', 'skillUp', 'weaponUp', 'card'];
   const upgradable = player.skills.filter((s) => s.level < MAX_LEVEL).length;
+  const full = player.skills.length > 0 && player.skills.length >= skillSlots(player);
   const weights = [
-    // 재주가 적을 때는 새 재주가 자주 보인다
-    player.skills.length < 2 ? 42 : 26,
+    // 재주가 적을 때는 새 재주가 자주 보인다. 칸이 다 차면 바꿔 들기로 가끔 나온다
+    full ? SKILL_SWAP_WEIGHT : player.skills.length < 2 ? 42 : 26,
     Math.min(30, 9 * upgradable),
     20,
     46,
@@ -179,7 +199,7 @@ function rollOption(player: Player, ctx: OfferCtx, taken: ReadonlySet<string>, o
     let opt: UpgradeOption | null = null;
     switch (cat) {
       case 'skill':
-        opt = newSkillOption(player, ctx, taken);
+        opt = full ? skillSwapOption(player, ctx, taken) : newSkillOption(player, ctx, taken);
         break;
       case 'skillUp':
         opt = skillUpOption(player, ctx, taken);
@@ -375,6 +395,9 @@ export function applyOption(player: Player, opt: UpgradeOption, mods: RunMods): 
         swapWeapon(p, opt.id, true);
         ok = true;
       }
+      break;
+    case 'skillSwap':
+      ok = opt.from !== undefined && swapSkill(p, opt.from, opt.id, true);
       break;
     case 'boon':
       if (opt.id === 'heal') {
