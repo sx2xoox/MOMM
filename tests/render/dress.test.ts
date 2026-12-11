@@ -1,5 +1,5 @@
 /**
- * 우두머리 싸움터의 바닥 차림(ground/dress): 오경의 우두머리 넷만 차림이 있고, 차림은 옅고(DRESS_MAX_ALPHA 아래)
+ * 우두머리 싸움터의 바닥 차림(ground/dress): 오경의 우두머리 넷만 차림이 있고, 차림은 한 겹 아래로(DRESS_MAX_ALPHA 아래)
  * 위험(닭의 더운 빛) · 주울 것(치자)의 색을 쓰지 않으며, 같은 싸움터는 늘 같은 그림이다.
  */
 import { describe, expect, it } from 'vitest';
@@ -59,8 +59,9 @@ describe('우두머리 싸움터의 바닥 차림', () => {
     for (const id of ['mujeongran', 'huindak', 'banban', 'gamasot', 'toString', 'constructor']) expect(dressOf(id), id).toBeNull();
   });
 
-  it('옅다: 칠마다 DRESS_MAX_ALPHA 아래, 바닥을 덮을 만큼 많지도 적지도 않다', () => {
-    expect(DRESS_MAX_ALPHA).toBeLessThanOrEqual(0.5);
+  it('한 겹 아래: 칠마다 DRESS_MAX_ALPHA 아래, 바닥을 덮을 만큼 많지도 적지도 않다', () => {
+    // 읽히되 몸 · 탄 · 장판(진하기 1)보다 한 겹 아래
+    expect(DRESS_MAX_ALPHA).toBeLessThanOrEqual(0.7);
     for (const id of DRESSED) {
       const ms = paint(id, 1234);
       expect(ms.length, id).toBeGreaterThan(40);

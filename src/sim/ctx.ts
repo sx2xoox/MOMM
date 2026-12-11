@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { MUZZLE_DIST } from './internal';
 import type { SimEnemy, SimPlayer, SimZone } from './internal';
-import { expireEnemy, F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
+import { calm, expireEnemy, F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
 import { BUFF_MARK, runModifyShot } from './build';
 import { clearEnemyShotsIn, spawnEnemyShot, spawnPlayerShot } from './projectiles';
 import { createEnemyZone, createPlayerZone, endZone, MIN_ENEMY_ZONE_DELAY, zoneById } from './zones';
@@ -412,7 +412,7 @@ export class PlayerCtxImpl implements PlayerCtx {
     let seen = 0;
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
-      if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+      if (e.dead || e.spawnT > 0 || e.fleeT > 0 || calm(this.world, e)) continue;
       if (max2 !== Infinity && (e.x - pl.x) * (e.x - pl.x) + (e.y - pl.y) * (e.y - pl.y) > max2) continue;
       seen++;
       if (pl.rng.next() * seen < 1) pick = e;
