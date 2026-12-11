@@ -4,7 +4,7 @@ import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { LID, LID_DUCK, LID_FLUNG, LID_FRONT, LID_LAG, LID_MARK, LID_REACH } from '../enemies/ttukkeongjabi';
 import { BROTH_AIRTIME, BROTH_SPLASH } from '../projectiles/eb-broth';
 import { GARLIC_LIFE } from '../projectiles/eb-garlic';
-import { beat, daze, hold, mates, rushed, sinkAway, step, stuck } from './_kit';
+import { answered, beat, daze, hold, mates, rushed, sinkAway, step, stuck } from './_kit';
 
 /**
  * 가마솥 — 이경의 우두머리, 끓어 넘치는 솥 (docs/plan/bosses.md 5장). 뚜껑 벗기기다.
@@ -42,7 +42,7 @@ const MARK_LAST = 4.5;
  * 국물 끼얹기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 하던 차례 대신
  * 되받는다: 국자로 국물을 떠(dip 초, 김이 오른다) 끓는 방울 벽을 rows 번(단계별) 끼얹는다. 벽은 count 방울에 gap 칸이 빈다
  */
-export const SPLASH = Object.freeze({ rate: 0.025, since: 2, dip: 0.7, count: 13, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [3, 4] as const });
+export const SPLASH = Object.freeze({ rate: 0.022, since: 2, rest: 4, chain: 2, dip: 0.7, count: 13, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [3, 4] as const });
 const ROLL = Object.freeze({ speed: 520, dist: 1400, damage: 18, width: 124 });
 /** 단계 1 의 구른 자리 국물 */
 const ROLL_POOL = Object.freeze({ every: 200, r: 50, delay: 0.45, duration: 3, tick: 0.5, damage: 4 });
@@ -171,7 +171,7 @@ function lead(list: BossPattern[]): BossPattern[] {
     ...p,
     *run(ctx: BossCtx): Script {
       upkeep(ctx);
-      const hasty = rushed(ctx, 'gm', SPLASH.rate, SPLASH.since);
+      const hasty = rushed(ctx, 'gm', SPLASH.rate, SPLASH.since, SPLASH.rest, SPLASH.chain);
       if (boilDue(ctx)) {
         yield* kept(ctx, boil);
         return;
@@ -299,6 +299,7 @@ function* kkieonjgi(ctx: BossCtx): Script {
   } finally {
     setLid(ctx, LID_FRONT);
   }
+  answered(ctx, 'gm');
 }
 
 /** 박힌 뒤 튕겨 나갈 각. 벽이면 거울처럼, 소품이면 그 소품에서 튕기고, 안 박혔으면 표적 쪽 */

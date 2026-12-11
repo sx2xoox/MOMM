@@ -502,6 +502,13 @@ function* moijjokgi(ctx: BossCtx): Script {
   yield* rest(ctx);
 }
 
+/** 날개 털기 k 번째 고리(0 부터)를 첫 고리에서 돌리는 각. 칸(2π/24)의 0 · 1/2 · 1/4 · 3/4 */
+export function ringTurn(k: number): number {
+  if (k <= 0) return 0;
+  if (k === 1) return Math.PI / 24;
+  return ((2 * k - 3) * Math.PI) / 48;
+}
+
 /** 7. 날개 털기: windup 0.8 → 깃 고리 24 → 0.5초 뒤 반 칸 돌린 24 (단계 2 부터 0.5초 뒤 한 겹 더, 단계 3 은 두 겹 더) */
 function* nalgaeteolgi(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -513,12 +520,13 @@ function* nalgaeteolgi(ctx: BossCtx): Script {
   ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170, damage: 8, angle: a });
   ctx.fx('feathers', b.x, b.y - 40, { n: 14, s: 1.3, c: P.henBrown });
   yield* wait(ctx, 0.5);
-  ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170, damage: 8, angle: a + Math.PI / 24 });
+  ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170, damage: 8, angle: a + ringTurn(1) });
   ctx.fx('sfx', b.x, b.y, { str: 'swish' });
   for (let k = 2; k < WING.rings[Math.min(ctx.phase, WING.rings.length - 1)]!; k++) {
-    // 단계 2 부터: 고리가 한 겹 더, 반의반 칸 돌려 조금 빠르게(조율 4차)
+    // 단계 2 부터: 고리가 한 겹 더, 반의반 칸(셋째 고리) · 반의반 칸 셋(넷째 고리) 돌려 조금 빠르게(조율 4차).
+    // 조율 5차: k·π/48 은 셋째 고리가 둘째(π/24)와 같은 각이었다 → (2k − 3)·π/48 = π/48 · 3π/48
     yield* wait(ctx, 0.5);
-    ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170 + 20 * (k - 1), damage: 8, angle: a + (k * Math.PI) / 48 });
+    ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 24, speed: 170 + 20 * (k - 1), damage: 8, angle: a + ringTurn(k) });
     ctx.fx('feathers', b.x, b.y - 40, { n: 8, s: 1.1, c: P.henBrown });
   }
   yield* wait(ctx, 0.4);

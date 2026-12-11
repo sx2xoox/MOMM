@@ -10,6 +10,7 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import { baseRunMods, giveCard, upgradeSkill, upgradeWeapon, World, worldHash } from '@/sim';
 import type { NetEnemyState, WorldHooks } from '@/sim';
+import { buildRunMods } from '@/sim/run/run';
 import { combatSpec } from '@/sim/run/scaling';
 import type { CombatSpec, ObjectiveKind, StatMod } from '@/sim/types';
 import { botInput, botInputs } from '../../tools/bot/bot';
@@ -145,8 +146,9 @@ function grow(world: World, level: number): void {
 /**
  * 씨앗 하나로 싸움 열 번을 이어 치른다(초경의 다섯 목표, 이어서 오경의 다섯 목표).
  * deep = 오경에 들어설 때 굴의 보정을 입힌다 — 입히지 않으면 오경은 대개 금방 지고 끝난다(그것도 끝이다).
+ * difficulty = 오경을 그 깊이(난이도)의 판 수치로 치른다: 깊이 걸음의 변덕(buildRunMods)과 깊이 자체의 몫(scaling.ts DEPTH_*).
  */
-function playChain(seed: string, players: number, deep: boolean): Chain {
+function playChain(seed: string, players: number, deep: boolean, difficulty = 0): Chain {
   const flag = { cleared: false, wiped: false };
   let xp = 0;
   const hooks: Partial<WorldHooks> = {
@@ -181,8 +183,9 @@ function playChain(seed: string, players: number, deep: boolean): Chain {
       if (deep) for (const p of world.players) p.stats.setMods('meta', DEEP_META);
     }
     for (const o of OBJECTIVES) {
-      const mods = baseRunMods();
-      if (act === 5) {
+      const atDepth = act === 5 && difficulty > 0;
+      const mods = atDepth ? buildRunMods(difficulty, []).mods : baseRunMods();
+      if (act === 5 && !atDepth) {
         // 깊은 밤의 변덕도 같이: 날쌘 닭, 덧붙는 성질, 빠른 울음
         mods.eliteChance = 0.25;
         mods.extraAffixes = 1;
@@ -201,6 +204,7 @@ function playChain(seed: string, players: number, deep: boolean): Chain {
         mods,
         players,
         depth: depth++,
+        difficulty: atDepth ? difficulty : 0,
       });
       const where = `${seed} · ${players}명 · ${act}경 ${o.objective}`;
       flag.cleared = false;
@@ -260,6 +264,17 @@ function report(name: string, c: Chain): void {
     `[soak] ${name}: 싸움 ${c.fights} · 이김 ${c.cleared} · 짐 ${c.wiped} · ${Math.round(c.seconds)}초 · 가장 많을 때 닭 ${p.enemies} 탄 ${p.projectiles} 장판 ${p.zones} 줍는 것 ${p.pickups} 아군 ${p.allies}`,
   );
 }
+
+describe('오래 돌리기: 깊이 20 의 오경', () => {
+  // 가장 깊은 판의 수치(걸음 스물 + 깊이 자체의 몫)로도 싸움이 한도 안에 끝난다. 초경은 위와 같고 오경만 깊이 20 으로 치른다
+  for (const seed of SEEDS) {
+    it(`혼자 · ${seed} · 초경 다섯, 깊이 20 의 오경 다섯`, () => {
+      const c = playChain(seed, 1, true, 20);
+      report(`깊이 20 ${seed}`, c);
+      expect(c.fights).toBe(10);
+    }, 240_000);
+  }
+});
 
 describe('오래 돌리기: 싸움 마흔 번', () => {
   let total = 0;

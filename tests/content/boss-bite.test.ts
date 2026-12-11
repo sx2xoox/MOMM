@@ -10,8 +10,8 @@ import { FLICK } from '@/content/bosses/banban';
 import { SPLASH } from '@/content/bosses/gamasot';
 import { KICK } from '@/content/bosses/saebyeokjabi';
 import { SPILL } from '@/content/bosses/mujeongran';
-import { WING } from '@/content/bosses/eomi';
-import { rushed } from '@/content/bosses/_kit';
+import { WING, ringTurn } from '@/content/bosses/eomi';
+import { answered, rushed } from '@/content/bosses/_kit';
 import { P } from '@/render/palette';
 import { Projectiles } from '@/sim/registry';
 import type { SimEnemy } from '@/sim/internal';
@@ -126,6 +126,73 @@ describe('서두른 손: 몰아치는 손에 되받는다', () => {
     expect(rushed(ctx, 't', 0.02, 2)).toBe(false);
   });
 
+  it('rushed(조율 5차): 되받기는 chain 번까지 잇달 수 있고, 그다음 rest 초는 쉰다. 조용히 고른 번이 끼면 다시 센다', () => {
+    const { world, boss } = bossWorld('saebyeokjabi', 1);
+    const ctx = runOf(boss).ctx;
+    const ask = (): boolean => rushed(ctx, 'u', 0.02, 2, 4, 2);
+    prime(world, boss, 'u', 0.09);
+    expect(ask()).toBe(true);
+    answered(ctx, 'u');
+    prime(world, boss, 'u', 0.09);
+    expect(ask()).toBe(true);
+    answered(ctx, 'u');
+    // 둘 잇달았다: rest 초 안에는 아무리 깎아도 되받지 않는다
+    prime(world, boss, 'u', 0.2);
+    expect(ask()).toBe(false);
+    runTicks(world, sec(4.1));
+    prime(world, boss, 'u', 0.09);
+    expect(ask()).toBe(true);
+    answered(ctx, 'u');
+    // 조용한 번(천천히 깎음)이 끼면 잇단 수를 다시 센다
+    prime(world, boss, 'u', 0.03);
+    expect(ask()).toBe(false);
+    prime(world, boss, 'u', 0.09);
+    expect(ask()).toBe(true);
+    answered(ctx, 'u');
+    prime(world, boss, 'u', 0.09);
+    expect(ask()).toBe(true);
+  });
+
+  it('되받기의 자리(reserve)는 서두른 손이 아니면 아무것도 하지 않는다(조율 5차: 가중치 0.01 짜리 끼워 넣기가 아니다)', () => {
+    const SLOTS = [
+      { boss: 'saebyeokjabi', act: 1, key: 'sb', id: 'heukchagi', proj: 'eb.clod' },
+      { boss: 'banban', act: 2, key: 'bb', id: 'yangnyeomteolgi', proj: 'eb.glob' },
+      { boss: 'ogol', act: 4, key: 'og', id: 'doebatgi', proj: 'eb.crescent' },
+    ] as const;
+    for (const c of SLOTS) {
+      const { world, player, boss } = bossWorld(c.boss, c.act);
+      prime(world, boss, c.key, 0);
+      const s = watch(world, player, boss, c.id, c.proj, boss.x + 380, boss.y, 1.5);
+      expect(s.ids.size, c.boss).toBe(0);
+      expect(s.windup, c.boss).toBe(false);
+      expect(s.bark, c.boss).toBeNull();
+    }
+  });
+
+  it('새벽잡이: 무늬를 고를 때 되받기가 둘 잇달면(둘 다 끝에 answered) 셋째는 rest 초 동안 하던 차례대로 간다', () => {
+    const { world, player, boss } = bossWorld('saebyeokjabi', 1);
+    const go = (): number => {
+      // 앞 벽의 흙덩이가 아직 날고 있을 수 있다: 새로 나온 것만 센다
+      const old = new Set(shots(world, 'eb.clod').map((p) => p.id));
+      prime(world, boss, 'sb', 0.12);
+      const s = watch(world, player, boss, 'gitppurigi', 'eb.clod', boss.x + 380, boss.y);
+      runTicks(world, sec(4), {}, () => runOf(boss).mode === M_REST);
+      return [...s.ids].filter((id) => !old.has(id)).length;
+    };
+    expect(go()).toBe(KICK.rows[0] * (KICK.count - KICK.gap));
+    expect(go()).toBe(KICK.rows[0] * (KICK.count - KICK.gap));
+    expect(KICK.chain).toBe(2);
+    expect(KICK.rest).toBeGreaterThan(0);
+    // 셋째: 둘째가 끝난 뒤 rest 초가 아직 안 지났다
+    const left = (boss.data.sb_ra as number) + KICK.rest - world.time;
+    expect(left).toBeGreaterThan(0.5);
+    const old = new Set(shots(world, 'eb.clod').map((p) => p.id));
+    prime(world, boss, 'sb', 0.12);
+    const s3 = watch(world, player, boss, 'gitppurigi', 'eb.clod', boss.x + 380, boss.y, left - 0.2);
+    expect(s3.bark).not.toBe('어디서 감히.');
+    expect([...s3.ids].filter((id) => !old.has(id))).toHaveLength(0);
+  });
+
   for (const c of CASES) {
     it(`${c.boss}: 전조(${c.tell}초) 뒤 ${c.proj} 벽(${c.per} 발씩 ${c.rows} 번). 천천히 깎으면 나오지 않는다`, () => {
       const { world, player, boss } = bossWorld(c.boss, c.act);
@@ -172,5 +239,10 @@ describe('서두른 손: 몰아치는 손에 되받는다', () => {
   it('어미: 날개 쓸기는 한 번에 덜 아프고(18 → 12), 날개 털기는 뒷단계에서 고리가 겹친다', () => {
     expect(WING.damage).toBe(12);
     expect(WING.rings).toEqual([2, 2, 3, 4]);
+    // 조율 5차: 고리마다 다른 각(칸 2π/24 의 0 · 1/2 · 1/4 · 3/4). 셋째 고리가 둘째와 겹치지 않는다
+    const cell = (2 * Math.PI) / 24;
+    const at = [0, 1, 2, 3].map((k) => ringTurn(k) / cell);
+    expect(at).toEqual([0, 0.5, 0.25, 0.75].map((x) => expect.closeTo(x, 9)));
+    expect(new Set(at.map((x) => x.toFixed(6))).size).toBe(4);
   });
 });

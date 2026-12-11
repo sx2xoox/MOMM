@@ -13,6 +13,7 @@ import { SB_FREEZE, SB_SLOW, SB_STUN } from '@/sim/internal';
 import type { SimEnemy, SimPlayer, SimProp } from '@/sim/internal';
 import type { NetEnemyState } from '@/sim/net';
 import { Affixes, Props } from '@/sim/registry';
+import { flatBaseHp } from '@/sim/run/scaling';
 import { DT } from '@/sim/types';
 import type { BossCtx, Script } from '@/sim/types';
 import { World } from '@/sim/world';
@@ -290,6 +291,25 @@ describe('우두머리의 울음 셈', () => {
     expect(log.counters.bossCrowCuts).toBe(1);
     expect(boss.bossRun!.crowsDone).toBe(1);
     expect(world.bossCrowsDone).toBe(1);
+  });
+
+  it('깊이 몫을 탄 우두머리도 울음을 끊는 데 드는 피해는 깊이 0 과 같다 (최대 체력 ÷ 깊이 몫)', () => {
+    const share = 3;
+    const t = simWorld({ idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 't.r.warden', act: 1, hpMul: share, baseHpMul: flatBaseHp(1, true) * share } });
+    const boss = sim(t.world.getEnemy(t.world.combat.bossId));
+    rules.bossRun = function* (ctx) {
+      rules.events.push('warden.start');
+      yield* ctx.crow({ charge: 3, damage: 0, cut: 0.01 });
+      rules.events.push('crow');
+    };
+    runTicks(t.world, 400, undefined, () => rules.events.indexOf('warden.start') >= 0);
+    runTicks(t.world, 10);
+    expect(boss.crowing).toBe(true);
+    // 최대 체력의 0.4% 는 cut 0.01 에 못 미치지만, 깊이 몫 3 을 덜면 깊이 0 의 체력의 1.2% 다
+    playerCtx(t.player).hit(boss, { damage: boss.maxHp * 0.004, raw: true });
+    runTicks(t.world, 120, undefined, () => rules.events.indexOf('crow') >= 0);
+    expect(t.log.counters.bossCrowCuts).toBe(1);
+    expect(boss.bossRun!.crowsDone).toBe(0);
   });
 });
 

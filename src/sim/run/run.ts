@@ -775,6 +775,9 @@ export class Run implements RunState {
       players: this.world.players.length,
       depth: this.depth,
       difficulty: this.config.depth,
+      // 숨은 우두머리는 판을 이긴 뒤의 싸움이라 깊이 몫이 이긴 몫을 바꾸지 않는다. 체력은 제곱근만 탄다:
+      // 몫을 다 타면 200시간 · 깊이 20 에서 어미(172만) 싸움이 사람 손에 480–730초 걸렸다
+      depthRoot: bossId === HIDDEN_BOSS,
     });
     this.flagCleared = false;
     this.flagWiped = false;

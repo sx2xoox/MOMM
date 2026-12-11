@@ -15,6 +15,7 @@ import type { AffixDef } from './types';
 import type { Flock, SimEnemy } from './internal';
 import { applyStatus, BY_SELF } from './damage';
 import { hasFlag } from './mods';
+import { affixHpMul, specDepthHp } from './run/scaling';
 import type { World } from './world';
 
 export const PROMOTE_DELAY = 1.6;
@@ -49,8 +50,10 @@ export function applyAffix(w: World, e: SimEnemy, def: AffixDef): void {
   e.affixes.push(def.id);
   e.affixDefs.push(def);
   if (def.hpMul !== undefined) {
-    e.maxHp *= def.hpMul;
-    e.hp *= def.hpMul;
+    // 깊이 몫과는 곱하지 않고 더한다 (scaling.ts affixHpMul)
+    const k = affixHpMul(def.hpMul, w.spec !== null ? specDepthHp(w.spec) : 1);
+    e.maxHp *= k;
+    e.hp *= k;
   }
   if (def.speedMul !== undefined) e.baseSpeed *= def.speedMul;
   if (def.damageMul !== undefined) e.dmgMul *= def.damageMul;

@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { DOOR_INSET, seatAt } from '../enemies/munhasaeng';
-import { ahead, daze, first, hold, mates, rushed, sinkAway } from './_kit';
+import { ahead, answered, daze, first, hold, mates, reserve, rushed, sinkAway } from './_kit';
 
 /**
  * 오골 — 사경의 우두머리, 말수가 적은 칼 (docs/plan/bosses.md 9장). 맞수 겨루기다. 탄이 거의 없다.
@@ -29,26 +29,32 @@ export const STANCE = Object.freeze({ r: 640, arc: 1.6, draw: 0.45, hold: 1.4, h
 export const COUNTER = Object.freeze({ windup: 0.45, speed: 2000, beyond: 160, damage: 16, width: 44, rest: 0.5, gap: 1.2 });
 /** 한 칼 */
 export const ONE = Object.freeze({ windup: 1.1, windup2: 0.9, speed: 1800, dist: 540, damage: 10, width: 40, gap: 0.9 });
+/** 되베기(조율 5차, 단계 from 부터): 한 칼 끝에서 돌아서서 다시 벤다. 새 전조 선 windup 초 */
+export const BACK = Object.freeze({ from: 1, windup: 0.7, speed: 1800, dist: 360, damage: 10, width: 40, lead: 0.35 });
 /** 늦은 칼: 첫 선(cinnabar)의 전조 → 다시 놓인 선의 전조 */
 export const LATE = Object.freeze({ delay: 0.9, delay2: 0.8, windup: 1.0, windup2: 0.85 });
 /** 세 칼 */
 export const THREE = Object.freeze({ r: 200, arc: 1.6, delay: 0.6, next: 0.45, turn: 0.8, damage: 11, pause: 0.7 });
 export const THRUST = Object.freeze({ windup: 0.5, speed: 1600, dist: 480, damage: 13, width: 36, gap: 0.8 });
-/** 발도: 넓은 선 → 좁은 선(돌진의 전조) → 흉터 셋 → 무릎 */
-export const DRAW = Object.freeze({ wide: 70, first: 1.0, windup: 1.5, speed: 2400, dist: 1200, damage: 18, width: 44, after: 0.5 });
+/** 발도: 넓은 선 → 좁은 선(돌진의 전조) → 흉터 셋 → 무릎. 단계 wallFrom 부터 넓은 선과 함께 칼바람 벽(빈자리는 선에서 비켜 있다) */
+export const DRAW = Object.freeze({ wide: 70, first: 1.0, windup: 1.5, speed: 2400, dist: 1200, damage: 18, width: 44, after: 0.5, wallFrom: 1 });
 export const SCARS = Object.freeze({ len: 360, width: 36, delay: 0.6, damage: 10, gap: 1.4 });
 /** 검기 */
-export const WAVE = Object.freeze({ windup: 0.9, again: 0.45, speed: 420, damage: 8 });
+export const WAVE = Object.freeze({ windup: 0.9, again: 0.45, speed: 420, damage: 8, lead: 0.9, spread: 0.8, wallFrom: 2 });
 /**
- * 칼바람 벽(조율 4차). 초승달이 나란히 선 벽(한 자리가 빈다)이 표적 쪽으로 간다. 그림 너비 130 이 겹쳐 하나의 벽으로 보이고,
- * 맞는 폭이 넓어(반지름 40) 구르기로는 지나가지 못한다: 빈자리로 들어가거나 끝을 돌아 나간다. 칼을 들었다가(raise, 전조) 낸다.
+ * 칼바람 벽(조율 4–5차). 초승달이 나란히 선 벽(한 자리가 빈다)이 표적 쪽으로 간다. 그림 너비 130 이 겹쳐 하나의 벽으로 보인다.
+ * 맞는 폭이 넓어(반지름 40) 걸어서는 사이로 못 지난다. 빈자리로 들어가거나 끝을 돌아 나가거나, 곧게 굴러 뚫는다
+ * (겹치는 길이 104 를 0.12초 안에 지나 가장 짧은 구르기 무적 0.22초 안이다. 구르기 하나를 쓰게 하는 것까지가 벽의 몫).
+ * 칼을 드는 동안(raise, 전조) 벽이 지날 길을 주사 줄로 먼저 긋는다: 초승달 자리마다 lane 길이로 깔고 빈자리만 비운다.
  */
-export const WALL = Object.freeze({ count: 9, gap: 1, speed: 300, damage: 5, raise: 0.5 });
+export const WALL = Object.freeze({ count: 9, gap: 1, speed: 300, damage: 5, raise: 0.8, lane: 600 });
 /**
- * 서두른 손(조율 4차): 무늬를 고를 때, 앞 무늬를 고른 뒤(since 초 넘게 지났으면) 1초에 최대 체력의 rate 넘게 깎였으면
- * 하던 차례 대신 되받는다: 「서둘렀다.」 + 칼바람 벽 walls 개(단계별). 몰아치는 손일수록 자주 받는다(먼저 벤 쪽을 벤다)
+ * 서두른 손(조율 4–5차): 무늬를 고를 때, 앞 무늬를 고른 뒤(since 초 넘게 지났으면) 1초에 최대 체력의 rate 넘게 깎였으면
+ * 하던 차례 대신 되받는다: 「서둘렀다.」 + 칼바람 벽 walls 개(단계별) → 빈자리를 지나온 쪽을 벤다(빈자리 베기). 되받은 뒤 rest 초는 쉰다
  */
-export const HASTE = Object.freeze({ rate: 0.02, since: 1.5, walls: [2, 3, 3] as const });
+export const HASTE = Object.freeze({ rate: 0.018, since: 1.5, rest: 4, chain: 2, walls: [3, 3, 4] as const });
+/** 빈자리 베기: 마지막 벽 뒤 pause 초 → 표적이 걷는 쪽을 lead 초 앞서 한 칼처럼 벤다(전조 windup 초) → 틈 */
+export const GAP_CUT = Object.freeze({ pause: 0.3, windup: 0.8, speed: 1800, dist: 540, damage: 10, width: 40, gap: 0.9, lead: 0.35 });
 /** 단계 2: 벤 자리 */
 export const SCAR_LINE = Object.freeze({ duration: 2.5, tick: 0.5, damage: 4 });
 
@@ -110,46 +116,111 @@ function* cut(ctx: BossCtx, angle: number, o: { windup: number; speed: number; d
   if (scar) scarLine(ctx, x0, y0, angle, Math.hypot(b.x - x0, b.y - y0), o.width);
 }
 
-/** 칼바람 벽 하나: 표적 쪽으로 초승달 벽(한 자리 빈다) */
-function wall(ctx: BossCtx): void {
+/** 칼바람 벽의 초승달 사이(맞는 지름 + 6, 엔진의 wall 과 같다)와 나가는 자리(몸 앞 0.6 반지름) */
+const LANE_STEP = 86;
+
+/** 칼바람 벽 k 번째 초승달의 옆 자리(벽 가운데에서) */
+function laneSide(k: number): number {
+  return (k - (WALL.count - 1) / 2) * LANE_STEP;
+}
+
+/** 전조: 벽이 지날 길을 angle 쪽으로 주사 줄로 긋는다. 빈자리(open 부터 WALL.gap 칸)를 사이에 두고 양쪽 묶음 하나씩 */
+function lanes(ctx: BossCtx, angle: number, open: number, delay: number = WALL.raise): void {
   const b = ctx.boss;
-  const a = ctx.aim(b);
+  const ox = b.x + Math.cos(angle) * b.radius * 0.6;
+  const oy = b.y + Math.sin(angle) * b.radius * 0.6;
+  const px = -Math.sin(angle);
+  const py = Math.cos(angle);
+  const groups: Array<[number, number]> = [
+    [0, open - 1],
+    [open + WALL.gap, WALL.count - 1],
+  ];
+  for (const [k0, k1] of groups) {
+    if (k1 < k0) continue;
+    const mid = (laneSide(k0) + laneSide(k1)) / 2;
+    const width = laneSide(k1) - laneSide(k0) + 80;
+    ctx.zone(b, {
+      x: ox + px * mid,
+      y: oy + py * mid,
+      angle,
+      shape: { kind: 'line', len: WALL.lane, width },
+      visual: 'telegraph',
+      color: P.cinnabar,
+      delay,
+      duration: 0,
+      damage: 0,
+    });
+  }
+}
+
+/** 칼바람 벽 하나: angle 쪽으로 초승달 벽(open 부터 WALL.gap 칸이 빈다). 전조의 줄과 같은 자리에서 나간다 */
+function wall(ctx: BossCtx, angle: number, open: number): void {
+  const b = ctx.boss;
+  const ox = b.x + Math.cos(angle) * b.radius * 0.6;
+  const oy = b.y + Math.sin(angle) * b.radius * 0.6;
+  const px = -Math.sin(angle);
+  const py = Math.cos(angle);
   ctx.setAnim(b, 'attack');
-  ctx.pattern(b, { shape: 'wall', proj: 'eb.crescent', angle: a, count: WALL.count, gap: WALL.gap, speed: WALL.speed, damage: WALL.damage });
-  ctx.fx('slash', b.x, b.y, { a, s: 110, c: SLASH });
+  for (let k = 0; k < WALL.count; k++) {
+    if (k >= open && k < open + WALL.gap) continue;
+    const d = laneSide(k);
+    ctx.shoot(b, { proj: 'eb.crescent', x: ox + px * d, y: oy + py * d, angle, speed: WALL.speed, damage: WALL.damage });
+  }
+  ctx.fx('slash', b.x, b.y, { a: angle, s: 110, c: SLASH });
   ctx.fx('sfx', b.x, b.y, { str: 'swish' });
 }
 
-/** 되받기: 벤 끝에서 돌아서 칼을 들었다가(windup, 전조) 칼바람 벽 하나 */
+/** 되받기: 돌아서서 칼을 든다(raise, 전조: 벽이 지날 줄과 빈자리가 먼저 보인다) → 그 줄 그대로 칼바람 벽 하나 */
 function* answer(ctx: BossCtx): Script {
   const b = ctx.boss;
   const t = ctx.target(b);
   if (t !== null) face(ctx, t.x);
+  ctx.stop(b);
   ctx.setAnim(b, 'windup');
+  const a = ctx.aim(b);
+  const open = ctx.rng.int(0, WALL.count - WALL.gap);
+  lanes(ctx, a, open);
+  ctx.fx('spark', b.x + Math.cos(a) * b.radius, b.y + Math.sin(a) * b.radius, { s: 1.2 });
+  ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
   yield* hold(ctx, WALL.raise, () => ctx.stop(b));
-  wall(ctx);
+  wall(ctx, a, open);
 }
 
-/** 서두른 손에 되받는다: 「서둘렀다.」 + 칼을 들었다가 칼바람 벽 → 0.6초 */
+/**
+ * 서두른 손에 되받는다: 「서둘렀다.」 + 칼바람 벽(단계별 3 · 3 · 4) → 빈자리 베기: 빈자리로 지나온 손을 한 칼처럼 벤다
+ * (전조 0.8초) → 틈 0.9초. 끝나면 answered: rest 초 동안은 다시 되받지 않는다
+ */
 function* hasteAnswer(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   ctx.bark(RUSHED);
   const n = HASTE.walls[Math.min(ctx.phase, HASTE.walls.length - 1)]!;
   for (let i = 0; i < n; i++) yield* answer(ctx);
-  yield* hold(ctx, 0.6, () => ctx.stop(b));
-  ctx.setAnim(b, 'idle');
+  yield* hold(ctx, GAP_CUT.pause, () => ctx.stop(b));
+  yield* cut(ctx, leadAim(ctx, GAP_CUT.speed / GAP_CUT.windup, GAP_CUT.lead), GAP_CUT, true);
+  yield* daze(ctx, GAP_CUT.gap);
+  answered(ctx, 'og');
 }
-const HASTE_P: BossPattern = { id: 'doebatgi', weight: 0.01, cooldown: 0, run: hasteAnswer };
+/** 되받기는 pick 만 돌린다. 표에는 자리(reserve)만 둔다: 엔진이 그 자리를 골라도 아무것도 하지 않는다(조율 5차) */
+const HASTE_P: BossPattern = { id: 'doebatgi', run: hasteAnswer };
 
 // ── 무늬 ───────────────────────────────────────────────────────────────────
 
-/** 한 칼: 자세를 낮추고(전조 1.1초 · 단계 2 0.9초) 540 을 벤다 → 등을 보인 채 틈 0.9초 */
+/**
+ * 한 칼: 자세를 낮추고(전조 1.1초 · 단계 2 0.9초) 540 을 벤다 → 등을 보인 채 틈 0.9초.
+ * 단계 1 부터는 벤 끝에서 돌아서서 되벤다(조율 5차): 옆으로 비켜 가는 쪽을 앞질러 새 전조 선(0.7초) → 360 → 그다음이 틈이다
+ */
 function* hankal(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
   const o = { windup: late(ctx) ? ONE.windup2 : ONE.windup, speed: ONE.speed, dist: ONE.dist, damage: ONE.damage, width: ONE.width };
   yield* cut(ctx, ctx.aim(b), o, true);
+  if (ctx.phase >= BACK.from) {
+    const t = ctx.target(b);
+    if (t !== null) face(ctx, t.x);
+    ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
+    yield* cut(ctx, leadAim(ctx, BACK.speed / BACK.windup, BACK.lead), BACK, true);
+  }
   yield* daze(ctx, ONE.gap);
 }
 
@@ -257,7 +328,15 @@ function* baldo(ctx: BossCtx): Script {
   if (t !== null) face(ctx, t.x);
   ctx.setAnim(b, 'windup');
   ctx.zone(b, { x: b.x, y: b.y, angle: a, shape: { kind: 'line', len: DRAW.dist, width: DRAW.wide }, visual: 'telegraph', delay: DRAW.first, duration: 0, damage: 0 });
+  // 조율 5차(단계 wallFrom 부터): 넓은 선과 함께 칼바람 벽의 줄을 긋는다. 빈자리는 벨 선(가운데 칸)에서 두 칸 이상 비켜 있다
+  let open = -1;
+  if (ctx.phase >= DRAW.wallFrom) {
+    const side = ctx.rng.int(0, 2);
+    open = ctx.rng.chance(0.5) ? side : WALL.count - 1 - side;
+    lanes(ctx, a, open, DRAW.first);
+  }
   yield* hold(ctx, DRAW.first, () => ctx.stop(b));
+  if (open >= 0) wall(ctx, a, open);
   const x0 = b.x;
   const y0 = b.y;
   yield* cut(ctx, a, { windup: DRAW.windup, speed: DRAW.speed, dist: DRAW.dist, damage: DRAW.damage, width: DRAW.width }, true);
@@ -283,7 +362,10 @@ function* baldo(ctx: BossCtx): Script {
   yield* daze(ctx, SCARS.gap);
 }
 
-/** 검기: 칼날개를 든다(0.9초) → 칼바람 하나 → 0.45초 뒤 다시 겨눠 하나 더(단계 2: 모두 셋) */
+/**
+ * 검기: 칼날개를 든다(0.9초) → 칼바람 하나(단계 1 부터 셋으로 갈라진다) → 0.45초 뒤 다시 겨눠 하나 더(단계 2: 모두 셋, 끝에 칼바람 벽).
+ * 조율 5차: 둘째부터는 비켜 가는 쪽을 앞질러 벤다(표적의 걸음을 lead 초만큼 앞서 겨눈다) — 옆으로 걷기만 하면 맞는다
+ */
 function* geomgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
@@ -293,13 +375,26 @@ function* geomgi(ctx: BossCtx): Script {
   for (let i = 0; i < n; i++) {
     ctx.setAnim(b, 'windup');
     yield* hold(ctx, i === 0 ? WAVE.windup : WAVE.again, () => ctx.stop(b));
-    const a = ctx.aim(b);
+    const a = i === 0 ? ctx.aim(b) : leadAim(ctx, WAVE.speed, WAVE.lead);
     ctx.setAnim(b, 'attack');
-    ctx.shoot(b, { proj: 'eb.crescent', angle: a, speed: WAVE.speed, damage: WAVE.damage });
+    // 조율 5차: 단계 1 부터 칼바람이 셋으로 갈라진다(spread rad 부채, 날 사이로 지나거나 부채 밖으로 비킨다)
+    const k0 = ctx.phase >= 1 ? -1 : 0;
+    for (let k = k0; k <= -k0; k++) ctx.shoot(b, { proj: 'eb.crescent', angle: a + (k * WAVE.spread) / 2, speed: WAVE.speed, damage: WAVE.damage });
     ctx.fx('slash', b.x, b.y, { a, s: 80, c: SLASH });
   }
+  // 조율 5차: 마지막 칼바람 뒤에 칼바람 벽 하나(전조: 벽이 지날 줄과 빈자리, 0.8초)
+  if (ctx.phase >= WAVE.wallFrom) yield* answer(ctx);
   yield* hold(ctx, 0.4, () => ctx.stop(b));
   ctx.setAnim(b, 'idle');
+}
+
+/** 표적이 걷는 쪽을 앞서 겨눈 각: speed 로 날아가 닿는 시간(최대 cap 초)만큼 표적의 걸음을 앞당긴다 */
+function leadAim(ctx: BossCtx, speed: number, cap: number): number {
+  const b = ctx.boss;
+  const t = ctx.target(b);
+  if (t === null) return ctx.aim(b);
+  const fly = Math.min(cap, Math.hypot(t.x - b.x, t.y - b.y) / speed);
+  return Math.atan2(t.y + t.vy * fly - b.y, t.x + t.vx * fly - b.x);
 }
 
 // ── 단계 ───────────────────────────────────────────────────────────────────
@@ -386,7 +481,7 @@ const early = (): BossPattern[] => [
 
 const BALDO2 = pat('baldo', 2, 9, [300, 1100], baldo);
 /** 서두른 손이 하던 차례를 제친다(단계 2 는 첫 무늬 발도가 먼저) */
-const pick = (c: BossCtx): BossPattern | null => (rushed(c, 'og', HASTE.rate, HASTE.since) ? HASTE_P : null);
+const pick = (c: BossCtx): BossPattern | null => (rushed(c, 'og', HASTE.rate, HASTE.since, HASTE.rest, HASTE.chain) ? HASTE_P : null);
 
 export default defineBoss({
   id: 'ogol',
@@ -432,15 +527,15 @@ export default defineBoss({
   phases: [
     {
       until: 0.6,
-      patterns: ahead(pick, [...early(), HASTE_P]),
-      rest: [1.2, 1.8],
+      patterns: ahead(pick, [...early(), reserve('doebatgi')]),
+      rest: [1.0, 1.5],
       move: { kind: 'orbit', radius: 240 },
     },
     {
       until: 0.25,
       enter: disciples,
-      patterns: ahead(pick, [...early(), pat('baldo', 2, 9, [300, 1100], baldo), pat('geomgi', 2, 6, [260, 900], geomgi), HASTE_P]),
-      rest: [1.0, 1.5],
+      patterns: ahead(pick, [...early(), pat('baldo', 2, 9, [300, 1100], baldo), pat('geomgi', 2, 6, [260, 900], geomgi), reserve('doebatgi')]),
+      rest: [0.8, 1.2],
       move: { kind: 'orbit', radius: 240 },
     },
     {
@@ -455,10 +550,10 @@ export default defineBoss({
           pat('batachigi', 3, 4, [0, 1100], batachigi),
           BALDO2,
           pat('geomgi', 2, 6, [260, 900], geomgi),
-          HASTE_P,
+          reserve('doebatgi'),
         ],
       ),
-      rest: [0.7, 1.1],
+      rest: [0.5, 0.8],
       move: { kind: 'orbit', radius: 240 },
       speedMul: 1.2,
     },

@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { SINK_T, beat, daze, first, hold, mates, rushed, step } from './_kit';
+import { SINK_T, answered, beat, daze, first, hold, mates, rushed, step } from './_kit';
 
 /**
  * 흰닭 — 사경의 우두머리, 계림의 흰 닭 (docs/plan/bosses.md 8장). 길 읽기다.
@@ -44,8 +44,8 @@ const HIDE_WALK = 1.2;
 /** 숨어서 쉬는 시간(단계별) */
 const HIDE_REST: ReadonlyArray<readonly [number, number]> = [
   [0.7, 1.2],
-  [0.7, 1.2],
-  [0.4, 0.8],
+  [0.5, 0.9],
+  [0.3, 0.6],
 ];
 const SWEEP = Object.freeze({ reach: 700, windup: 0.8, speed: 600, dist: 1300, damage: 12, width: 150, gap: 1.0 });
 /**
@@ -58,7 +58,7 @@ const GUST = Object.freeze({ reach: 600, speed: 120, damage: 10, life: 7, gap: 0
  * 깃 세우기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 숨지 않고
  * 되받는다. 깃을 곤두세우고(raise 초) 표적 쪽으로 솜깃 뭉치 벽을 rows 번(단계별) 턴다. 벽은 count 뭉치에 gap 칸이 빈다
  */
-const RUFFLE = Object.freeze({ rate: 0.02, since: 2, raise: 0.6, count: 9, gap: 2, speed: 150, damage: 5, every: 0.6, rows: [2, 3, 3] as const });
+const RUFFLE = Object.freeze({ rate: 0.02, since: 2, rest: 4, chain: 2, raise: 0.6, count: 9, gap: 2, speed: 150, damage: 5, every: 0.6, rows: [2, 3, 3] as const });
 
 // b.data 칸: 띠 두 벌(hd_a 지금/다음, hd_b 앞의 것) 마다 phi · off · h · two · on · until
 // hd_hidden 숨어 있다 · hd_alt 단계 2 의 길 방향 번갈이 · hd_cd:<단계>:<무늬> 재사용 · hd_gust 바람이 저절로 바뀐 횟수
@@ -449,6 +449,7 @@ function* gitseugi(ctx: BossCtx): Script {
   }
   ctx.setAnim(b, 'idle');
   yield* hold(ctx, QUILL.settle);
+  answered(ctx, 'hd');
   yield* hide(ctx);
 }
 
@@ -590,7 +591,7 @@ const SLACK = 2.0;
  * 재사용 중인 것까지 본다. 그래도 없으면(띠가 없을 때도) 깃보라다. 앞서 서두른 손에 맞았으면(rushed) 깃 세우기가 먼저다(첫 무늬 다음).
  */
 function choose(ctx: BossCtx, moves: Move[], m: Move, lead?: Move): Move {
-  const hasty = rushed(ctx, 'hd', RUFFLE.rate, RUFFLE.since);
+  const hasty = rushed(ctx, 'hd', RUFFLE.rate, RUFFLE.since, RUFFLE.rest, RUFFLE.chain);
   if (lead !== undefined && first(ctx)) return lead;
   const budget = room(ctx);
   if (hasty && SEUGI.body(ctx) <= budget) return SEUGI;

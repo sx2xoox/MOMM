@@ -17,7 +17,7 @@ import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
 import { spawnBoss } from './boss';
 import { hasFlag } from './mods';
-import { chickenHpMul, flockBudget, specDepthHp } from './run/scaling';
+import { affixHpMul, chickenHpMul, flockBudget, specDepthHp } from './run/scaling';
 import type { World } from './world';
 
 const SPAWN_MIN_DIST = 420;
@@ -44,6 +44,24 @@ export const MARK_HP: readonly number[] = [0.4, 0.45, 0.6, 0.55, 0.4];
  * 조율 3차 [1, 1.5, 2] → [1.5, 3, 4.5]: 130시간 · 깊이 15 가 열여섯 판을 다 이겼고, 사경 · 오경에서 진 판이 없었다.
  */
 export const RAID_HP: readonly number[] = [0.4, 0.45, 1.5, 3, 4.5];
+
+/**
+ * 정예가 타는 깊이 몫(scaling.ts specDepthHp = D)을 고른다. 정예는 무리로 태어날 때 다른 닭처럼 D 를 다 탔고, 체력 수식어는 D 에 더했다(affixHpMul).
+ * 이것을 keep 만 탄 것으로 바로잡는다(수식어도 keep 에 더한 값으로).
+ * - 사냥 표적은 제곱근만 탄다(ELITE_MARK_ROOT): 몫을 다 타면 깊이 20 의 오경 표적(121만)을 오래 돌리기 봇이 330초에 잡아, 몫이 더 오르면 한도(480초)에 닿는다.
+ *   제곱근이면 깊이 20 에 ×2.2 라 사람 손의 오경 사냥(몫 없이 9초)도 물 만큼 길어진다.
+ * - 마실 정예는 타지 않는다(keep 1). 그 경 배율 × RAID_HP × 깊이 걸음(질긴 살 ×2)을 이미 탄다: 몫 없이도 130시간 · 깊이 17 의 삼경 섬멸에서
+ *   사람 손이 쌍난 하나에 600초 넘게 걸렸고, 몫까지 타면 깊이 20 의 사경 마실 정예(금궤지기 + 커다란)가 오래 돌리기 봇 앞에서 700초를 버텼다.
+ */
+function settleEliteDepth(e: SimEnemy, spec: CombatSpec, raid: boolean): void {
+  const depth = specDepthHp(spec);
+  if (depth <= 1) return;
+  const keep = raid ? 1 : Math.sqrt(depth);
+  let k = keep / depth;
+  for (const d of e.affixDefs) if (d.hpMul !== undefined) k *= affixHpMul(d.hpMul, keep) / affixHpMul(d.hpMul, depth);
+  e.maxHp *= k;
+  e.hp *= k;
+}
 
 /** 그 경 정예의 체력 몫 (MARK_HP, 마실이면 RAID_HP) */
 export function markHp(act: number, raid = false): number {
@@ -452,11 +470,11 @@ function sendRaid(w: World, spec: CombatSpec): void {
   const head = f.members[0];
   head.elite = true;
   head.leader = true;
-  // 정예는 깊이 몫을 타지 않는다 (scaling.ts specDepthHp)
-  const raidHp = markHp(spec.act, true) / specDepthHp(spec);
+  const raidHp = markHp(spec.act, true);
   head.maxHp *= raidHp;
   head.hp *= raidHp;
   addRandomAffixes(w, head, 1);
+  settleEliteDepth(head, spec, true);
   announceSpawn(w, head);
 }
 
@@ -570,11 +588,11 @@ function placeMark(w: World, spec: CombatSpec): void {
   const mark = f.members[0];
   mark.elite = true;
   mark.leader = true;
-  // 정예는 깊이 몫을 타지 않는다 (scaling.ts specDepthHp)
-  const markCut = markHp(spec.act) / specDepthHp(spec);
+  const markCut = markHp(spec.act);
   mark.maxHp *= markCut;
   mark.hp *= markCut;
   addRandomAffixes(w, mark, 2);
+  settleEliteDepth(mark, spec, false);
   announceSpawn(w, mark);
   d.markId = mark.id;
 }

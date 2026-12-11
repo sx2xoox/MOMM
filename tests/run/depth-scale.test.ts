@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chickenHpMul,
   combatSpec,
+  crowCutDepth,
   crowerHpMul,
   DEPTH_ACT_SHARE,
   DEPTH_BOSS_STEP,
@@ -196,6 +197,26 @@ describe('판이 고른 깊이를 넘긴다', () => {
         if (act <= 2) expect(spec.hpMul).toBe(base.hpMul);
         else if (depth > 0) expect(spec.hpMul).toBeGreaterThan(base.hpMul);
       }
+    }
+  });
+});
+
+describe('조율 5차: 깊이 몫이 덜 타는 곳', () => {
+  it('숨은 우두머리(depthRoot)는 체력의 깊이 몫을 제곱근만 탄다. 피해 몫과 고정 수치의 기준은 같이 따른다', () => {
+    for (const d of [0, 10, 20]) {
+      const full = combatSpec(order({ act: 5, ...BOSS, difficulty: d }));
+      const root = combatSpec(order({ act: 5, ...BOSS, difficulty: d, depthRoot: true }));
+      expect(root.hpMul).toBeCloseTo(full.hpMul / Math.sqrt(depthBossHpMul(d, 5)), 6);
+      expect(root.damageMul).toBe(full.damageMul);
+      expect(root.hpMul / root.baseHpMul!).toBeCloseTo(full.hpMul / full.baseHpMul!, 9);
+    }
+  });
+
+  it('우두머리 울음을 끊는 데 드는 피해는 깊이 몫을 덜고 센다 (crowCutDepth = 그 싸움의 깊이 몫)', () => {
+    expect(crowCutDepth(null)).toBe(1);
+    for (const act of [1, 3, 5]) {
+      expect(crowCutDepth(combatSpec(order({ act, ...BOSS })))).toBeCloseTo(1, 12);
+      expect(crowCutDepth(combatSpec(order({ act, ...BOSS, difficulty: 20 })))).toBeCloseTo(depthBossHpMul(20, act), 9);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { ahead, beat, daze, first, hold, rushed, sinkAway, step, stuck } from './_kit';
+import { ahead, answered, beat, daze, first, hold, reserve, rushed, sinkAway, step, stuck } from './_kit';
 
 /**
  * 새벽잡이 — 초경의 우두머리, 마당의 장닭 (docs/plan/bosses.md 2장). 소싸움이다.
@@ -31,7 +31,7 @@ const RUSH_WIDTH = 88;
  * 흙 차기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 하던 차례 대신
  * 되받는다: 「어디서 감히.」 → 발로 땅을 긁어(scratch 초, 흙먼지) 흙덩이 벽을 rows 번(단계별) 찬다. 벽은 count 덩이에 gap 칸이 빈다
  */
-export const KICK = Object.freeze({ rate: 0.02, since: 2, scratch: 0.6, count: 9, gap: 2, speed: 150, damage: 7, every: 0.6, rows: [2, 3] as const });
+export const KICK = Object.freeze({ rate: 0.02, since: 2, rest: 4, chain: 2, scratch: 0.6, count: 9, gap: 2, speed: 150, damage: 7, every: 0.6, rows: [2, 3] as const });
 export const FAN = Object.freeze({ raise: 0.5, speed: 250, damage: 8, late: 9, lateSpread: 1.4, lateRepeat: 4, after: 7, afterSpread: 1.1 });
 
 /** 산 졸개(우두머리가 아닌 산 닭)의 수 */
@@ -221,9 +221,11 @@ function* heukchagi(ctx: BossCtx): Script {
   }
   ctx.setAnim(b, 'idle');
   yield 0.5;
+  answered(ctx, 'sb');
 }
-const KICK_P: BossPattern = { id: 'heukchagi', weight: 0.01, cooldown: 0, run: heukchagi };
-const kick = (c: BossCtx): BossPattern | null => (rushed(c, 'sb', KICK.rate, KICK.since) ? KICK_P : null);
+/** 흙 차기는 kick 만 돌린다. 표에는 자리(reserve)만 둔다: 엔진이 그 자리를 골라도 아무것도 하지 않는다(조율 5차) */
+const KICK_P: BossPattern = { id: 'heukchagi', run: heukchagi };
+const kick = (c: BossCtx): BossPattern | null => (rushed(c, 'sb', KICK.rate, KICK.since, KICK.rest, KICK.chain) ? KICK_P : null);
 
 /** 단계 1 에 들 때(1.5초): 볏을 털고(hurt 0.5초) 땅을 한 번 크게 긁는다 */
 function* rouse(ctx: BossCtx): Script {
@@ -288,7 +290,7 @@ export default defineBoss({
   phases: [
     {
       until: 0.55,
-      patterns: ahead(kick, [TTANG, GIT, NALGAE, { id: 'amtakbureugi', weight: 1, cooldown: 16, run: amtakbureugi }, KICK_P]),
+      patterns: ahead(kick, [TTANG, GIT, NALGAE, { id: 'amtakbureugi', weight: 1, cooldown: 16, run: amtakbureugi }, reserve('heukchagi')]),
       rest: [1.1, 1.7],
       move: { kind: 'chase' },
     },
@@ -304,7 +306,7 @@ export default defineBoss({
         CROW,
         SAMSE,
         BALTOP,
-        KICK_P,
+        reserve('heukchagi'),
       ]),
       rest: [0.8, 1.3],
       move: { kind: 'chase' },

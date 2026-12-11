@@ -4,7 +4,7 @@ import { DT } from '@/sim/types';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { REDRESS_FUSE, REDRESS_WINDUP } from '../enemies/beoseunjjok';
 import { BB, ORDER_GUARD, ORDER_HUNT, ORDER_TEND, RAM, TRAIL } from '../enemies/twiginjjok';
-import { ahead, beat, daze, first, hold, mates, reserve, rushed, sinkAway, step } from './_kit';
+import { ahead, answered, beat, daze, first, hold, mates, reserve, rushed, sinkAway, step } from './_kit';
 
 /**
  * 반반 — 이경의 우두머리, 한 마리 값에 두 마리 (docs/plan/bosses.md 4장). 둘 갈라 치기다.
@@ -41,7 +41,7 @@ const SCISSORS = Object.freeze({ beyond: 300, windup: 1.0, speed: 600, damage: 1
  * 되받는다: 솔을 단지에 담갔다가(dip 초, 솔끝에서 양념이 듣는다) 표적 쪽으로 양념 방울 벽을 rows 번(단계별) 턴다.
  * 벽은 방울 count 개에 gap 칸이 빈다(방울 사이로는 못 지난다). 줄마다 표적을 다시 본다
  */
-export const FLICK = Object.freeze({ rate: 0.016, since: 2, dip: 0.6, count: 9, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [2, 3, 3] as const, rest: 0.5 });
+export const FLICK = Object.freeze({ rate: 0.014, since: 2, rest: 4, chain: 2, dip: 0.6, count: 9, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [2, 3, 3] as const, after: 0.5 });
 
 // b.data 칸(BB 밖): bb_done 솔질을 마친 벗음 번호 · bb_commit 1 이면 다시 입히기가 끼어들지 않는다(돌진 중)
 
@@ -298,7 +298,13 @@ function* yangnyeomgil(ctx: BossCtx): Script {
   yield* hold(ctx, 0.6);
 }
 
-/** 붓질: 앞을 크게 한 번, 0.5초 뒤 반대 손으로 0.9 rad 어긋나게 한 번. 지나간 두 자리에 끈적한 자국이 남는다 */
+/** 붓질 끝에 터는 양념(조율 5차): 표적에서 물러나는 쪽 r 에 gap 간격으로 n 덩이 */
+const FLING = Object.freeze({ n: 3, r: 130, gap: 100 });
+
+/**
+ * 붓질: 앞을 크게 한 번, 0.5초 뒤 반대 손으로 0.9 rad 어긋나게 한 번. 지나간 두 자리에 끈적한 자국이 남는다.
+ * 조율 5차: 끝에 솔을 털어 표적이 물러나는 쪽에 양념 덩이 셋(전조 원 0.9초)
+ */
 function* butjil(ctx: BossCtx): Script {
   const b = ctx.boss;
   const a1 = ctx.aim(b);
@@ -324,6 +330,17 @@ function* butjil(ctx: BossCtx): Script {
   smear(a2);
   for (const a of [a1, a2]) {
     ctx.zone(b, { x: b.x, y: b.y, angle: a, shape: { kind: 'cone', r: 180, arc: 2.0 }, visual: 'web', color: P.glaze, delay: 0.45, duration: 3, damage: 0, slow: 0.4 });
+  }
+  // 조율 5차: 솔끝에 남은 양념을 표적이 물러나는 쪽으로 턴다(덩이 FLING.n 개, 전조 원 0.9초). 붓질을 뒤로 빼 피한 자리를 덮는다
+  const t = ctx.target(b);
+  if (t !== null) {
+    const run = Math.hypot(t.vx, t.vy) > 30;
+    const dir = run ? Math.atan2(t.vy, t.vx) : Math.atan2(t.y - b.y, t.x - b.x);
+    const step = FLING.gap / FLING.r;
+    for (let k = 0; k < FLING.n; k++) {
+      const o = (k - (FLING.n - 1) / 2) * step;
+      sauce(ctx, t.x + Math.cos(dir + o) * FLING.r, t.y + Math.sin(dir + o) * FLING.r);
+    }
   }
   yield* hold(ctx, 0.3);
   ctx.setAnim(b, 'idle');
@@ -354,7 +371,8 @@ function* yangnyeomteolgi(ctx: BossCtx): Script {
     ctx.fx('sfx', b.x, b.y, { str: 'swish' });
   }
   ctx.setAnim(b, 'idle');
-  yield* hold(ctx, FLICK.rest);
+  yield* hold(ctx, FLICK.after);
+  answered(ctx, 'bb');
 }
 
 /** 양념 덩이 하나: 전조 원(44, 0.9초)을 깔고 던진다 */
@@ -637,12 +655,13 @@ const BUT: BossPattern = { id: 'butjil', weight: 3, cooldown: 3, range: [0, 250]
 const SOSEU: BossPattern = { id: 'soseutwigigi', weight: 2, cooldown: 5, range: [240, 1100], run: bend(soseutwigigi) };
 const MAT: BossPattern = { id: 'matureum', weight: 1, cooldown: 18, range: [0, 650], run: matureum };
 const GAWI: BossPattern = { id: 'gawichigi', weight: 2, cooldown: 8, range: [0, 800], run: bend(gawichigi) };
-const TEOL: BossPattern = { id: 'yangnyeomteolgi', weight: 0.01, cooldown: 0, run: bend(yangnyeomteolgi) };
+/** 양념 털기는 lead 만 돌린다. 표에는 자리(reserve)만 둔다: 엔진이 그 자리를 골라도 아무것도 하지 않는다(조율 5차) */
+const TEOL: BossPattern = { id: 'yangnyeomteolgi', run: bend(yangnyeomteolgi) };
 
 /** 엔진이 고르기 전에: 짝을 챙기고, 벗은 쪽이 앉아 있으면 다시 입히기, 단계 1 의 첫 무늬는 맞울음 */
 function lead(c: BossCtx): BossPattern | null {
   ensurePair(c);
-  const hasty = rushed(c, 'bb', FLICK.rate, FLICK.since);
+  const hasty = rushed(c, 'bb', FLICK.rate, FLICK.since, FLICK.rest, FLICK.chain);
   if (needRedress(c)) return REDRESS;
   if (c.phase === 1 && first(c)) return MAT;
   return hasty ? TEOL : null;
@@ -676,21 +695,21 @@ export default defineBoss({
     {
       until: 0.6,
       enter: pair,
-      patterns: ahead(lead, [GIL, BUT, SOSEU, TEOL, reserve('dasiipigi')]),
+      patterns: ahead(lead, [GIL, BUT, SOSEU, reserve('yangnyeomteolgi'), reserve('dasiipigi')]),
       rest: [0.9, 1.4],
       move: { kind: 'orbit', radius: 260 },
     },
     {
       until: 0.25,
       enter: bump,
-      patterns: ahead(lead, [GIL, SOSEU, MAT, GAWI, TEOL, reserve('dasiipigi')]),
+      patterns: ahead(lead, [GIL, SOSEU, MAT, GAWI, reserve('yangnyeomteolgi'), reserve('dasiipigi')]),
       rest: [1.0, 1.5],
       move: { kind: 'keepRange', min: 420, max: 600, strafe: true },
     },
     {
       until: 0,
       enter: drench,
-      patterns: ahead(lead, [GIL, BUT, SOSEU, MAT, { ...GAWI, weight: 4 }, TEOL, reserve('dasiipigi')]),
+      patterns: ahead(lead, [GIL, BUT, SOSEU, MAT, { ...GAWI, weight: 4 }, reserve('yangnyeomteolgi'), reserve('dasiipigi')]),
       rest: [0.6, 1.0],
       move: { kind: 'keepRange', min: 300, max: 480, strafe: true },
       speedMul: 1.2,

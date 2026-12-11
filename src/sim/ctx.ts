@@ -50,6 +50,7 @@ import { beginCrow, chargeCrow, crowRelease, endCrow, hatchEgg, setAnim, spawnEn
 import { spawnFlock } from './director';
 import { startPattern } from './patterns';
 import { dropCrowBounty } from './pickups';
+import { crowCutDepth } from './run/scaling';
 import type { World } from './world';
 
 const SIDE_BY_SIDE = 9;
@@ -761,12 +762,13 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
   /**
    * 울음. cut 은 "모으는 동안 이만큼 맞으면 끊긴다"를 최대 체력 대비 비율로 적는다(기본 0.05).
    * 끊기면 우두머리가 한동안 비틀거린다 — 가장 큰 틈이다.
+   * 최대 체력은 깊이 몫을 덜어 내고 센다(scaling.ts crowCutDepth): 깊은 판에서도 끊는 데 드는 피해가 깊이 0 과 같다.
    */
   *crow(opts: { charge: number; damage: number; radius?: number; cut?: number }): Generator<number, boolean, void> {
     const e = this.boss;
     const w = this.world;
     const run = e.bossRun!;
-    const cut = (opts.cut ?? DEFAULT_CUT) * e.maxHp;
+    const cut = ((opts.cut ?? DEFAULT_CUT) * e.maxHp) / crowCutDepth(w.spec);
     run.crowDamage = 0;
     // 첫닭 흉내(bossCrows)의 시계: 울기 시작할 때와 울음이 끝날 때(다 울었든 끊겼든) 다시 잰다
     run.lastCrowT = w.time;

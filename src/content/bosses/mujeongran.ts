@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { GA, SHELL_R, SLOT_ARC, SLOTS, phiOf, shellOf, spin, spotOf, sprout } from '../enemies/gyeotal';
-import { daze, first, hold, rushed, sinkAway, step } from './_kit';
+import { answered, daze, first, hold, rushed, sinkAway, step } from './_kit';
 
 /**
  * 무정란 — 삼경의 우두머리, 아무도 품지 않은 알 (docs/plan/bosses.md 7장). 틈 내기다.
@@ -35,7 +35,7 @@ const RESEAL = [16, 12, Infinity] as const;
  */
 /** 껍질 털기의 땅 울림 피해(조율 4차: 12 → 9. 전조를 늦게 읽는 손이 주로 맞던 것을 덜고 무는 몫은 속 넘침으로 옮겼다) */
 const TREMOR = 9;
-export const SPILL = Object.freeze({ rate: 0.02, since: 2, tell: 0.7, ahead: 150, count: 9, step: 38, gap: 2, speed: 150, damage: 7, every: 0.6, rows: [2, 2, 3] as const });
+export const SPILL = Object.freeze({ rate: 0.02, since: 2, rest: 4, chain: 2, tell: 0.7, ahead: 150, count: 9, step: 38, gap: 2, speed: 150, damage: 7, every: 0.6, rows: [2, 2, 3] as const });
 /** 다시 굳는 전조 원 */
 const SEAL = Object.freeze({ r: 44, delay: 1.5, damage: 8, spawnT: 0.5 });
 /** 무늬 끝에 쉬는 시간(단계별) */
@@ -400,6 +400,7 @@ function* sokneomchim(ctx: BossCtx): Script {
       yolkRow(ctx, i);
     }
     yield* wait(ctx, 0.3);
+    answered(ctx, 'mj');
   }
   yield* rest(ctx);
 }
@@ -671,7 +672,7 @@ function table(moves: Move[], lead?: Move): BossPattern[] {
     *run(ctx: BossCtx): Script {
       shellTick(ctx);
       const n = openSlots(ctx).length;
-      const hasty = rushed(ctx, 'mj', SPILL.rate, SPILL.since);
+      const hasty = rushed(ctx, 'mj', SPILL.rate, SPILL.since, SPILL.rest, SPILL.chain);
       let pick: Move | null = null;
       if (lead !== undefined && first(ctx)) pick = lead;
       else if (hasty && n > 0) pick = NEOM;

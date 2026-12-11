@@ -217,18 +217,35 @@ export function stuck(x0: number, y0: number, b: Enemy, dist: number): boolean {
  * 서둘렀나: 지난번에 이것을 부른 뒤로 깎인 체력의 빠르기(초당 최대 체력의 몫)가 rate 를 넘는가. 부를 때마다 시계를 다시 잰다.
  * 무늬를 고를 때 한 번씩 부른다(우두머리마다 key 로 칸을 나눈다). since 초보다 짧은 사이는 재지 않는다.
  * 잘 쏘는 손일수록 자주 걸린다: 몰아치는 손을 늦추게 하는 되받기 무늬가 쓴다. 되받기에도 전조가 있다.
+ * 되받기가 끝나면 answered 를 부른다. 되받기는 chain 번까지 잇달아 나올 수 있고(되받는 동안에도 몰아치면 한 번 더),
+ * 그만큼 이어졌으면 마지막 되받기 뒤 rest 초 동안은 거짓이다(조율 5차: 끝없이 거푸 되받지 않는다).
  */
-export function rushed(ctx: BossCtx, key: string, rate: number, since: number): boolean {
+export function rushed(ctx: BossCtx, key: string, rate: number, since: number, rest = 0, chain = 1): boolean {
   const b = ctx.boss;
   const d = b.data;
   const h0 = d[`${key}_rh`];
   const t0 = d[`${key}_rt`];
   d[`${key}_rh`] = b.hp;
   d[`${key}_rt`] = ctx.time;
+  const ra = d[`${key}_ra`];
+  const run = d[`${key}_rn`] ?? 0;
+  if (run >= chain && ra !== undefined) {
+    if (ctx.time < ra + rest - 1e-6) return false;
+    d[`${key}_rn`] = 0;
+  }
   if (h0 === undefined || t0 === undefined) return false;
   const dt = ctx.time - t0;
   if (dt < since) return false;
-  return (h0 - b.hp) / b.maxHp / dt >= rate;
+  const hit = (h0 - b.hp) / b.maxHp / dt >= rate;
+  if (!hit) d[`${key}_rn`] = 0;
+  return hit;
+}
+
+/** 되받기를 마쳤다: 잇단 되받기 수를 하나 올리고 쉼(rushed 의 rest)을 여기서부터 센다 */
+export function answered(ctx: BossCtx, key: string): void {
+  const d = ctx.boss.data;
+  d[`${key}_ra`] = ctx.time;
+  d[`${key}_rn`] = (d[`${key}_rn`] ?? 0) + 1;
 }
 
 // ── 찾기 ───────────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ import './_defs';
 import { describe, expect, it } from 'vitest';
 import { hurtPlayer } from '@/sim/damage';
 import type { SimPlayer } from '@/sim/internal';
-import { HIDDEN_BOSS, OMEN_LINES, OMEN_STORY, pilotStep } from '@/sim/run';
+import { HIDDEN_BOSS, OMEN_LINES, OMEN_STORY, pilotStep, specDepthHp } from '@/sim/run';
 import { config, playOut, Run, tracedHooks, winFight } from './_defs';
 
 const T = (ko: string): { ko: string } => ({ ko });
@@ -95,6 +95,17 @@ describe('어미 길목', () => {
     expect(r.bossKills.slice(-2)).toEqual(['cheotdak', HIDDEN_BOSS]);
     expect(r.counters.quietCheotdak).toBe(1);
     expect(r.counters[`boss:${HIDDEN_BOSS}`]).toBe(1);
+  });
+
+  it('깊은 판의 어미는 체력의 깊이 몫을 제곱근만 탄다 (판을 이긴 뒤의 싸움)', () => {
+    const run = Run.create(config({ seed: 'eomi/deep', unlocked: [HIDDEN_BOSS], depth: 20 }), tracedHooks(() => true).hooks);
+    toFinalBoss(run);
+    const finalShare = specDepthHp(run.world.spec!);
+    expect(finalShare).toBeGreaterThan(4);
+    beat(run);
+    expect(run.ackStory()).toBe(true);
+    expect(run.world.spec!.bossId).toBe(HIDDEN_BOSS);
+    expect(specDepthHp(run.world.spec!)).toBeCloseTo(Math.sqrt(finalShare), 9);
   });
 
   it('어미에게 져도 판은 이긴 판이고 killedBy 가 남는다', () => {

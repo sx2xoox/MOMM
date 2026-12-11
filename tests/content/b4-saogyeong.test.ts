@@ -8,7 +8,7 @@ import '@/content';
 import { allProblems, checkContent, registeredContent } from '@/content/_lib/gate';
 import type { ContentSet } from '@/content/_lib/gate';
 import { BAND, BITE, CROSS, D, FIRE, LOOP, WHIP, WRAP, iMax, loopAt, loopOf, nearestS, segments, tailOf } from '@/content/bosses/gyeryong';
-import { DRAW, HASTE, LATE, ONE, SCARS, SCAR_LINE, STANCE, THREE, THRUST, WALL, stanceZone } from '@/content/bosses/ogol';
+import { DRAW, GAP_CUT, HASTE, LATE, ONE, SCARS, SCAR_LINE, STANCE, THREE, THRUST, WALL, stanceZone } from '@/content/bosses/ogol';
 import { CUT, MH, seatAt } from '@/content/enemies/munhasaeng';
 import { BODY, TT, pathAt, segDist } from '@/content/enemies/ttari';
 import { P } from '@/render/palette';
@@ -171,10 +171,11 @@ describe('B4 사경 · 오경 우두머리: 문지기', () => {
     expect(gy.phases.map((p) => p.until)).toEqual([0.66, 0.33, 0]);
     expect(ogol).toMatchObject({ act: 4, hp: 4600, speed: 130, radius: 36, touch: 8, resist: { shadow: 0.5, moon: 1.3 }, theme: 2 });
     expect(gy).toMatchObject({ act: 5, hp: 5600, speed: 120, radius: 40, touch: 16, resist: { fire: 0.6, frost: 1.3 }, theme: 3 });
+    // 조율 5차: 쉬는 틈을 줄였다(1.2–1.8 · 1.0–1.5 · 0.7–1.1 → 아래)
     expect(ogol.phases.map((p) => p.rest)).toEqual([
-      [1.2, 1.8],
       [1.0, 1.5],
-      [0.7, 1.1],
+      [0.8, 1.2],
+      [0.5, 0.8],
     ]);
     expect(ogol.phases[2]!.speedMul).toBe(1.2);
     for (const p of ogol.phases) expect(p.move).toEqual({ kind: 'orbit', radius: 240 });
@@ -474,13 +475,30 @@ describe('오골: 단계 1 — 문하생 서열 · 발도 · 검기', () => {
     pin(player, p.x, p.y);
     force(boss, 'baldo');
     hold(world, player, p.x, p.y, 1);
-    const wide = own(world, boss, 'telegraph', 'line');
+    const lines = own(world, boss, 'telegraph', 'line');
+    const wide = lines.filter((z) => z.shape.kind === 'line' && z.shape.width === DRAW.wide);
     expect(wide).toHaveLength(1);
     expect(wide[0]!.shape).toMatchObject({ len: DRAW.dist, width: DRAW.wide });
     expect(wide[0]!.delay).toBeCloseTo(DRAW.first, 5);
     const a = wide[0]!.angle;
+    // 조율 5차(단계 DRAW.wallFrom 부터): 넓은 선과 함께 칼바람 벽이 지날 줄 둘(주사)을 긋고, 넓은 선이 끝날 때 벽이 나간다
+    expect(DRAW.wallFrom).toBe(1);
+    const lanes = lines.filter((z) => z.shape.kind === 'line' && z.shape.len === WALL.lane);
+    expect(lanes.length).toBeGreaterThanOrEqual(1);
+    expect(lanes.length).toBeLessThanOrEqual(2);
+    for (const z of lanes) {
+      expect(z.color).toBe(P.cinnabar);
+      expect(z.delay).toBeCloseTo(DRAW.first, 5);
+      expect(near(z.angle, a, 1e-6)).toBe(true);
+    }
+    let walled = -1;
+    hold(world, player, p.x, p.y, sec(2), () => {
+      if (shots(world, 'eb.crescent').length > 0) walled = world.time;
+      return walled >= 0;
+    });
+    expect(shots(world, 'eb.crescent')).toHaveLength(WALL.count - WALL.gap);
     const n = hold(world, player, p.x, p.y, sec(2), () => own(world, boss, 'telegraph', 'line').some((z) => z.shape.kind === 'line' && z.shape.width === DRAW.width));
-    expect(n * DT).toBeCloseTo(DRAW.first, 1);
+    expect(n * DT).toBeLessThanOrEqual(2 * DT);
     const narrow = own(world, boss, 'telegraph', 'line').find((z) => z.shape.kind === 'line' && z.shape.width === DRAW.width)!;
     expect(narrow.delay).toBeCloseTo(DRAW.windup, 5);
     expect(near(narrow.angle, a, 1e-6)).toBe(true);
@@ -497,7 +515,7 @@ describe('오골: 단계 1 — 문하생 서열 · 발도 · 검기', () => {
     expect(m * DT).toBeCloseTo(SCARS.gap, 1);
   });
 
-  it('검기: 칼날개를 들고(0.9초) 초승달 둘, 단계 2 는 셋', () => {
+  it('검기: 칼날개를 들고(0.9초) 칼바람 둘 — 단계 1 부터 하나가 셋으로 갈라진다. 단계 2 는 셋 + 줄을 그은 칼바람 벽', () => {
     const { world, player, boss } = bossWorld('ogol', 4, 15);
     toPhase(world, boss, 1);
     const count = (): number => {
@@ -508,42 +526,71 @@ describe('오골: 단계 1 — 문하생 서열 · 발도 · 검기', () => {
       boss.data.og_rh = boss.hp;
       boss.data.og_rt = world.time;
       force(boss, 'geomgi');
-      hold(world, player, p.x, p.y, sec(3), () => {
+      hold(world, player, p.x, p.y, sec(5), () => {
         for (const s of shots(world, 'eb.crescent')) seen.add(s.id);
         return runOf(boss).mode !== M_PATTERN;
       });
       return seen.size;
     };
-    expect(count()).toBe(2);
+    expect(count()).toBe(2 * 3);
     toPhase(world, boss, 2);
-    expect(count()).toBe(3);
+    expect(count()).toBe(3 * 3 + (WALL.count - WALL.gap));
   });
 
-  it('서두른 손(조율 4차): 무늬 사이에 1초에 최대 체력의 2% 넘게 깎이면 「서둘렀다.」 → 칼을 들었다가(0.5초) 칼바람 벽(아홉 자리에 하나 빈다)', () => {
+  it('서두른 손(조율 5차): 1초에 최대 체력의 1.8% 넘게 깎이면 「서둘렀다.」 → 벽이 지날 줄과 빈자리를 먼저 긋고(0.8초) 칼바람 벽(아홉 자리에 하나 빈다) 셋 → 빈자리 베기', () => {
     const { world, player, boss } = bossWorld('ogol', 4, 17);
     const p = inside(world, boss.x + 420, boss.y);
     pin(player, p.x, p.y);
-    expect(HASTE.rate).toBe(0.02);
-    expect(WALL.raise).toBeGreaterThanOrEqual(0.4);
+    expect(HASTE.rate).toBe(0.018);
+    expect(HASTE).toMatchObject({ rest: 4, chain: 2 });
+    expect(HASTE.walls).toEqual([3, 3, 4]);
+    // 전조는 줄이지 않는다(조율 4차 0.5초 → 0.8초)
+    expect(WALL.raise).toBeGreaterThanOrEqual(0.8);
     // 지난번 고를 때보다 3초 사이에 체력의 9% 가 깎였다
     boss.data.og_rh = boss.hp + boss.maxHp * 0.09;
     boss.data.og_rt = world.time - 3;
     force(boss, 'hankal');
-    const seen = new Set<number>();
+    const seen = new Map<number, { x: number; y: number; t: number }>();
     let raised = false;
-    let first = Infinity;
-    hold(world, player, p.x, p.y, sec(2.5), () => {
+    let lanes: SimZone[] = [];
+    let laneAt = Infinity;
+    let cutLine = false;
+    let bark: string | null = null;
+    hold(world, player, p.x, p.y, sec(4.5), () => {
       if (boss.anim === 'windup') raised = true;
-      for (const s of shots(world, 'eb.crescent')) {
-        if (!seen.has(s.id)) first = Math.min(first, world.time);
-        seen.add(s.id);
+      bark ??= barkOf(boss);
+      if (lanes.length === 0) {
+        lanes = own(world, boss, 'telegraph', 'line').filter((z) => z.shape.kind === 'line' && z.shape.len === WALL.lane);
+        if (lanes.length > 0) laneAt = world.time;
       }
+      for (const s of shots(world, 'eb.crescent')) if (!seen.has(s.id)) seen.set(s.id, { x: s.x, y: s.y, t: world.time });
+      if (seen.size >= HASTE.walls[0] * (WALL.count - WALL.gap) && own(world, boss, 'telegraph', 'line').some((z) => z.shape.kind === 'line' && z.shape.width === GAP_CUT.width)) cutLine = true;
       return false;
     });
-    expect(boss.boss!.bark?.ko).toBe('서둘렀다.');
+    expect(bark).toBe('서둘렀다.');
     expect(raised).toBe(true);
-    // 벽 둘(단계 0): 한 벽에 아홉 자리 가운데 하나가 빈다
+    // 줄 둘(빈자리 양쪽 묶음, 주사): 벽보다 raise 초 먼저 선다
+    expect(lanes.length).toBeGreaterThanOrEqual(1);
+    for (const z of lanes) {
+      expect(z.color).toBe(P.cinnabar);
+      expect(z.delay).toBeCloseTo(WALL.raise, 5);
+    }
+    const first = Math.min(...[...seen.values()].map((v) => v.t));
+    expect(first - laneAt).toBeGreaterThanOrEqual(WALL.raise - 2 * DT);
+    // 첫 벽의 초승달은 모두 줄 안에서 나간다(빈자리에는 줄도 초승달도 없다)
+    const wall1 = [...seen.values()].filter((v) => v.t - first < DT / 2);
+    expect(wall1).toHaveLength(WALL.count - WALL.gap);
+    for (const v of wall1) {
+      const inLane = lanes.some((z) => {
+        if (z.shape.kind !== 'line') return false;
+        const side = -(v.x - z.x) * Math.sin(z.angle) + (v.y - z.y) * Math.cos(z.angle);
+        return Math.abs(side) <= z.shape.width / 2;
+      });
+      expect(inLane).toBe(true);
+    }
+    // 벽 셋(단계 0): 한 벽에 아홉 자리 가운데 하나가 빈다. 그다음 빈자리 베기의 전조 선
     expect(seen.size).toBe(HASTE.walls[0] * (WALL.count - WALL.gap));
+    expect(cutLine).toBe(true);
     // 같은 걸 천천히 깎으면(3초에 3%) 하던 차례대로 간다
     const w2 = bossWorld('ogol', 4, 17);
     const p2 = inside(w2.world, w2.boss.x + 420, w2.boss.y);

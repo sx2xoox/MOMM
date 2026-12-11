@@ -84,17 +84,20 @@ export const DEPTH_ACT_SHARE: readonly number[] = [0, 0, 0.6, 1, 1];
  * 걸음 수는 깊이 10 에 6.5, 12 에 9.2, 15 에 13.2, 17 에 16, 20 에 20.
  */
 export const DEPTH_FRONT = 6.5;
-export const DEPTH_FRONT_FADE = 1.5;
+export const DEPTH_FRONT_FADE = 1;
 export const DEPTH_BACK = 1.35;
 export const DEPTH_BACK_FROM = 10;
+/** 우두머리 싸움의 뒷 몫 (깊이 10 부터 깊이마다). 길목 닭의 DEPTH_BACK 보다 가파르다 */
+export const DEPTH_BOSS_BACK = 1.6;
 /** 깊이의 위끝 (깊이 20 너머는 없다. 끝없는 밤도 고른 깊이를 그대로 쓴다) */
 const DEPTH_TOP = 20;
 
-/** 그 경에서 깊이 몫이 걸리는 걸음 수: 깊이의 걸음 수(앞 몫 + 뒷 몫) × 경의 몫 */
-function depthSteps(depth: number, act: number): number {
+/** 그 경에서 깊이 몫이 걸리는 걸음 수: 깊이의 걸음 수(앞 몫 + 뒷 몫) × 경의 몫. boss 면 뒷 몫이 DEPTH_BOSS_BACK */
+function depthSteps(depth: number, act: number, boss = false): number {
   const d = Math.max(0, Math.min(DEPTH_TOP, Math.floor(depth)));
   const a = Math.max(1, Math.min(LAST_ACT, Math.floor(act)));
-  const steps = DEPTH_FRONT * (1 - Math.exp(-d / DEPTH_FRONT_FADE)) + DEPTH_BACK * Math.max(0, d - DEPTH_BACK_FROM);
+  const back = boss ? DEPTH_BOSS_BACK : DEPTH_BACK;
+  const steps = DEPTH_FRONT * (1 - Math.exp(-d / DEPTH_FRONT_FADE)) + back * Math.max(0, d - DEPTH_BACK_FROM);
   return steps * DEPTH_ACT_SHARE[a - 1];
 }
 
@@ -105,18 +108,36 @@ export function depthHpMul(depth: number, act: number): number {
 
 /** 깊이 몫: 우두머리 싸움의 체력 (우두머리 · 곁닭) */
 export function depthBossHpMul(depth: number, act: number): number {
-  return Math.pow(1 + DEPTH_BOSS_STEP, depthSteps(depth, act));
+  return Math.pow(1 + DEPTH_BOSS_STEP, depthSteps(depth, act, true));
 }
 
 /**
  * 그 싸움의 주문서에 든 체력의 깊이 몫 (baseHpMul ÷ 깊이 0 의 기준 배율 flatBaseHp). 주문서가 기준 배율을 적지 않았으면(시험용 싸움터) 1.
- * 정예(사냥 표적 · 마실 정예)는 이 몫을 덜어 낸다(director.ts): 한 마리가 경 배율 × 깊이 17 × MARK_HP · RAID_HP × 수식어를 이미 타서,
- * 깊이 몫까지 타면 깊이 20 의 사경 마실 정예(금궤지기 + 커다란, 284만)가 홀로 700초를 버텼다(오래 돌리기 시험의 한도 480초).
+ * 사냥 표적은 이 몫의 제곱근만, 마실 정예는 하나도 타지 않는다(director.ts settleEliteDepth).
  */
 export function specDepthHp(spec: CombatSpec): number {
   if (spec.baseHpMul === undefined) return 1;
   const flat = flatBaseHp(spec.act, spec.kind === 'boss');
   return flat > 0 ? Math.max(1, spec.baseHpMul / flat) : 1;
+}
+
+/**
+ * 우두머리 울음을 끊는 데 드는 피해(ctx.ts crow: 최대 체력 × cut)에서 덜어 낼 깊이 몫. 울음 창(초)은 깊이를 따라 늘지 않으니,
+ * 덜지 않으면 깊이 몫이 끊기를 그만큼 어렵게 한다: 조율 4차에서 130시간 · 깊이 15 의 사경 우두머리 울음이 스물넷에 여섯만 끊겼고
+ * (몫을 끄면 열에 아홉), 200시간 · 깊이 20 은 사경에서 서른넷에 다섯이었다. 우는 닭이 이 몫을 타지 않는 것과 같은 울음 규칙이다.
+ */
+export function crowCutDepth(spec: CombatSpec | null): number {
+  return spec === null ? 1 : specDepthHp(spec);
+}
+
+/**
+ * 체력 수식어(커다란 · 단단한)가 붙을 때 곱하는 값. 깊이 몫 D 를 탄 닭에서 수식어 체력 ×h 는 깊이 몫과 곱하지 않고 더한다:
+ * 깊이 몫까지 D × h 가 아니라 D + (h − 1). 깊이 0 (D = 1) 이면 h 그대로다.
+ * 곱하면 깊이 20 의 오경 섬멸에서 수식어 둘(불붙은 · 단단한)을 단 대장 홰불닭(48만)이 오래 돌리기 봇 앞에서 홀로 490초를 버텼다(한도 480초).
+ * 그 닭만 잡는 상한이다: 수식어가 없는 닭은 깊이 몫을 그대로 타고, 수식어를 단 닭은 언제나 단 것보다 질기다.
+ */
+export function affixHpMul(hpMul: number, depth: number): number {
+  return depth > 1 ? 1 + (hpMul - 1) / depth : hpMul;
 }
 
 /** 깊이 몫: 닭 · 우두머리가 주는 피해 */
@@ -236,13 +257,16 @@ export interface FightOrder {
   depth: number;
   /** 고른 깊이(난이도 0–20). 깊이 몫(depthHpMul 등)을 정한다. 없으면 0 */
   difficulty?: number;
+  /** 체력의 깊이 몫을 제곱근만 탄다 (숨은 우두머리: run.ts HIDDEN_BOSS) */
+  depthRoot?: boolean;
 }
 
 /** 싸움 한 번의 주문서. 같은 주문이면 늘 같은 주문서가 나온다 */
 export function combatSpec(o: FightOrder): CombatSpec {
   const boss = o.kind === 'boss';
   const deep = o.difficulty ?? 0;
-  const depthHp = boss ? depthBossHpMul(deep, o.act) : depthHpMul(deep, o.act);
+  const fullHp = boss ? depthBossHpMul(deep, o.act) : depthHpMul(deep, o.act);
+  const depthHp = o.depthRoot === true ? Math.sqrt(fullHp) : fullHp;
   const spec: CombatSpec = {
     seed: hashString(`${o.seed}/fight/${o.act}/${o.nodeId}/${o.serial}`),
     biomeId: o.biomeId,

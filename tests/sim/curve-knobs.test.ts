@@ -12,7 +12,7 @@ import { spawnEnemy } from '@/sim/enemies';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { baseRunMods } from '@/sim/mods';
 import { Affixes, Enemies } from '@/sim/registry';
-import { combatSpec, CROWER_HP, crowerHpMul, depthHpMul, flatBaseHp, specDepthHp } from '@/sim/run/scaling';
+import { affixHpMul, combatSpec, CROWER_HP, crowerHpMul, depthHpMul, flatBaseHp, specDepthHp } from '@/sim/run/scaling';
 import { runTicks } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { Enemy, RunMods } from '@/sim/types';
@@ -88,7 +88,10 @@ describe('정예의 체력 몫 (MARK_HP · RAID_HP)', () => {
   });
 });
 
-describe('정예는 깊이 몫을 타지 않는다 (specDepthHp)', () => {
+/** 깊이 몫 share 를 탄 닭에 붙은 체력 수식어의 곱 (깊이 몫에 더한다: scaling.ts affixHpMul) */
+const affixHpAt = (e: Enemy, share: number): number => e.affixes.reduce((m, a) => m * affixHpMul(Affixes.get(a).hpMul ?? 1, share), 1);
+
+describe('깊이 몫과 정예 · 체력 수식어 (specDepthHp, affixHpMul)', () => {
   it('주문서의 깊이 몫은 baseHpMul ÷ flatBaseHp 이고, 기준 배율이 없는 시험용 싸움터는 1 이다', () => {
     const order = { seed: 'k', serial: 0, biomeId: 'any', nodeIndex: 3, nodeId: 1, objective: 'hunt' as const, kind: 'hunt' as const, mods: baseRunMods(), players: 1, depth: 0 };
     for (const act of [1, 3, 5]) {
@@ -99,14 +102,25 @@ describe('정예는 깊이 몫을 타지 않는다 (specDepthHp)', () => {
     expect(specDepthHp({ ...combatSpec({ ...order, act: 4 }), baseHpMul: undefined })).toBe(1);
   });
 
-  it('사냥 표적 · 마실 정예는 그 몫으로 나눈다: 깊이 20 의 정예는 깊이 0 의 정예와 체력이 같다', () => {
+  it('체력 수식어는 깊이 몫에 더한다: 깊이 0 은 그대로, 몫 D 위의 ×h 는 D + (h − 1)', () => {
+    for (const h of [1.5, 1.7]) {
+      expect(affixHpMul(h, 1)).toBe(h);
+      for (const d of [1.3, 2.5, 4.66]) {
+        expect(d * affixHpMul(h, d)).toBeCloseTo(d + h - 1, 12);
+        expect(affixHpMul(h, d)).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('사냥 표적은 깊이 몫의 제곱근을 탄다(수식어 체력은 그 몫에 더한다). 마실 정예는 타지 않는다: 깊이 20 의 마실 정예는 깊이 0 과 체력이 같다', () => {
     const deep = depthHpMul(20, 4);
     const base = flatBaseHp(4, false);
     for (const share of [1, deep]) {
       const { world, player } = simWorld({ idle: false, spec: { objective: 'hunt', kind: 'hunt', act: 4, budget: 6, hpMul: 10 * share, baseHpMul: base * share } });
       (player as SimPlayer).iframes = 1e9;
       const mark = world.enemies[0];
-      expect(mark.maxHp).toBeCloseTo(hpOf('t.elite') * 10 * affixHp(mark) * MARK_HP[3]);
+      const root = Math.sqrt(share);
+      expect(mark.maxHp).toBeCloseTo(hpOf('t.elite') * 10 * root * affixHpAt(mark, root) * MARK_HP[3]);
       // 무리의 다른 닭은 몫을 다 탄다
       const other = world.enemies.find((e) => e !== mark && !e.elite && e.affixes.length === 0);
       if (other !== undefined) expect(other.maxHp).toBeCloseTo(Enemies.get(other.defId).hp * 10 * share);
