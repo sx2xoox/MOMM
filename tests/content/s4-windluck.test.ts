@@ -629,7 +629,13 @@ describe('윷놀이', () => {
     learn(player, 'yutnori', 3).cd = 99;
     const e = foe(world, 's4t.grunt', 150, 0);
     const ctx = skillCtx(player, 'yutnori');
-    ctx.counter('kan', 18);
+    const kanGauge = (): number | undefined => Object.entries(player.gauges).find(([k]) => k.endsWith('#kan'))?.[1].value;
+    // 첫 윷이 빽도면 칸이 0 아래로 간다: 막대는 비어 있다(한 동까지 스무 칸 넘게 남았다)
+    throwFace(player, 5, e.x, e.y);
+    land(world, 'p.yut');
+    expect(ctx.counter('kan')).toBe(-1);
+    expect(kanGauge()).toBe(0);
+    ctx.counter('kan', 19);
     const coins = player.coins;
     throwFace(player, 2, e.x, e.y);
     land(world, 'p.yut');
@@ -1106,9 +1112,10 @@ describe('진짜 싸움에서', () => {
 
   it('그네뛰기: 다가오는 암탉 떼 사이로 구를 때마다 가는 그네와 오는 그네가 그 길의 닭을 친다', () => {
     // 1단계: 방울 · 쌍그네 없이 그네만. 시험 밤손님은 쏘지 않으니 닭이 잃은 체력은 전부 그네의 것이다
-    // (회피 훅 안에서 낸 피해는 onHit 을 부르지 않아 셈판으로는 못 센다)
+    for (const k of Object.keys(dealt)) delete dealt[k];
     const { world, player } = skillWorld();
     learn(player, 'geune');
+    giveCard(player, 's4t.meter');
     player.iframes = 1e9;
     const flock = spawnTestFlock(world, [{ enemy: 'amtak', count: 5 }], 220, 0);
     // 세 번 구르는 동안 버티게 체력을 늘린다
@@ -1134,6 +1141,8 @@ describe('진짜 싸움에서', () => {
     // 오는 그네도 (닭이 아직 길 위에 있으면) 친다
     expect(both).toBeGreaterThanOrEqual(2);
     expect(flock.filter((e) => e.hp < e.maxHp).length).toBeGreaterThan(2);
+    // 가는 그네도 회피 훅 밖(다음 update)에서 쳐서 패의 onHit 을 탄다: 셈판이 그네의 피해를 다 센다
+    expect(dealt.geune).toBeCloseTo(hurt(), 6);
   });
 
   it('씨름 「되치기」: 진짜 암탉이 쪼면 그 닭을 그 자리에서 메친다', () => {

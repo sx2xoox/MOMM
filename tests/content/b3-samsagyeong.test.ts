@@ -12,8 +12,8 @@ import { DG, MODE, slotKey } from '@/content/enemies/heotgeot';
 import { GA, SHELL_R, SLOT_ARC, phiOf, shellOf } from '@/content/enemies/gyeotal';
 import { P } from '@/render/palette';
 import { Bosses, Enemies, Projectiles } from '@/sim/registry';
-import type { SimEnemy, SimZone } from '@/sim/internal';
-import { enemyCtx, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import type { SimEnemy, SimPlayer, SimZone } from '@/sim/internal';
+import { enemyCtx, input, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
 import type { BossCtx, BossDef, Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
@@ -128,6 +128,19 @@ function hold(world: World, player: Player, x: number, y: number, n: number, unt
     pin(player, x, y);
     return until?.() ?? false;
   });
+}
+
+/** 밤손님의 탄 한 발을 (x, y) 에서 (tx, ty) 쪽으로 쏜다. 엔진의 탄 길(부딪힘 · 막기 · 무적)을 그대로 탄다 */
+function fireAt(player: Player, x: number, y: number, tx: number, ty: number, damage: number): Projectile {
+  const p = playerCtx(player).shoot({ proj: 'p.pebble', x, y, angle: Math.atan2(ty - y, tx - x), speed: 900, damage, range: 900, raw: true });
+  expect(p).not.toBeNull();
+  return p!;
+}
+
+/** 이번 틱의 다른 위험(탄 · 전조 칸)을 걷는다. 띠 같은 한 가지만 밤손님을 치게 할 때 */
+function quiet(world: World, keepZone: string, keepProj = ''): void {
+  for (const p of world.projectiles) if (p.team === 1 && p.defId !== keepProj) p.dead = true;
+  for (const z of world.zones) if (z.team === 1 && z.visual !== keepZone) z.dead = true;
 }
 
 // ── 문지기 ─────────────────────────────────────────────────────────────────
@@ -288,6 +301,61 @@ describe('달걀귀신: 숨바꼭질', () => {
     hold(world, player, px, py, sec(0.7), () => boss.data[DG.mode] === MODE.SEARCH);
     expect(boss.data[DG.mode]).toBe(MODE.SEARCH);
     expect(boss.boss!.invuln).toBe(false);
+  });
+
+  it('갓 솟은 헛것도 모이는 동안 곧장 흙무덤이 된다. 힘 모으는 꼴(가짜 전조)로 서 있지 않는다', () => {
+    for (const seed of [29, 30]) {
+      const { world, player, boss, px, py } = hide(seed);
+      let tells = 0;
+      hold(world, player, px, py, sec(8), () => {
+        for (const e of alive(world, 'heotgeot')) if (e.anim === 'windup') tells++;
+        return boss.data[DG.mode] === MODE.SHUFFLE;
+      });
+      expect(boss.data[DG.mode]).toBe(MODE.SHUFFLE);
+      expect(tells, `seed ${seed}`).toBe(0);
+      for (const e of alive(world, 'heotgeot')) expect(e.anim).toBe('burrow');
+    }
+  });
+
+  it('단계 0 첫 무늬로 맞는 것이 없으면(표적이 멀다) 숨바꼭질이 먼저 돌고, 둘째에 또 숨지 않는다', () => {
+    const { world, player, boss } = bossWorld('dalgyalgwisin', 3, 5);
+    // 귀신에게서 820(머리채 560 · 없는 얼굴 460 · 뒷덜미 700 밖). 판 안에 드는 쪽을 고른다
+    const hw = world.arena.w / 2 - 60;
+    const hh = world.arena.h / 2 - 60;
+    let fx = NaN;
+    let fy = NaN;
+    for (let k = 0; k < 16 && Number.isNaN(fx); k++) {
+      const x = boss.x + Math.cos((k / 16) * Math.PI * 2) * 820;
+      const y = boss.y + Math.sin((k / 16) * Math.PI * 2) * 820;
+      if (Math.abs(x) <= hw && Math.abs(y) <= hh) [fx, fy] = [x, y];
+    }
+    expect(Number.isNaN(fx)).toBe(false);
+    const sidAt = new Map<number, number>();
+    hold(world, player, fx, fy, sec(40), () => {
+      const k = boss.data.dg_np0 ?? 0;
+      sidAt.set(k, Math.max(sidAt.get(k) ?? 0, boss.data[DG.sid] ?? 0));
+      return k >= 3;
+    });
+    expect(sidAt.get(1)).toBe(1);
+    expect(sidAt.get(2)).toBe(1);
+  });
+
+  it('진짜 탄: 찾을 때 헛것은 한 발에 터져 원한 둘을 뱉고, 진짜를 2.5% 넘게 맞히면 들킨다', () => {
+    const { world, player, boss, px, py } = hide(31);
+    hold(world, player, px, py, sec(8), () => boss.data[DG.mode] === MODE.SEARCH);
+    const decoy = alive(world, 'heotgeot').find((e) => !e.leader)!;
+    const w0 = shots(world, 'eb.wisp').length;
+    fireAt(player, decoy.x, decoy.y + 80, decoy.x, decoy.y, 60);
+    hold(world, player, px, py, sec(0.3), () => decoy.dead);
+    expect(decoy.dead).toBe(true);
+    expect(shots(world, 'eb.wisp').length).toBe(w0 + 2);
+    expect(boss.data[DG.mode]).toBe(MODE.SEARCH);
+    const hp0 = boss.hp;
+    fireAt(player, boss.x, boss.y + 80, boss.x, boss.y, boss.maxHp * 0.03);
+    hold(world, player, px, py, sec(0.5), () => barkOf(boss) === '들켰네.');
+    expect(boss.hp).toBeLessThan(hp0);
+    expect(barkOf(boss)).toBe('들켰네.');
+    expect(boss.data[DG.mode]).toBe(MODE.COLD);
   });
 
   it('찾는 동안 모두가 자리 번호 순으로 차례 쏘기를 한다. 진짜도 제 차례에 똑같이 쏜다. 모두 표적 쪽을 본다', () => {
@@ -587,6 +655,30 @@ describe('무정란: 틈', () => {
     expect(boss.boss!.invuln).toBe(false);
   });
 
+  it('진짜 탄: 닫힌 쪽에서 쏘면 곁알이 받고 알은 멀쩡하다. 그 곁알을 탄으로 깨면 열린 칸으로 든 탄이 알을 깎는다', () => {
+    const { world, player, boss, px, py } = egg(13);
+    hold(world, player, px, py, sec(1), () => runOf(boss).mode === M_PATTERN);
+    const hp0 = boss.hp;
+    const out = (a: number, r: number): [number, number] => [boss.x + Math.cos(a) * r, boss.y + Math.sin(a) * r];
+    const a0 = Math.atan2(py - boss.y, px - boss.x) + 0.2;
+    fireAt(player, ...out(a0, 260), boss.x, boss.y, 20);
+    hold(world, player, px, py, sec(0.5));
+    expect(boss.hp).toBe(hp0);
+    const g = shellOf(world, 0).find((q) => q !== null && q.hp < q.maxHp);
+    expect(g, '탄을 받은 곁알').toBeDefined();
+    const i = g!.data.ga_i!;
+    for (let k = 0; k < 6 && !g!.dead; k++) {
+      fireAt(player, ...out(slotAngle(boss, world, i), 260), g!.x, g!.y, 20);
+      hold(world, player, px, py, sec(0.4));
+    }
+    expect(g!.dead).toBe(true);
+    expect(boss.data[GA.open(0, i)]).toBeDefined();
+    hold(world, player, px, py, sec(1), () => !boss.boss!.invuln);
+    fireAt(player, ...out(slotAngle(boss, world, i), 300), boss.x, boss.y, 20);
+    hold(world, player, px, py, sec(0.5));
+    expect(boss.hp).toBeLessThan(hp0);
+  });
+
   it('틈새 쏘기: 열린 칸에 쏠 길을 0.6초 보이고, 칸 하나면 부채 일곱 발을 세 번. 탄은 그 칸으로만 나간다', () => {
     const { world, player, boss, px, py } = egg(9);
     const i = breakToward(world, player, boss);
@@ -864,6 +956,86 @@ describe('흰닭: 깃보라 띠', () => {
     expect(shots(world, 'eb.gust')[0]!.speed).toBeCloseTo(120, 3);
   });
 
+  it('진짜로 맞는다: 켜진 띠 안의 밤손님은 깎이고 0.3 느려진다. 띠 사이 길에서는 멀쩡하다', () => {
+    const { world, player, boss, px, py } = windy(27);
+    hold(world, player, px, py, sec(4), () => bands(world).some((z) => z.age >= z.delay));
+    const live = bands(world).filter((z) => z.age >= z.delay);
+    const phi = live[0]!.angle;
+    const nx = -Math.sin(phi);
+    const ny = Math.cos(phi);
+    const hw = world.arena.w / 2 - 80;
+    const hh = world.arena.h / 2 - 80;
+    const inside = (s: number): boolean => Math.abs(s * nx) <= hw && Math.abs(s * ny) <= hh;
+    // 흰닭이 숨으러 갈 띠에서 먼 띠 하나와 그 옆 길의 한가운데(판 가운데에 가장 가까운 점)
+    const home = boss.x * nx + boss.y * ny;
+    let band = NaN;
+    let path = NaN;
+    for (const z of live) {
+      const s = z.x * nx + z.y * ny;
+      if (!Number.isNaN(band) || Math.abs(s - home) < 300 || !inside(s)) continue;
+      for (const side of [250, -250]) if (Number.isNaN(band) && inside(s + side) && Math.abs(s + side - home) >= 300) [band, path] = [s, s + side];
+    }
+    expect(Number.isNaN(band)).toBe(false);
+    const stand = (s: number): { lost: number; slow: number } => {
+      const hp0 = player.hp;
+      let slow = 0;
+      player.iframes = 0;
+      hold(world, player, s * nx, s * ny, sec(1.1), () => {
+        quiet(world, 'wind');
+        player.iframes = 0;
+        slow = Math.max(slow, (player as SimPlayer).zoneSlow);
+        return false;
+      });
+      return { lost: hp0 - player.hp, slow };
+    };
+    const onPath = stand(path);
+    expect(onPath.lost).toBe(0);
+    expect(onPath.slow).toBe(0);
+    const inBand = stand(band);
+    expect(inBand.lost).toBeGreaterThan(0);
+    expect(inBand.slow).toBeCloseTo(0.3, 5);
+  });
+
+  it('진짜 탄: 숨은 흰닭은 탄을 받지 않고, 나와 있으면 깎인다', () => {
+    const { world, player, boss, px, py } = windy(29);
+    hold(world, player, px, py, sec(6), () => boss.data.hd_hidden === 1 && boss.boss!.invuln);
+    const hp0 = boss.hp;
+    for (let k = 0; k < 3; k++) {
+      fireAt(player, boss.x, boss.y + 80, boss.x, boss.y, 30);
+      hold(world, player, px, py, sec(0.2));
+    }
+    expect(boss.data.hd_hidden).toBe(1);
+    expect(boss.hp).toBe(hp0);
+    hold(world, player, px, py, sec(4), () => boss.data.hd_hidden !== 1 && !boss.boss!.invuln);
+    fireAt(player, boss.x, boss.y + 80, boss.x, boss.y, 30);
+    hold(world, player, px, py, sec(0.2));
+    expect(boss.hp).toBeLessThan(hp0);
+  });
+
+  it('회오리는 길 위의 밤손님을 친다', () => {
+    const { world, player, boss, px, py } = windy(15);
+    hold(world, player, px, py, sec(6), () => boss.data.hd_hidden === 1);
+    force(boss, 'hoeori');
+    hold(world, player, px, py, sec(4), () => shots(world, 'eb.gust').length >= 1);
+    const g = shots(world, 'eb.gust')[0]!;
+    expect(g.damage).toBeGreaterThan(0);
+    for (const z of bands(world)) z.damage = 0;
+    const hp0 = player.hp;
+    // 회오리 앞 50 에 서서 기다린다. 띠는 피해를 꺼 두고 다른 탄은 걷는다
+    runTicks(
+      world,
+      sec(1.5),
+      () => {
+        quiet(world, 'wind', 'eb.gust');
+        player.iframes = 0;
+        pin(player, g.x + Math.cos(g.angle) * 50, g.y + Math.sin(g.angle) * 50);
+        return [input()];
+      },
+      () => player.hp < hp0 || g.dead,
+    );
+    expect(player.hp).toBeLessThan(hp0);
+  });
+
   it('단계 1: 꼬리깃을 털고 「거기는 내 길이다.」. 첫 무늬 눈울음(무적 아님) — 끊기면 틈 2.6초 + 「목이 얼었다.」', () => {
     const { world, player, boss, px, py } = windy(17);
     let said = false;
@@ -955,6 +1127,80 @@ describe('흰닭: 깃보라 띠', () => {
   });
 });
 
+// ── 진짜 연장과 재주로 ─────────────────────────────────────────────────────
+
+describe('B3: 진짜 연장과 재주로', () => {
+  let warn: { mock: { calls: unknown[][] }; mockRestore(): void };
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {}) as unknown as typeof warn;
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  /** 막는 때: 귀신은 흙무덤 · 솟기, 무정란은 곁알 여덟이 다 섰을 때, 흰닭은 띠에 숨었을 때 */
+  const sealedOf: Record<string, (w: World, b: Enemy) => boolean> = {
+    dalgyalgwisin: (_w, b) => [MODE.GATHER, MODE.SHUFFLE, MODE.RISE].includes(b.data[DG.mode] ?? MODE.COLD),
+    mujeongran: (w, b) =>
+      w.enemies.filter((e) => !e.dead && e.defId === 'gyeotal' && e.spawnT <= 0 && Math.hypot(e.x - b.x, e.y - b.y) <= SHELL_R + 50).length >= 8,
+    huindak: (_w, b) => b.data.hd_hidden === 1,
+  };
+
+  for (const [bossId, act] of [
+    ['dalgyalgwisin', 3],
+    ['mujeongran', 3],
+    ['huindak', 4],
+  ] as const) {
+    it(`${bossId}: 연장을 쏘고 재주가 돌아도 막는 때에는 한 점도 깎이지 않고, 여는 때에는 깎인다`, () => {
+      const { world, player } = makeTestWorld({ seed: 3, spec: { objective: 'boss', kind: 'boss', bossId, act } });
+      player.iframes = 1e9;
+      expect(player.skills.length).toBeGreaterThan(0);
+      const boss = world.getEnemy(world.combat.bossId)!;
+      const sealed = (): boolean => sealedOf[bossId]!(world, boss);
+      const hw = world.arena.w / 2 - 40;
+      const hh = world.arena.h / 2 - 40;
+      let prevHp = boss.hp;
+      let prevSealed = sealed();
+      let leaks = 0;
+      let sealedTicks = 0;
+      let bites = 0;
+      let casts = 0;
+      let cds = player.skills.map((s) => s.cd);
+      runTicks(
+        world,
+        sec(50),
+        (i) => {
+          const a = world.time * 0.4;
+          pin(player, Math.max(-hw, Math.min(hw, boss.x + Math.cos(a) * 300)), Math.max(-hh, Math.min(hh, boss.y + Math.sin(a) * 300)));
+          const aim = Math.atan2(boss.y - player.y, boss.x - player.x);
+          return [input({ fire: true, aim, aimDist: 300, skill: i % sec(1.5) === 0 })];
+        },
+        () => {
+          const now = sealed();
+          if (prevSealed && now) {
+            sealedTicks++;
+            if (boss.hp < prevHp) leaks++;
+          }
+          if (boss.hp < prevHp) bites++;
+          player.skills.forEach((s, k) => {
+            if (s.cd > cds[k]! + 1e-9) casts++;
+          });
+          cds = player.skills.map((s) => s.cd);
+          prevHp = boss.hp;
+          prevSealed = now;
+          return boss.dead;
+        },
+      );
+      expect(sealedTicks, '막는 때를 지났다').toBeGreaterThan(sec(1));
+      expect(leaks, '막는 때에 깎인 틱').toBe(0);
+      expect(bites, '여는 때에 깎인 틱').toBeGreaterThan(0);
+      expect(casts, '재주가 돌았다').toBeGreaterThan(0);
+      const mine = warn.mock.calls.map((c) => String(c[0])).filter((m) => [...BOSS_IDS, ...ENEMY_IDS].some((id) => m.includes(id)));
+      expect(mine, mine.join('\n')).toEqual([]);
+    });
+  }
+});
+
 // ── 한 판 내내 ─────────────────────────────────────────────────────────────
 
 describe('B3: 싸움을 처음부터 끝까지', () => {
@@ -976,12 +1222,19 @@ describe('B3: 싸움을 처음부터 끝까지', () => {
     const boss = world.getEnemy(world.combat.bossId)!;
     const phases = new Set<number>();
     const patterns = new Set<string>();
+    const ran = new Map<string, number>();
     let k = 0;
     runTicks(world, sec(600), {}, () => {
       k++;
-      const r = runOf(boss);
       phases.add(boss.boss!.phase);
-      if (r.mode === M_PATTERN && r.current >= 0) patterns.add(r.def.phases[boss.boss!.phase]!.patterns[r.current]!.id);
+      // 엔진이 고른 무늬는 실마리일 뿐이다(감싼 쪽이 바꿔 돌린다). 실제로 돈 무늬는 끝날 때 적는 재사용 칸으로 센다
+      for (const [key, v] of Object.entries(boss.data)) {
+        const m = /^(?:kit|mj|hd)_cd:\d+:(.+)$/.exec(key);
+        if (m !== null && ran.get(key) !== v) {
+          ran.set(key, v);
+          patterns.add(m[1]!);
+        }
+      }
       world.players.forEach((p, i) => {
         const a = world.time * 0.35 + i * 2.1;
         const R = 220 + 250 * (0.5 + 0.5 * Math.sin(world.time * 0.23 + i));

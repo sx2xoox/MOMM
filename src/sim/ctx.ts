@@ -217,6 +217,13 @@ export class PlayerCtxImpl implements PlayerCtx {
     playerHit(w, pl, this.source, target as SimEnemy, spec, pl.x, pl.y, 0, spec.noProc ?? w.hookDepth > 0);
   }
 
+  hitKilled(target: Enemy, spec: HitSpec): boolean {
+    const w = this.world;
+    w.lastHitKilled = false;
+    this.hit(target, spec);
+    return w.lastHitKilled;
+  }
+
   /** 원 범위 피해. r 에는 area 스탯이 곱해지지 않는다(필요하면 ctx.stat('area') 를 직접 곱한다) */
   hitCircle(x: number, y: number, r: number, spec: HitSpec): number {
     const w = this.world;

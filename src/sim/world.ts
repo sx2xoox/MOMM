@@ -183,6 +183,8 @@ export class World implements WorldView {
   // 재사용 버퍼 (할당 없이 돌기 위한 것들)
   hookDepth = 0;
   hitDepth = 0;
+  /** 마지막으로 끝난 playerHit 가 닭을 쓰러뜨렸는가 (PlayerCtx.hit 의 돌려주는 값) */
+  lastHitKilled = false;
   readonly hitSpecs: HitSpec[] = [];
   readonly hitEvents: HitEvent[] = [];
   /** 타격 깊이(hitDepth)마다 하나씩: 굴려서 걸리기로 한 상태이상 목록 */

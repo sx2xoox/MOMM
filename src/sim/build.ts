@@ -250,7 +250,7 @@ export function runModifyShot(w: World, p: SimPlayer, spec: ShootSpec): void {
   }
 }
 
-export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId: number, kind: HurtKind): number {
+export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId: number, kind: HurtKind, through = false): number {
   const list = p.build.lists.modifyHurt;
   if (list.length === 0 || !p.local || w.hookDepth >= MAX_HOOK_DEPTH) return damage;
   w.hookDepth++;
@@ -260,7 +260,7 @@ export function runModifyHurt(w: World, p: SimPlayer, damage: number, attackerId
       if ((s.busy & BIT_MODIFY_HURT) !== 0) continue;
       s.busy |= BIT_MODIFY_HURT;
       try {
-        const out = s.hooks.modifyHurt!(s.ctx, damage, attackerId, kind);
+        const out = s.hooks.modifyHurt!(s.ctx, damage, attackerId, kind, through);
         // 값을 돌려주지 않은 훅(실수)이 피해를 NaN 으로 만들지 않게 한다
         if (typeof out === 'number' && out === out) damage = out;
       } finally {

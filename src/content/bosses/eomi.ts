@@ -3,7 +3,7 @@ import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { EGG_NEST, EGG_ROLL, EM, HAEAL_RADIUS, startRoll } from '../enemies/haeal';
 import { SHELL_RADIUS } from '../enemies/haekkeopdegi';
-import { ahead, daze, first, hold, mates, ray, relay, step } from './_kit';
+import { ahead, daze, first, hold, mates, ray, relay, reserve, step } from './_kit';
 import type { Blocker } from './_kit';
 
 /**
@@ -57,8 +57,10 @@ export const KE = Object.freeze({
   hugAt: 'em_hugAt',
   /** 볕살 돌리기의 도는 쪽 */
   dir: 'em_dir',
-  /** 단계 0 의 해돋이를 냈다 */
+  /** 단계 0 의 다음 해돋이 때 */
   dawn0: 'em_dawn0',
+  /** 단계 0 에 들어선 때(등장 연출 2.2초 뒤) */
+  t0: 'em_t0',
   /** 1 = 해알이 둥지에 드러났다(그 뒤로는 없으면 다시 세운다) */
   shown: 'em_shown',
   dx: (i: number): string => `em_dx${i}`,
@@ -549,11 +551,16 @@ const P_PECK: BossPattern = { id: 'moijjokgi', weight: 3, cooldown: 5, range: [0
 const P_SHAKE: BossPattern = { id: 'nalgaeteolgi', weight: 2, cooldown: 8, run: nalgaeteolgi };
 const P_HUG: BossPattern = { id: 'pumgi', run: pumgi };
 
-/** 단계 0: 첫 무늬 뒤척이기, 싸움 16초에 해돋이 */
+/** 싸움 16초 = 등장 연출 2.2초 + 단계 0 의 13.8초 */
+const FIRST_SUNRISE = 16 - 2.2;
+
+/** 단계 0: 첫 무늬 뒤척이기. 해돋이는 싸움 16초에 처음, 그 뒤 26초마다(엔진은 단계 0 의 해돋이를 고르지 않는다) */
 function lead0(c: BossCtx): BossPattern | null {
   if (first(c)) return P_TOSS;
-  if (c.boss.data[KE.dawn0] !== 1 && c.world.combat.time >= 16) {
-    c.boss.data[KE.dawn0] = 1;
+  const d = c.boss.data;
+  const due = d[KE.dawn0] ?? (d[KE.t0] ?? c.time) + FIRST_SUNRISE;
+  if (c.time >= due - 1e-6) {
+    d[KE.dawn0] = c.time + (P_SUN.cooldown ?? 26);
     return P_SUN;
   }
   return null;
@@ -573,6 +580,7 @@ function lead3(c: BossCtx): BossPattern | null {
 /** 단계 0: 고개를 든다 → 껍데기 둘이 둥지 좌우 420 에 */
 function* enter0(ctx: BossCtx): Script {
   const b = ctx.boss;
+  b.data[KE.t0] = ctx.time;
   b.data[KE.nx] = b.x;
   b.data[KE.ny] = b.y;
   b.data[EM.egg] = EGG_NEST;
@@ -631,7 +639,8 @@ function* enter3(ctx: BossCtx): Script {
   const b = ctx.boss;
   clearDrops(b);
   b.data[KE.rotHold] = 0;
-  b.data[KE.hugAt] = 0;
+  // 방금 민 해알 곁이다: 해알이 한 바퀴 돌아올 때까지는 품지 않는다
+  b.data[KE.hugAt] = ctx.time + HUG_GAP;
   const egg = eggOf(ctx);
   if (egg !== null) {
     const a = Math.atan2(b.y - egg.y, b.x - egg.x);
@@ -651,9 +660,10 @@ function* enter3(ctx: BossCtx): Script {
   b.data[KE.rotHold] = 0;
 }
 
-/** 도로 앉기 (4.0초): 해알이 서고, 어미가 곁까지 걸어가 날개를 내려 덮고 앉는다 */
+/** 도로 앉기 (4.0초): 해알이 서고, 어미가 곁까지 걸어가(2.0초 안) 날개를 내려 덮고 앉는다 */
 function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
+  const t0 = ctx.time;
   b.data[EM.egg] = EGG_NEST;
   b.data[KE.rotHold] = 1;
   const egg = eggOf(ctx);
@@ -665,12 +675,12 @@ function* death(ctx: BossCtx): Script {
   }
   ctx.stop(b);
   ctx.setAnim(b, 'spawn');
-  yield* hold(ctx, 1.0, () => ctx.stop(b));
-  for (let k = 0; k < 3; k++) {
-    ctx.fx('dust', b.x + (k - 1) * 40, b.y + 16, { s: 0.4, c: P.dawn });
-    yield* hold(ctx, 0.2, () => ctx.stop(b));
-  }
-  yield* hold(ctx, 0.8, () => ctx.stop(b));
+  const sat = ctx.time;
+  yield* hold(ctx, Math.max(1.6, 4.0 - (sat - t0)), (t) => {
+    ctx.stop(b);
+    // 날개 밑으로 빛이 든다: 0.6초부터 0.2초 간격으로 아주 작게 셋
+    for (let k = 0; k < 3; k++) if (Math.abs(t - 0.6 - 0.2 * k) < ctx.dt / 2) ctx.fx('dust', b.x + (k - 1) * 40, b.y + 16, { s: 0.4, c: P.dawn });
+  });
 }
 
 export default defineBoss({
@@ -701,7 +711,7 @@ export default defineBoss({
   unlock: 'ach.ppurimit',
   bar: { paper: P.paperAged, ink: P.henBrown, seal: '품', edge: 'gold' },
   phases: [
-    { until: 0.78, enter: enter0, patterns: ahead(lead0, [P_TOSS, P_RAIN, P_SWEEP, P_SUN]), rest: [0.05, 0.05], move: { kind: 'static' } },
+    { until: 0.78, enter: enter0, patterns: ahead(lead0, [P_TOSS, P_RAIN, P_SWEEP, reserve('haedoji')]), rest: [0.05, 0.05], move: { kind: 'static' } },
     {
       until: 0.54,
       enter: enter1,

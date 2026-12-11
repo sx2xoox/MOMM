@@ -883,6 +883,11 @@ export interface PlayerCtx {
 
   /** 닭 하나에게 직접 피해 */
   hit(target: Enemy, spec: HitSpec): void;
+  /**
+   * hit 과 같고, 이 타격으로 쓰러졌으면 true 를 돌려준다(우두머리는 쓰러지는 연출에 들어갔으면,
+   * 함께하기 손님 기기에서는 쓰러지리라 미리 본 것이면). 들어간 피해가 필요하면 부르기 전후의 target.hp 를 본다
+   */
+  hitKilled(target: Enemy, spec: HitSpec): boolean;
   /** 원 범위 피해. 맞힌 수를 돌려준다 */
   hitCircle(x: number, y: number, r: number, spec: HitSpec): number;
   /** 부채꼴 범위 피해 (근접 휘두르기) */
@@ -1250,8 +1255,11 @@ export interface PlayerHooks {
   modifyHit?(ctx: PlayerCtx, spec: HitSpec, target: Enemy): void;
   /** 발사 직전. spec 을 고쳐 쓴다 (예: 다섯 번째 발은 크게) */
   modifyShot?(ctx: PlayerCtx, spec: ShootSpec): void;
-  /** 받을 피해를 고쳐 돌려준다. 0 을 돌려주면 맞지 않은 것이 된다 */
-  modifyHurt?(ctx: PlayerCtx, damage: number, attackerId: number, kind: HurtKind): number;
+  /**
+   * 받을 피해를 고쳐 돌려준다. 0 을 돌려주면 맞지 않은 것이 된다.
+   * through = true 면 무적·흘리기·방어(armor)를 무시하는 피해다(새벽이 싸움터를 덮을 때). damage 는 방어를 빼기 전 값이다
+   */
+  modifyHurt?(ctx: PlayerCtx, damage: number, attackerId: number, kind: HurtKind, through: boolean): number;
 }
 
 /**
@@ -1594,7 +1602,15 @@ export interface PropDef {
     element?: Element;
     /** 닭에게 거는 상태이상 (스탯 미적용) */
     status?: StatusApply[];
-    zone?: Omit<ZoneSpec, 'x' | 'y'> & { x?: number; y?: number };
+    zone?: Omit<ZoneSpec, 'x' | 'y'> & {
+      x?: number;
+      y?: number;
+      /**
+       * 남은 장판이 닭도 친다: 틱마다 이만큼(초경 기준. 길목의 닭 체력 배율이 곱해진다, 스탯 없음, 기운은 zone.element).
+       * 쓰러진 닭은 소품을 부순 밤손님이 잡은 것으로 친다. 생략하면 밤손님만 맞는다
+       */
+      enemyDamage?: number;
+    };
   };
 }
 

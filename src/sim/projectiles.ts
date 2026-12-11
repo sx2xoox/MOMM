@@ -462,7 +462,16 @@ function burstProp(w: World, prop: SimProp, slot: number): void {
       if (dx * dx + dy * dy <= rr * rr) hitProp(w, o, b.enemyDamage, slot);
     }
   }
-  if (b.zone !== undefined) createEnemyZone(w, null, { ...b.zone, x, y });
+  if (b.zone !== undefined) {
+    const z = createEnemyZone(w, null, { ...b.zone, x, y });
+    const ed = b.zone.enemyDamage ?? 0;
+    if (ed > 0) {
+      // 남은 불은 닭도 태운다: 길목의 닭 체력 배율만 곱하고, 소품을 부순 밤손님이 잡은 것으로 친다
+      z.envDamage = ed * w.hpMul;
+      z.envSlot = slot;
+      z.envSource = { kind: 'env', id: prop.defId };
+    }
+  }
 }
 
 function nearestPlayer(w: World, x: number, y: number, range: number): SimPlayer | null {

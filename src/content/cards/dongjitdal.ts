@@ -21,11 +21,11 @@ export default defineCard({
   unlock: 'ach.baeksijin',
   modifyLast: true,
   hooks: {
-    modifyHurt(ctx, damage, attackerId, kind) {
+    modifyHurt(ctx, damage, _attackerId, _kind, through) {
       const m = ctx.mem as { used?: boolean };
       if (m.used === true || !(damage > 0)) return damage;
       const pl = ctx.player;
-      const armor = kind === 'dawn' && attackerId < 0 ? 0 : ctx.stat('armor');
+      const armor = through ? 0 : ctx.stat('armor');
       const taken = armor !== 0 ? Math.max(1, damage - armor) : damage;
       if (taken < pl.hp + pl.shield) return damage;
       m.used = true;

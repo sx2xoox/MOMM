@@ -308,6 +308,8 @@ export function playerHit(
 
   w.hitDepth = depth;
   if (depth === 0) drainKills(w);
+  // 훅(onHit · onKill)이 안에서 또 친 것보다 나중에 적는다: 부른 쪽은 제 타격의 결과를 읽는다
+  w.lastHitKilled = killed;
   return applied;
 }
 
@@ -809,7 +811,7 @@ export function hurtPlayer(
   }
   const sts = p.statuses;
   for (let i = 0; i < sts.length; i++) if (sts[i].id === 'curse') dmg *= 1 + sts[i].power;
-  if (p.build.lists.modifyHurt.length > 0) dmg = runModifyHurt(w, p, dmg, attackerId, kind);
+  if (p.build.lists.modifyHurt.length > 0) dmg = runModifyHurt(w, p, dmg, attackerId, kind, through);
   if (!(dmg > 0)) return false;
   if (!through) {
     const armor = p.stats.get('armor');

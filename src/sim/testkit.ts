@@ -9,16 +9,16 @@
  */
 import { EMPTY_INPUT } from '@/input/types';
 import type { InputFrame } from '@/input/types';
-import type { CombatSpec, Enemy, EnemyCtx, KillEvent, PickupKind, Player, PlayerCtx, Projectile, SpawnOpts } from './types';
+import type { CombatSpec, Enemy, EnemyCtx, KillEvent, PickupKind, Player, PlayerCtx, Projectile, Prop, SpawnOpts } from './types';
 import { DT } from './types';
 import { ST_EXEC, ST_RECOVER, ST_WINDUP } from './internal';
-import type { SimEnemy, SimPlayer } from './internal';
+import type { SimEnemy, SimPlayer, SimProp } from './internal';
 import type { Run } from './run';
 import { damageEnemy, drainKills, SRC_ENV } from './damage';
 import { spawnEnemy } from './enemies';
 import { spawnFlock } from './director';
 import { baseRunMods } from './mods';
-import { Events } from './registry';
+import { Events, Props } from './registry';
 import { World } from './world';
 import type { WorldHooks } from './world';
 
@@ -173,6 +173,36 @@ export function spawnTestEnemy(world: World, defId: string, x: number, y: number
   // 다음 틱을 기다리지 않고 바로 범위 판정(ctx.hitCircle 등)에 잡히게 한다
   world.grid.rebuild(world.enemies);
   return e;
+}
+
+/**
+ * 소품 하나를 (x, y) 에 세운다. 부서지는 것이면 world.breakables 에도 센다. 세운 소품을 돌려준다.
+ * makeTestWorld 는 따로 말하지 않으면 소품을 걷어 내므로, 소품 시험은 이것으로 필요한 것만 세운다.
+ * 자리는 그대로 쓴다(다른 소품·밤손님과 겹치는지 따지지 않는다).
+ */
+export function placeTestProp(world: World, id: string, x: number, y: number): Prop {
+  const def = Props.get(id);
+  const r = def.rect ? Math.max(def.rect.w, def.rect.h) / 2 : (def.r ?? 16);
+  const prop: SimProp = {
+    id: world.newId(),
+    defId: id,
+    def,
+    x,
+    y,
+    r,
+    w: def.rect ? def.rect.w : r * 2,
+    h: def.rect ? def.rect.h : r * 2,
+    rect: def.rect !== undefined,
+    solid: def.solid,
+    hp: def.hp ?? Infinity,
+    destructible: def.hp !== undefined,
+    shake: 0,
+    dead: false,
+  };
+  world.props.push(prop);
+  world.propGrid.build(world.arena, world.props);
+  if (prop.destructible) world.breakables++;
+  return prop;
 }
 
 /** 무리 하나를 세운다. members 의 첫 항목이 대장이다. 등장 연출 없이 바로 움직인다 */

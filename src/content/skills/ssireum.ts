@@ -98,13 +98,12 @@ function toss(ctx: PlayerCtx, id: number): void {
   later(ctx, FLY_T, (c) => fall(c, id, sx + ux * dist, sy + uy * dist, maxHp));
 }
 
-/** 샅바를 잡는다: 0.9초 기절시키고 delay 뒤 메친다(0 이면 곧바로) */
+/** 샅바를 잡는다: 0.9초 기절시키고 delay 뒤 메친다(0 이면 다음 update 에서. 되치기는 맞는 훅 안이라 거기서 치면 패의 onHit 이 돌지 않는다) */
 function grab(ctx: PlayerCtx, t: Enemy, delay: number): void {
   const id = t.id;
   ctx.applyStatus(t, HOLD);
   ctx.fx('dust', t.x, t.y, { s: 0.5 });
-  if (delay <= 0) toss(ctx, id);
-  else later(ctx, delay, (c) => toss(c, id));
+  later(ctx, delay, (c) => toss(c, id));
 }
 
 /** 곁(150 안)에서 들 수 있는 가장 큰 닭. skip 은 뺄 닭의 id */

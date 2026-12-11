@@ -141,7 +141,8 @@ export default defineSkill({
       const ex = pl.x;
       const ey = pl.y;
       const h = ctx.level >= 2 ? (m.h ?? 0) : 0;
-      swing(ctx, sx, sy, ex, ey, 1, h);
+      // 훅 안에서 낸 피해는 패의 onHit 을 부르지 않는다. 가는 그네도 오는 그네처럼 패를 타게 update 로 넘긴다(한 틱 뒤)
+      later(ctx, 0, (c) => swing(c, sx, sy, ex, ey, 1, h));
       ctx.buff('m', [{ stat: 'moveSpeed', pct: 0.15 }], 1.5);
       // 쌍그네: 같은 길을 한 벌 더. 밤손님은 이미 다른 데 가 있다
       if (ctx.awakened) later(ctx, TWIN_DELAY, (c) => swing(c, sx, sy, ex, ey, TWIN_MUL, h));

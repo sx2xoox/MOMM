@@ -9,7 +9,7 @@ import { angleDiff, distToSegment2 } from '@/core/math';
 import { DT } from './types';
 import type { HitSpec, StatusApply, ZoneShape, ZoneSpec } from './types';
 import type { SimEnemy, SimZone } from './internal';
-import { F_RAW, hurtPlayer, playerHit } from './damage';
+import { damageEnemy, F_RAW, hurtPlayer, playerHit } from './damage';
 import { hitProp } from './projectiles';
 import type { NetZone } from './net';
 import type { PlayerCtxImpl } from './ctx';
@@ -79,6 +79,9 @@ function make(w: World, team: 0 | 1, ownerId: number, auth: boolean, spec: ZoneS
     gauge: 0,
     gaugeSeen: false,
     lobTell: false,
+    envDamage: 0,
+    envSlot: -1,
+    envSource: null,
   };
   w.zones.push(z);
   return z;
@@ -282,6 +285,44 @@ function applyToEnemies(w: World, z: SimZone, field: boolean): void {
   }
 }
 
+/** 터진 소품이 남긴 닭의 장판: 닭도 친다(방장). 스탯 없이, 소품을 부순 밤손님 몫으로 */
+function applyEnv(w: World, z: SimZone): void {
+  const s = z.shape;
+  let cx = z.x;
+  let cy = z.y;
+  let reach = 0;
+  switch (s.kind) {
+    case 'circle':
+    case 'ring':
+    case 'cone':
+      reach = s.r;
+      break;
+    case 'rect':
+      reach = Math.hypot(s.w, s.h) / 2;
+      break;
+    case 'line':
+      cx += Math.cos(z.angle) * s.len * 0.5;
+      cy += Math.sin(z.angle) * s.len * 0.5;
+      reach = s.len / 2 + s.width / 2;
+      break;
+  }
+  const src = z.envSource ?? ENV_SOURCE;
+  const from = w.fromScratch;
+  const list = w.acquireList();
+  const n = w.grid.query(cx, cy, reach, list);
+  for (let i = 0; i < n; i++) {
+    const e = list[i];
+    if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+    if (!inZone(z, e.x, e.y, e.radius)) continue;
+    from.x = z.x;
+    from.y = z.y;
+    from.dir = Math.atan2(e.y - z.y, e.x - z.x);
+    const got = damageEnemy(w, e, z.envDamage, z.envSlot, src, z.element, false, 0, 0, null, 0, false, from);
+    if (got > 0) w.emitShared('hit', e.x, e.y, got, undefined, from.dir, e.id);
+  }
+  w.releaseList();
+}
+
 function applyToPlayers(w: World, z: SimZone, field: boolean): void {
   const ps = w.players;
   for (let i = 0; i < ps.length; i++) {
@@ -353,12 +394,17 @@ export function updateZones(w: World): void {
       const s = z.shape;
       if (s.kind === 'circle' || s.kind === 'ring') s.r = Math.max(0, s.r + z.grow * DT);
     }
-    const harmful = z.damage > 0 || z.status !== null || z.knockback !== 0;
+    const hurts = z.damage > 0 || z.status !== null || z.knockback !== 0;
+    const env = z.envDamage > 0 && z.auth;
+    const harmful = hurts || env;
     if (z.duration <= 0) {
       if (harmful) {
         if (z.team === 0) {
           if (z.auth) applyToEnemies(w, z, false);
-        } else applyToPlayers(w, z, false);
+        } else {
+          if (hurts) applyToPlayers(w, z, false);
+          if (env) applyEnv(w, z);
+        }
       }
       z.pulse = 1;
       z.burst = true;
@@ -388,7 +434,10 @@ export function updateZones(w: World): void {
       if (harmful) {
         if (z.team === 0) {
           if (z.auth) applyToEnemies(w, z, false);
-        } else applyToPlayers(w, z, false);
+        } else {
+          if (hurts) applyToPlayers(w, z, false);
+          if (env) applyEnv(w, z);
+        }
       }
       z.pulse = 1;
     }

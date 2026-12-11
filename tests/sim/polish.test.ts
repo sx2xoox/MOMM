@@ -4,10 +4,11 @@
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
-import type { SimEnemy } from '@/sim/internal';
+import type { SimEnemy, SimProp } from '@/sim/internal';
+import { hitProp } from '@/sim/projectiles';
 import { defineBoss, defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
 import { spawnBoss } from '@/sim/boss';
-import { enemyCtx, holdStill, input, killAll, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
+import { enemyCtx, holdStill, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim';
 
@@ -326,5 +327,58 @@ describe('3. 화상·독의 틱은 맞은 번쩍임을 켜지 않는다', () => 
     expect(poisoned.flashT).toBe(0);
     ctx.hit(e, { damage: 1 });
     expect(e.flashT).toBeGreaterThan(0);
+  });
+});
+
+describe('4. 터진 소품이 남긴 불이 닭도 태운다 (burst.zone.enemyDamage)', () => {
+  it('기름통: 터진 뒤 불 안에 들어온 닭은 틱(0.5초)마다 6 × 닭 체력 배율을 맞고, 쓰러지면 통을 깬 밤손님이 잡은 것이다', () => {
+    const slots: number[] = [];
+    const { world, log } = makeTestWorld({ players: 2, spec: { hpMul: 2 }, hooks: { kill: (ev, slot) => { log.kills.push(ev); slots.push(slot); } } });
+    const barrel = placeTestProp(world, 'gireumtong', 300, 0);
+    hitProp(world, barrel as SimProp, Infinity, 1);
+    // 터짐과 화상을 피해 0.6초 뒤에 불 안으로 들어온다: 맞는 것은 남은 불뿐이다
+    runTicks(world, 36);
+    const e = spawnTestEnemy(world, 'pe.crier', 320, 10) as SimEnemy;
+    holdStill(e);
+    const hp0 = e.hp;
+    runTicks(world, 60);
+    const lost = hp0 - e.hp;
+    expect(lost % 12).toBeCloseTo(0, 6);
+    expect(lost).toBeGreaterThanOrEqual(24);
+    expect(lost).toBeLessThanOrEqual(36);
+    expect(e.statuses.burn === undefined || (e.statuses.burn.t ?? 0) <= 0).toBe(true);
+    // 쓰러지는 것까지
+    e.hp = 5;
+    runTicks(world, 40);
+    expect(e.dead).toBe(true);
+    const k = log.kills.find((ev) => ev.enemyId === e.id)!;
+    expect(k.source).toEqual({ kind: 'env', id: 'gireumtong' });
+    expect(slots[log.kills.indexOf(k)]).toBe(1);
+  });
+
+  it('enemyDamage 를 적지 않은 터짐 장판은 예전처럼 밤손님만 맞는다', () => {
+    const { world } = makeTestWorld();
+    const z = enemyCtx(world).zone(null, { x: 300, y: 0, shape: { kind: 'circle', r: 80 }, visual: 'fire', delay: 0.45, duration: 3, tick: 0.5, damage: 4 });
+    const e = spawnTestEnemy(world, 'pe.crier', 300, 0) as SimEnemy;
+    holdStill(e);
+    runTicks(world, 220);
+    expect(z.dead).toBe(true);
+    expect(e.hp).toBe(e.maxHp);
+  });
+});
+
+describe('9. testkit placeTestProp', () => {
+  it('소품을 그 자리에 세운다: 탄을 막고, 부서지는 것이면 breakables 에 센다', () => {
+    const { world, player } = makeTestWorld();
+    expect(world.props.length).toBe(0);
+    const jar = placeTestProp(world, 'gireumtong', 200, 0);
+    expect(world.props).toContain(jar);
+    expect(world.breakables).toBe(1);
+    expect(jar.hp).toBe(14);
+    const shot = playerCtx(player).shoot({ proj: 'p.pebble', x: 0, y: 0, angle: 0, speed: 600, damage: 7, life: 2, raw: true })!;
+    runTicks(world, 30);
+    expect(shot.dead).toBe(true);
+    expect(shot.x).toBeLessThan(200);
+    expect(jar.hp).toBe(7);
   });
 });
