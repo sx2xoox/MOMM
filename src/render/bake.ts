@@ -104,8 +104,11 @@ const PAD = 2;
 /** 피격 번쩍임의 흰색 */
 const FLASH_WHITE = P.white;
 
-/** 번쩍임 장을 구운 장의 흰 실루엣으로 만들어도 되는가: 기운 없는 보통 닭(번쩍임을 다 섞는 닭)만 */
-function whiteOut(look: ChickenLook, anim: Anim, flash: boolean): boolean {
+/**
+ * 번쩍임 장을 구운 장의 흰 실루엣으로 만들어도 되는가: 기운 없는 보통 닭(번쩍임을 다 섞는 닭)만.
+ * 우두머리 · 곁닭(짝 · 마디 · 곁알 · 뚜껑잡이)은 옅게 번쩍이며 먹선을 지키고, 전조(windup) 중에는 번쩍이지 않는다
+ */
+export function whiteOut(look: ChickenLook, anim: Anim, flash: boolean): boolean {
   return flash && !look.aura && hitFlash(look, anim, 1) >= 1;
 }
 /** 우두머리 캔버스에 두르는 여유(size 의 몇 배). 굽지 않으니 잘려도 알아챌 길이 없어 넉넉히 둔다 */
