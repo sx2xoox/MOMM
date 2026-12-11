@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { DOOR_INSET, seatAt } from '../enemies/munhasaeng';
-import { ahead, daze, first, hold, mates, sinkAway } from './_kit';
+import { ahead, daze, first, hold, mates, rushed, sinkAway } from './_kit';
 
 /**
  * 오골 — 사경의 우두머리, 말수가 적은 칼 (docs/plan/bosses.md 9장). 맞수 겨루기다. 탄이 거의 없다.
@@ -128,20 +128,6 @@ function* answer(ctx: BossCtx): Script {
   ctx.setAnim(b, 'windup');
   yield* hold(ctx, WALL.raise, () => ctx.stop(b));
   wall(ctx);
-}
-
-/** 서둘렀나: 앞 무늬를 고른 뒤로 깎인 체력의 빠르기가 HASTE.rate 를 넘는가. 고를 때마다 시계를 다시 잰다 */
-function hasty(ctx: BossCtx): boolean {
-  const b = ctx.boss;
-  const d = b.data;
-  const h0 = d.og_h;
-  const t0 = d.og_t;
-  d.og_h = b.hp;
-  d.og_t = ctx.time;
-  if (h0 === undefined || t0 === undefined) return false;
-  const dt = ctx.time - t0;
-  if (dt < HASTE.since) return false;
-  return (h0 - b.hp) / b.maxHp / dt >= HASTE.rate;
 }
 
 /** 서두른 손에 되받는다: 「서둘렀다.」 + 칼을 들었다가 칼바람 벽 → 0.6초 */
@@ -399,7 +385,7 @@ const early = (): BossPattern[] => [
 
 const BALDO2 = pat('baldo', 2, 9, [300, 1100], baldo);
 /** 서두른 손이 하던 차례를 제친다(단계 2 는 첫 무늬 발도가 먼저) */
-const pick = (c: BossCtx): BossPattern | null => (hasty(c) ? HASTE_P : null);
+const pick = (c: BossCtx): BossPattern | null => (rushed(c, 'og', HASTE.rate, HASTE.since) ? HASTE_P : null);
 
 export default defineBoss({
   id: 'ogol',

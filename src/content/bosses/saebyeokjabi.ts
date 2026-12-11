@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { ahead, beat, daze, first, sinkAway, step, stuck } from './_kit';
+import { ahead, beat, daze, first, hold, rushed, sinkAway, step, stuck } from './_kit';
 
 /**
  * 새벽잡이 — 초경의 우두머리, 마당의 장닭 (docs/plan/bosses.md 2장). 소싸움이다.
@@ -19,9 +19,20 @@ const HOARSE: LText = { ko: '목이 잠겼다.' };
 const NOT_YET: LText = { ko: '날이 새려면 멀었다고? 두고 봐라.' };
 const FENCE: LText = { ko: '울타리가 왜 거기 있나.' };
 const ANYONE: LText = { ko: '게 아무도 없느냐.' };
+const HOW_DARE: LText = { ko: '어디서 감히.' };
 
 /** 돌진의 판정 폭. 몸(지름 88)과 같다 */
 const RUSH_WIDTH = 88;
+/**
+ * 깃 부채(조율 4차): 날개를 드는 전조 raise · 빠르기 · 피해. 단계 1 의 깃 뿌리기는 late 깃 · lateSpread 벌어짐 · lateRepeat 번.
+ * 땅 긁기 뒤의 부채(단계 1, 미끄러졌을 때)는 after 깃 · afterSpread 벌어짐 한 번
+ */
+/**
+ * 흙 차기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 하던 차례 대신
+ * 되받는다: 「어디서 감히.」 → 발로 땅을 긁어(scratch 초, 흙먼지) 흙덩이 벽을 rows 번(단계별) 찬다. 벽은 count 덩이에 gap 칸이 빈다
+ */
+export const KICK = Object.freeze({ rate: 0.02, since: 2, scratch: 0.6, count: 9, gap: 2, speed: 150, damage: 7, every: 0.6, rows: [2, 3] as const });
+export const FAN = Object.freeze({ raise: 0.5, speed: 250, damage: 8, late: 9, lateSpread: 1.4, lateRepeat: 4, after: 7, afterSpread: 1.1 });
 
 /** 산 졸개(우두머리가 아닌 산 닭)의 수 */
 function minions(ctx: BossCtx): number {
@@ -69,29 +80,44 @@ function* slide(ctx: BossCtx, angle: number): Script {
 
 // ── 무늬 ───────────────────────────────────────────────────────────────────
 
-/** 땅 긁기: 세 번 긁고 달린다. 단계 1 은 더 빠르고(660) 박힌 틈이 짧다(2.0초) */
+/**
+ * 땅 긁기: 세 번 긁고 달린다. 단계 1 은 더 빠르고(660) 박힌 틈이 짧다(2.0초).
+ * 단계 1 에서 박히지 않고 미끄러졌으면 돌아서서 날개를 들었다가(0.5초) 비킨 쪽으로 깃 부채를 한 번 뿌린다(조율 4차)
+ */
 function* ttanggeulgi(ctx: BossCtx): Script {
+  const b = ctx.boss;
   const late = ctx.phase >= 1;
   const r = yield* rush(ctx, 0.9, late ? 660 : 620, 900);
-  if (r.stuck) yield* jammed(ctx, late ? 2.0 : 2.2);
-  else yield* slide(ctx, r.angle);
+  if (r.stuck) {
+    yield* jammed(ctx, late ? 2.0 : 2.2);
+    return;
+  }
+  yield* slide(ctx, r.angle);
+  if (!late) return;
+  ctx.stop(b);
+  ctx.setAnim(b, 'windup');
+  yield FAN.raise;
+  ctx.setAnim(b, 'attack');
+  yield* ctx.patternAndWait({ shape: 'fan', proj: 'eb.feather', angle: ctx.aim(b), count: FAN.after, spread: FAN.afterSpread, speed: FAN.speed, damage: FAN.damage });
+  ctx.setAnim(b, 'idle');
+  yield 0.3;
 }
 
-/** 깃 뿌리기: 날개를 들었다가(0.5초) 깃 부채를 두 번. 둘째 부채는 반 칸 어긋난다 */
+/** 깃 뿌리기: 날개를 들었다가(0.5초) 깃 부채를 두 번(단계 1: 아홉 깃 부채 네 번). 부채마다 반 칸 어긋난다 */
 function* gitppurigi(ctx: BossCtx): Script {
   const b = ctx.boss;
   const late = ctx.phase >= 1;
   ctx.setAnim(b, 'windup');
-  yield 0.5;
+  yield FAN.raise;
   yield* ctx.patternAndWait({
     shape: 'fan',
     proj: 'eb.feather',
     angle: ctx.aim(b),
-    count: late ? 7 : 5,
-    spread: late ? 1.2 : 0.9,
-    speed: 250,
-    damage: 8,
-    repeat: late ? 3 : 2,
+    count: late ? FAN.late : 5,
+    spread: late ? FAN.lateSpread : 0.9,
+    speed: FAN.speed,
+    damage: FAN.damage,
+    repeat: late ? FAN.lateRepeat : 2,
     interval: 0.45,
     rotate: 0.11,
   });
@@ -172,6 +198,33 @@ function* amtakbureugi(ctx: BossCtx): Script {
   yield 0.3;
 }
 
+/**
+ * 흙 차기(서두른 손에 되받기): 「어디서 감히.」 → 선 자리에서 표적을 보고 발로 땅을 긁는다(windup 0.6초, 0.2초마다 흙먼지) →
+ * 흙덩이 벽을 두 번(단계 1: 세 번) 찬다. 벽마다 표적을 다시 겨누고 빈 칸을 새로 고른다
+ */
+function* heukchagi(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  ctx.stop(b);
+  ctx.bark(HOW_DARE);
+  ctx.setAnim(b, 'windup');
+  yield* hold(ctx, KICK.scratch, (t) => {
+    if (beat(t, 0.2)) ctx.fx('dust', b.x, b.y + 14, { s: 0.9, c: P.paperShade });
+  });
+  const rows = KICK.rows[Math.min(ctx.phase, KICK.rows.length - 1)]!;
+  for (let r = 0; r < rows; r++) {
+    if (r > 0) yield KICK.every;
+    ctx.setAnim(b, 'attack');
+    const a = ctx.aim(b);
+    ctx.pattern(b, { shape: 'wall', proj: 'eb.clod', angle: a, count: KICK.count, gap: KICK.gap, speed: KICK.speed, damage: KICK.damage });
+    ctx.fx('dust', b.x + Math.cos(a) * 50, b.y + Math.sin(a) * 50 + 10, { a, s: 1.4 });
+    ctx.fx('sfx', b.x, b.y, { str: 'swish' });
+  }
+  ctx.setAnim(b, 'idle');
+  yield 0.5;
+}
+const KICK_P: BossPattern = { id: 'heukchagi', weight: 0.01, cooldown: 0, run: heukchagi };
+const kick = (c: BossCtx): BossPattern | null => (rushed(c, 'sb', KICK.rate, KICK.since) ? KICK_P : null);
+
 /** 단계 1 에 들 때(1.5초): 볏을 털고(hurt 0.5초) 땅을 한 번 크게 긁는다 */
 function* rouse(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -235,7 +288,7 @@ export default defineBoss({
   phases: [
     {
       until: 0.55,
-      patterns: [TTANG, GIT, NALGAE, { id: 'amtakbureugi', weight: 1, cooldown: 16, run: amtakbureugi }],
+      patterns: ahead(kick, [TTANG, GIT, NALGAE, { id: 'amtakbureugi', weight: 1, cooldown: 16, run: amtakbureugi }, KICK_P]),
       rest: [1.1, 1.7],
       move: { kind: 'chase' },
     },
@@ -243,7 +296,7 @@ export default defineBoss({
       until: 0,
       enter: rouse,
       // 단계 1 의 첫 무늬는 첫울음. 그 뒤로는 첫울음도 cd 16 의 보통 무늬다
-      patterns: ahead((c) => (first(c) ? CROW : null), [
+      patterns: ahead((c) => (kick(c) ?? (first(c) ? CROW : null)), [
         TTANG,
         GIT,
         NALGAE,
@@ -251,6 +304,7 @@ export default defineBoss({
         CROW,
         SAMSE,
         BALTOP,
+        KICK_P,
       ]),
       rest: [0.8, 1.3],
       move: { kind: 'chase' },

@@ -4,7 +4,7 @@ import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { LID, LID_DUCK, LID_FLUNG, LID_FRONT, LID_LAG, LID_MARK, LID_REACH } from '../enemies/ttukkeongjabi';
 import { BROTH_AIRTIME, BROTH_SPLASH } from '../projectiles/eb-broth';
 import { GARLIC_LIFE } from '../projectiles/eb-garlic';
-import { beat, daze, hold, mates, sinkAway, step, stuck } from './_kit';
+import { beat, daze, hold, mates, rushed, sinkAway, step, stuck } from './_kit';
 
 /**
  * 가마솥 — 이경의 우두머리, 끓어 넘치는 솥 (docs/plan/bosses.md 5장). 뚜껑 벗기기다.
@@ -24,17 +24,25 @@ const SIMMER: LText = { ko: '슬슬 끓는다.' };
 const LEAK: LText = { ko: '김이 샜다.' };
 const COVER: LText = { ko: '뚜껑 덮어라.' };
 const STOKE: LText = { ko: '불 좀 더 때라.' };
+const SCALD: LText = { ko: '뜨거운 맛 좀 봐라.' };
 
 /** 끓어 넘침: 첫 울음은 싸움 12초(등장 2.2초 + 첫 단계 9.8초), 알림은 8초 전 */
 const FIRST_BOIL = 9.8;
 const WARN = 8;
 const BOIL_RANGE = 700;
+/** 끓어 넘침이 다 찼을 때의 피해(조율 4차: 26 → 20. 끊지 못한 손이 이 한 번에 지던 것을 덜고, 무는 몫은 국물 끼얹기로 옮겼다) */
+const BOIL_DAMAGE = 20;
 /** 뚜껑이 바닥에 있은 지 이만큼이면 주우러 간다 */
 const PICKUP_AFTER = [7, 5.5] as const;
 /** 바닥 표식은 짧게 깔고 이어 깐다(주운 뒤 오래 남지 않게) */
 const MARK_EVERY = 2.5;
 const MARK_LAST = 4.5;
 /** 구르기 */
+/**
+ * 국물 끼얹기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 하던 차례 대신
+ * 되받는다: 국자로 국물을 떠(dip 초, 김이 오른다) 끓는 방울 벽을 rows 번(단계별) 끼얹는다. 벽은 count 방울에 gap 칸이 빈다
+ */
+export const SPLASH = Object.freeze({ rate: 0.025, since: 2, dip: 0.7, count: 13, gap: 2, speed: 150, damage: 10, every: 0.6, rows: [3, 4] as const });
 const ROLL = Object.freeze({ speed: 520, dist: 1400, damage: 18, width: 124 });
 /** 단계 1 의 구른 자리 국물 */
 const ROLL_POOL = Object.freeze({ every: 200, r: 50, delay: 0.45, duration: 3, tick: 0.5, damage: 4 });
@@ -155,7 +163,7 @@ function usable(ctx: BossCtx, p: BossPattern): boolean {
 }
 
 /**
- * 엔진이 고른 무늬 앞에 우선 무늬를 세운다: 끓어 넘침(때가 됐고 700 안) → 뚜껑 줍기(때가 됐다) → 고른 무늬.
+ * 엔진이 고른 무늬 앞에 우선 무늬를 세운다: 끓어 넘침(때가 됐고 700 안) → 뚜껑 줍기(때가 됐다) → 국물 끼얹기(서두른 손) → 고른 무늬.
  * 고른 무늬를 지금 못 쓰면(김 뿜기인데 뚜껑이 있다 등) 쓸 수 있는 다른 무늬를 가중치로 뽑아 돌리고 그 재사용을 적는다.
  */
 function lead(list: BossPattern[]): BossPattern[] {
@@ -163,12 +171,17 @@ function lead(list: BossPattern[]): BossPattern[] {
     ...p,
     *run(ctx: BossCtx): Script {
       upkeep(ctx);
+      const hasty = rushed(ctx, 'gm', SPLASH.rate, SPLASH.since);
       if (boilDue(ctx)) {
         yield* kept(ctx, boil);
         return;
       }
       if (pickupDue(ctx)) {
         yield* kept(ctx, pickup);
+        return;
+      }
+      if (hasty) {
+        yield* kept(ctx, kkieonjgi);
         return;
       }
       let q: BossPattern | null = p;
@@ -257,6 +270,35 @@ function* gungmulppurigi(ctx: BossCtx): Script {
   ctx.fx('ink', b.x, b.y - b.radius, { s: 1, n: 5, c: P.persimmon });
   ctx.setAnim(b, 'idle');
   yield 0.4;
+}
+
+/**
+ * 국물 끼얹기(서두른 손에 되받기): 「뜨거운 맛 좀 봐라.」 → 뚜껑잡이가 뒤로 숨고, 표적을 보고 국자로 국물을 뜬다(windup 0.7초,
+ * 솥에서 김이 오른다) → 끓는 방울 벽을 두 번(단계 1: 세 번) 끼얹는다. 벽마다 표적을 다시 겨누고 빈 칸을 새로 고른다
+ */
+function* kkieonjgi(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  const late = ctx.phase >= 1;
+  setLid(ctx, LID_DUCK);
+  ctx.stop(b);
+  ctx.bark(SCALD);
+  ctx.setAnim(b, 'windup');
+  try {
+    yield* hold(ctx, SPLASH.dip, (t) => {
+      if (beat(t, 0.2)) ctx.fx('dust', b.x + ctx.rng.range(-30, 30), b.y - b.radius * 1.2, { s: 1.1, c: P.white });
+    });
+    const rows = SPLASH.rows[late ? 1 : 0];
+    for (let r = 0; r < rows; r++) {
+      if (r > 0) yield SPLASH.every;
+      const a = ctx.aim(b);
+      ctx.pattern(b, { shape: 'wall', proj: 'eb.scald', angle: a, count: SPLASH.count, gap: SPLASH.gap, speed: SPLASH.speed, damage: SPLASH.damage });
+      swing(ctx, a);
+    }
+    ctx.setAnim(b, 'idle');
+    yield 0.5;
+  } finally {
+    setLid(ctx, LID_FRONT);
+  }
 }
 
 /** 박힌 뒤 튕겨 나갈 각. 벽이면 거울처럼, 소품이면 그 소품에서 튕기고, 안 박혔으면 표적 쪽 */
@@ -358,7 +400,7 @@ function* boil(ctx: BossCtx): Script {
     ctx.bark(SIMMER);
   }
   let spilled = false;
-  const opts = late ? { charge: 5.0, damage: 26, radius: 620, cut: 0.045 } : { charge: 7.0, damage: 26, radius: 620, cut: 0.05 };
+  const opts = late ? { charge: 5.0, damage: BOIL_DAMAGE, radius: 620, cut: 0.045 } : { charge: 7.0, damage: BOIL_DAMAGE, radius: 620, cut: 0.05 };
   const done = yield* step(ctx.crow(opts), () => {
     // 다 울면 엔진이 attack 동작을 잠깐 두는데, 이 솥의 attack 은 구르기다. 국자를 든 팔로 바꾸고 그때 넘친다
     if (b.anim === 'attack') {
@@ -423,14 +465,15 @@ function* pickup(ctx: BossCtx): Script {
   yield 0.3;
 }
 
-/** 세 갈래 김 한 벌 */
+/** 김 한 벌: 세 갈래(단계 1: 네 갈래, 조율 4차) */
 function jets(ctx: BossCtx, a: number): void {
   const b = ctx.boss;
-  for (let k = 0; k < 3; k++) {
+  const n = branches(ctx);
+  for (let k = 0; k < n; k++) {
     ctx.zone(b, {
       x: b.x,
       y: b.y,
-      angle: a + k * 2.094,
+      angle: a + (k * Math.PI * 2) / n,
       shape: { kind: 'cone', r: 380, arc: 0.5 },
       visual: 'wind',
       color: P.white,
@@ -442,7 +485,12 @@ function jets(ctx: BossCtx, a: number): void {
   }
 }
 
-/** 김 뿜기(뚜껑이 없을 때만): 세 갈래 김 → 1.05 rad 돌려 한 번 더. 갈래 사이에 선다 */
+/** 김 갈래 수: 단계 0 셋, 단계 1 넷(조율 4차: 뒷단계에서 설 자리가 좁아진다) */
+function branches(ctx: BossCtx): number {
+  return ctx.phase >= 1 ? 4 : 3;
+}
+
+/** 김 뿜기(뚜껑이 없을 때만): 김 한 벌 → 갈래 사이 반 칸만큼 돌려 한 번 더. 갈래 사이에 선다 */
 function* kimppumgi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
@@ -455,12 +503,13 @@ function* kimppumgi(ctx: BossCtx): Script {
     if (!second && t >= 1.2 - 1e-6) {
       // 첫 벌이 뿜는 동안 둘째 벌의 전조가 갈래 사이에 깔린다
       second = true;
-      jets(ctx, a + 1.05);
+      jets(ctx, a + Math.PI / branches(ctx));
     }
     if (t >= 0.8 && beat(t, 0.3)) {
-      const k = t < 2.0 ? a : a + 1.05;
-      for (let j = 0; j < 3; j++) {
-        const g = k + j * 2.094;
+      const n = branches(ctx);
+      const k = t < 2.0 ? a : a + Math.PI / n;
+      for (let j = 0; j < n; j++) {
+        const g = k + (j * Math.PI * 2) / n;
         ctx.fx('dust', b.x + Math.cos(g) * (b.radius + 20), b.y + Math.sin(g) * (b.radius + 20), { a: g, s: 1.2, c: P.white });
       }
     }

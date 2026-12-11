@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { SINK_T, beat, daze, first, hold, mates, step } from './_kit';
+import { SINK_T, beat, daze, first, hold, mates, rushed, step } from './_kit';
 
 /**
  * 흰닭 — 사경의 우두머리, 계림의 흰 닭 (docs/plan/bosses.md 8장). 길 읽기다.
@@ -24,6 +24,7 @@ const SHIFT: LText = { ko: '바람이 바뀐다.' };
 const MY_PATH: LText = { ko: '거기는 내 길이다.' };
 const FROZEN: LText = { ko: '목이 얼었다.' };
 const BRANCH: LText = { ko: '옆 가지도 울어라.' };
+const PLUCKED: LText = { ko: '깃을 함부로 뽑는구나.' };
 
 /** 단계별 띠: 두께 H · 수명 L(전조 1.5초를 넣은 길이) */
 const BANDS = [
@@ -35,7 +36,7 @@ const BANDS = [
 const PERIOD = 500;
 const BAND_LEN = 3400;
 const BAND_TELL = 1.5;
-const BAND_HURT = Object.freeze({ tick: 0.5, damage: 4, slow: 0.3 });
+const BAND_HURT = Object.freeze({ tick: 0.5, damage: 2, slow: 0.3 });
 /** 무늬가 끝나고 다음 무늬가 시작되기까지(엔진의 쉼 0.05 와 한 틱) */
 const SEAM = 0.1;
 /** 숨으러 걸어 들어가는 시간의 윗값 */
@@ -46,9 +47,18 @@ const HIDE_REST: ReadonlyArray<readonly [number, number]> = [
   [0.7, 1.2],
   [0.4, 0.8],
 ];
-const SWEEP = Object.freeze({ reach: 700, windup: 0.8, speed: 600, dist: 1300, damage: 18, width: 150, gap: 1.0 });
-const QUILL = Object.freeze({ reach: 560, ahead: 60, cells: 5, rowGap: 0.55, damage: 9, settle: 0.8 });
+const SWEEP = Object.freeze({ reach: 700, windup: 0.8, speed: 600, dist: 1300, damage: 12, width: 150, gap: 1.0 });
+/**
+ * 깃살 줄. step 은 살깃 사이(맞는 둘레 6 + 밤손님 5 의 두 배보다 좁아 줄 사이로는 못 지난다) · spill 은 길 밖 띠까지 막는 너비 ·
+ * gap 은 빈 칸 너비 · rows 는 단계별 줄 수
+ */
+const QUILL = Object.freeze({ reach: 560, layers: [60, -110] as const, step: 20, spill: 80, gap: 64, rows: [3, 3, 4] as const, rowGap: 0.55, damage: 6, settle: 0.8 });
 const GUST = Object.freeze({ reach: 600, speed: 120, damage: 10, life: 7, gap: 0.8 });
+/**
+ * 깃 세우기(조율 4차): 무늬를 고를 때, 지난번 고른 뒤로(since 초 넘게) 1초에 최대 체력의 rate 넘게 깎였으면 숨지 않고
+ * 되받는다. 깃을 곤두세우고(raise 초) 표적 쪽으로 깃살 줄을 rows 번 친다(너비 width. 빈 칸은 표적 옆 first 에서 줄마다 shift 씩 옮겨 간다)
+ */
+const RUFFLE = Object.freeze({ rate: 0.015, since: 2, rows: 3, raise: 0.6, width: 420, first: 50, shift: 60 });
 
 // b.data 칸: 띠 두 벌(hd_a 지금/다음, hd_b 앞의 것) 마다 phi · off · h · two · on · until
 // hd_hidden 숨어 있다 · hd_alt 단계 2 의 길 방향 번갈이 · hd_cd:<단계>:<무늬> 재사용 · hd_gust 바람이 저절로 바뀐 횟수
@@ -356,9 +366,10 @@ function* gilsseulgi(ctx: BossCtx): Script {
 }
 
 /**
- * 깃살: 길 끝(표적에서 560)에 서서 날개를 편다(0.5초) → 세 줄. 줄마다 살깃 넷을 길 너비에 걸쳐 가로로 놓되 한 칸을 비운다
- * (왼쪽 끝 / 오른쪽 끝 / 왼쪽 끝). 제 앞 60 에 늘어놓으면 0.8초 떠 있다가 560 으로 길을 따라 간다. 줄 사이 0.55초 →
- * 0.8초 깃을 고른다(짧은 틈) → 숨기.
+ * 깃살: 길 끝(표적에서 560)에 서서 날개를 편다(0.5초) → 줄 셋(단계 2: 넷). 줄마다 살깃을 20 간격으로 촘촘히 세워
+ * 길 너비와 양쪽 띠 80 까지 막고, 길 안에 빈 칸(64) 하나만 둔다. 빈 칸은 길 한쪽 끝에서 시작해 줄마다 반대쪽 끝으로
+ * 옮겨 간다(조율 4차: 옆으로 한 번 비킨 자리를 다음 줄이 막는다). 제 앞 60 에 늘어놓으면 0.8초 떠 있다가 560 으로
+ * 길을 따라 간다. 줄 사이 0.55초 → 0.8초 깃을 고른다(짧은 틈) → 숨기.
  */
 function* gitsal(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -368,28 +379,65 @@ function* gitsal(ctx: BossCtx): Script {
   ctx.stop(b);
   const cfg = BANDS[Math.min(ctx.phase, BANDS.length - 1)]!;
   const width = PERIOD - cfg.h;
-  const cell = width / QUILL.cells;
   const ux = Math.cos(s.angle);
   const uy = Math.sin(s.angle);
-  const vx = -uy;
-  const vy = ux;
+  const rows = QUILL.rows[Math.min(ctx.phase, QUILL.rows.length - 1)]!;
+  // 빈 칸이 지나는 자리: 길 한쪽 끝 → 다른 쪽 끝을 줄 수만큼 고르게 나눈다(어느 끝에서 시작할지는 고른다)
+  const edge = width / 2 - QUILL.gap / 2;
+  const from = ctx.rng.chance(0.5) ? -edge : edge;
+  const half = width / 2 + QUILL.spill;
   // 길 방향을 본다
   yield* ctx.moveTo(b.x + ux * 14, b.y + uy * 14, 0.2, 0.15);
   ctx.stop(b);
   ctx.setAnim(b, 'windup');
   yield* hold(ctx, 0.5);
-  for (let row = 0; row < 3; row++) {
+  for (let row = 0; row < rows; row++) {
     if (row > 0) yield* hold(ctx, QUILL.rowGap);
-    const gap = row === 1 ? QUILL.cells - 1 : 0;
+    const open = from - (2 * from * row) / (rows - 1);
     ctx.setAnim(b, 'attack');
-    for (let j = 0; j < QUILL.cells; j++) {
-      if (j === gap) continue;
-      const side = -width / 2 + cell * (j + 0.5);
-      const x = b.x + ux * QUILL.ahead + vx * side;
-      const y = b.y + uy * QUILL.ahead + vy * side;
-      ctx.shoot(b, { proj: 'eb.quill', x, y, angle: s.angle, speed: 10, damage: QUILL.damage, life: 3.2 });
+    quillRow(ctx, s.angle, half, open);
+  }
+  ctx.setAnim(b, 'idle');
+  yield* hold(ctx, QUILL.settle);
+  yield* hide(ctx);
+}
+
+/** 깃살 한 줄: (x, y) 앞 QUILL.ahead 에 angle 쪽으로 살깃을 촘촘히 세운다. 가로 반너비 half, 빈 칸 가운데 open */
+function quillRow(ctx: BossCtx, angle: number, half: number, open: number): void {
+  const b = ctx.boss;
+  const ux = Math.cos(angle);
+  const uy = Math.sin(angle);
+  for (const ahead of QUILL.layers) {
+    for (let side = -half; side <= half + 1e-6; side += QUILL.step) {
+      if (Math.abs(side - open) < QUILL.gap / 2) continue;
+      const x = b.x + ux * ahead - uy * side;
+      const y = b.y + uy * ahead + ux * side;
+      ctx.shoot(b, { proj: 'eb.quill', x, y, angle, speed: 10, damage: QUILL.damage, life: 3.2 });
     }
-    ctx.fx('sfx', b.x, b.y, { str: 'swish' });
+  }
+  ctx.fx('sfx', b.x, b.y, { str: 'swish' });
+}
+
+/**
+ * 깃 세우기(서두른 손에 되받기): 「깃을 함부로 뽑는구나.」 → 선 자리에서 깃을 곤두세운다(windup 0.6초, 깃이 인다) →
+ * 표적 쪽으로 깃살 줄 셋(너비 420). 첫 줄의 빈 칸은 표적 옆 50 에 두고, 줄마다 같은 쪽으로 60 씩 더 옮긴다 → 숨기
+ */
+function* gitseugi(ctx: BossCtx): Script {
+  const b = ctx.boss;
+  unhide(ctx);
+  ctx.stop(b);
+  ctx.bark(PLUCKED);
+  const t = ctx.target(b);
+  const angle = t !== null ? Math.atan2(t.y - b.y, t.x - b.x) : 0;
+  ctx.setAnim(b, 'windup');
+  yield* hold(ctx, RUFFLE.raise, (k) => {
+    if (beat(k, 0.2)) ctx.fx('feathers', b.x, b.y - 50, { n: 6, c: P.white });
+  });
+  const dir = ctx.rng.chance(0.5) ? 1 : -1;
+  for (let row = 0; row < RUFFLE.rows; row++) {
+    if (row > 0) yield* hold(ctx, QUILL.rowGap);
+    ctx.setAnim(b, 'attack');
+    quillRow(ctx, angle, RUFFLE.width / 2, dir * (RUFFLE.first + RUFFLE.shift * row));
   }
   ctx.setAnim(b, 'idle');
   yield* hold(ctx, QUILL.settle);
@@ -488,11 +536,15 @@ const GIL: Move = {
   p: { id: 'gilsseulgi', weight: 3, cooldown: 5, run: gilsseulgi },
   body: () => 1.6 + SWEEP.windup + SWEEP.dist / SWEEP.speed + SWEEP.gap,
 };
-const GITSAL: Move = { p: { id: 'gitsal', weight: 3, cooldown: 4, run: gitsal }, body: () => 1.4 + 0.15 + 0.5 + 2 * QUILL.rowGap + QUILL.settle };
+const GITSAL: Move = {
+  p: { id: 'gitsal', weight: 3, cooldown: 4, run: gitsal },
+  body: (c) => 1.4 + 0.15 + 0.5 + (QUILL.rows[Math.min(c.phase, QUILL.rows.length - 1)]! - 1) * QUILL.rowGap + QUILL.settle,
+};
 const HOEORI: Move = {
   p: { id: 'hoeori', weight: 2, cooldown: 9, run: hoeori },
   body: (c) => 1.2 + 0.7 + (1 + Math.min(2, c.phase)) * GUST.gap + 0.4,
 };
+const SEUGI: Move = { p: { id: 'gitseugi', weight: 0.01, cooldown: 0, run: gitseugi }, body: () => RUFFLE.raise + (RUFFLE.rows - 1) * QUILL.rowGap + QUILL.settle };
 const NUN: Move = { p: { id: 'nunureum', weight: 1, cooldown: 20, range: [0, 620], run: nunureum }, body: (c) => (c.phase >= 2 ? 4.8 : 6.0) + 0.7 };
 const YEOP: Move = {
   p: { id: 'yeopgaji', weight: 1, cooldown: 16, run: yeopgaji },
@@ -527,11 +579,13 @@ const SLACK = 2.0;
 /**
  * 무엇을 할지 고른다. 단계의 첫 무늬(lead)가 먼저다. 그다음은 띠가 꺼지기 전에 끝나는 무늬만 고른다:
  * 엔진이 고른 무늬가 들어맞으면 그것, 아니면 들어맞는 것 가운데 가중치로. 들어맞는 것이 없는데 띠가 한참 남았으면
- * 재사용 중인 것까지 본다. 그래도 없으면(띠가 없을 때도) 깃보라다.
+ * 재사용 중인 것까지 본다. 그래도 없으면(띠가 없을 때도) 깃보라다. 앞서 서두른 손에 맞았으면(rushed) 깃 세우기가 먼저다(첫 무늬 다음).
  */
 function choose(ctx: BossCtx, moves: Move[], m: Move, lead?: Move): Move {
+  const hasty = rushed(ctx, 'hd', RUFFLE.rate, RUFFLE.since);
   if (lead !== undefined && first(ctx)) return lead;
   const budget = room(ctx);
+  if (hasty && SEUGI.body(ctx) <= budget) return SEUGI;
   const fit = (cool: boolean): Move | null => {
     const items: Move[] = [];
     const weights: number[] = [];
