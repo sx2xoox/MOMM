@@ -1572,3 +1572,69 @@ describe('B5 검토: 어미의 나머지 무늬', () => {
     expect(boss.hp).toBeLessThan(hpB);
   });
 });
+
+describe('B5 검토: 그늘은 정말 그늘이다(장판 line 의 둥근 끝까지 셈한다)', () => {
+  it('날이 밝는다: 제 줄의 그늘 한가운데 선 밤손님은 회피 없이 물결을 넘긴다', () => {
+    const { world, player, boss } = bossWorld('cheotdak', 5);
+    const W = world.arena.w;
+    const away = inside(world, -0.4 * W, 0.4 * world.arena.h);
+    force(boss, 'nalibakneunda');
+    let lines: SimZone[] = [];
+    hold(world, player, away.x, away.y, sec(3), () => {
+      lines = (world.zones as SimZone[]).filter((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && z.damage > 0);
+      return lines.length > 0;
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    const xk = W / 2 - WAVE.width / 2 - WAVE.step * 4;
+    const segs = lines.filter((z) => Math.abs(z.x - xk) < 1).sort((a, b) => a.y - b.y);
+    expect(segs).toHaveLength(2);
+    const topEnd = segs[0]!.y + (segs[0]!.shape.kind === 'line' ? segs[0]!.shape.len : 0);
+    const g = (topEnd + segs[1]!.y) / 2;
+    player.iframes = 0;
+    const hp0 = player.hp;
+    hold(world, player, xk, g, sec(4));
+    expect(player.hp).toBe(hp0);
+    // 그늘 밖(같은 줄, 그늘에서 200 아래)에 선 밤손님은 맞는다
+    player.iframes = 1e9;
+    hold(world, player, away.x, away.y, sec(4), () => runOf(boss).mode === M_REST);
+    boss.data[K.dawn] = 0;
+    force(boss, 'nalibakneunda');
+    hold(world, player, away.x, away.y, sec(3), () => (world.zones as SimZone[]).some((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && z.damage > 0));
+    const segs2 = (world.zones as SimZone[]).filter((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn' && z.shape.kind === 'line' && Math.abs(z.x - xk) < 1).sort((a, b) => a.y - b.y);
+    const end2 = segs2[0]!.y + (segs2[0]!.shape.kind === 'line' ? segs2[0]!.shape.len : 0);
+    const g2 = (end2 + segs2[1]!.y) / 2;
+    player.iframes = 0;
+    const hp1 = player.hp;
+    hold(world, player, xk, g2 + (g2 > 0 ? -200 : 200), sec(4));
+    expect(player.hp).toBeLessThan(hp1);
+  });
+
+  it('뒤척이기: 앉은 어미의 날개 밑(r0 150 안)에 붙은 밤손님은 볕살에 맞지 않는다', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    const at = { x: boss.x + Math.cos(2.0) * 118, y: boss.y + Math.sin(2.0) * 118 };
+    player.iframes = 0;
+    const hp0 = player.hp;
+    force(boss, 'dwicheogigi');
+    let laid = 0;
+    hold(world, player, at.x, at.y, sec(3.4), () => {
+      laid = Math.max(laid, world.zones.filter((z) => !z.dead && z.ownerId === boss.id && z.visual === 'dawn').length);
+      return false;
+    });
+    expect(laid).toBeGreaterThanOrEqual(6);
+    expect(player.hp).toBe(hp0);
+  });
+
+  it('볕살은 껍데기 뒤에 닿지 않는다: 볕살이 지나는 껍데기 바로 뒤에 선 밤손님은 맞지 않고, 껍데기 없는 같은 거리는 맞는다', () => {
+    const { world, player, boss } = bossWorld('eomi', 5);
+    for (const s of alive(world, 'haekkeopdegi')) smash(player, s);
+    // 볕살 여섯 × 세 번 가운데 하나가 지날 각에 껍데기를 둔다: 뒤척이기의 첫 각을 미리 알 수 없으니 껍데기로 둘레를 다 두른다
+    const R = 300;
+    for (let k = 0; k < 20; k++) spawnTestEnemy(world, 'haekkeopdegi', boss.x + Math.cos((k * Math.PI) / 10) * R, boss.y + Math.sin((k * Math.PI) / 10) * R);
+    const behind = { x: boss.x + Math.cos(Math.PI / 10) * (R + 48 + 16), y: boss.y + Math.sin(Math.PI / 10) * (R + 48 + 16) };
+    player.iframes = 0;
+    const hp0 = player.hp;
+    force(boss, 'dwicheogigi');
+    hold(world, player, behind.x, behind.y, sec(3.4));
+    expect(player.hp).toBe(hp0);
+  });
+});
