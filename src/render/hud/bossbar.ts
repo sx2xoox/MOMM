@@ -1426,9 +1426,10 @@ export function createBossBar(): BossBarView {
       if (cr >= TIMING.CRACK_FX) continue;
       // 갈라지는 중
       const popK = cr < 0.1 ? easeOut3(cr / 0.1) : 1;
-      const sc = cr < 0.1 ? 1 + 0.8 * popK : 1.8 - 0.55 * smoothstep((cr - 0.1) / 0.5);
+      // 튀어 오른 크기에서 제 크기로 줄며 떨어진다: 0.4초 뒤면 접히는 종이 아래로 빠져 있고, 0.8초에 다 사라진다
+      const sc = cr < 0.1 ? 1 + 0.8 * popK : 1.8 - 0.8 * smoothstep((cr - 0.1) / 0.3);
       const fly = Math.max(0, cr - 0.1);
-      const fade = 1 - smoothstep((cr - (TIMING.CRACK_FX - 0.3)) / 0.3);
+      const fade = 1 - smoothstep((cr - 0.4) / 0.4);
       // 인장 둘레만 잠깐 환하다
       const glowA = cr < 0.3 ? (1 - cr / 0.3) * (1 - cr / 0.3) * (env.reduceFlash ? 0.3 : 0.85) : 0;
       if (glowA > 0.01) {
@@ -1442,7 +1443,7 @@ export function createBossBar(): BossBarView {
       for (let half = 0; half < 2; half++) {
         const sgn = half === 0 ? -1 : 1;
         const dx = sgn * 0.5 * T * easeOut3(fly / 0.3);
-        const dy = -0.3 * T * Math.sin(Math.min(1, fly / 0.25) * Math.PI * 0.5) + 0.5 * 11 * T * fly * fly;
+        const dy = -0.3 * T * Math.sin(Math.min(1, fly / 0.25) * Math.PI * 0.5) + 0.5 * 24 * T * fly * fly;
         g.save();
         g.globalAlpha = fade;
         g.translate(cx + dx, cy + dy);

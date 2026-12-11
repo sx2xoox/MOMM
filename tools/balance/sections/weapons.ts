@@ -16,7 +16,12 @@ const SINGLE_RANGES = [60, 100, 150, 200, 260, 320, 400, 480];
 const CROWD_RANGES = [100, 160, 240, 320, 400, 480];
 /** 각성 ÷ 5단계가 이보다 작으면 과녁 앞에서 각성이 켜지지 않은 것으로 본다(쓰러뜨림 · 벽 · 회피에서 피는 각성) */
 const AWAKEN_IDLE = 1.02;
-const SECONDS = 10;
+/**
+ * 재는 시간과 그 앞에 흘려보낼 시간. 느린 연장(활 한 바퀴 1.2초, 말뚝 1.25초)은 10초 창이면 한 발 차이로 ±12% 가 흔들리고,
+ * 쌓이는 연장(장판 · 중독 · 쏠수록 느는 각성)은 처음 몇 초가 섞여 낮게 나온다. 30초 창이면 한 발 차이가 4% 안이다.
+ */
+const SECONDS = 30;
+const WARMUP = 3;
 
 /** 그 연장을 쏘는 법의 후보. 모으는 연장은 다 모아 놓기 하나, 나머지는 누름과 두 가지 끊어 쏘기 */
 export function fireStyles(weaponId: string): FireStyle[] {
@@ -51,7 +56,7 @@ function sweep(weaponId: string, level: number, awakened: boolean, targets: numb
   const setups: DummySetup[] = [];
   for (const fire of fireStyles(weaponId)) {
     for (const range of ranges) {
-      setups.push({ weapon: { id: weaponId, level, awakened }, targets, range, fire, seconds: SECONDS, noCrit: true, seed: 11 });
+      setups.push({ weapon: { id: weaponId, level, awakened }, targets, range, fire, seconds: SECONDS, warmup: WARMUP, noCrit: true, seed: 11 });
     }
   }
   const { setup, result } = bestOf(setups);
@@ -124,12 +129,17 @@ export function weaponTables(rows: WeaponRow[]): SectionOut {
     const aw = awk !== null && lv5 !== null && lv5 > 0 ? awk / lv5 : null;
     const idle = aw !== null && aw < AWAKEN_IDLE;
     const ja = judge(idle ? null : aw, aw === null ? null : { value: WEAPON_AWAKEN_MUL });
-    versus.push([r.name, num(lv1), j1.plan, j1.diff, j1.flag, num(lv5), j5.plan, j5.diff, j5.flag, num(rt, 2), jr.plan, jr.flag, num(aw, 2), idle ? '켜지지 않음' : ja.flag, plan?.note ?? '']);
-    flags.push(flagRow('연장', `${r.name} 1단계`, lv1, plan?.lv1));
-    flags.push(flagRow('연장', `${r.name} 5단계`, lv5, plan?.lv5));
-    const fr = flagRow('연장', `${r.name} 5÷1`, rt, rTarget);
-    fr.measured = num(rt, 2);
-    flags.push(fr);
+    // 설계서가 다른 자리를 두고 셈한 연장: 값과 차이는 적되 표시는 달지 않는다
+    const apart = plan?.cond !== undefined;
+    const f = (flag: string): string => (apart ? '조건 다름' : flag);
+    versus.push([r.name, num(lv1), j1.plan, j1.diff, f(j1.flag), num(lv5), j5.plan, j5.diff, f(j5.flag), num(rt, 2), jr.plan, f(jr.flag), num(aw, 2), idle ? '켜지지 않음' : ja.flag, plan?.cond ?? plan?.note ?? '']);
+    if (!apart) {
+      flags.push(flagRow('연장', `${r.name} 1단계`, lv1, plan?.lv1));
+      flags.push(flagRow('연장', `${r.name} 5단계`, lv5, plan?.lv5));
+      const fr = flagRow('연장', `${r.name} 5÷1`, rt, rTarget);
+      fr.measured = num(rt, 2);
+      flags.push(fr);
+    }
     if (aw !== null && !idle) {
       const fa = flagRow('연장', `${r.name} 각성÷5`, aw, { value: WEAPON_AWAKEN_MUL });
       fa.measured = num(aw, 2);
@@ -141,7 +151,7 @@ export function weaponTables(rows: WeaponRow[]): SectionOut {
     versus,
   );
   const md = [
-    '한 마리의 1초 피해(치명타 없이). 대본의 밤손님이 거리와 쏘는 법을 바꿔 보고 가장 센 것을 적었다. 각성은 5단계에 각성을 더한 값이다.',
+    `한 마리의 1초 피해(치명타 없이, ${WARMUP}초 뒤부터 ${SECONDS}초 평균). 대본의 밤손님이 거리와 쏘는 법을 바꿔 보고 가장 센 것을 적었다. 각성은 5단계에 각성을 더한 값이다.`,
     '',
     single,
     '',
@@ -155,6 +165,8 @@ export function weaponTables(rows: WeaponRow[]): SectionOut {
     '',
     '- 과녁은 쓰러지지 않고 움직이지 않는다. 쓰러뜨림 · 벽 · 회피에서 피는 각성은 켜지지 않아 "켜지지 않음"으로 적었다(표시하지 않는다).',
     '- 장판을 까는 연장(먹물통 · 등잔 · 담뱃대 · 호리병)은 과녁이 장판을 떠나지 않아 장판이 겹친 값이다. 서 있는 우두머리에게 가까운 값이다.',
+    '  먹물통 · 등잔 · 담뱃대는 설계서가 장판에 반쯤 걸친 닭으로 셈했다. 견줄 수 없어 "조건 다름"으로 적고 머리 표에 올리지 않는다.',
+    '- 과녁은 반지름 14(장닭 남짓)다. 나란히 나가는 탄이 많으면(솔잎 각성의 다섯 줄, 사이 9) 바깥 것이 빗나간다. 반지름 16 이 넘는 큰 닭 · 우두머리에게는 다 맞아 이보다 높다.',
     '- 말뚝은 벽이 먼 싸움터라 박히는 덧피해가 거의 없다(설계 범위의 아래쪽).',
   ].join('\n');
   return { md, flags };

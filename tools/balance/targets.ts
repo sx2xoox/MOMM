@@ -6,8 +6,12 @@
  */
 import type { Target } from './table';
 
-/** docs/plan/arsenal.md §8: 혼자 있는 닭에게 1초에 주는 피해(치명타 없이, 다 맞았을 때). [1단계, 5단계] */
-export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Target; note?: string }> = {
+/**
+ * docs/plan/arsenal.md §8: 혼자 있는 닭에게 1초에 주는 피해(치명타 없이, 다 맞았을 때). [1단계, 5단계]
+ * cond: 설계서가 저울과 다른 자리를 두고 셈한 값(장판에 반쯤 걸친 닭 따위). 저울의 과녁은 장판을 떠나지 않으니 값이 늘 더 크다.
+ * 이런 줄은 값과 차이만 적고 표시(HIGH/LOW)는 달지 않는다.
+ */
+export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Target; note?: string; cond?: string }> = {
   saechong: { lv1: { value: 22.4 }, lv5: { value: 49.9 } },
   hwal: { lv1: { value: 25.0 }, lv5: { value: 54.2 } },
   ttakchong: { lv1: { value: 28.8 }, lv5: { value: 62.4 }, note: '설계 값은 붙을 때 덤(+25%) 없이' },
@@ -18,11 +22,11 @@ export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Tar
   solip: { lv1: { value: 26 }, lv5: { value: 53 } },
   dokkaebibul: { lv1: { value: 22.8 }, lv5: { value: 43.0 } },
   buk: { lv1: { value: 30.0 }, lv5: { value: 67.0 } },
-  meokmul: { lv1: { value: 20 }, lv5: { value: 49 }, note: '과녁이 장판을 떠나지 않는다' },
+  meokmul: { lv1: { value: 20 }, lv5: { value: 49 }, cond: '설계는 웅덩이 절반에 걸친 닭' },
   godeureum: { lv1: { value: 21 }, lv5: { value: 50 } },
   banditbul: { lv1: { value: 24 }, lv5: { value: 52 } },
-  horibyeong: { lv1: { value: 19.5 }, lv5: { value: 44 }, note: '과녁이 장판을 떠나지 않는다' },
-  dambaetdae: { lv1: { value: 20 }, lv5: { value: 45 }, note: '과녁이 장판을 떠나지 않는다' },
+  horibyeong: { lv1: { value: 19.5 }, lv5: { value: 44 }, note: '설계도 안에 머물 때' },
+  dambaetdae: { lv1: { value: 20 }, lv5: { value: 45 }, cond: '설계는 구름 하나 반에 걸친 닭, 10초 평균' },
   busitdol: { lv1: { value: 23 }, lv5: { value: 56 } },
   tteokme: { lv1: { value: 22.5 }, lv5: { range: [41, 53] }, ratio: { range: [1.8, 2.4] } },
   nat: { lv1: { value: 22.0 }, lv5: { value: 49.2 } },
@@ -32,7 +36,7 @@ export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Tar
   malttuk: { lv1: { range: [16, 35] }, lv5: { range: [22, 51] }, ratio: { range: [1.4, 1.5] }, note: '벽 없는 값' },
   kkwaenggwari: { lv1: { value: 20.8 }, lv5: { value: 46.1 } },
   yeouguseul: { lv1: { value: 21.7 }, lv5: { value: 47 } },
-  deungjan: { lv1: { value: 20 }, lv5: { value: 41 }, note: '과녁이 장판을 떠나지 않는다' },
+  deungjan: { lv1: { value: 20 }, lv5: { value: 41 }, cond: '설계는 불 하나 반에 걸친 닭' },
 };
 
 /** 5단계 ÷ 1단계의 허용 범위 (brief: 1.8–2.6) */
