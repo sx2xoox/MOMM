@@ -6,9 +6,9 @@ import { densest, lead, soon } from './_lib';
 
 /** 끗: 도 · 개 · 걸 · 윷 · 모 · 빽도 */
 const FACES = [0, 1, 2, 3, 4, 5];
-/** 윷가락 넷의 셈(열여섯에 하나씩). 4단계는 윷과 모가 곱절(열여덟에) */
+/** 윷가락 넷의 셈(열여섯에 하나씩). 4단계는 윷과 모가 여덟씩(서른에): 둘에 한 번꼴로 윷이나 모 */
 const ODDS = [3, 6, 4, 1, 1, 1];
-const ODDS_HOT = [3, 6, 4, 2, 2, 1];
+const ODDS_HOT = [3, 6, 4, 8, 8, 1];
 const STICKS = 4;
 const SCATTER = 24;
 
@@ -33,7 +33,7 @@ export default defineSkill({
   levels: [
     { desc: { ko: '닭을 잡으면 다음 윷이 3초 빨리 온다.' } },
     { desc: { ko: '스무 칸을 가면 한 동 난다. 엽전 3.' } },
-    { desc: { ko: '윷과 모가 곱절로 자주 나온다.' } },
+    { desc: { ko: '윷이나 모가 둘에 한 번꼴로 나온다.' } },
     { desc: { ko: '걸 위로는 맞은 닭이 넘어진다.' } },
   ],
   awaken: {

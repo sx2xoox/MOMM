@@ -171,14 +171,14 @@ function expected(n: number): RunMods {
   on(8, () => (m.flags.crowStubborn = true));
   on(9, () => (m.coins *= 0.7));
   on(10, () => (m.flags.bossEscort = true));
-  on(11, () => m.playerMods.push({ stat: 'dashCooldown', pct: 0.4 }));
+  on(11, () => m.playerMods.push({ stat: 'dashCooldown', pct: 0.6 }));
   on(12, () => (m.flags.dawnLingers = true));
   on(13, () => (m.flags.eliteRaid = true));
   on(14, () => (m.flags.costlyShop = true));
   on(15, () => (m.flags.bossCrows = true));
   on(16, () => (m.flags.quickHeir = true));
   on(17, () => {
-    m.enemyHp *= 1.8;
+    m.enemyHp *= 2;
     m.bossHp *= 2;
   });
   on(18, () => (m.flags.dawnQuick = true));
@@ -217,7 +217,7 @@ describe('깊이 20 · 정의와 쌓임', () => {
 
   it('깊이 20 은 걸음 스물이 다 켜진 판이다: 체력만 올리는 걸음은 17 하나다', () => {
     const m = at(20);
-    expect(m.enemyHp).toBeCloseTo(1.8);
+    expect(m.enemyHp).toBeCloseTo(2);
     expect(m.bossHp).toBeCloseTo(2);
     expect(m.enemySpeed).toBe(1);
     expect(m.xp).toBe(1);
@@ -501,11 +501,11 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(watch('eomi')).toEqual({ mimic: false, escort: false });
   });
 
-  it('깊이 11 · 무거운 발: 회피가 40% 더디게 찬다', () => {
+  it('깊이 11 · 무거운 발: 회피가 60% 더디게 찬다', () => {
     const recharge = (depth: number): number => {
       const { world, player } = fight(depth);
       const p = simP(player);
-      expect(player.stats.get('dashCooldown')).toBeCloseTo(depth >= 11 ? 1.4 : 1, 9);
+      expect(player.stats.get('dashCooldown')).toBeCloseTo(depth >= 11 ? 1.6 : 1, 9);
       const full = p.dashCharges;
       runTicks(world, 1, { dash: true });
       expect(p.dashCharges).toBe(full - 1);
@@ -514,10 +514,10 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const light = recharge(10);
     const heavy = recharge(11);
     expect(light * DT).toBeCloseTo(1.6, 1);
-    expect(heavy / light).toBeCloseTo(1.4, 1);
+    expect(heavy / light).toBeCloseTo(1.6, 1);
   });
 
-  it('깊이 12 · 새벽 그을음: 다 운 자리에 둘레 110 의 새벽빛 불길이 4초 남는다', () => {
+  it('깊이 12 · 새벽 그을음: 다 운 자리에 둘레 110 의 새벽빛 불길이 5초 남는다', () => {
     for (const depth of [11, 12]) {
       const { world, crier: c } = crier(depth);
       untouchable(world);
@@ -532,16 +532,16 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
       const z = lingers[0];
       expect(z.shape).toEqual({ kind: 'circle', r: 110 });
       // 전조는 설계서의 0.4초 이상 (닭의 장판 하한 0.45 로 올라가도 이 시험은 그대로 선다)
-      expect(DAWN_LINGER).toMatchObject({ radius: 110, duration: 4, damage: 8 });
+      expect(DAWN_LINGER).toMatchObject({ radius: 110, duration: 5, damage: 12 });
       expect(z.delay).toBeGreaterThanOrEqual(0.4);
       expect(z.x).toBe(c.x);
       expect(z.y).toBe(c.y);
-      runTicks(world, ticks(4.5));
+      runTicks(world, ticks(5.5));
       expect(world.zones.includes(z)).toBe(false);
     }
   });
 
-  it('깊이 12 · 새벽 그을음: 불길은 전조 동안 아프지 않고, 그 뒤 4초 동안 1초에 8씩(피해 배율을 곱해) 태운다', () => {
+  it('깊이 12 · 새벽 그을음: 불길은 전조 동안 아프지 않고, 그 뒤 5초 동안 1초에 12씩(피해 배율을 곱해) 태운다', () => {
     const { world, player } = crier(12);
     untouchable(world);
     runTicks(world, ticks(10), undefined, () => countFx(world, 'crowRelease') > 0);
@@ -558,12 +558,12 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     p.y = p.py = z.y;
     const hits: Array<{ age: number; lost: number }> = [];
     let hp = p.hp;
-    runTicks(world, ticks(6), undefined, () => {
+    runTicks(world, ticks(7), undefined, () => {
       if (p.hp < hp) hits.push({ age: z.age, lost: hp - p.hp });
       hp = p.hp;
       return false;
     });
-    expect(hits.length).toBe(4);
+    expect(hits.length).toBe(5);
     expect(hits[0].age).toBeGreaterThanOrEqual(z.delay);
     for (let i = 1; i < hits.length; i++) expect(hits[i].age - hits[i - 1].age).toBeCloseTo(DAWN_LINGER.tick, 1);
     // 깊이 12 는 날 선 부리(×1.5)를 품는다
@@ -663,10 +663,10 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(quick.promote).toBeCloseTo(QUICK_PROMOTE_DELAY, 1);
   });
 
-  it('깊이 17 · 질긴 살: 닭의 체력은 1.8배, 우두머리는 두 배가 된다', () => {
+  it('깊이 17 · 질긴 살: 닭의 체력도 우두머리도 두 배가 된다', () => {
     const a = firstFight(16, 'gipi17');
     const b = firstFight(17, 'gipi17');
-    expect(b.world.spec!.hpMul / a.world.spec!.hpMul).toBeCloseTo(1.8, 9);
+    expect(b.world.spec!.hpMul / a.world.spec!.hpMul).toBeCloseTo(2, 9);
     for (const run of [a, b]) {
       untouchable(run.world);
       for (let t = 0; t < ticks(8) && run.world.enemies.length === 0; t++) run.step([EMPTY_INPUT]);
@@ -674,7 +674,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const [x] = a.world.enemies;
     const [y] = b.world.enemies;
     expect(y.defId).toBe(x.defId);
-    expect(y.maxHp / x.maxHp).toBeCloseTo(1.8, 6);
+    expect(y.maxHp / x.maxHp).toBeCloseTo(2, 6);
     // 우두머리: 판이 주문서에 넣는 체력 배율, 그리고 그 배율로 선 새벽잡이
     const order = (depth: number) =>
       combatSpec({ seed: 'g', serial: 0, biomeId: 'chogyeong', act: 1, nodeIndex: 7, nodeId: 20, kind: 'boss', objective: 'boss', bossId: 'saebyeokjabi', mods: at(depth), players: 1, depth: 7 });

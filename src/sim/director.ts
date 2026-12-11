@@ -42,7 +42,7 @@ export const MARK_HP: readonly number[] = [0.4, 0.45, 0.6, 0.55, 0.4];
  * 정예 마실의 정예 체력에 더 곱하는 몫 (경마다). 초경 · 이경은 사냥 표적과 같이 던다(마실 정예가 사냥 표적의 두 배로 서서
  * 깊은 판이 초경에서 졌다). 사경 · 오경은 올린다: 늦은 깊이(13+)가 늦은 경에서 물게(130시간의 살림이면 늦은 경을 그냥 걸었다).
  */
-export const RAID_HP: readonly number[] = [0.4, 0.45, 1, 1.5, 2];
+export const RAID_HP: readonly number[] = [0.4, 0.45, 1.2, 2, 3];
 
 /** 그 경 정예의 체력 몫 (MARK_HP, 마실이면 RAID_HP) */
 export function markHp(act: number, raid = false): number {

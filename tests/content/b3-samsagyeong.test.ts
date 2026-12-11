@@ -171,7 +171,7 @@ describe('B3 삼경 · 사경 우두머리: 문지기', () => {
     expect(Bosses.get('dalgyalgwisin').phases.map((p) => p.until)).toEqual([0.66, 0.33, 0]);
     expect(Bosses.get('mujeongran').phases.map((p) => p.until)).toEqual([0.66, 0.33, 0]);
     expect(Bosses.get('huindak').phases.map((p) => p.until)).toEqual([0.6, 0.25, 0]);
-    expect(Bosses.get('dalgyalgwisin')).toMatchObject({ act: 3, hp: 3800, speed: 110, radius: 40, touch: 12, resist: { shadow: 0.5, moon: 1.3 }, theme: 2 });
+    expect(Bosses.get('dalgyalgwisin')).toMatchObject({ act: 3, hp: 3200, speed: 110, radius: 40, touch: 12, resist: { shadow: 0.5, moon: 1.3 }, theme: 2 });
     expect(Bosses.get('mujeongran')).toMatchObject({ act: 3, hp: 3800, speed: 0, radius: 70, touch: 12, resist: { phys: 0.9 }, theme: 3 });
     expect(Bosses.get('huindak')).toMatchObject({ act: 4, hp: 4600, speed: 96, radius: 46, touch: 12, resist: { wind: 0.5, fire: 1.25 }, theme: 0 });
     expect(Bosses.get('dalgyalgwisin').phases.map((p) => p.rest)).toEqual([

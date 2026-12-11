@@ -16,9 +16,9 @@ const ENDLESS_HP_STEP = 1.5;
  * 경마다 닭이 주는 피해의 배율 (초경 = 1). 뒤 경일수록 가파르다: 살림을 갖춘 구성이 늦은 경을 그냥 걷지 않게.
  * (조율 전에는 경마다 +0.22 로 곧았다: 1 · 1.22 · 1.44 · 1.66 · 1.88)
  */
-export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2.1, 3.3, 4.4];
+export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2.2, 3.7, 5.2];
 const ENDLESS_DAMAGE_STEP = 1.2;
-const ACT_SPEED_STEP = 0.02;
+const ACT_SPEED_STEP = 0.035;
 const SPEED_CAP = 1.25;
 /** 밤손님이 하나 늘 때마다: 무리의 예산 · 닭의 체력 · 우두머리의 체력 */
 const CROWD_FLOCK = 0.4;
@@ -48,7 +48,7 @@ export const CROWER_HP: readonly number[] = [1.6, 2.5, 5, 12, 24];
  * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다(처음에는 경마다 1.3).
  * 조율 2차에서 삼경부터 ACT_DAMAGE 를 올리면서 그만큼 덜었다: 우두머리 싸움의 피해(ACT_DAMAGE × 이 값)는 1.3 일 때와 거의 같다.
  */
-export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.2, 1.1, 1.05];
+export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.15, 0.95, 0.9];
 
 export function actHpMul(act: number): number {
   const a = Math.max(1, Math.floor(act));

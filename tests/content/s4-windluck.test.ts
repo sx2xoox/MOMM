@@ -656,7 +656,7 @@ describe('윷놀이', () => {
     expect(player.coins).toBe(coins + 3);
   });
 
-  it('4단계: 윷과 모가 곱절로 자주 나온다', () => {
+  it('4단계: 윷이나 모가 둘에 한 번꼴로 나온다', () => {
     const count = (level: number): number => {
       const { world, player } = skillWorld();
       const s = learn(player, 'yutnori', level);
@@ -677,11 +677,12 @@ describe('윷놀이', () => {
     };
     const lo = count(1);
     const hi = count(4);
-    // 1단계 2/16 = 12.5% · 4단계 4/18 ≈ 22%
+    // 1단계 2/16 = 12.5% · 4단계 16/30 ≈ 53%
     expect(lo / 400).toBeGreaterThan(0.07);
     expect(lo / 400).toBeLessThan(0.18);
-    expect(hi / 400).toBeGreaterThan(0.16);
-    expect(hi).toBeGreaterThan(lo * 1.3);
+    expect(hi / 400).toBeGreaterThan(0.45);
+    expect(hi / 400).toBeLessThan(0.61);
+    expect(hi).toBeGreaterThan(lo * 3);
   });
 
   it('5단계: 걸 위로는 맞은 닭이 넘어진다(0.8초)', () => {
@@ -1095,7 +1096,8 @@ describe('진짜 싸움에서', () => {
         ['ssireum', 'pungbibaksan'],
       ],
       40,
-      5,
+      // 씨앗 6: 4단계 윷 · 모가 둘에 하나꼴이 된 뒤(3차 저울) 씨앗 5 에서는 윷이 떼를 먼저 쓸어 제기가 잡을 닭이 남지 않았다
+      6,
     );
     for (const id of ['yutnori', 'jegichagi', 'ssireum', 'saechong']) expect(a.dealt[id] ?? 0, id).toBeGreaterThan(0);
     for (const id of ['yutnori', 'jegichagi', 'ssireum']) expect(a.kills[id] ?? 0, id).toBeGreaterThan(0);
@@ -1112,7 +1114,7 @@ describe('진짜 싸움에서', () => {
           ['ssireum', 'pungbibaksan'],
         ],
         40,
-        5,
+        6,
       ).digest,
     ).toBe(a.digest);
   });

@@ -731,7 +731,7 @@ export default defineBoss({
     gait: 0.1,
   },
   overlay: 'eomi',
-  hp: 10000,
+  hp: 14500,
   speed: SPEED,
   radius: 88,
   touch: 16,

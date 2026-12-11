@@ -108,10 +108,10 @@ export function knockOver(ctx: PlayerCtx, first: Enemy, dx: number, dy: number):
       follow(n, ax, ay);
     }
     if (!ctx.awakened || !leader) continue;
-    // 떡장수: 대장닭이 넘어가면 무리가 줄줄이 넘어간다
+    // 떡장수: 대장닭이 넘어가면 무리가 줄줄이 넘어간다 (3차 저울: 12 + min(48, 10%) → 30 + min(60, 30%))
     for (const m of flockMates(ctx, flockId, x, y, FLOCK_REACH)) {
       if (taken.has(m.id)) continue;
-      ctx.hit(m, { damage: 12 + Math.min(48, 0.1 * big), element: 'shadow' });
+      ctx.hit(m, { damage: 30 + Math.min(60, 0.3 * big), element: 'shadow' });
       const mx = m.x - x;
       const my = m.y - y;
       const ml = Math.hypot(mx, my) || 1;

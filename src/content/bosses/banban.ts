@@ -630,7 +630,7 @@ export default defineBoss({
     gait: 0.8,
   },
   overlay: 'banban',
-  hp: 3200,
+  hp: 2900,
   speed: 120,
   radius: 38,
   touch: 10,

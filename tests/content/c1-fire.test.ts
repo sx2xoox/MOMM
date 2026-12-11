@@ -414,12 +414,12 @@ describe('C1 불 패: 동작', () => {
     expect(hp1 - near.hp).toBeCloseTo(90, 6);
   });
 
-  it('화약 주머니: 불타던 닭이 쓰러지면 0.12초 뒤 둘레 90 에 최대 체력의 30%. 불타는 닭끼리 이어 터진다', () => {
+  it('화약 주머니: 불타던 닭이 쓰러지면 0.12초 뒤 둘레 90 에 최대 체력의 25%. 불타는 닭끼리 이어 터진다', () => {
     const { world, player } = fireWorld();
     giveCard(player, 'hwayak');
     const w = playerCtx(player);
-    const a = dummy(world, 200, 0, 1); // 최대 체력 100 → 30
-    const b = dummy(world, 260, 0, 0.3); // 체력 30: 터지면 쓰러지고 또 터진다 → 30 × 0.3 = 9
+    const a = dummy(world, 200, 0, 1); // 최대 체력 100 → 25
+    const b = dummy(world, 260, 0, 0.2); // 체력 20: 터지면 쓰러지고 또 터진다 → 20 × 0.25 = 5
     const c = dummy(world, 330, 0); // a 에서 130 이라 첫 폭발에는 닿지 않는다
     const cold = dummy(world, 160, 70); // 불타지 않는 닭 (a 에서 81, b 에서 122)
     w.applyStatus(a, { id: 'burn', power: 1, duration: 30 });
@@ -433,26 +433,26 @@ describe('C1 불 패: 동작', () => {
     expect(cold.hp).toBe(coldHp);
     runTicks(world, ticks(0.12) + 1);
     expect(countFx(world, 'explode')).toBe(boom0 + 1);
-    expect(coldHp - cold.hp).toBeCloseTo(30, 6);
+    expect(coldHp - cold.hp).toBeCloseTo(25, 6);
     expect(b.dead).toBe(true);
     expect(c.hp).toBe(c.maxHp);
     // b 가 터지며 c 를 친다
     runTicks(world, ticks(0.12) + 1);
     expect(countFx(world, 'explode')).toBe(boom0 + 2);
-    expect(c.maxHp - c.hp).toBeCloseTo(9, 6);
+    expect(c.maxHp - c.hp).toBeCloseTo(5, 6);
     // 불타지 않던 닭이 쓰러지면 터지지 않는다
     w.hit(cold, { damage: 1e6, raw: true });
     runTicks(world, ticks(0.5));
     expect(countFx(world, 'explode')).toBe(boom0 + 2);
 
-    // 2장: 45%, 둘레 110
+    // 2장: 35%, 둘레 110
     giveCard(player, 'hwayak');
     const d = dummy(world, -200, 0, 1);
     const e = dummy(world, -300, 0); // d 에서 100
     w.applyStatus(d, { id: 'burn', power: 1, duration: 30 });
     w.hit(d, { damage: 1e6, raw: true });
     runTicks(world, ticks(0.12) + 2);
-    expect(e.maxHp - e.hp).toBeCloseTo(45, 6);
+    expect(e.maxHp - e.hp).toBeCloseTo(35, 6);
   });
 
   it('달군 인두: 불타는 닭을 맞히면 화상 초당 피해의 35%(2장 60%)를 바로. 닭 하나에 0.25초에 한 번', () => {

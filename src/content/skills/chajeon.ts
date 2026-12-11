@@ -74,7 +74,8 @@ export default defineSkill({
     if (ctx.awakened && win.leader === 1) {
       for (const f of flockMates(ctx, win.flock, win.x, win.y, SIT_REACH)) {
         ctx.applyStatus(f, SIT);
-        ctx.hit(f, { damage: 22, element: 'moon' });
+        // 3차 저울: 22 → 60 (대장닭을 이겨 떨군 드문 때의 값)
+        ctx.hit(f, { damage: 60, element: 'moon' });
       }
       ctx.fx('ring', win.x, win.y, { s: SIT_REACH, c: P.moon });
     }

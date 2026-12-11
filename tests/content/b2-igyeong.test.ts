@@ -161,7 +161,7 @@ describe('B2 이경 우두머리: 문지기', () => {
     expect(Bosses.get('gamasot').bar).toEqual({ paper: P.ash, ink: P.persimmon, seal: '솥', edge: 'ember' });
     expect(Bosses.get('banban').phases.map((p) => p.until)).toEqual([0.6, 0.25, 0]);
     expect(Bosses.get('gamasot').phases.map((p) => p.until)).toEqual([0.5, 0]);
-    expect(Bosses.get('banban')).toMatchObject({ hp: 3200, speed: 120, radius: 38, touch: 10, resist: { fire: 0.7, frost: 1.2 }, theme: 0 });
+    expect(Bosses.get('banban')).toMatchObject({ hp: 2900, speed: 120, radius: 38, touch: 10, resist: { fire: 0.7, frost: 1.2 }, theme: 0 });
     expect(Bosses.get('gamasot')).toMatchObject({ hp: 3000, speed: 58, radius: 62, touch: 14, resist: { fire: 0.5, frost: 1.3 }, theme: 1 });
   });
 

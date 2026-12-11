@@ -502,8 +502,8 @@ describe('비석치기', () => {
     expect(leader.dead).toBe(true);
     expect(flock[1]!.dead).toBe(true);
     expect(flock[2]!.dead).toBe(true);
-    // 버틴 닭도 12 + min(48, 10) 을 맞았다
-    for (const e of sturdy) expect(lost(e)).toBeGreaterThanOrEqual(22 - 0.5);
+    // 버틴 닭도 30 + min(60, 30) 을 맞았다
+    for (const e of sturdy) expect(lost(e)).toBeGreaterThanOrEqual(60 - 0.5);
   });
 
   it('몸이 단단한 진짜 닭(후라이드 · 호위 · 뚜껑잡이)도 넘어간다. 사자탈도 통째로 물어 간다', () => {
@@ -873,7 +873,7 @@ describe('차전놀이', () => {
     expect(cd - s.cd).toBeGreaterThan(4.9);
     for (const e of flock.slice(1)) {
       expect(stunT(e)).toBeGreaterThan(1.8);
-      expect(lost(e)).toBeGreaterThanOrEqual(22);
+      expect(lost(e)).toBeGreaterThanOrEqual(60);
     }
   });
 

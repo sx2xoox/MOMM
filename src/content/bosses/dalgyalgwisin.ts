@@ -571,7 +571,7 @@ export default defineBoss({
   act: 3,
   look: GWISIN_LOOK,
   overlay: 'dalgyalgwisin',
-  hp: 3800,
+  hp: 3200,
   speed: 110,
   radius: GWISIN_RADIUS,
   touch: GWISIN_TOUCH,

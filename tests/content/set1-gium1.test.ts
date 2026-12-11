@@ -173,7 +173,7 @@ describe('SET1 기운 족보 ㄱ: 정의', () => {
       count: 6,
       name: '폭탄',
       desc: '불타는 닭이 열 마리가 되면 한꺼번에 터진다.',
-      detail: ['닭마다 둘레 80에 최대 체력의 20%', '정예와 우두머리는 다섯 마리로 센다', '8초에 한 번'],
+      detail: ['닭마다 둘레 80에 최대 체력의 15%', '정예와 우두머리는 다섯 마리로 센다', '8초에 한 번'],
     },
     {
       id: 'gudeunja',
@@ -411,7 +411,7 @@ describe('SET1 기운 족보 ㄱ: 동작', () => {
     expect(texts(world)).toEqual(['폭탄.', '폭탄.']);
   });
 
-  it('폭탄: 정예는 다섯으로 센다. 작은 닭은 최대 체력의 20% 를 맞고, 넓이 스탯이 둘레를 키운다', () => {
+  it('폭탄: 정예는 다섯으로 센다. 작은 닭은 최대 체력의 15% 를 맞고, 넓이 스탯이 둘레를 키운다', () => {
     const { world, player } = setWorld();
     give(player, [[FIRE_FILL, 5], ['bamcham', 1]]);
     const w = playerCtx(player);
@@ -430,10 +430,10 @@ describe('SET1 기운 족보 ㄱ: 동작', () => {
     runTicks(world, ticks(0.6), undefined, () => countFx(world, 'explode') >= 3);
     expect(countFx(world, 'explode')).toBe(3);
     for (const f of fxOf(world, 'explode')) expect(f.s).toBeCloseTo(100, 6);
-    // 작은 닭(최대 체력 100): 20 × 1.12
-    expect(hpSmall - small.hp).toBeCloseTo(20 * 1.12, 1);
-    // 95 떨어진 이웃은 넓어진 둘레(100)에 들고, 불타지 않으니 흔들기 없이 그 작은 닭의 20
-    expect(hpNear - near.hp).toBeCloseTo(20, 1);
+    // 작은 닭(최대 체력 100): 15 × 1.12
+    expect(hpSmall - small.hp).toBeCloseTo(15 * 1.12, 1);
+    // 95 떨어진 이웃은 넓어진 둘레(100)에 들고, 불타지 않으니 흔들기 없이 그 작은 닭의 15
+    expect(hpNear - near.hp).toBeCloseTo(15, 1);
   });
 
   it('굳은자: 길목에 들어설 때 보호막을 최대 체력의 20% 까지 채운다. 먼저 두른 것이 더 크면 그대로 둔다', () => {

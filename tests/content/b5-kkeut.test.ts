@@ -808,7 +808,7 @@ describe('B5: 어미', () => {
     expect(d.overlay).toBe('eomi');
     expect(d.bar).toEqual({ paper: P.paperAged, ink: P.henBrown, seal: '품', edge: 'gold' });
     expect(d.phases.map((p) => p.until)).toEqual([0.78, 0.54, 0.28, 0]);
-    expect(d).toMatchObject({ act: 0, unlock: 'ach.ppurimit', hp: 10000, speed: 72, radius: 88, touch: 16, resist: { fire: 0.5, frost: 1.2 }, theme: 3 });
+    expect(d).toMatchObject({ act: 0, unlock: 'ach.ppurimit', hp: 14500, speed: 72, radius: 88, touch: 16, resist: { fire: 0.5, frost: 1.2 }, theme: 3 });
     for (const p of d.phases) {
       expect(p.rest).toEqual([0.05, 0.05]);
       expect(p.move).toEqual({ kind: 'static' });

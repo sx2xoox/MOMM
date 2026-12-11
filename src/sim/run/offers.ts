@@ -35,12 +35,12 @@ export const ODDS_BASE: RankOdds = [62, 27, 9, 2];
 export const ODDS_HUNT: RankOdds = [50, 33, 14, 3];
 export const ODDS_CHEST: RankOdds = [38, 38, 19, 5];
 /** 열끗 이상만 */
-export const ODDS_HIGH: RankOdds = [0, 0, 85, 15];
-export const ODDS_BOSS: RankOdds = [0, 0, 80, 20];
+export const ODDS_HIGH: RankOdds = [0, 0, 92, 8];
+export const ODDS_BOSS: RankOdds = [0, 0, 95, 5];
 const ODDS_SHOP: readonly RankOdds[] = [
   [70, 30, 0, 0],
   [0, 70, 30, 0],
-  [0, 0, 88, 12],
+  [0, 0, 96, 4],
 ];
 /** 운 1 마다 띠 +50% · 열끗 +100% · 광 +150% */
 const LUCK_PULL: RankOdds = [0, 0.5, 1, 1.5];

@@ -109,7 +109,7 @@ describe('경마다 세진다', () => {
 
   it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
     expect(CHICKEN_HP).toEqual([4, 12, 38, 110, 480]);
-    expect(CROWER_HP).toEqual([2, 2.5, 5, 12, 24]);
+    expect(CROWER_HP).toEqual([1.6, 2.5, 5, 12, 24]);
     expect(ACT_DAMAGE).toEqual([1, 1.4, 2.1, 3.3, 4.4]);
     expect(BOSS_HP).toEqual([2, 2, 2, 1.6, 1.8]);
     expect(bossActHp(7)).toBe(1.8);
