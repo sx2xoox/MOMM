@@ -25,9 +25,10 @@ const ELDEST: LText = { ko: '맏이부터 깨는 놈이 어디 있나.' };
 
 /** 한 배의 품은알이 맏이알 둘레에 서는 고리의 반지름. 품은알 사이로 맏이알을 겨눠야 한다 */
 const RING = 58;
-/** 알비: 던지는 알 사이 간격과, 낳는 알보다 0.2초 짧게 나는 알(eb.egg 0.9초)을 늦춰 던질 몫. 둘 다 전조 1.1초 뒤에 떨어진다 */
+/** 알비: 던지는 알 사이 간격과 체공. 터지는 알(eb.egg)도 낳는 알과 같이 1.1초를 날아 전조 1.1초 뒤에 떨어진다 */
 const ALBI_GAP = 0.15;
 const ALBI_AIR = 1.1;
+/** 엉덩방아 · 굴리기 사이에 던지는 알 하나의 체공(eb.egg 정의 그대로) */
 const EGG_AIR = 0.9;
 
 /** 알 낳을 자리의 전조 원. 해롭지 않은 것은 알빛(henCream)으로 깐다 */
@@ -227,9 +228,9 @@ function* ssangdungji(ctx: BossCtx): Script {
 }
 
 /**
- * 알비: 날개로 알을 쳐 올려(0.7초) 표적 둘레 60–260 의 여섯 자리에 0.15초 간격으로 뿌린다. 넷은 터지는 알(전조 주홍),
+ * 알비: 날개로 알을 쳐 올려(0.7초) 표적 둘레 60–260 의 여섯 자리에 0.15초 간격으로 뿌린다. 넷은 터지는 알(전조는 탄에 묶인 lobTell),
  * 둘은 낳는 알(전조 알빛, 피해 없음, 떨어져 품은알이 된다). 단계 2 는 아홉 가운데 넷이 낳는 알이다.
- * 전부 전조가 선 지 1.1초 뒤에 떨어진다: 0.9초를 나는 eb.egg 는 0.2초 늦게 던진다.
+ * 전부 던지는 그 틱에 전조가 서고 1.1초를 날아 떨어진다.
  */
 function* albi(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -243,36 +244,22 @@ function* albi(ctx: BossCtx): Script {
   if (t === null) return;
   const spots = scatter(ctx, t.x, t.y, n);
   const kinds = ctx.rng.shuffle(spots.map((_, i) => i < lays));
-  const queued: Array<{ at: number; x: number; y: number }> = [];
-  const lag = ALBI_AIR - EGG_AIR;
   let i = 0;
   ctx.setAnim(b, 'attack');
-  const fling = (x: number, y: number, lay: boolean, damage: number): void => {
-    ctx.shoot(b, { proj: lay ? 'eb.layegg' : 'eb.egg', angle: Math.atan2(y - b.y, x - b.x), speed: 0, damage, tx: x, ty: y });
-  };
-  yield* hold(ctx, (n - 1) * ALBI_GAP + lag + 2 * DT, (tt) => {
+  yield* hold(ctx, (n - 1) * ALBI_GAP + 2 * DT, (tt) => {
     for (; i < n && tt >= i * ALBI_GAP - 1e-6; i++) {
       const s = spots[i]!;
-      const lay = kinds[i] === true;
-      ctx.zone(null, {
-        x: s.x,
-        y: s.y,
-        shape: { kind: 'circle', r: lay ? 30 : EGG_BLAST },
-        visual: 'telegraph',
-        color: lay ? P.henCream : P.vermilion,
-        delay: ALBI_AIR,
-        duration: 0,
-        damage: 0,
-      });
-      if (lay) fling(s.x, s.y, true, 0);
-      else queued.push({ at: tt + lag, x: s.x, y: s.y });
-    }
-    while (queued.length > 0 && tt >= queued[0]!.at - 1e-6) {
-      const q = queued.shift()!;
-      fling(q.x, q.y, false, 10);
+      const angle = Math.atan2(s.y - b.y, s.x - b.x);
+      if (kinds[i] === true) {
+        // 낳는 알: 해롭지 않으니 전조를 알빛으로 던지는 쪽이 깐다. 주인 없는 자리라 단계가 바뀌어도 남는다
+        ctx.zone(null, { x: s.x, y: s.y, shape: { kind: 'circle', r: 30 }, visual: 'telegraph', color: P.henCream, delay: ALBI_AIR, duration: 0, damage: 0 });
+        ctx.shoot(b, { proj: 'eb.layegg', angle, speed: 0, damage: 0, tx: s.x, ty: s.y });
+      } else {
+        // 터지는 알: 전조 원은 엔진이 탄에 묶어 깐다(lobTell). 단계가 바뀌거나 무늬가 끊겨도 전조와 알이 함께 간다
+        ctx.shoot(b, { proj: 'eb.egg', angle, speed: 0, damage: 10, tx: s.x, ty: s.y, tell: EGG_BLAST, airtime: ALBI_AIR });
+      }
     }
   });
-  for (const q of queued) fling(q.x, q.y, false, 10);
   ctx.setAnim(b, 'idle');
   yield 0.4;
 }

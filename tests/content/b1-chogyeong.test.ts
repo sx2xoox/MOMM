@@ -10,7 +10,7 @@ import { allProblems, checkContent, registeredContent } from '@/content/_lib/gat
 import type { ContentSet } from '@/content/_lib/gate';
 import { P } from '@/render/palette';
 import { Bosses } from '@/sim/registry';
-import type { SimEnemy } from '@/sim/internal';
+import type { SimEnemy, SimZone } from '@/sim/internal';
 import {
   countFx,
   giveSkill,
@@ -594,7 +594,8 @@ describe('알할멈: 무늬', () => {
       tick++;
       for (const z of world.zones) {
         if (z.dead || z.visual !== 'telegraph' || z.shape.kind !== 'circle' || born.has(z.id)) continue;
-        if (z.color === P.henCream || z.color === P.vermilion) born.set(z.id, { tick, x: z.x, y: z.y, lay: z.color === P.henCream });
+        // 낳는 알은 던지는 쪽이 알빛으로, 터지는 알은 엔진이 탄에 묶어(lobTell) 깐다
+        if (z.color === P.henCream || (z as SimZone).lobTell) born.set(z.id, { tick, x: z.x, y: z.y, lay: z.color === P.henCream });
       }
       const live = new Set<number>();
       for (const p of world.projectiles) {
