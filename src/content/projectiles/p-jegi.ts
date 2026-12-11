@@ -73,8 +73,8 @@ export default defineProjectile({
       drop(ctx, p.x, p.y, k, lim);
       return;
     }
-    // 찬 수는 옥빛(밤손님의 것): 흰 글은 머리 위 말(소색)과 나란히 서면 갈리지 않는다
-    ctx.fx('text', p.x, p.y - 18, { str: String(k), c: P.celadon });
+    // 찬 수는 도깨비불 빛: 피해 숫자(청자) · 치명(흰) · 회복(옥) · 머리 위 말(소색)과 갈려야 센 수로 읽힌다
+    ctx.fx('text', p.x, p.y - 18, { str: String(k), c: P.wisp });
     const full = lim > 0 && k >= lim;
     // 4단계: 한도째 발(비기면 아홉째 발마다도)은 세게 차서 터진다
     if (lv >= 4 && (full || (ctx.awakened && k % 9 === 0))) {

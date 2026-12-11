@@ -107,7 +107,7 @@ describe('연장이 발을 무를 수 있다 (fire 가 false)', () => {
 });
 
 describe('머리 위 글의 색', () => {
-  it('제기차기: 찬 수는 밤손님의 찬 색으로 떠서 머리 위 말(소색)과 갈린다', () => {
+  it('제기차기: 찬 수는 밤손님의 찬 색으로 떠서 피해 숫자 · 머리 위 말(소색)과 갈린다', () => {
     const { world, player } = makeTestWorld();
     for (const s of player.skills.slice()) removeSkill(player, s.defId);
     expect(giveSkill(player, 'jegichagi')).toBe(true);
@@ -119,8 +119,9 @@ describe('머리 위 글의 색', () => {
     runTicks(world, ticks(4), undefined, () => kicks().length >= 2);
     expect(kicks().length).toBeGreaterThanOrEqual(2);
     for (const f of kicks()) {
-      expect([P.white, P.paper, P.paperLit, undefined]).not.toContain(f.c);
-      expect([P.celadon, P.jade, P.ice, P.moon, P.wisp]).toContain(f.c);
+      // 떠오르는 숫자의 색(src/render/numbers.ts): 피해 청자 · 치명 흰 · 회복 옥 · 다침 소색. 머리 위 말은 소색 · 밝은 소색
+      expect([P.celadon, P.white, P.jade, P.paper, P.paperLit, undefined]).not.toContain(f.c);
+      expect([P.wisp, P.ice, P.moon, P.violet]).toContain(f.c);
     }
   });
 });
