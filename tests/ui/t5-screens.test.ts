@@ -13,7 +13,7 @@ import { PAD_LABEL } from '@/input/pad';
 import { freshSave } from '@/meta';
 import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
-import { BOOT_LINES, bootLine, bootLineAt } from '@/ui/screens/bootLine';
+import { BOOT_LINES, BOOT_READ_MS, bootLine, bootLineAt, markInked, readLeft } from '@/ui/screens/bootLine';
 import { conditionalLines, guideKeys, lineFor, lineRunId, pickLine } from '@/ui/screens/run/overlays/night/logic';
 import type { LineFacts, LineMemory } from '@/ui/screens/run/overlays/night/logic';
 
@@ -190,6 +190,19 @@ describe('여는 화면의 한 줄', () => {
     const a = bootLine();
     expect(BOOT_LINES).toContain(a);
     for (let i = 0; i < 5; i++) expect(bootLine()).toBe(a);
+  });
+
+  it('줄은 읽을 만큼 보인다: 읽는 일이 빨리 끝나면 남은 시간만큼 제목 위에 남는다', () => {
+    // 줄이 그려지기 전에는 남길 것이 없다
+    expect(readLeft(500)).toBe(0);
+    markInked(1000);
+    expect(readLeft(1080)).toBe(BOOT_READ_MS - 80);
+    expect(readLeft(1000 + BOOT_READ_MS)).toBe(0);
+    expect(readLeft(9000)).toBe(0);
+    // 처음 그려진 때만 센다
+    markInked(4000);
+    expect(readLeft(1100)).toBe(BOOT_READ_MS - 100);
+    expect(BOOT_READ_MS).toBeGreaterThanOrEqual(1000);
   });
 });
 

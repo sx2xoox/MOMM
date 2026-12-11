@@ -6,6 +6,7 @@ import { meta } from '../meta';
 import { uiSound } from '../sound';
 import { openHub } from '../state';
 import { reducedMotion } from '../theme';
+import { BootVeil } from './Boot';
 import { drawTitleScene } from './titleScene';
 
 interface Item {
@@ -73,6 +74,8 @@ export function Title() {
           </button>
         ))}
       </nav>
+      {/* 여는 화면의 한 줄이 번쩍 지나가지 않게: 다 읽힐 때까지 남았다가 걷힌다 */}
+      <BootVeil />
     </section>
   );
 }

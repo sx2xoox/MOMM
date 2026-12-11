@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TIP_DELAY_MS, TIP_MAX_DETAIL, TIP_MAX_WIDTH, clampDetail, placeTip } from '@/ui/logic/tip';
+import { TIP_DELAY_MS, TIP_MAX_DETAIL, TIP_LINE_EM, clampDetail, placeTip } from '@/ui/logic/tip';
 import type { Rect } from '@/ui/logic/tip';
 
 const VIEW = { w: 1280, h: 720 };
@@ -69,10 +69,14 @@ describe('풍선의 한도 (DESIGN 5장)', () => {
   it('폭과 뜨는 시간이 스타일에 적힌 값과 같다', () => {
     const css = readFileSync('src/styles/components.css', 'utf8');
     const tokens = readFileSync('src/styles/tokens.css', 'utf8');
-    // 기준 화면에서 1rem = 16px
-    expect(css).toContain(`max-width: min(${TIP_MAX_WIDTH / 16}rem`);
+    expect(css).toContain(`--tip-line: ${TIP_LINE_EM}em`);
     expect(tokens).toContain(`--tip-delay: ${TIP_DELAY_MS}ms`);
-    expect(TIP_MAX_WIDTH).toBe(280);
     expect(TIP_DELAY_MS).toBe(120);
+  });
+
+  it('34자 한 줄(띄어쓰기 넷)이 글 폭에 들어간다', () => {
+    const HANGUL_EM = 0.892;
+    const SPACE_EM = 0.236;
+    expect(30 * HANGUL_EM + 4 * SPACE_EM).toBeLessThanOrEqual(TIP_LINE_EM);
   });
 });

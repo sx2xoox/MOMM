@@ -6,15 +6,21 @@
  * testkit 의 openEvent 로 그 사건을 연 뒤 말을 하나씩 골라 밤손님에게 실제로 일어난 일을 잰다:
  * 체력 · 최대 체력 · 엽전 · 쥔 패의 급과 기운 · 재주 단계 · 도감 카운터 · 깃털 · 판 끝까지 가는 보정 · 붙는 싸움.
  * 노름(chance)은 판의 씨앗을 바꿔 가며 같은 말을 골라 두 갈래가 다 나오고, 갈래마다 셈이 맞는지 본다.
+ * 그다음 고른 것이 다음 싸움에서 실제로 일을 하는지(대장닭 피해 · 흘리기 · 재주 단계 · 최대 체력 · 붙는 싸움의 닭),
+ * 판이 끝나면 깃털과 도감 조각이 굴로 가는지, 다른 콘텐츠(패 · 족보 · 다른 사건)와 함께 맞물리는지 본다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
-import { Cards, Enemies, Events, Lores } from '@/sim/registry';
-import { eventPool, pilotStep, rollOutcomes, Run } from '@/sim/run';
+import { freshSave } from '@/meta/defaults';
+import { applyResult, runInfoFrom } from '@/meta/runs';
+import { spawnBoss } from '@/sim/boss';
+import { hurtPlayer } from '@/sim/damage';
+import { Biomes, Cards, Enemies, Events, Lores } from '@/sim/registry';
+import { baseAct, eventPool, pilotStep, rollOutcomes, Run } from '@/sim/run';
 import type { PlainOutcome } from '@/sim/run';
-import { openEvent } from '@/sim/testkit';
-import type { EventOutcome, RunConfig, RunGain } from '@/sim/types';
+import { giveCard, holdStill, killAll, openEvent, playerCtx, spawnTestFlock, upgradeSkill } from '@/sim/testkit';
+import type { Enemy, EventOutcome, Offer, Player, RunConfig, RunGain, RunResult } from '@/sim/types';
 
 // ── 설계서의 표 (story.md §3) ───────────────────────────────────────────────
 
@@ -356,10 +362,10 @@ const SPECS: EventSpec[] = [
 
 const CHAR = 'jokjebi';
 
-function config(seed: string): RunConfig {
+function config(seed: string, mode: RunConfig['mode'] = 'story'): RunConfig {
   return {
     seed,
-    mode: 'story',
+    mode,
     depth: 0,
     whims: [],
     players: [{ slot: 0, name: '시험', charId: CHAR, local: true }],
@@ -384,8 +390,8 @@ function jumpAct(run: Run, act: number): void {
 }
 
 /** 판 하나를 그 경의 지도에 세운다 */
-function mapRun(act: number, seed: string): Run {
-  const run = Run.create(config(seed), { seenStory: () => true });
+function mapRun(act: number, seed: string, mode: RunConfig['mode'] = 'story'): Run {
+  const run = Run.create(config(seed, mode), { seenStory: () => true });
   jumpAct(run, act);
   expect(run.act).toBe(act);
   expect(run.phase).toBe('map');
@@ -397,6 +403,109 @@ const feathersOf = (run: Run): number => {
   const n = (run as unknown as { bonusFeathers?: unknown }).bonusFeathers;
   if (typeof n !== 'number') throw new Error('판의 bonusFeathers 를 찾지 못했다 (Run 의 속이 바뀌었다)');
   return n;
+};
+
+/** 지도에서 다음 길목을 싸움 길목으로 바꿔 들어간다 */
+function enterFight(run: Run): void {
+  expect(run.phase).toBe('map');
+  const node = run.choices()[0]!;
+  node.kind = 'fight';
+  run.pickNode(node.id);
+  expect(run.phase).toBe('combat');
+}
+
+/** 견줄 판: 같은 씨앗으로 같은 경까지 와서 사건 없이 싸움에 든 밤손님 */
+function control(act: number, seed: string): Run {
+  const run = mapRun(act, seed);
+  enterFight(run);
+  return run;
+}
+
+/** 싸움터의 과녁: 서 있기만 하고 쓰러지지 않는다 */
+function target(e: Enemy): Enemy {
+  holdStill(e);
+  e.maxHp = 1e6;
+  e.hp = 1e6;
+  return e;
+}
+
+/** 연장 손잡이로 기본 피해 10을 한 번 넣고 들어간 피해를 잰다 (치명타 없이, 덧효과 없이) */
+function strike(p: Player, e: Enemy): number {
+  const hp = e.hp;
+  playerCtx(p).hit(e, { damage: 10, noProc: true, critAdd: -10 });
+  return hp - e.hp;
+}
+
+/** 싸움터에서 대장닭이 졸개보다 몇 배 아프게 맞는가 */
+function leaderRatio(run: Run): number {
+  const p = run.world.players[0]!;
+  const flock = spawnTestFlock(run.world, [{ enemy: 'tojongdak', count: 3 }], p.x + 300, p.y);
+  const head = flock.find((e) => e.leader);
+  const tail = flock.find((e) => !e.leader);
+  if (head === undefined || tail === undefined) throw new Error('대장과 졸개가 갈리지 않았다');
+  return strike(p, target(head)) / strike(p, target(tail));
+}
+
+/** 싸움터에 세운 우두머리(새벽잡이)에게 들어가는 피해 */
+function bossHit(run: Run): number {
+  const p = run.world.players[0]!;
+  const b = spawnBoss(run.world, 'saebyeokjabi', p.x + 300, p.y);
+  if (b.boss === null) throw new Error('우두머리가 서지 않았다');
+  b.boss.invuln = false;
+  return strike(p, target(b));
+}
+
+/** 닭의 몸통 박치기 n 번 가운데 흘린 몫 (매번 체력을 채우고 무적 틈을 지운다) */
+function evadeRate(run: Run, n = 4000): number {
+  const p = run.world.players[0]!;
+  let slipped = 0;
+  for (let k = 0; k < n; k++) {
+    p.hp = p.maxHp;
+    p.iframes = 0;
+    if (!hurtPlayer(run.world, p, 1, -1, null, p.x + 10, p.y, null, false, 'touch')) slipped++;
+  }
+  p.hp = p.maxHp;
+  return slipped / n;
+}
+
+/** 싸움터에 그 닭이 실제로 서는가 (20초 안에) */
+function appears(run: Run, pred: (e: Enemy) => boolean): Enemy | null {
+  for (let t = 0; t < 60 * 20; t++) {
+    run.step([null]);
+    const e = run.world.enemies.find((x) => !x.dead && x.spawnT <= 0 && pred(x));
+    if (e !== undefined) return e;
+  }
+  return null;
+}
+
+/** 사냥을 끝까지 이긴다: 선 닭을 다 쓰러뜨리고 단계 올림은 대신 고른다. 뜬 보상을 돌려준다 */
+function winFight(run: Run): Offer {
+  for (let t = 0; t < 60 * 60 && run.phase !== 'offer'; t++) {
+    if (run.phase === 'combat') {
+      killAll(run.world);
+      run.step([null]);
+    } else if (run.phase === 'levelup') pilotStep(run);
+    else break;
+  }
+  const o = run.offer;
+  if (o === null || o.kind !== 'reward') throw new Error(`보상이 뜨지 않았다: ${run.phase}`);
+  return o;
+}
+
+/** 재주 쥐불놀이가 한 번 돌릴 때 나오는 깡통 수 (싸움을 돌려 처음 던진 틱에 센다) */
+function cansPerCast(run: Run): number {
+  for (let t = 0; t < 60 * 15; t++) {
+    run.step([null]);
+    const cans = run.world.projectiles.filter((pr) => pr.team === 0 && pr.defId === 'p.firecan').length;
+    if (cans > 0) return cans;
+  }
+  throw new Error('15초 동안 쥐불놀이가 돌지 않았다');
+}
+
+const specOf = (id: string): EventSpec => {
+  const s = SPECS.find((x) => x.id === id);
+  if (s === undefined) throw new Error(`표에 없는 사건: ${id}`);
+  return s;
 };
 
 interface Before {
@@ -671,7 +780,7 @@ describe('사건 ㄴ (EV2)', () => {
     expect(p.maxHp).toBe(maxHp + 15);
   });
 
-  it('싸움닭의 한 수는 대장닭과 우두머리에게 실제로 피해를 더 준다', () => {
+  it('싸움닭의 한 수는 판 끝까지 간다 (다음 경에도 남고 까닭이 적힌다)', () => {
     const run = mapRun(1, 'ev2/ssaumpan/leader');
     openEvent(run, 'ssaumpan');
     const p = run.world.players[0]!;
@@ -712,5 +821,256 @@ describe('사건 ㄴ (EV2)', () => {
       return;
     }
     throw new Error('40 판에서 한 번도 이기지 않았다');
+  });
+});
+
+/** 싸움이 붙는 말: [사건, 고를 말, 노름이면 싸움이 걸린 갈래(lose)를 찾을 때까지 씨앗을 바꾼다] */
+const FIGHTS: Array<[id: string, i: number]> = [
+  ['dubujangsu', 2],
+  ['pumneundak', 0],
+  ['ssaumpan', 1],
+  ['gae', 0],
+  ['pojangmacha', 2],
+  ['heosuabi', 2],
+  ['pojangmacha', 0],
+  ['baedaltong', 0],
+];
+
+describe('사건 ㄴ (EV2): 고른 것이 다음 싸움에서 일을 한다', () => {
+  it('싸움닭의 한 수: 다음 싸움에서 대장닭은 졸개보다, 우두머리는 견줄 판보다 12% 더 아프게 맞는다', () => {
+    const { run } = pick(specOf('ssaumpan'), 0, 'ev2/fight/leader');
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    const base = control(1, 'ev2/fight/leader');
+    expect(leaderRatio(run)).toBeCloseTo(1.12, 6);
+    expect(leaderRatio(base)).toBeCloseTo(1, 6);
+    const got = bossHit(run);
+    expect(got).toBeGreaterThan(0);
+    expect(got / bossHit(base)).toBeCloseTo(1.12, 6);
+  });
+
+  it('삿갓을 도로 쓰면 다음 싸움에서 닭의 박치기를 3%쯤 더 흘린다', () => {
+    const { run, gains } = pick(specOf('heosuabi'), 0, 'ev2/fight/satgat');
+    expect(gains).toEqual([{ type: 'card', id: 'satgat' }]);
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    expect(run.world.players[0]!.cards.map((c) => c.defId)).toContain('satgat');
+    const more = evadeRate(run) - evadeRate(control(1, 'ev2/fight/satgat'));
+    expect(more).toBeGreaterThan(0.015);
+    expect(more).toBeLessThan(0.045);
+  });
+
+  it('방울을 흔들거나 달에게 손을 빌면 다음 싸움에서 쥐불놀이가 2단계로 돈다: 깡통이 둘이다', () => {
+    for (const [id, i, act] of [
+      ['gutmadang', 0, 3],
+      ['sowon', 1, 4],
+    ] as const) {
+      const { run, gains } = pick(specOf(id), i, `ev2/fight/can/${id}`);
+      expect(gains[0], id).toEqual({ type: 'skillUp', id: 'jwibulnori' });
+      expect(run.eventDone()).toBe(true);
+      enterFight(run);
+      expect(cansPerCast(run), id).toBe(2);
+      expect(cansPerCast(control(act, `ev2/fight/can/${id}`)), id).toBe(1);
+    }
+  });
+
+  it('오래 버티게 해 달라: 늘어난 최대 체력 15가 다음 경의 싸움까지 간다', () => {
+    const { run } = pick(specOf('sowon'), 0, 'ev2/fight/maxhp', 4);
+    expect(run.eventDone()).toBe(true);
+    const base = mapRun(4, 'ev2/fight/maxhp');
+    jumpAct(run, 5);
+    jumpAct(base, 5);
+    expect(run.act).toBe(5);
+    enterFight(run);
+    enterFight(base);
+    expect(run.world.players[0]!.maxHp - base.world.players[0]!.maxHp).toBe(15);
+  });
+
+  it('싸움이 붙는 말은 그 경의 닭 무리와 맞붙이고, 사건에서 되찾은 체력을 들고 싸움에 든다', () => {
+    for (const [id, i] of FIGHTS) {
+      const s = specOf(id);
+      const act = s.acts[0]!;
+      let done = false;
+      for (let k = 0; k < 40 && !done; k++) {
+        const { run, gains } = pick(s, i, `ev2/fight/flock/${id}/${i}/${k}`);
+        if (!gains.some((g) => g.type === 'fight')) continue;
+        done = true;
+        const hp = run.world.players[0]!.hp;
+        expect(run.eventDone(), id).toBe(true);
+        expect(run.phase, id).toBe('combat');
+        const cs = run.world.spec!;
+        expect(cs.kind, id).toBe('fight');
+        expect(cs.objective, id).toBe('purge');
+        const biome = Biomes.get(cs.biomeId);
+        expect(biome.act, id).toBe(baseAct(act));
+        const p = run.world.players[0]!;
+        expect(p.hp, `${id} 싸움에 든 체력`).toBe(hp);
+        const native = new Set(biome.spawns.map((x) => x.enemy));
+        expect(appears(run, (e) => native.has(e.defId)), id).not.toBeNull();
+      }
+      expect(done, `${id}[${i}] 싸움이 한 번도 붙지 않았다`).toBe(true);
+    }
+  });
+
+  it('두부 판을 들고 뛰면 체력 50%를 먼저 채우고 싸움에 든다', () => {
+    const { run, before } = pick(specOf('dubujangsu'), 2, 'ev2/fight/tofu');
+    expect(run.world.players[0]!.hp).toBe(before.hp + Math.round(before.maxHp * 0.5));
+    expect(run.eventDone()).toBe(true);
+    expect(run.phase).toBe('combat');
+    expect(run.world.players[0]!.hp).toBe(before.hp + Math.round(before.maxHp * 0.5));
+  });
+
+  it('방송을 하면 이장이 병아리를 거느리고 서고, 받은 열끗을 쥔 채 잡으면 사냥 보상이 뜬다', () => {
+    const { run, gains } = pick(specOf('hwakseonggi'), 1, 'ev2/fight/ijang');
+    const card = gains.find((g) => g.type === 'card');
+    if (card === undefined || card.type !== 'card') throw new Error('열끗이 들지 않았다');
+    expect(Cards.get(card.id).rank).toBe('kkut');
+    expect(run.eventDone()).toBe(true);
+    expect(run.world.spec!.kind).toBe('hunt');
+    expect(Biomes.get(run.world.spec!.biomeId).elites).toContain('ijang');
+    run.world.players[0]!.hp = run.world.players[0]!.maxHp;
+    const ijang = appears(run, (e) => e.defId === 'ijang');
+    expect(ijang).not.toBeNull();
+    expect(ijang!.leader).toBe(true);
+    expect(run.world.players[0]!.cards.some((c) => c.defId === card.id)).toBe(true);
+    const o = winFight(run);
+    expect(o.kind === 'reward' && o.from).toBe('hunt');
+  });
+});
+
+describe('사건 ㄴ (EV2): 판이 끝나면 굴로 간다', () => {
+  /** 판 하나를 사건 몇 개만 거치고 버린다. 굴로 가는 판 결과를 돌려준다 */
+  function play(seed: string, steps: Array<[act: number, id: string, i: number]>): { result: RunResult; cfg: RunConfig } {
+    const cfg = config(seed);
+    let result: RunResult | null = null;
+    const run = Run.create(cfg, {
+      seenStory: () => true,
+      ended: (r) => {
+        result = r;
+      },
+    });
+    for (const [act, id, i] of steps) {
+      jumpAct(run, act);
+      run.world.players[0]!.coins = 100;
+      openEvent(run, id);
+      expect(run.eventChoose(i), id).toBe(true);
+      expect(run.eventDone(), id).toBe(true);
+      if (run.phase === 'combat') winFight(run);
+      while (run.phase !== 'map' && run.phase !== 'ended') pilotStep(run);
+    }
+    run.abandon();
+    if (result === null) throw new Error('판이 끝나지 않았다');
+    return { result, cfg };
+  }
+
+  it('원고 · 곁에 앉기 · 달의 대답: 도감 조각 셋이 굴에서 열리고, 깃털은 사건이 준 만큼만 더 든다', () => {
+    const asked = play('ev2/home/lore', [
+      [1, 'hwakseonggi', 0],
+      [1, 'pumneundak', 1],
+      [4, 'sowon', 2],
+    ]);
+    const not = play('ev2/home/lore', [
+      [1, 'hwakseonggi', 2],
+      [1, 'pumneundak', 2],
+      [4, 'sowon', 1],
+    ]);
+    // 원고 +4 · 달 +5 를 받고, 꽁지깃 +8 은 받지 않았다
+    expect(asked.result.feathers - not.result.feathers).toBe(4 + 5 - 8);
+    const save = freshSave(0);
+    applyResult(save, asked.result, runInfoFrom(asked.cfg)!, 0);
+    const other = freshSave(0);
+    applyResult(other, not.result, runInfoFrom(not.cfg)!, 0);
+    for (const id of ['l.11.minwon', 'l.10.pumneundak', 'l.33.dal']) {
+      expect(asked.result.counters[`lore:${id}`], id).toBe(1);
+      expect(save.codex.lore[id], id).toBe(true);
+      expect(other.codex.lore[id] === true, id).toBe(false);
+    }
+  });
+
+  it('쿠폰 아홉 장과 깃털 베개는 판 결과의 깃털로 굴에 간다', () => {
+    const took = play('ev2/home/feathers', [
+      [2, 'baedaltong', 1],
+      [2, 'chwigaek', 2],
+    ]);
+    const ate = play('ev2/home/feathers', [
+      [2, 'baedaltong', 2],
+      [2, 'chwigaek', 1],
+    ]);
+    expect(took.result.feathers - ate.result.feathers).toBe(9 + 8);
+  });
+});
+
+describe('사건 ㄴ (EV2): 다른 콘텐츠와 함께', () => {
+  it('싸움닭의 한 수는 패 「나는 놈」과 더해진다: 대장닭 피해 +20%', () => {
+    const run = mapRun(1, 'ev2/mix/naneunnom');
+    giveCard(run.world.players[0]!, 'naneunnom');
+    openEvent(run, 'ssaumpan');
+    run.world.players[0]!.coins = 100;
+    expect(run.eventChoose(0)).toBe(true);
+    expect(run.eventDone()).toBe(true);
+    enterFight(run);
+    expect(leaderRatio(run)).toBeCloseTo(1.2, 6);
+  });
+
+  it('포장마차의 불 띠 한 장과 튀김옷 가게의 불 피 두 장이 한 판에 모이면 족보 흔들기가 선다', () => {
+    let stood = 0;
+    for (let k = 0; k < 40 && stood === 0; k++) {
+      const run = mapRun(2, `ev2/mix/heundeulgi/${k}`);
+      const p = run.world.players[0]!;
+      openEvent(run, 'pojangmacha');
+      expect(run.eventChoose(1)).toBe(true);
+      expect(run.eventDone()).toBe(true);
+      expect(p.sets).not.toContain('heundeulgi');
+      openEvent(run, 'twigimot');
+      expect(run.eventChoose(2)).toBe(true);
+      const fire = run.world.players[0]!.cards.filter((c) => Cards.get(c.defId).suit === 'fire').reduce((n, c) => n + c.stacks, 0);
+      // 줄 패가 떨어져 엽전으로 갈음되었으면 건너뛴다
+      if (fire < 3) continue;
+      expect(run.eventDone()).toBe(true);
+      expect(run.phase).toBe('combat');
+      expect(run.world.players[0]!.sets).toContain('heundeulgi');
+      stood++;
+    }
+    expect(stood).toBe(1);
+  });
+
+  it('재주가 다 올랐으면 방울과 굿은 연장을 올린다 (말이 헛되지 않다)', () => {
+    for (const [i, ups] of [
+      [0, 1],
+      [1, 2],
+    ] as const) {
+      for (let k = 0; k < 40; k++) {
+        const run = mapRun(3, `ev2/mix/maxed/${i}/${k}`);
+        const p = run.world.players[0]!;
+        for (const s of p.skills) for (let n = 0; n < 5; n++) upgradeSkill(p, s.defId);
+        expect(p.skills.every((s) => s.level === 5)).toBe(true);
+        openEvent(run, 'gutmadang');
+        const weapon = p.weapon.level;
+        expect(run.eventChoose(i)).toBe(true);
+        const o = run.offer;
+        if (o === null || o.kind !== 'event') throw new Error('사건 고르기가 아니다');
+        if (i === 1 && !(o.gains ?? []).some((g) => g.type === 'weaponUp')) continue;
+        expect((o.gains ?? []).filter((g) => g.type === 'weaponUp').length).toBe(ups);
+        expect(p.weapon.level).toBe(weapon + ups);
+        break;
+      }
+    }
+  });
+
+  it('끝없는 밤의 여섯째 경(초경 무대)에도 확성기가 나오고, 방송을 하면 그 경의 세기로 이장과 싸운다', () => {
+    for (let act = 1; act <= 5; act++) expect(eventPool(act + 5, new Set()).map((e) => e.id)).toEqual(eventPool(act, new Set()).map((e) => e.id));
+    const run = mapRun(6, 'ev2/mix/endless', 'endless');
+    openEvent(run, 'hwakseonggi');
+    expect(run.eventChoose(1)).toBe(true);
+    expect(run.eventDone()).toBe(true);
+    const cs = run.world.spec!;
+    expect(cs.kind).toBe('hunt');
+    expect(cs.eliteId).toBe('ijang');
+    expect(cs.act).toBe(6);
+    const early = mapRun(1, 'ev2/mix/endless', 'endless');
+    openEvent(early, 'hwakseonggi');
+    expect(early.eventChoose(1)).toBe(true);
+    expect(early.eventDone()).toBe(true);
+    expect(cs.hpMul).toBeGreaterThan(early.world.spec!.hpMul);
   });
 });

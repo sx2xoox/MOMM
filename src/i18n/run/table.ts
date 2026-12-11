@@ -121,11 +121,14 @@ const table = {
       lore: '도감에 이야기가 적힌다',
       fight: '닭 무리와 싸운다',
       fightElite: '이름난 닭과 싸운다',
-      fightNamed: '{name}{gwa} 싸운다',
+      /** 이름 끝 글자에 받침이 있을 때 / 없을 때 */
+      fightNamedC: '{name}과 싸운다',
+      fightNamed: '{name}와 싸운다',
       chance: '{p}%: {what}',
       otherwise: '아니면: {what}',
       nothing: '아무 일도 없다',
-      sep: ' · ',
+      /** 한 줄에 여럿을 늘어놓을 때 사이에 (앞뒤에 빈칸 하나씩을 붙여 쓴다) */
+      sep: '·',
     },
   },
 } as const;

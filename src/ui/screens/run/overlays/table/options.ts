@@ -270,11 +270,11 @@ export const EVENT_DETAIL_LINES = 3;
 
 const pct = (v: number): number => Math.round(Math.abs(v) * 100);
 
-/** 받침이 있으면 '과', 없으면 '와' (한글이 아닌 끝 글자는 '과') */
-export function gwa(word: string): string {
+/** 끝 글자가 받침 있는 한글인가 (한글이 아닌 끝 글자는 받침이 있는 것으로 친다: 「X과」) */
+export function endsInBatchim(word: string): boolean {
   const last = word.codePointAt(word.length - 1) ?? 0;
-  if (last < 0xac00 || last > 0xd7a3) return '과';
-  return (last - 0xac00) % 28 === 0 ? '와' : '과';
+  if (last < 0xac00 || last > 0xd7a3) return true;
+  return (last - 0xac00) % 28 !== 0;
 }
 
 /** note 는 "까닭. 수치" 꼴이다: 더 보기에는 수치 쪽만 */
@@ -326,7 +326,7 @@ function outcomePhrase(o: PlainOutcome): string {
       const named = o.enemy !== undefined ? Enemies.find(o.enemy) : undefined;
       if (named) {
         const name = tx(named.name);
-        return t('table.event.more.fightNamed', { name, gwa: gwa(name) });
+        return t(endsInBatchim(name) ? 'table.event.more.fightNamedC' : 'table.event.more.fightNamed', { name });
       }
       return t(o.elite ? 'table.event.more.fightElite' : 'table.event.more.fight');
     }
@@ -352,7 +352,7 @@ function phrases(list: readonly EventOutcome[]): string {
     said.push(outcomePhrase(o));
   }
   for (const c of cards.values()) said[c.at] = cardPhrase(c.o, c.n);
-  return said.length > 0 ? said.join(t('table.event.more.sep')) : t('table.event.more.nothing');
+  return said.length > 0 ? said.join(` ${t('table.event.more.sep')} `) : t('table.event.more.nothing');
 }
 
 /**

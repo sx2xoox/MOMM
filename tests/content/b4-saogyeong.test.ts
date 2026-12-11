@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/content';
 import { allProblems, checkContent, registeredContent } from '@/content/_lib/gate';
 import type { ContentSet } from '@/content/_lib/gate';
-import { BAND, CROSS, D, FIRE, LOOP, WHIP, WRAP, iMax, loopAt, loopOf, nearestS, segments, tailOf } from '@/content/bosses/gyeryong';
+import { BAND, BITE, CROSS, D, FIRE, LOOP, WHIP, WRAP, iMax, loopAt, loopOf, nearestS, segments, tailOf } from '@/content/bosses/gyeryong';
 import { DRAW, ONE, SCARS, SCAR_LINE, STANCE, THREE, THRUST, stanceZone } from '@/content/bosses/ogol';
 import { CUT, MH, seatAt } from '@/content/enemies/munhasaeng';
 import { BODY, TT, pathAt, segDist } from '@/content/enemies/ttari';
 import { P } from '@/render/palette';
 import { Bosses, Enemies, Projectiles } from '@/sim/registry';
 import type { SimEnemy, SimZone } from '@/sim/internal';
-import { countFx, enemyCtx, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import { countFx, enemyCtx, input, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
 import type { BossCtx, BossDef, Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
@@ -959,5 +959,223 @@ describe('B4: 싸움을 처음부터 끝까지', () => {
     const r = soak('gyeryong', 5, seed, players);
     expect([...r.phases].sort()).toEqual([0, 1, 2]);
     for (const id of ['bulppumgi', 'garojireugi', 'binulbi', 'kkorichaejjik']) expect(r.patterns.has(id), id).toBe(true);
+  });
+});
+
+// ── 맞는가: 피해가 실제로 드는지 (밤손님이 맞는다) ───────────────────────────
+
+/** 밤손님을 붙든 채 to() 쪽으로 새총을 쏘며 n 틱 돌린다 */
+function fireAt(world: World, player: Player, x: number, y: number, n: number, to: () => { x: number; y: number }): void {
+  runTicks(world, n, () => {
+    pin(player, x, y);
+    const t = to();
+    return [input({ aim: Math.atan2(t.y - y, t.x - x), aimDist: Math.hypot(t.x - x, t.y - y), fire: true })];
+  });
+}
+
+/** 단계 무늬 하나만 계속 돌린다(끝나면 다시 건다) */
+function only(boss: Enemy, id: string): void {
+  const r = runOf(boss);
+  const ph = r.def.phases[boss.boss!.phase]!;
+  if (r.mode !== M_PATTERN || ph.patterns[r.current]?.id !== id) force(boss, id);
+}
+
+describe('B4: 맞으면 든다', () => {
+  it.each([
+    ['eb.crescent', 30, 70],
+    ['eb.scale', 8, 25],
+  ])('%s: 곁 %i 을 지나면 맞고, 곁 %i 은 비켜 간다', (id, hitOff, missOff) => {
+    for (const [off, hits] of [
+      [hitOff, true],
+      [missOff, false],
+    ] as const) {
+      const { world, player } = makeTestWorld({ seed: 3 });
+      player.iframes = 0;
+      const e = spawnTestEnemy(world, 'munhasaeng', -700, -400);
+      pin(player, 0, off);
+      const hp0 = player.hp;
+      enemyCtx(world).shoot(e, { proj: id, x: -300, y: 0, angle: 0, speed: 400, damage: 10 });
+      hold(world, player, 0, off, sec(1.2));
+      if (hits) expect(player.hp, `${id} 곁 ${off}`).toBeLessThan(hp0);
+      else expect(player.hp, `${id} 곁 ${off}`).toBe(hp0);
+    }
+  });
+
+  it('오골의 받아치는 칼은 칼 앞에 선 밤손님을 베고, 옆으로 돈 밤손님은 베지 않는다', () => {
+    for (const [seed, front] of [
+      [10, true],
+      [11, false],
+    ] as const) {
+      const { world, player, boss } = bossWorld('ogol', 4, seed);
+      const face = inside(world, boss.x + 300, boss.y);
+      pin(player, face.x, face.y);
+      force(boss, 'batachigi');
+      hold(world, player, face.x, face.y, sec(STANCE.draw) + 2);
+      // 자세는 들 때의 표적 쪽을 본다. 그 뒤 옆으로 돌아 들어간다
+      const at = front ? face : inside(world, boss.x - 40, boss.y + 300);
+      player.iframes = 0;
+      const hp0 = player.hp;
+      hold(world, player, at.x, at.y, sec(STANCE.hold + 0.45 + 0.4));
+      if (front) expect(player.hp).toBeLessThan(hp0);
+      else expect(player.hp).toBe(hp0);
+    }
+  });
+
+  it('받아치기와 새총: 칼 앞에서 쏜 돌은 막히고(spark), 옆에서 쏜 돌은 든다. 화상은 칼 앞에서도 든다', () => {
+    const { world, player, boss } = bossWorld('ogol', 4, 9);
+    const front = inside(world, boss.x + 300, boss.y);
+    pin(player, front.x, front.y);
+    force(boss, 'batachigi');
+    hold(world, player, front.x, front.y, sec(STANCE.draw) + 2);
+    expect(stanceZone(boss, world)).not.toBeNull();
+    let hp0 = boss.hp;
+    const sparks = countFx(world, 'spark');
+    fireAt(world, player, front.x, front.y, sec(0.5), () => boss);
+    expect(boss.hp).toBe(hp0);
+    expect(countFx(world, 'spark')).toBeGreaterThan(sparks);
+    // 칼 옆에서 쏘면 든다
+    const side = inside(world, boss.x, boss.y + 300);
+    hp0 = boss.hp;
+    fireAt(world, player, side.x, side.y, sec(0.4), () => boss);
+    expect(boss.hp).toBeLessThan(hp0);
+    // 칼 앞으로 돌아와 화상을 건다: 맞은 피해는 막히지만 화상의 틱은 든다
+    hold(world, player, front.x, front.y, 1);
+    expect(boss.anim).toBe('windup');
+    hp0 = boss.hp;
+    playerCtx(player).hit(boss, { damage: 1, raw: true, status: [{ id: 'burn', power: 40, duration: 3 }] });
+    expect(boss.hp).toBe(hp0);
+    hold(world, player, front.x, front.y, sec(0.6));
+    expect(boss.anim).toBe('windup');
+    expect(boss.hp).toBeLessThan(hp0);
+  });
+
+  it('문하생의 베기는 전조 동안 들지 않고, 그 선 위의 밤손님을 벤다', () => {
+    const { world, player } = makeTestWorld({ seed: 21 });
+    player.iframes = 0;
+    pin(player, 180, 0);
+    const e = spawnTestEnemy(world, 'munhasaeng', 0, 0);
+    const hp0 = player.hp;
+    hold(world, player, 180, 0, sec(4), () => e.anim === 'windup');
+    hold(world, player, 180, 0, sec(CUT.windup) - 2);
+    expect(player.hp).toBe(hp0);
+    hold(world, player, 180, 0, sec(0.5));
+    expect(player.hp).toBeLessThan(hp0);
+  });
+
+  it('앉은 문하생은 곁에 선 밤손님에게도 칼을 들지 않는다', () => {
+    const { world, player, boss } = bossWorld('ogol', 4, 12);
+    toPhase(world, boss, 1);
+    hold(world, player, 0, 0, sec(2));
+    const sitter = alive(world, 'munhasaeng').find((m) => !m.leader)!;
+    const s = seatAt(world, sitter.rank);
+    const p = inside(world, s.x + (s.x > 0 ? -150 : 150), s.y, 40);
+    let lines = 0;
+    hold(world, player, p.x, p.y, sec(4), () => {
+      lines += zonesOf(world, 'telegraph', 'line').filter((z) => z.ownerId === sitter.id).length;
+      return false;
+    });
+    expect(lines).toBe(0);
+    expect(Math.hypot(sitter.x - s.x, sitter.y - s.y)).toBeLessThan(12);
+  });
+
+  it('조인 땅: 벽 쪽에 선 밤손님은 0.5초마다 긁히고 느려진다. 한가운데는 아무 일 없다', () => {
+    for (const wall of [true, false]) {
+      const { world, player, boss } = bossWorld('gyeryong', 5, 4);
+      hold(world, player, 0, 0, sec(BAND.first), () => {
+        only(boss, 'dulle');
+        return false;
+      });
+      const at = wall ? { x: 0, y: -world.arena.h / 2 + 30 } : { x: 0, y: 0 };
+      player.iframes = 0;
+      const hp0 = player.hp;
+      let slow = 0;
+      hold(world, player, at.x, at.y, sec(1.6), () => {
+        only(boss, 'dulle');
+        slow = Math.max(slow, (player as unknown as { zoneSlow: number }).zoneSlow);
+        return false;
+      });
+      if (wall) {
+        expect(player.hp).toBeLessThan(hp0);
+        expect(slow).toBeCloseTo(BAND.slow, 5);
+      } else {
+        expect(player.hp).toBe(hp0);
+        expect(slow).toBe(0);
+      }
+    }
+  });
+
+  it('똬리: 마디에 닿으면 맞고, 마디는 머리를 겨눈 돌을 막는다(머리의 울음은 끊기지 않는다)', () => {
+    const { world, player, boss } = bossWorld('gyeryong', 5, 5);
+    // 마디에 닿는다
+    const k12 = segments(world).find((e) => e.data[TT.k] === 12)!;
+    player.iframes = 0;
+    const hp0 = player.hp;
+    runTicks(world, sec(1), {}, () => {
+      only(boss, 'dulle');
+      pin(player, k12.x, k12.y);
+      return false;
+    });
+    expect(player.hp).toBeLessThan(hp0);
+    player.iframes = 1e9;
+    // 울음 동안 머리와 몸은 선다. 위 벽 쪽 마디 바깥에서 마당 한가운데로 쏘면 마디가 돌을 막는다
+    force(boss, 'yongureum');
+    hold(world, player, 0, 0, sec(0.6));
+    expect(boss.anim).toBe('crow');
+    const top = -world.arena.h / 2;
+    const seg = segments(world)
+      .filter((e) => e.y < top + 200 && Math.abs(e.x) < world.arena.w / 2 - 300)
+      .sort((p, q) => Math.abs(p.x) - Math.abs(q.x))[0]!;
+    expect(seg).toBeDefined();
+    const at = { x: seg.x, y: top + 40 };
+    const bh = boss.hp;
+    const sh = seg.hp;
+    let past = 0;
+    runTicks(world, sec(0.8), () => {
+      pin(player, at.x, at.y);
+      return [input({ aim: Math.PI / 2, aimDist: 400, fire: true })];
+    }, () => {
+      past += shots(world, 'p.pebble').filter((q) => q.y > seg.y + seg.radius + 10).length;
+      return false;
+    });
+    expect(seg.dead || seg.hp < sh).toBe(true);
+    expect(past).toBe(0);
+    expect(boss.hp).toBe(bh);
+    expect(boss.anim).toBe('crow');
+  });
+
+  it('단계 2 의 가로지르기는 두 번 간다. 되돌아오는 길에 누운 제 몸을 물면 「꼬리가 왜 거기 있나.」 + 틈 2.0초', () => {
+    const { world, player, boss } = bossWorld('gyeryong', 5, 10);
+    toPhase(world, boss, 1);
+    toPhase(world, boss, 2);
+    hold(world, player, 0, 0, sec(14), () => runOf(boss).mode === M_REST && boss.anim !== 'stun' && boss.anim !== 'crow');
+    force(boss, 'garojireugi');
+    let charges = 0;
+    let last = boss.anim;
+    const n = hold(world, player, 0, 0, sec(8), () => {
+      if (boss.anim === 'attack' && last !== 'attack') charges++;
+      last = boss.anim;
+      return barkOf(boss) === '꼬리가 왜 거기 있나.';
+    });
+    expect(n).toBeLessThan(sec(8));
+    expect(charges).toBe(2);
+    expect(boss.anim).toBe('stun');
+    const m = hold(world, player, 0, 0, sec(4), () => boss.anim !== 'stun');
+    expect(m * DT).toBeCloseTo(BITE.gap, 1);
+  });
+
+  it('옭아매기: 한 바퀴를 다 돌면 머리와 마디가 표적을 둘러싼다(빈 쪽이 120도 아래)', () => {
+    const { world, player, boss } = bossWorld('gyeryong', 5, 14);
+    toPhase(world, boss, 1);
+    hold(world, player, 0, 0, sec(1), () => own(world, boss, 'telegraph', 'ring').length > 0);
+    const ring = own(world, boss, 'telegraph', 'ring')[0]!;
+    hold(world, player, 0, 0, sec(ring.delay) - 1);
+    const as = [boss, ...segments(world)]
+      .filter((e) => Math.hypot(e.x - ring.x, e.y - ring.y) < WRAP.r + 80)
+      .map((e) => Math.atan2(e.y - ring.y, e.x - ring.x))
+      .sort((p, q) => p - q);
+    expect(as.length).toBeGreaterThan(BODY.count * 0.7);
+    let gap = as[0]! + 2 * Math.PI - as[as.length - 1]!;
+    for (let i = 1; i < as.length; i++) gap = Math.max(gap, as[i]! - as[i - 1]!);
+    expect(gap).toBeLessThan((120 * Math.PI) / 180);
   });
 });

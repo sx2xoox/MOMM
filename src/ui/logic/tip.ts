@@ -54,7 +54,11 @@ export function placeTip(anchor: Rect, tip: { w: number; h: number }, view: { w:
 
 /** 풍선에 들어가는 글의 한도 (DESIGN 5장) */
 export const TIP_MAX_DETAIL = 3;
-export const TIP_MAX_WIDTH = 280;
+/**
+ * 풍선의 글 폭(em). 한 줄은 34자까지라(DESIGN 4장) 넓은 화면에서 34자 한 줄이 접히지 않는 폭으로 잡는다
+ * (한글 한 자 ≈ 0.89em, 띄어쓰기 ≈ 0.24em). 좁은 화면에서는 화면 폭이 먼저 막고, 글은 낱말 사이에서만 접힌다
+ */
+export const TIP_LINE_EM = 29;
 export const TIP_DELAY_MS = 120;
 
 /** 자세한 줄은 세 줄까지만 */

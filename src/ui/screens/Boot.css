@@ -23,3 +23,24 @@
     transform: translateY(0.25rem);
   }
 }
+
+/*
+ * 제목 화면 위에 남긴 여는 화면: 줄을 마저 읽힌 뒤 걷힌다. 획은 다 그어진 채로 멈추고, 글씨는 다시 떠오르지 않는다.
+ * 걷히기 전의 누름은 이 막이 받는다(가린 채로 아래 제목의 단추를 누르지 않게). 누르거나 키를 치면 바로 걷힌다.
+ */
+.boot--veil {
+  z-index: 10;
+  background-color: var(--c-night);
+  background-image: var(--tex-night);
+  animation: boot-veil var(--t-slow) var(--e-out) both;
+}
+.boot--veil .boot__say,
+.boot--veil .boot__line {
+  animation: none;
+}
+@keyframes boot-veil {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

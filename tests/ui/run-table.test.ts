@@ -12,7 +12,7 @@ import {
   EVENT_DETAIL_LINES,
   eventChoiceDetail,
   eventChoices,
-  gwa,
+  endsInBatchim,
   leadsToFight,
   shownGains,
   restViews,
@@ -216,8 +216,11 @@ describe('사건', () => {
     expect(eventChoiceDetail({ outcome: [{ type: 'lore', id: 'x' }] })).toEqual(['도감에 이야기가 적힌다']);
     expect(eventChoiceDetail({ outcome: [{ type: 'fight' }] })).toEqual(['닭 무리와 싸운다']);
     expect(eventChoiceDetail({ outcome: [{ type: 'fight', elite: true }] })).toEqual(['이름난 닭과 싸운다']);
-    const named = Enemies.all()[0]!;
-    expect(eventChoiceDetail({ outcome: [{ type: 'fight', enemy: named.id }] })[0]).toBe(`${tx(named.name)}${gwa(tx(named.name))} 싸운다`);
+    for (const named of Enemies.all()) {
+      const name = tx(named.name);
+      const line = eventChoiceDetail({ outcome: [{ type: 'fight', enemy: named.id }] })[0];
+      expect(line).toBe(`${name}${endsInBatchim(name) ? '과' : '와'} 싸운다`);
+    }
   });
 
   it('더 보기: 확률은 「p%: 좋은 쪽」 「아니면: 나쁜 쪽」 두 줄', () => {
@@ -230,9 +233,9 @@ describe('사건', () => {
   });
 
   it('받침에 따라 과/와', () => {
-    expect(gwa('닭')).toBe('과');
-    expect(gwa('병아리')).toBe('와');
-    expect(gwa('X')).toBe('과');
+    expect(endsInBatchim('닭')).toBe(true);
+    expect(endsInBatchim('병아리')).toBe(false);
+    expect(endsInBatchim('X')).toBe(true);
   });
 
   it('진짜 사건 전부: 더 보기는 세 줄까지, 줄마다 34자 아래, 확률은 짝으로', () => {

@@ -572,7 +572,7 @@ export const CORE_FX = [
   'bossPhase',
   'bossDeath',
   'objective', // 길목 목표 달성
-  'text', // 떠오르는 글자. str
+  'text', // 떠오르는 글자. str · s = 크기 배율(기본 1, 0.6~2.2) · c = 색 · id = 따라다닐 밤손님의 자리
   'shake', // 화면 흔들림. s = 세기
   'flash', // 화면 번쩍. c = 색, s = 세기
   'feathers', // 깃털만 흩날림. n = 개수
@@ -583,7 +583,7 @@ export const CORE_FX = [
   'beam', // 순간 광선. a = 각도, s = 길이, c = 색
   'spark',
   'ink', // 먹물 튐
-  'ember',
+  'ember', // 불티. a = 날아갈 쪽(없으면 제자리에서 피어오른다)
   'snow',
   'leaf',
   'sfx', // 소리만. str = 소리 이름
