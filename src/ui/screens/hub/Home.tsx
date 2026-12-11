@@ -5,7 +5,7 @@ import { MetaUpgrades } from '@/sim/registry';
 import type { MetaUpgradeDef } from '@/sim/types';
 import { Button, Glyph, IconTile, Meter, Rich, Seal, askConfirm, toast } from '../../components';
 import { comma } from '../../logic/codex';
-import { boardOf, linkPath } from '../../logic/home';
+import { boardOf, defaultPick, linkPath, scrollToShow } from '../../logic/home';
 import { meta } from '../../meta';
 
 /** 살림판의 한 칸 크기(rem). 이음줄이 같은 수로 그려진다 */
@@ -23,18 +23,23 @@ export function Home() {
   const account = meta.accountInfo();
   const [picked, setPicked] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
-  const first = defs.find((d) => d.id === picked) ?? defs.find((d) => meta.canBuyUpgrade(d.id)) ?? defs[0];
+  const board = boardOf(defs);
+  // 처음 펼 칸은 판을 읽는 차례로 (등록 순서로 고르면 새 굴에서 가운데 줄의 잠긴 칸이 열린다)
+  const first = defaultPick(board, picked, (id) => meta.canBuyUpgrade(id));
   const firstId = first?.id;
 
-  // 고른 칸이 판 밖에 있으면 보이는 데까지 민다 (처음 펼 때, 좁은 화면에서)
+  // 고른 칸이 판 밖에 있으면 판만 보이는 데까지 민다 (처음 펼 때, 좁은 화면에서). 바깥 틀은 움직이지 않는다
   useEffect(() => {
-    boardRef.current?.querySelector('.home__cell.is-picked')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const view = boardRef.current;
+    const cell = view?.querySelector<HTMLElement>('.home__cell.is-picked .tile');
+    if (!view || !cell) return;
+    const to = scrollToShow(view.getBoundingClientRect(), cell.getBoundingClientRect(), { x: view.scrollLeft, y: view.scrollTop });
+    if (to.x !== view.scrollLeft || to.y !== view.scrollTop) view.scrollTo({ left: to.x, top: to.y });
   }, [firstId]);
 
-  if (defs.length === 0) return <p class="page-empty">{t('home.empty')}</p>;
+  if (defs.length === 0 || !first) return <p class="page-empty">{t('home.empty')}</p>;
 
-  const board = boardOf(defs);
-  const chosen = first!;
+  const chosen = first;
 
   const rank = (d: MetaUpgradeDef): number => meta.upgradeRank(d.id);
   const reqMet = (d: MetaUpgradeDef): boolean => !d.requires || meta.upgradeRank(d.requires.id) >= d.requires.rank;
