@@ -80,3 +80,45 @@ export function linkPath(link: Pick<BoardLink, 'from' | 'to'>, w: number, h: num
   const gutter = (tc < fc ? fc : fc + 1) * w;
   return `M${x1} ${y1}H${gutter}V${y2}H${x2}`;
 }
+
+/** 판을 읽는 차례: 위 줄부터, 줄 안에서는 왼쪽부터 (등록 순서가 아니다) */
+export function readingOrder<T>(board: Pick<Board<T>, 'cells'>): T[] {
+  return board.cells
+    .slice()
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .map((c) => c.def);
+}
+
+/**
+ * 쪽지에 처음 펼 살림: 고른 것이 있으면 그것, 없으면 판을 읽는 차례로 지금 들일 수 있는 첫 칸,
+ * 그것도 없으면(새 굴) 판의 첫 칸(맨 위 줄의 맨 왼쪽).
+ */
+export function defaultPick<T extends { id: string }>(board: Pick<Board<T>, 'cells'>, picked: string | null, canBuy: (id: string) => boolean): T | undefined {
+  const order = readingOrder(board);
+  return order.find((d) => d.id === picked) ?? order.find((d) => canBuy(d.id)) ?? order[0];
+}
+
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * 고른 칸이 보이도록 판(view)만 밀 만큼의 스크롤 자리. 이미 보이면 그대로 둔다.
+ * view · item 은 화면 좌표, scroll 은 지금 판의 scrollLeft/Top. 바깥 틀은 움직이지 않는다.
+ */
+export function scrollToShow(view: Box, item: Box, scroll: { x: number; y: number }): { x: number; y: number } {
+  const axis = (v0: number, vSize: number, i0: number, iSize: number, at: number): number => {
+    if (i0 < v0) return at - (v0 - i0);
+    const over = i0 + iSize - (v0 + vSize);
+    // 칸이 판보다 크면 앞머리를 맞춘다
+    if (over > 0) return at + Math.min(over, i0 - v0);
+    return at;
+  };
+  return {
+    x: Math.max(0, axis(view.left, view.width, item.left, item.width, scroll.x)),
+    y: Math.max(0, axis(view.top, view.height, item.top, item.height, scroll.y)),
+  };
+}
