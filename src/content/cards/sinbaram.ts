@@ -14,7 +14,7 @@ export default defineCard({
   icon: { motif: 'pinwheel', variant: 1, tint: P.jade },
   hooks: {
     onCrowCut(ctx) {
-      const v = 0;
+      const v = 0.12 * ctx.level;
       ctx.buff(
         'sin',
         [

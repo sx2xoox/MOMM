@@ -15,7 +15,7 @@ export default defineEnemy({
   look: {
     body: 'chick',
     size: 16,
-    palette: { body: P.chick, beak: P.beak, leg: P.leg },
+    palette: { body: P.henCream, beak: P.persimmon, leg: P.leg },
     comb: 'none',
     tail: 'none',
     eye: 'dot',

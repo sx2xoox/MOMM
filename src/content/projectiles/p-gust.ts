@@ -41,7 +41,8 @@ export function flung(ctx: PlayerCtx, id: number, depth: number): void {
  */
 export default defineProjectile({
   id: 'p.gust',
-  look: { shape: 'blade', scale: 2.2, color: P.jade, trail: 'line' },
+  // 초승달 그림의 반 높이가 반지름 × scale × 1.55 다. 0.7 이면 그림이 맞는 둘레와 거의 같다
+  look: { shape: 'blade', scale: 0.7, color: P.jade, core: P.celadon, trail: 'line', glow: 0.2 },
   radius: 30,
   motion: { kind: 'linear' },
   update(p) {

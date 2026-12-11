@@ -12,7 +12,7 @@ export default defineCard({
   id: 'eoreumkkeul',
   name: { ko: '얼음끌' },
   desc: { ko: '얼어붙은 닭을 맞히면 깨져 나간다.' },
-  detail: [{ ko: '얼 때마다 한 번, 최대 체력의 20%. 2장: 30%' }, { ko: '정예와 우두머리는 피해 60. 2장: 90' }, { ko: '둘레 90에 서리 +50%' }],
+  detail: [{ ko: '얼 때마다 최대 체력의 20%. 2장: 30%' }, { ko: '정예와 우두머리는 피해 60. 2장: 90' }, { ko: '둘레 90에 서리 +50%' }],
   suit: 'frost',
   rank: 'kkut',
   icon: { motif: 'thinice', variant: 1, tint: P.ice },

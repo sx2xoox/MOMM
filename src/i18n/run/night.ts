@@ -24,7 +24,7 @@ const night = {
       boss: '우두머리',
     },
     objective: {
-      purge: '섬멸',
+      purge: '무리 잡기',
       survive: '버티기',
       silence: '울음 끊기',
     },
@@ -81,6 +81,7 @@ const night = {
     kills: '잡은 닭',
     coins: '엽전',
     hp: '체력',
+    hpTip: '다 닳으면 날이 밝는다.',
   },
   results: {
     lost: '날이 밝았다.',

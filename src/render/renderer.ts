@@ -97,6 +97,9 @@ interface Flash {
 }
 
 const LIGHT_PLAYER = 236;
+/** 닭 하나가 제 몸을 비추는 빛: 몸 크기의 몇 배 반지름, 세기 */
+const ENEMY_GLOW_R = 1.25;
+const ENEMY_GLOW_K = 0.42;
 const WARM_LIGHT = '#ffc890';
 const COOL_LIGHT = '#a8dcff';
 const BULLET_LIGHT_BUDGET = 36;
@@ -257,6 +260,11 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
           const e = it.ref as WorldView['enemies'][number];
           if (e.crow > 0.02) light.point(it.x, it.y, 60 + e.crow * 80, P.dawn, 0.25 + e.crow * 0.6);
           if (e.boss) light.point(it.x, it.y, e.def.look.size * e.scale * 1.5, '#ffe2c0', 0.4);
+          // 닭마다 제 몸만 겨우 비추는 옅은 빛: 빛 밖 어둠에서도 몸이 바닥과 갈린다 (흰 몸과 붉은 볏이 먼저 읽히게)
+          else if (!e.dead) {
+            const size = e.def.look.size * e.scale;
+            light.point(it.x, it.y - size * 0.3, size * ENEMY_GLOW_R, '#ffe2c0', ENEMY_GLOW_K);
+          }
         } else if (it.kind === Kind.Ally) {
           const a = it.ref as WorldView['allies'][number];
           const al = ALLY_LIGHT[a.def.rig];

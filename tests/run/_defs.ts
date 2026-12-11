@@ -320,6 +320,8 @@ export function tracedHooks(seen: (id: string) => boolean = () => false): { hook
     saved: () => void trace.saves++,
     ended: () => void trace.ended++,
     seenStory: seen,
+    // 함께하기의 흐름은 혼자 하는 시험에서는 들을 이가 없다
+    flow: () => undefined,
   };
   return { hooks, trace };
 }

@@ -196,7 +196,7 @@ export function Depart() {
                     active={mode === m}
                     disabled={locked}
                     onPress={() => (departMode.value = m)}
-                    tip={locked ? { name: t(`mode.${m}` as UiKey), desc: t('depart.gate') } : null}
+                    tip={locked ? { name: t(`mode.${m}` as UiKey), desc: t('depart.modeGate'), detail: [t(`mode.${m}Line` as UiKey)] } : null}
                   >
                     {t(`mode.${m}` as UiKey)}
                   </Button>

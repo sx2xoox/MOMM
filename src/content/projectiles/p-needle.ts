@@ -12,7 +12,8 @@ const POP: StatusApply[] = [{ id: 'poison', power: 0.5, stacks: 6, duration: 3 }
  */
 export default defineProjectile({
   id: 'p.needle',
-  look: { shape: 'needle', color: P.venom, trail: 'none' },
+  // 1초에 아홉 발이라 하나하나는 작다. 밤 땅에서 보이도록 조금 키우고 흰 심을 넣는다
+  look: { shape: 'needle', scale: 1.5, color: P.venom, core: P.white, trail: 'none' },
   radius: 3,
   motion: { kind: 'linear' },
   onHit(p, target, ctx) {

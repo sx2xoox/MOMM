@@ -21,7 +21,7 @@ import type { IconApi } from '../icons/api';
 import type { Color, IconSpec } from '../look';
 import { alpha as rgba, mix, P } from '../palette';
 import { paintFeather } from '../particles';
-import { layoutHud, type HudLayout, type Rect } from './layout';
+import { hudInsets, layoutHud, type HudLayout, type Rect } from './layout';
 import { createHudMarks, dashSlots, type MarkEnv } from './marks';
 import { clockText, intText, TextPainter, type FontRole, type FontSet, type TextStyle } from './text';
 
@@ -96,7 +96,7 @@ export interface Hud {
 }
 
 const DEFAULT_LABELS: HudLabels = {
-  objective: { purge: '섬멸', survive: '버티기', silence: '울음 끊기', hunt: '사냥', boss: '우두머리' },
+  objective: { purge: '무리 잡기', survive: '버티기', silence: '울음 끊기', hunt: '사냥', boss: '우두머리' },
   dawn: '거짓 새벽',
   downed: '부축',
 };
@@ -923,6 +923,9 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       if (key !== layKey) {
         layKey = key;
         lay = layoutHud(cam.screenW, cam.screenH, { uiScale: scale, boss, tall, coop });
+        // 싸움터 끝에 선 것이 HUD 밑에 깔리지 않게 카메라가 시야를 그만큼 더 내준다
+        const [top, bottom] = hudInsets(lay, cam.screenH);
+        cam.setInsets(top, bottom);
       }
       const bk = `${lay.health.w}|${lay.health.h}|${lay.dash.h}|${D}|${painter.version}`;
       if (bk !== bakeKey) {

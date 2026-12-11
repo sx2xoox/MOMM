@@ -16,7 +16,7 @@ const core = {
     fullscreenNo: '온 화면으로 바꿀 수 없다.',
   },
   hud: {
-    purge: '섬멸',
+    purge: '무리 잡기',
     survive: '버티기',
     silence: '울음 끊기',
     hunt: '사냥',
@@ -26,26 +26,26 @@ const core = {
   },
   guide: {
     move: {
-      keyboard: '{keys} 로 움직인다.',
+      keyboard: '{keys} 키로 움직인다.',
       gamepad: '왼쪽 막대로 움직인다.',
       touch: '화면 왼쪽을 밀어 움직인다.',
     },
     shoot: {
       keyboard: '마우스로 겨누고, 누르고 있으면 쏜다.',
-      gamepad: '오른쪽 막대로 겨누고 {fire} 로 쏜다.',
+      gamepad: '오른쪽 막대로 겨누고 {fire}로 쏜다.',
       touch: '화면 오른쪽을 밀면 그쪽으로 쏜다.',
       auto: '가까운 닭을 알아서 겨누고 쏜다.',
     },
     dash: {
-      keyboard: '{key} 로 회피한다. 그동안은 맞지 않는다.',
-      gamepad: '{key} 로 회피한다. 그동안은 맞지 않는다.',
+      keyboard: '{key} 키로 회피한다. 그동안은 맞지 않는다.',
+      gamepad: '{key}로 회피한다. 그동안은 맞지 않는다.',
       touch: '회피 단추를 누르면 그동안 맞지 않는다.',
     },
     leader: '머리에 표식을 단 닭이 대장닭이다.',
     crow: '게이지가 다 차면 운다. 우는 닭부터 잡는다.',
     pick: {
-      keyboard: '패를 하나 고른다. 1·2·3 으로도 고른다.',
-      gamepad: '패를 하나 고른다. 방향으로 옮기고 {ok} 로 고른다.',
+      keyboard: '패를 하나 고른다. 1·2·3 키로도 고른다.',
+      gamepad: '패를 하나 고른다. 방향으로 옮기고 {ok}로 고른다.',
       touch: '패를 하나 눌러 고른다. 길게 누르면 더 보인다.',
     },
     ok: '알았다',

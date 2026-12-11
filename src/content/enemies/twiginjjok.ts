@@ -26,7 +26,7 @@ export const BB = Object.freeze({
   ty: 'bb_ty',
   /** 돌진 명령: 늘 때마다 한 번 달린다 */
   ramSeq: 'bb_ramSeq',
-  /** 명령을 적은 때. 0.5초 넘게 묵은 명령은 버린다 */
+  /** 명령을 적은 때. 1초 넘게 묵은 명령은 버린다(달리는 중에 온 명령은 다 달리고 받는다) */
   ramT: 'bb_ramT',
   /** 1 = 떠날 때 제 표적을 겨눈다. 0 = ramA 각도로 */
   ramAim: 'bb_ramAim',
@@ -59,6 +59,8 @@ const TRAIL_BURN: StatusApply[] = [{ id: 'burn', power: 2, duration: 2 }];
 export const CLASH_DAZE = 1.8;
 
 const GUARD_REACH = 110;
+/** 이보다 묵은 돌진 명령은 버린다 */
+const STALE = 1.0;
 const OIL = Object.freeze({ windup: 0.6, count: 6, near: 120, far: 220, mark: 50, air: 0.85, damage: 10 });
 
 // e.data 칸: tw_m 상태 · tw_t 상태가 끝나는 때 · tw_a 돌진 각 · tw_len 거리 · tw_x0/y0 떠난 자리 · tw_px/py 지난 틱 자리 · tw_n 달린 틱
@@ -270,7 +272,7 @@ export default defineEnemy({
       const rs = b.data[BB.ramSeq] ?? 0;
       if (rs > (d.tw_rs ?? 0) && (d.tw_m ?? M_FREE) === M_FREE) {
         d.tw_rs = rs;
-        if (ctx.time - (b.data[BB.ramT] ?? 0) <= 0.5) {
+        if (ctx.time - (b.data[BB.ramT] ?? 0) <= STALE) {
           const a = b.data[BB.ramAim] === 1 ? ctx.aim(e) : (b.data[BB.ramA] ?? ctx.aim(e));
           windRam(e, ctx, a, b.data[BB.ramLen] ?? RAM.len, b.data[BB.ramDelay] ?? RAM.delay);
         }

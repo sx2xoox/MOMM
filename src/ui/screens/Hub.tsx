@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { screen } from '@/game/bridge';
 import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
-import { Achievements, Characters } from '@/sim/registry';
+import { Achievements, Characters, MetaUpgrades } from '@/sim/registry';
 import { Button, Glyph, Paper, Tabs, VTitle, tipProps } from '../components';
 import { comma } from '../logic/codex';
 import { meta } from '../meta';
@@ -66,8 +66,14 @@ function freshTabs(fresh: readonly string[]): Set<HubTab> {
  * 굴. 옛 책의 한 장처럼: 광곽(틀) 안에 본문이 위의 굵은 줄에서 내려 걸리고,
  * 오른쪽 판심에 제목이 세로로 서고, 책 옆으로 색인표가 삐져나온다.
  */
+/** 살림 장은 들일 살림이 하나라도 있어야 편다 (빈 장부를 펴 두지 않는다) */
+function hubTabs(): readonly HubTab[] {
+  return MetaUpgrades.all().length > 0 ? HUB_TABS : HUB_TABS.filter((id) => id !== 'home');
+}
+
 export function Hub() {
-  const tab = hubTab.value;
+  const tabs = hubTabs();
+  const tab = tabs.includes(hubTab.value) ? hubTab.value : 'depart';
   const fresh = freshTabs(meta.save.value.fresh);
   const Page = PAGES[tab];
 
@@ -79,7 +85,7 @@ export function Hub() {
     [],
   );
 
-  const items = HUB_TABS.map((id) => ({ id, label: t(`hub.tab.${id}` as UiKey), fresh: fresh.has(id) && id !== tab }));
+  const items = tabs.map((id) => ({ id, label: t(`hub.tab.${id}` as UiKey), fresh: fresh.has(id) && id !== tab }));
 
   return (
     <section class={`hub hub--${tab}`} data-surface="paper">
@@ -97,7 +103,12 @@ export function Hub() {
                 <Page />
               </main>
               <aside class="hub__spine">
-                <VTitle text={t(`hub.tab.${tab}` as UiKey)} sub={t(`hub.sub.${tab}` as UiKey)} size={tab === 'lobby' ? 'md' : 'lg'} />
+                {tab === 'depart' ? (
+                  // 출발 장은 색인표와 인장이 이미 "출발"이라 판심에는 물음을 세운다
+                  <VTitle text={t('hub.question')} size="md" />
+                ) : (
+                  <VTitle text={t(`hub.tab.${tab}` as UiKey)} sub={t(`hub.sub.${tab}` as UiKey)} size={tab === 'lobby' ? 'md' : 'lg'} />
+                )}
               </aside>
             </div>
           </div>

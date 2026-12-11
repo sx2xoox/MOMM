@@ -365,7 +365,7 @@ describe('정3 주방장', () => {
 });
 
 describe('정4 전기구이', () => {
-  it('돌려 굽기: 전조 0.7초(뒤 절반은 도는 쪽으로 도는 불티), 불씨 팔 셋 × 18번, 쓸 때마다 도는 쪽이 바뀐다', () => {
+  it('돌려 굽기: 전조 0.7초(뒤 절반은 도는 쪽으로 미리 도는 빛살 셋), 불씨 팔 셋 × 18번, 쓸 때마다 도는 쪽이 바뀐다', () => {
     const { world, player } = arena();
     const e = spawnTestEnemy(world, 'jeongigui', player.x + 240, player.y);
     for (const dir of [1, -1]) {
@@ -373,16 +373,24 @@ describe('정4 전기구이', () => {
       untilExec(world, e);
       // 엔진 몫 0.35초 뒤 스크립트가 0.35초 더 전조를 보인다
       let wind = 0;
-      const sparks0 = countFx(world, 'spark');
       const pos = { x: e.x, y: e.y };
       let moved = 0;
+      const spokes: Array<{ t: number; a: number; c: string | undefined }> = [];
+      world.fx.length = 0;
       const { shots } = watch(world, e, Math.round(3.1 / DT), () => {
         if (e.anim === 'windup') wind++;
         moved = Math.max(moved, Math.hypot(e.x - pos.x, e.y - pos.y));
+        for (const f of world.fx) if (f.kind === 'beam') spokes.push({ t: world.time, a: f.a ?? NaN, c: f.c });
+        world.fx.length = 0;
       });
       expect(wind).toBeGreaterThanOrEqual(Math.round(0.35 / DT) - 1);
-      expect(countFx(world, 'spark') - sparks0).toBeGreaterThanOrEqual(5);
       const embers = shots.filter((s) => s.defId === 'eb.ember');
+      // 빛살 셋이 0.05초마다 일곱 번, 도는 쪽으로 0.55 rad 씩 먼저 돈다. 다 돈 뒤에 첫 불씨가 나간다
+      expect(spokes.length).toBe(21);
+      expect(spokes.every((f) => f.c === P.dawn)).toBe(true);
+      for (let k = 1; k < 7; k++) expect(ad(spokes[3 * k]!.a, spokes[3 * (k - 1)]!.a)).toBeCloseTo(dir * 0.55, 6);
+      expect(spokes[20]!.t).toBeLessThan(embers[0]!.t);
+      expect(embers[0]!.t - spokes[0]!.t).toBeGreaterThanOrEqual(0.35 - 1e-6);
       expect(embers.length).toBe(54);
       const g = byTime(embers);
       expect(g.length).toBe(18);

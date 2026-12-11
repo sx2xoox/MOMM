@@ -29,6 +29,6 @@ export default defineEnemy({
   xp: 3,
   move: { kind: 'chase' },
   attacks: [
-    { kind: 'charge', cooldown: 4.2, warmup: 1.5, range: [150, 420], windup: 0.7, speed: 520, dist: 380, damage: 14, recover: 0.7 },
+    { kind: 'charge', cooldown: 4.2, warmup: 1.5, range: [150, 420], windup: 0.5, speed: 520, dist: 380, damage: 14, recover: 0.7 },
   ],
 });

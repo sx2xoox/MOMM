@@ -1,16 +1,28 @@
 /**
  * 묶음 C4 독 패 12장 (docs/plan/cards.md §8).
- * 이 묶음의 패와 그 패를 여는 업적 넷, 그리고 시험용 밤손님 · 무대 · 닭(_guide)만 싣는다.
- * 다른 묶음이 같은 폴더에 쓰는 중이어도 이 시험은 제 것만 본다.
- * 패마다 엔진 위에서 설계서가 적은 일을 실제로 하는지 본다(중독 · 장판 · 스탯 · 회복 · 서열 · 울음).
+ * 앞쪽은 시험용 밤손님 · 무대 · 닭(_guide, c4t.)으로 수를 하나씩 재고, 「진짜 싸움」은 게임의 새총 · 솔잎 다발과
+ * 병아리 · 암탉 · 호위 · 우는닭을 세워 패가 싸움에서 실제로 하는 일을 본다(다른 묶음의 쌍륙 · 보약과 함께 쥐는 것도).
  */
+import '@/content';
 import { describe, expect, it } from 'vitest';
 import { allProblems, checkContent } from '@/content/_lib/gate';
 import { lv } from '@/content/cards/_lib';
 import type { ChickenLook } from '@/render/look';
+import { P } from '@/render/palette';
 import { Cards, defineEnemy } from '@/sim/registry';
-import { giveCard, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, testSpec } from '@/sim/testkit';
-import type { TestWorldOpts } from '@/sim/testkit';
+import {
+  giveCard,
+  holdStill,
+  input,
+  makeTestWorld,
+  playerCtx,
+  removeSkill,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+  testSpec,
+} from '@/sim/testkit';
+import type { TestLog, TestWorldOpts } from '@/sim/testkit';
 import type { CardDef, Enemy, Player, Zone } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
@@ -32,27 +44,6 @@ const IDS = [
 ] as const;
 
 import.meta.glob('./_guide/**/*.ts', { eager: true });
-import.meta.glob(
-  [
-    '/src/content/cards/ot.ts',
-    '/src/content/cards/dokbeoseot.ts',
-    '/src/content/cards/meju.ts',
-    '/src/content/cards/dokjumeoni.ts',
-    '/src/content/cards/ssuktteum.ts',
-    '/src/content/cards/sseogeundalgyal.ts',
-    '/src/content/cards/dokbuljanggun.ts',
-    '/src/content/cards/boyak.ts',
-    '/src/content/cards/mogitbul.ts',
-    '/src/content/cards/ssiganjang.ts',
-    '/src/content/cards/byeongjugo.ts',
-    '/src/content/cards/sonnimmama.ts',
-    '/src/content/achievements/ach-daejangsanyang.ts',
-    '/src/content/achievements/ach-ssangpi.ts',
-    '/src/content/achievements/ach-dokbak.ts',
-    '/src/content/achievements/ach-win-dukkeobi.ts',
-  ],
-  { eager: true },
-);
 const SOURCES = import.meta.glob(
   [
     '/src/content/cards/ot.ts',
@@ -324,6 +315,22 @@ describe('C4 독 패: 띠', () => {
     expect(stacks(chief)).toBe(Math.min(20, before + 6));
   });
 
+  it('독불장군: 우두머리는 혼자 선 대장이어도 걸리지 않는다', () => {
+    const { world, player } = testWorld({ idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'guide-kkokkodaegam' } });
+    for (let i = 0; i < 3; i++) giveCard(player, 'dokbuljanggun');
+    const b = world.getEnemy(world.combat.bossId)!;
+    expect(b.boss).not.toBeNull();
+    // 엔진은 우두머리를 무리에 넣지 않는다. 넣었다 치고 혼자 남은 대장으로 세운다
+    Object.assign(b, { leader: true, flockId: 9999 });
+    // 같은 싸움터의 혼자 남은 대장닭은 걸린다(패가 돌고 있다는 대조)
+    const flock = spawnTestFlock(world, [{ enemy: HEN, count: 2 }], -400, 300);
+    for (const e of flock) holdStill(e);
+    kill(player, flock[1]!);
+    runTicks(world, ticks(2.2));
+    expect(stacks(flock[0]!)).toBeGreaterThanOrEqual(6);
+    expect(stacks(b)).toBe(0);
+  });
+
   it('보약 한 첩: 대장닭을 잡으면 체력 +2, 같은 무리에서 거듭 잡으면 +1씩 더. 장마다 한 번 더', () => {
     const run = (cards: number): number[] => {
       const { world, player } = testWorld();
@@ -503,7 +510,7 @@ describe('C4 독 패: 열끗과 광', () => {
     expect(stacks(flock[1]!)).toBe(1);
   });
 
-  it('손님마마: 3겹 넘게 앓는 닭이 1초마다 70 안에서 겹이 적은 가장 가까운 닭에 같은 세기 한 겹을 옮긴다', () => {
+  it('손님마마: 3겹 이상 앓는 닭이 1초마다 70 안에서 겹이 적은 가까운 닭에 같은 세기 한 겹을 옮긴다', () => {
     const { world, player } = testWorld();
     giveCard(player, 'sonnimmama');
     const w = playerCtx(player);
@@ -540,10 +547,34 @@ describe('C4 독 패: 열끗과 광', () => {
     expect(stacks(y)).toBe(0);
   });
 
-  it('손님마마: 뭉친 무리에 옮아 번진다. 몇 마리를 찌르면 몇 초 안에 거의 다, 한 마리만 찔러도 줄줄이', () => {
-    const spread = (seeds: number[], secs: number): number[] => {
+  it('손님마마: 아직 3겹이 안 된 닭부터, 옮기던 닭이 3겹이 될 때까지 이어서 옮긴다', () => {
+    const { world, player } = testWorld();
+    giveCard(player, 'sonnimmama');
+    const w = playerCtx(player);
+    const src = target(world, 300, 0, 1000);
+    const sick = target(world, 340, 0, 1000);
+    const fresh = target(world, 300, 60, 1000);
+    w.applyStatus(src, { id: 'poison', power: 2, duration: 30, stacks: 8 });
+    w.applyStatus(sick, { id: 'poison', power: 2, duration: 30, stacks: 4 });
+    // sick 의 중독은 다른 밤손님 몫으로 둔다(겹은 세지만 이 패로는 옮기지 않는다)
+    sick.statuses.poison!.by = 1;
+    runTicks(world, ticks(1.05));
+    // 더 가까운 sick(4겹)은 이미 앓는다. 아직 3겹이 안 된 fresh 가 받는다
+    expect(stacks(fresh)).toBe(1);
+    expect(stacks(sick)).toBe(4);
+    // fresh 보다 가까운 새 닭이 와도 fresh 가 3겹이 될 때까지 fresh 에 잇는다
+    const nearer = target(world, 300, -30, 1000);
+    runTicks(world, ticks(2));
+    expect(stacks(fresh)).toBe(3);
+    expect(stacks(nearer)).toBe(0);
+    runTicks(world, ticks(1));
+    expect(stacks(nearer)).toBe(1);
+  });
+
+  it('손님마마: 선 무리에서 3초마다 앓는 닭이 곱절이 된다. 한 마리만 찔러도 열여섯 마리가 13초 안에 다 앓는다', () => {
+    const spread = (seeds: number[], secs: number, card = true): number[] => {
       const { world, player } = testWorld();
-      giveCard(player, 'sonnimmama');
+      if (card) giveCard(player, 'sonnimmama');
       const w = playerCtx(player);
       const pack: Enemy[] = [];
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) pack.push(target(world, 200 + i * 45, -200 + j * 45, 1000));
@@ -557,11 +588,14 @@ describe('C4 독 패: 열끗과 광', () => {
       }
       return counts;
     };
-    const four = spread([0, 5, 10, 15], 10);
+    expect(spread([0], 13, false)).toEqual(Array(13).fill(1));
+    const four = spread([0, 5, 10, 15], 8);
     expect(four[1]).toBeGreaterThanOrEqual(6);
-    expect(four[9]).toBeGreaterThanOrEqual(13);
-    const one = spread([0], 12);
+    expect(four[7]).toBe(16);
+    const one = spread([0], 13);
+    console.log(four.join(' '), '|', one.join(' '));
     for (let i = 1; i < one.length; i++) expect(one[i]).toBeGreaterThanOrEqual(one[i - 1]!);
-    expect(one[11]).toBeGreaterThanOrEqual(5);
+    expect(one[5]).toBeGreaterThanOrEqual(4);
+    expect(one[12]).toBe(16);
   });
 });

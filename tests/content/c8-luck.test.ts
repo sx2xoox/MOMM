@@ -10,7 +10,10 @@ import { roll } from '@/content/cards/_lib';
 import type { SimPlayer } from '@/sim/internal';
 import { spawnPickup } from '@/sim/pickups';
 import { Cards, defineCard, defineCharacter, defineEnemy, defineWeapon } from '@/sim/registry';
-import { ODDS_BASE, rankWeights, Run } from '@/sim/run';
+import { Rng } from '@/core/rng';
+import { baseRunMods } from '@/sim/mods';
+import { ODDS_BASE, rankWeights, rollCard, Run } from '@/sim/run';
+import type { OfferCtx } from '@/sim/run';
 import { countFx, enemyCtx, giveCard, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, testSpec } from '@/sim/testkit';
 import type { TestLog, TestWorldOpts } from '@/sim/testkit';
 import type { Enemy, Player, RunConfig, StatId } from '@/sim/types';
@@ -168,6 +171,27 @@ describe('C8 복 패: 스탯 패', () => {
     const share = (w: number[], r: number): number => w[r]! / w.reduce((a, b) => a + b, 0);
     expect(share(w5, 3)).toBeGreaterThan(share(w0, 3) * 1.5);
     expect(share(w5, 0)).toBeLessThan(share(w0, 0));
+  });
+
+  it('까치: 판이 실제로 패를 뽑을 때(rollCard) 열끗 · 광이 더 자주 나온다. 5장이면 11% → 18%쯤', () => {
+    const { player } = luckWorld();
+    const high = (seed: number): number => {
+      const ctx: OfferCtx = { rng: new Rng(seed), unlocked: new Set(), banished: new Set(), act: 1, mods: baseRunMods() };
+      let n = 0;
+      for (let i = 0; i < 4000; i++) {
+        const c = rollCard(player, ctx, ODDS_BASE, new Set());
+        if (c !== null && (c.rank === 'kkut' || c.rank === 'gwang')) n++;
+      }
+      return n / 4000;
+    };
+    const before = high(21);
+    expect(before).toBeGreaterThan(0.09);
+    expect(before).toBeLessThan(0.13);
+    for (let i = 0; i < 5; i++) giveCard(player, 'kkachi');
+    // 운 1: (9×2 + 2×2.5) / (62 + 27×1.5 + 9×2 + 2×2.5) = 23 / 125.5
+    const after = high(21);
+    expect(after).toBeGreaterThan(0.16);
+    expect(after).toBeLessThan(0.21);
   });
 
   it('돼지꿈: 주운 엽전 +12%(장마다). 5장이면 +60%', () => {
@@ -437,6 +461,36 @@ describe('C8 복 패: 엽전 패', () => {
     expect(silent.world.combat.dawn).toBe(0);
   });
 
+  it('우는 아이 젖 준다: 전조를 두는 새벽(한 맺힌 닭의 마지막 울음)은 터질 때 받는다. 터지기 전에 걷히면 없다', () => {
+    const { world, player } = luckWorld();
+    sim(player).iframes = 1e9;
+    giveCard(player, 'uneunai');
+    // 한 맺힌(수식어): 쓰러지면 그 자리에 0.7초 전조 뒤 터지는 새벽 장판
+    const grudge = spawnTestEnemy(world, 'c8t.dummy', 300, 0, { affixes: ['hanmaechin'], hpMul: 0.1 });
+    holdStill(grudge);
+    const c0 = player.coins;
+    kill(player, grudge);
+    runTicks(world, 1);
+    const z = world.zones.find((q) => !q.dead && q.team === 1 && q.visual === 'dawn');
+    expect(z).toBeDefined();
+    expect(z!.delay).toBeGreaterThanOrEqual(0.45);
+    runTicks(world, ticks(0.4));
+    expect(player.coins).toBe(c0);
+    runTicks(world, ticks(0.6));
+    expect(player.coins - c0).toBe(6);
+    // 같은 장판을 두 번 세지 않는다
+    runTicks(world, ticks(1));
+    expect(player.coins - c0).toBe(6);
+    // 전조 중에 걷힌 장판(우두머리 단계가 바뀌거나 싸움을 넘기면 걷힌다)
+    const other = spawnTestEnemy(world, 'c8t.dummy', -300, 0, { affixes: ['hanmaechin'], hpMul: 0.1 });
+    holdStill(other);
+    kill(player, other);
+    runTicks(world, ticks(0.3));
+    for (const q of world.zones) if (q.team === 1) q.dead = true;
+    runTicks(world, ticks(1));
+    expect(player.coins - c0).toBe(6);
+  });
+
   it('엿장수 맘대로: 길목마다 솜씨 하나가 오르고 하나가 내린다. 2장이면 둘이 오른다. 뽑은 것을 한 줄로 말한다', () => {
     const { world, player } = luckWorld();
     const STATS: StatId[] = ['damage', 'fireRate', 'moveSpeed', 'skillHaste', 'area', 'critChance'];
@@ -580,5 +634,120 @@ describe('C8 복 패: 쌍륙', () => {
     const r = rate(4000);
     expect(r).toBeGreaterThan(0.47);
     expect(r).toBeLessThan(0.55);
+  });
+});
+
+describe('C8 복 패: 다른 콘텐츠와 함께', () => {
+  /** 한 틱씩 돌리며 그 닭이 맞은 타격(연출 hit · crit)을 모은다. 치명타는 음수로 적는다 */
+  const hitsOn = (world: World, e: Enemy, seconds: number, inp: { fire: boolean; aim: number }, pin?: () => void): number[] => {
+    const out: number[] = [];
+    world.fx.length = 0;
+    for (let i = 0; i < ticks(seconds); i++) {
+      pin?.();
+      runTicks(world, 1, inp);
+      for (const f of world.fx) if ((f.kind === 'hit' || f.kind === 'crit') && f.id === e.id) out.push(f.kind === 'crit' ? -f.n! : f.n!);
+      world.fx.length = 0;
+    }
+    return out;
+  };
+  const crits = (world: World, player: Player, e: Enemy, n: number): number => {
+    world.fx.length = 0;
+    for (let i = 0; i < n; i++) playerCtx(player).hit(e, { damage: 1 });
+    return world.fx.filter((f) => f.kind === 'crit' && f.id === e.id).length / n;
+  };
+
+  it('노름꾼: 놋젓가락 · 벼락 맞을 놈(벼락)과 쌍륙 · 모 아니면 도. 새총의 조약돌이 실제로 그 확률과 배율로 들어간다', () => {
+    const { world, player } = luckWorld({ weaponId: 'saechong' });
+    // 쌍륙을 먼저 얻어도 벼락 맞을 놈이 대장에게 더한 확률까지 보고 굴린다
+    for (const id of ['ssangnyuk', 'notjeotgarak', 'byeorangnom', 'moanimyeondo']) giveCard(player, id);
+    const f = spawnTestFlock(world, [{ enemy: 'jangdak', count: 1 }, { enemy: 'jangdak', count: 1 }], 300, 0);
+    for (const e of f) {
+      holdStill(e);
+      e.hp = e.maxHp = 1e9;
+    }
+    const [lead, mate] = f as [Enemy, Enemy];
+    expect(lead.leader).toBe(true);
+    mate.x = 0;
+    mate.y = 320;
+    const c = player.stats.get('critChance');
+    expect(c).toBeCloseTo(0.15, 9);
+    const twice = (p: number): number => 1 - (1 - p) ** 2;
+    expect(Math.abs(crits(world, player, lead, 4000) - twice(c + 0.1))).toBeLessThan(0.035);
+    expect(Math.abs(crits(world, player, mate, 4000) - twice(c))).toBeLessThan(0.035);
+    // 새총 1단계 조약돌 7: 평타 7 × 0.88, 치명타는 거기에 배율 1.5 + 0.9
+    const vals = hitsOn(world, lead, 40, { fire: true, aim: 0 }, () => {
+      lead.x = 300;
+      lead.y = 0;
+    });
+    expect(vals.length).toBeGreaterThan(100);
+    const plain = 7 * 0.88;
+    for (const v of vals) expect(Math.abs(v)).toBeCloseTo(v > 0 ? plain : plain * 2.4, 6);
+    const share = vals.filter((v) => v < 0).length / vals.length;
+    expect(share).toBeGreaterThan(twice(c + 0.1) - 0.12);
+    expect(share).toBeLessThan(twice(c + 0.1) + 0.12);
+  });
+
+  it('대장 사냥: 판돈 · 못 먹어도 고 · 티끌 모아 태산이 함께 돈다. 장닭에게 들이받히면 판이 깨지고 엽전과 피해가 함께 준다', () => {
+    const { world, player } = luckWorld();
+    const p = sim(player);
+    p.coins = 97;
+    for (const id of ['tikkeul', 'pandon', 'motmeogeodogo']) giveCard(player, id);
+    const dmg = (): number => player.stats.get('damage');
+    expect(dmg()).toBeCloseTo(1.19, 9);
+    p.iframes = 1e9;
+    // 장닭이 이끄는 병아리 무리 셋의 대장을 잡는다
+    for (let i = 0; i < 3; i++) {
+      const f = spawnTestFlock(world, [{ enemy: 'jangdak', count: 1 }, { enemy: 'byeongari', count: 2 }], -420, -260 + 260 * i);
+      for (const e of f) holdStill(e);
+      expect(f[0]!.leader).toBe(true);
+      kill(player, f[0]!);
+      runTicks(world, 1);
+    }
+    // 판돈 2닢씩 → 103닢: 티끌 +20%, 못 먹어도 고 +6% × 3
+    expect(p.coins).toBe(103);
+    runTicks(world, ticks(0.6));
+    expect(dmg()).toBeCloseTo(1 + 0.2 + 0.18, 9);
+    // 장닭 하나를 풀어 둔다: 쫓아와 0.7초 움츠렸다 들이받는다
+    const bull = spawnTestEnemy(world, 'jangdak', 320, 0, { hpMul: 100 });
+    p.iframes = 0;
+    const hp0 = p.hp;
+    let wound = false;
+    runTicks(world, ticks(15), undefined, () => {
+      if (bull.anim === 'windup') wound = true;
+      return p.hp < hp0;
+    });
+    expect(p.hp).toBeLessThan(hp0);
+    expect(wound).toBe(true);
+    expect(said(world)).toContain('판이 깨졌다.');
+    expect(p.coins).toBe(103 - 9);
+    runTicks(world, ticks(0.6));
+    // 쌓은 것은 사라지고, 줄어든 엽전(94닢)만큼 티끌도 준다
+    expect(dmg()).toBeCloseTo(1.18, 9);
+  });
+
+  it('울음: 날벼락(벼락)이 울음을 멈춰 세워도 끝까지 울면 우는 아이 젖 준다가, 울다 쓰러지면 입막음 값이 받는다', () => {
+    const { world, player } = luckWorld();
+    sim(player).iframes = 1e9;
+    for (const id of ['nalbyeorak', 'immageum', 'uneunai']) giveCard(player, id);
+    // 울음닭: 6초 동안 운다. 날벼락 30에 쓰러지지 않게 체력을 세 배로
+    const a = spawnTestEnemy(world, 'ureumdak', 380, 0, { hpMul: 3 });
+    let c0 = player.coins;
+    runTicks(world, ticks(8), undefined, () => a.crow > 0);
+    expect(a.crow).toBeGreaterThan(0);
+    runTicks(world, ticks(0.5));
+    expect(a.hp).toBeLessThan(a.maxHp);
+    expect(a.statuses.stun).toBeDefined();
+    runTicks(world, ticks(12), undefined, () => world.zones.some((z) => !z.dead && z.visual === 'dawn'));
+    runTicks(world, ticks(0.3));
+    expect(a.dead).toBe(false);
+    expect(player.coins - c0).toBe(6);
+    // 둘째는 울다 쓰러뜨린다
+    const b = spawnTestEnemy(world, 'ureumdak', -380, 0, { hpMul: 3 });
+    c0 = player.coins;
+    runTicks(world, ticks(12), undefined, () => b.crow > 0.2);
+    expect(b.crow).toBeGreaterThan(0.2);
+    kill(player, b);
+    runTicks(world, ticks(1));
+    expect(player.coins - c0).toBe(3);
   });
 });

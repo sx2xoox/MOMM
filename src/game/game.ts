@@ -94,6 +94,9 @@ export function startGame(env: GameEnv): Game {
   // 싸움과 그 직후의 보상 고르기 동안은 싸움터를 그린다(고르는 동안은 멈춘 장면). 지도·장터·쉼터·사건·이야기에서는
   // 싸움터를 지우고 밤빛으로 덮어 둔다. 판이 끝났을 때는 마지막 장면을 남긴다(결과 덧판이 그 위에 덮인다)
   let blankedAt = '';
+  /** 우두머리 등장 때 담는 자리와, 거기서 밤손님에게 돌아오는 정도 (1 = 그 자리, 0 = 밤손님) */
+  let introSpot: { x: number; y: number } | null = null;
+  let introMix = 0;
   const loop = new FixedLoop({
     tick: () => currentSession()?.tick(),
     draw: (alpha, dt) => {
@@ -101,8 +104,16 @@ export function startGame(env: GameEnv): Game {
       if (!s) return;
       const w = s.run.world;
       if (s.arenaVisible()) {
-        // 우두머리 등장 쪽지 동안은 시선을 우두머리 쪽으로 끈다 (쪽지가 닫히면 다시 밤손님에게)
-        renderer.renderer.setFocus(S.bossIntro.peek() !== null ? bossSpot(w) : null, BOSS_FOCUS);
+        // 우두머리 등장 쪽지 동안은 우두머리와 밤손님을 한 화면에 담는다. 쪽지가 닫히면 천천히 밤손님에게 돌아온다
+        const cam0 = renderer.renderer.camera;
+        const spot = S.bossIntro.peek() !== null ? introFrame(w, cam0.viewW, cam0.viewH) : null;
+        if (spot) {
+          introSpot = spot;
+          introMix = 1;
+        } else if (introMix > 0) {
+          introMix = Math.max(0, introMix - dt / INTRO_EASE_BACK);
+        }
+        renderer.renderer.setFocus(introMix > 0 ? introSpot : null, introMix * introMix * (3 - 2 * introMix));
         renderer.renderer.draw(w, alpha, dt);
         const cam = renderer.renderer.camera;
         audio.setListener(cam.x, cam.y);
@@ -278,8 +289,29 @@ export function startGame(env: GameEnv): Game {
   };
 }
 
-/** 우두머리 등장 때 시선을 우두머리 쪽으로 얼마나 끄나 (0 = 밤손님, 1 = 우두머리). 둘 사이가 한 화면보다 멀어 우두머리 쪽에 둔다 */
-const BOSS_FOCUS = 0.75;
+/** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
+const INTRO_EASE_BACK = 0.7;
+/** 담는 둘을 화면 가장자리(위의 우두머리 체력바 · 아래의 HUD)에서 비켜 두는 너비 (월드 단위) */
+const INTRO_PAD_X = 140;
+const INTRO_PAD_Y = 120;
+
+/**
+ * 우두머리 등장 때 볼 자리: 우두머리와 밤손님이 한 화면에 들면 그 가운데. 너무 멀면 밤손님을 화면 가장자리
+ * 안쪽에 두고 우두머리 쪽으로 최대한 당겨 본다(밤손님을 잃지 않는다).
+ */
+function introFrame(w: WorldView, viewW: number, viewH: number): { x: number; y: number } | null {
+  const b = bossSpot(w);
+  if (!b) return null;
+  const p = w.localPlayer();
+  if (!p) return b;
+  const fit = (me: number, boss: number, half: number): number => {
+    if (Math.abs(boss - me) <= half * 2) return (me + boss) / 2;
+    return me + Math.sign(boss - me) * half;
+  };
+  const hx = Math.max(0, viewW / 2 - INTRO_PAD_X);
+  const hy = Math.max(0, viewH / 2 - INTRO_PAD_Y);
+  return { x: fit(p.x, b.x, hx), y: fit(p.y, b.y, hy) };
+}
 
 /** 살아 있는 우두머리의 자리 (없으면 null) */
 function bossSpot(w: WorldView): { x: number; y: number } | null {

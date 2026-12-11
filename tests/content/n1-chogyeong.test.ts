@@ -8,7 +8,7 @@ import '@/content';
 import { allProblems, checkContent, registeredContent } from '@/content/_lib/gate';
 import type { ContentSet } from '@/content/_lib/gate';
 import { Props } from '@/sim/registry';
-import { countFx, holdStill, makeTestWorld as baseWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { countFx, holdStill, input, makeTestWorld as baseWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { Enemy, Player } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { SimProp } from '@/sim/internal';
@@ -50,8 +50,9 @@ function firstHit(
   player: Player,
   e: Enemy,
   limit: number,
-): { windupAt: number; windupDist: number; hitAt: number; tele: boolean; damage: number } {
+): { windupAt: number; windupLen: number; windupDist: number; hitAt: number; tele: boolean; damage: number } {
   let windupAt = -1;
+  let windupEnd = -1;
   let windupDist = -1;
   let tele = false;
   let tick = 0;
@@ -62,10 +63,11 @@ function firstHit(
       windupAt = tick;
       windupDist = dist(e, player);
     }
+    if (windupAt >= 0 && windupEnd < 0 && e.anim !== 'windup') windupEnd = tick;
     if (windupAt >= 0 && enemyTele(world)) tele = true;
     return player.damageTaken > before;
   });
-  return { windupAt: windupAt * DT, windupDist, hitAt: tick * DT, tele, damage: player.damageTaken - before };
+  return { windupAt: windupAt * DT, windupLen: (windupEnd - windupAt) * DT, windupDist, hitAt: tick * DT, tele, damage: player.damageTaken - before };
 }
 
 /** seconds 동안 돌리며, e 가 걷는 틱의 평균 빠르기 (걸은 틱이 없으면 0) */
@@ -135,6 +137,7 @@ describe('N1 초경 닭: 하는 일', () => {
     const r = firstHit(world, player, e, 12);
     expect(r.windupAt).toBeGreaterThan(0);
     expect(r.tele).toBe(true);
+    expect(r.windupLen).toBeCloseTo(0.4, 1);
     expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.4 - DT);
     expect(r.damage).toBeCloseTo(9);
     // 붙어야 내지른다: 400 에서 걸어와 110 안에 들어서야 전조를 시작한다
@@ -149,6 +152,7 @@ describe('N1 초경 닭: 하는 일', () => {
     const r = firstHit(world, player, e, 8);
     expect(r.windupAt).toBeGreaterThanOrEqual(1.5 - DT);
     expect(r.tele).toBe(true);
+    expect(r.windupLen).toBeCloseTo(0.7, 1);
     expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.7 - DT);
     expect(r.damage).toBeCloseTo(14);
     // 돌진이 끝나면 0.7초 굳는다(되받아칠 틈): 그동안 걷지 않는다
@@ -241,6 +245,58 @@ describe('N1 초경 닭: 하는 일', () => {
     }
   });
 
+  it('울음닭: 620 밖에서는 울지 않는다. 사이 안에서는 옆걸음 없이 서고, 다가가면 뒷걸음친다', () => {
+    // 멀리(900)서 나오면 다가오다가 620 안에 들어서야 전조를 시작한다 (warmup 2.5초는 그 전에 지난다)
+    {
+      const { world, player } = makeTestWorld();
+      player.iframes = 1e9;
+      const e = spawnTestEnemy(world, 'ureumdak', 900, 0);
+      const n = runTicks(world, sec(12), {}, () => e.anim === 'windup');
+      expect(e.anim).toBe('windup');
+      expect(n * DT).toBeGreaterThan(3.5);
+      expect(dist(e, player)).toBeLessThanOrEqual(621);
+    }
+    // 사이(300 ~ 460) 안: 서 있는다
+    {
+      const { world } = makeTestWorld();
+      const e = spawnTestEnemy(world, 'ureumdak', 380, 0);
+      runTicks(world, sec(2));
+      expect(Math.hypot(e.x - 380, e.y)).toBeLessThan(8);
+    }
+    // 너무 가깝다(200): 곧게 뒷걸음친다
+    {
+      const { world } = makeTestWorld();
+      const e = spawnTestEnemy(world, 'ureumdak', 200, 0);
+      runTicks(world, sec(1.5));
+      expect(e.x).toBeGreaterThan(260);
+      expect(Math.abs(e.y)).toBeLessThan(5);
+    }
+  });
+
+  it('울음닭: 다 울면 고리(300) 안의 닭이 북돋워져 1.3배로 걷는다', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 1e9;
+    const e = spawnTestEnemy(world, 'ureumdak', 380, 0);
+    runTicks(world, sec(10), {}, () => e.anim === 'crow');
+    runTicks(world, sec(5.2));
+    const near = spawnTestEnemy(world, 'amtak', e.x, e.y + 60);
+    const far = spawnTestEnemy(world, 'amtak', -380, -300);
+    runTicks(world, sec(2), {}, () => countFx(world, 'crowRelease') > 0);
+    expect(countFx(world, 'crowRelease')).toBe(1);
+    expect(Math.hypot(near.x - e.x, near.y - e.y)).toBeLessThan(300);
+    const a = { near: 0, far: 0, n: 0 };
+    runTicks(world, sec(1), {}, () => {
+      if (near.anim === 'walk' && far.anim === 'walk') {
+        a.near += speed(near);
+        a.far += speed(far);
+        a.n++;
+      }
+      return false;
+    });
+    expect(a.n).toBeGreaterThan(30);
+    expect(a.near / a.far).toBeCloseTo(1.3, 1);
+  });
+
   it('씨암탉: 전조 0.8초 뒤 병아리 셋을 제 무리로 부른다. 아홉까지. 쓰러지면 부른 병아리가 흩어진다', () => {
     const { world, player } = makeTestWorld();
     player.iframes = 1e9;
@@ -257,8 +313,9 @@ describe('N1 초경 닭: 하는 일', () => {
     expect(windupAt * DT).toBeGreaterThanOrEqual(2 - DT);
     expect((tick - windupAt) * DT).toBeGreaterThanOrEqual(0.8 - DT);
     expect(mine().length).toBe(3);
+    // 7초마다 셋씩: 22초 안에 아홉이 차고, 그 뒤로는 더 부르지 않는다
     let most = 0;
-    runTicks(world, sec(22), {}, () => {
+    runTicks(world, sec(32), {}, () => {
       most = Math.max(most, mine().length);
       return false;
     });
@@ -364,5 +421,92 @@ describe('N1 초경 닭: 하는 일', () => {
     expect(hopper.x).toBeLessThan(fence.x - 15);
     expect(walker.x).toBeGreaterThan(fence.x + 15);
     expect(player.damageTaken).toBeCloseTo(8);
+  });
+});
+
+describe('N1 초경 닭: 함께 섞일 때', () => {
+  it('장닭이 이끄는 싸움닭 둘 · 병아리 넷: 대장을 잡으면 병아리는 흩어지고 싸움닭은 달려든다. 물려받은 싸움닭을 또 잡으면 남은 싸움닭이 다시 달려든다', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 1e9;
+    const flock = spawnTestFlock(world, [{ enemy: 'jangdak', count: 1 }, { enemy: 'ssaumdak', count: 2 }, { enemy: 'byeongari', count: 4 }], 560, 0);
+    const [lead, first, second] = flock as [Enemy, Enemy, Enemy];
+    const chicks = flock.slice(3);
+    expect(lead.leader).toBe(true);
+    holdStill(lead);
+    const calm = walkSpeed(world, second, 0.5);
+    expect(calm).toBeGreaterThan(60);
+
+    // 첫 대장(장닭)이 쓰러진다
+    const ring0 = countFx(world, 'ring');
+    playerCtx(player).hit(lead, { damage: 1e6, raw: true });
+    runTicks(world, sec(0.9));
+    expect(countFx(world, 'ring') - ring0).toBe(2);
+    const fleeFrom = meanDist(chicks, player);
+    const rage = walkSpeed(world, second, 0.6);
+    expect(rage / calm).toBeGreaterThan(1.5);
+    expect(meanDist(chicks, player)).toBeGreaterThan(fleeFrom + 30);
+    // 1.6초에 첫째 싸움닭이 물려받는다(수식어 하나 이상, 체력 ×1.5 에 수식어 배율). 물려받아도 원수 갚기는 이어진다
+    runTicks(world, sec(0.2));
+    expect(first.leader).toBe(true);
+    expect(second.leader).toBe(false);
+    expect(first.affixes.length).toBeGreaterThanOrEqual(1);
+    expect(first.maxHp).toBeGreaterThan(38 * 1.4);
+    expect(walkSpeed(world, second, 0.5) / calm).toBeGreaterThan(1.5);
+
+    // 6초가 지나 가라앉은 뒤, 물려받은 대장을 또 잡는다 (남은 싸움닭은 밤손님에게 붙어 있지 않게 멀찍이 옮겨 둔다)
+    runTicks(world, sec(6));
+    second.x = 640;
+    second.y = 40;
+    expect(walkSpeed(world, second, 0.5) / calm).toBeLessThan(1.25);
+    second.x = 640;
+    second.y = 40;
+    const ring1 = countFx(world, 'ring');
+    playerCtx(player).hit(first, { damage: 1e6, raw: true });
+    runTicks(world, sec(0.9));
+    expect(countFx(world, 'ring') - ring1).toBe(1);
+    expect(walkSpeed(world, second, 0.5) / calm).toBeGreaterThan(1.5);
+  });
+
+  it('울음닭과 새총: 울고 있는 울음닭을 기본 연장으로 쏘아 쓰러뜨리면 울음이 끊긴다', () => {
+    const { world, player, log } = makeTestWorld();
+    player.iframes = 1e9;
+    expect(player.weapon.defId).toBe('saechong');
+    const e = spawnTestEnemy(world, 'ureumdak', 380, 0);
+    runTicks(world, sec(10), {}, () => e.anim === 'crow');
+    const g0 = e.crow;
+    expect(g0).toBeGreaterThan(0);
+    const aim = Math.atan2(e.y - player.y, e.x - player.x);
+    runTicks(world, sec(6), { fire: true, aim, aimDist: dist(e, player) }, () => e.dead);
+    expect(e.dead).toBe(true);
+    expect(log.counters.crowCuts).toBe(1);
+    expect(countFx(world, 'crowCut')).toBe(1);
+    runTicks(world, sec(1));
+    expect(countFx(world, 'crowRelease')).toBe(0);
+    expect(player.damageTaken).toBe(0);
+  });
+
+  it('씨암탉과 새총: 부른 병아리가 앞을 막아도, 씨암탉을 쏘아 쓰러뜨리면 병아리가 한꺼번에 흩어진다', () => {
+    const { world, player } = makeTestWorld();
+    player.iframes = 1e9;
+    const [hen] = spawnTestFlock(world, [{ enemy: 'ssiamtak', count: 1 }], 360, 0) as [Enemy];
+    const mine = (): Enemy[] => world.enemies.filter((o) => !o.dead && o.defId === 'byeongari' && o.flockId === hen.flockId);
+    runTicks(world, sec(6), {}, () => mine().length >= 3);
+    expect(mine().length).toBe(3);
+    const hp0 = hen.hp;
+    let shots = 0;
+    runTicks(world, sec(20), (t) => {
+      if (t % 30 === 0) shots++;
+      const aim = Math.atan2(hen.y - player.y, hen.x - player.x);
+      return [input({ fire: true, aim, aimDist: dist(hen, player) })];
+    }, () => hen.dead);
+    expect(hen.hp).toBeLessThan(hp0);
+    expect(hen.dead).toBe(true);
+    const chicks = mine();
+    expect(chicks.length).toBeGreaterThan(0);
+    runTicks(world, sec(1));
+    const a = meanDist(chicks, player);
+    runTicks(world, sec(1.2));
+    expect(meanDist(chicks, player) - a).toBeGreaterThan(40);
+    expect(shots).toBeGreaterThan(0);
   });
 });

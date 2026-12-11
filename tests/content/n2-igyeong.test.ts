@@ -5,7 +5,7 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { Enemies, Projectiles } from '@/sim/registry';
-import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { countFx, enemyCtx, holdStill, input, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { Enemy, Player, Projectile, Zone } from '@/sim/types';
 
@@ -135,6 +135,46 @@ describe('통닭 tongdak', () => {
     expect(slow).toBeLessThan(110);
   });
 
+  it('날뛰다 벽에 닿으면 그 틱에 막히지 않은 쪽으로 다시 잡는다', () => {
+    const { world, player } = arena();
+    const hw = world.arena.w / 2;
+    const flock = spawnTestFlock(world, [{ enemy: 'dakdaegari', count: 1 }, { enemy: 'tongdak', count: 1 }], hw - 160, 0);
+    const head = flock[0]!;
+    const t = flock[1]!;
+    holdStill(head);
+    playerCtx(player).hit(head, { damage: 1e7, raw: true });
+    runTicks(world, 30, {}, () => t.data.tg_until !== undefined);
+    expect(t.data.tg_until).toBeDefined();
+    // 오른쪽 벽에 몸을 붙이고 벽 쪽을 보게 한 뒤, 다음 방향 잡기는 한참 뒤로 미룬다
+    runTicks(world, 1, {}, () => {
+      t.x = hw - t.radius - 1;
+      t.y = 0;
+      t.data.tg_a = 0;
+      t.data.tg_next = world.time + 10;
+      return false;
+    });
+    t.x = hw - t.radius - 1;
+    t.data.tg_a = 0;
+    t.data.tg_next = world.time + 10;
+    const dust0 = countFx(world, 'dust');
+    runTicks(world, 2, {}, () => {
+      tough(player);
+      return false;
+    });
+    const a = t.data.tg_a!;
+    expect(a).not.toBe(0);
+    expect(world.blocked(t.x + Math.cos(a) * 6, t.y + Math.sin(a) * 6, t.radius)).toBe(false);
+    expect(countFx(world, 'dust')).toBeGreaterThan(dust0);
+    // 벽에 붙어 서지 않고 계속 뛴다
+    let fast = 0;
+    runTicks(world, 20, {}, () => {
+      tough(player);
+      if (speed(t) > 140) fast++;
+      return false;
+    });
+    expect(fast).toBeGreaterThanOrEqual(15);
+  });
+
   it('무리 없이 나온 통닭은 날뛰지 않는다', () => {
     const { world, player } = arena();
     const t = spawnTestEnemy(world, 'tongdak', 0, -380);
@@ -173,6 +213,35 @@ describe('닭대가리 dakdaegari', () => {
   });
 });
 
+describe('닭대가리 dakdaegari: 맴돌기', () => {
+  it('떠서 밤손님 둘레 240 남짓을 맴돈다', () => {
+    const { world, player } = arena();
+    const e = spawnTestEnemy(world, 'dakdaegari', 520, 0);
+    runTicks(world, Math.round(4 / DT), {}, () => {
+      tough(player);
+      return false;
+    });
+    const ds: number[] = [];
+    const a0 = Math.atan2(e.y, e.x);
+    let swept = 0;
+    let last = a0;
+    runTicks(world, Math.round(4 / DT), {}, () => {
+      tough(player);
+      ds.push(Math.hypot(e.x - player.x, e.y - player.y));
+      const a = Math.atan2(e.y, e.x);
+      swept += Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last)));
+      last = a;
+      return false;
+    });
+    const mean = ds.reduce((n, d) => n + d, 0) / ds.length;
+    expect(mean).toBeGreaterThan(195);
+    expect(mean).toBeLessThan(290);
+    // 다가오지 않고 둘레를 돈다
+    expect(swept).toBeGreaterThan(0.8);
+    expect(e.flying).toBe(true);
+  });
+});
+
 describe('알바 alba', () => {
   it('대장이 보는 동안은 꼬치를 던진다', () => {
     const { world, player } = arena();
@@ -190,6 +259,22 @@ describe('알바 alba', () => {
     // 곧장 밤손님 쪽으로
     const aim = Math.atan2(player.y - alba.y, player.x - alba.x);
     expect(Math.abs(Math.atan2(Math.sin(s!.angle - aim), Math.cos(s!.angle - aim)))).toBeLessThan(0.2);
+  });
+
+  it('꼬치(eb.skewer)는 곧게 날아와 맞으면 9를 주고 사라진다', () => {
+    const { world, player } = arena();
+    const alba = spawnTestEnemy(world, 'alba', 300, 0);
+    runTicks(world, 60 * 5, {}, () => shotsOf(world, alba, 'eb.skewer').length > 0);
+    const s = shotsOf(world, alba, 'eb.skewer')[0]!;
+    expect(s).toBeDefined();
+    const a0 = s.angle;
+    runTicks(world, 60 * 2, {}, () => {
+      // 날아가는 동안 꺾이지 않는다
+      if (!s.dead) expect(s.angle).toBeCloseTo(a0);
+      return player.damageTaken > 0;
+    });
+    expect(player.damageTaken).toBeCloseTo(9);
+    expect(s.dead).toBe(true);
   });
 
   it('대장을 잃으면 5초 동안 눈치를 보며 서 있고, 새 대장이 선 뒤에야 다시 던진다', () => {
@@ -439,9 +524,142 @@ describe('호객꾼 hogaekkun', () => {
     expect(buffMul(mate)).toBeCloseTo(1.35);
   });
 
-  it('620 밖에서는 울기 시작하지 않는다', () => {
-    const def = Enemies.get('hogaekkun');
-    const crow = def.attacks!.find((a) => a.kind === 'crow');
-    expect(crow?.range).toEqual([0, 620]);
+  it('620 밖에서는 울기 시작하지 않고, 들어오면 운다', () => {
+    const { world, player } = arena();
+    const e = spawnTestEnemy(world, 'hogaekkun', 660, 0);
+    const pin = (x: number): (() => boolean) => () => {
+      tough(player);
+      e.x = x;
+      e.y = 0;
+      return countFx(world, 'crowCharge') > 0;
+    };
+    runTicks(world, Math.round(8 / DT), {}, pin(660));
+    expect(countFx(world, 'crowCharge')).toBe(0);
+    expect(e.anim).not.toBe('crow');
+    const n = runTicks(world, Math.round(8 / DT), {}, pin(560));
+    expect(n).toBeLessThan(Math.round(8 / DT));
+    expect(countFx(world, 'crowCharge')).toBeGreaterThan(0);
+  });
+});
+
+/** 밤손님이 새총(본보기 연장)으로 target 을 겨눠 쏘는 조작 */
+function fireAt(player: Player, target: Enemy): () => ReturnType<typeof input>[] {
+  return () => [input({ fire: true, aim: Math.atan2(target.y - player.y, target.x - player.x), aimDist: 300 })];
+}
+
+describe('함께 싸우기: 본보기 연장 · 본보기 닭과 섞어서', () => {
+  it('새총으로 닭대가리를 떨구면 통닭은 날뛰고, 닭발은 대장을 물려받지 않는다. 졸개를 먼저 잡으면 아무 일도 없다', () => {
+    const { world, player, log } = arena(11);
+    expect(player.weapon.id).toBe('saechong');
+    const flock = spawnTestFlock(world, [{ enemy: 'dakdaegari', count: 1 }, { enemy: 'tongdak', count: 2 }, { enemy: 'dakbal', count: 3 }], 300, 0);
+    const head = flock[0]!;
+    holdStill(head);
+    head.x = 300;
+    head.y = 0;
+    const tongs = flock.filter((e) => e.defId === 'tongdak');
+    const feet = flock.filter((e) => e.defId === 'dakbal');
+    expect(tongs).toHaveLength(2);
+    expect(feet).toHaveLength(3);
+    // 졸개는 왼쪽에서 오게 둔다(새총 탄이 오른쪽 대장에게 가는 길을 막지 않게)
+    flock.slice(1).forEach((m, i) => {
+      m.x = -280;
+      m.y = -80 + i * 32;
+    });
+
+    // 졸개(닭발) 하나를 먼저 잡는다: 서열은 그대로라 통닭은 날뛰지 않는다
+    playerCtx(player).hit(feet[0]!, { damage: 1e4, raw: true });
+    runTicks(world, 30, {}, () => {
+      tough(player);
+      return false;
+    });
+    for (const t of tongs) expect(t.data.tg_until).toBeUndefined();
+
+    // 새총으로 대장을 쏜다
+    runTicks(world, 60 * 10, fireAt(player, head), () => {
+      tough(player);
+      return head.dead;
+    });
+    expect(head.dead).toBe(true);
+    const kill = log.kills.find((k) => k.defId === 'dakdaegari');
+    expect(kill?.leader).toBe(true);
+    expect(kill?.source.kind).toBe('weapon');
+
+    // 통닭은 굳지 않고 0.25초 안에 날뛰기 시작한다
+    const knew = runTicks(world, 30, {}, () => {
+      tough(player);
+      return tongs.every((t) => t.data.tg_until !== undefined);
+    });
+    expect(knew).toBeLessThanOrEqual(15);
+    let fast = 0;
+    let n = 0;
+    runTicks(world, Math.round(2 / DT), {}, () => {
+      tough(player);
+      for (const t of tongs) {
+        n++;
+        if (speed(t) > 150) fast++;
+      }
+      return false;
+    });
+    expect(fast / n).toBeGreaterThan(0.6);
+    // 닭발은 굳었다가 다시 오고(noLeader), 무리에는 새 대장이 서지 않는다
+    expect(flock.some((e) => !e.dead && e.leader)).toBe(false);
+    const live = feet.filter((e) => !e.dead);
+    expect(live.length).toBeGreaterThan(0);
+    for (const f of live) expect(f.statuses.stun === undefined || f.statuses.stun.t <= 0).toBe(true);
+  });
+
+  it('호객꾼의 울음은 곁의 후라이드와 암탉(본보기)을 1.35배 빠르게 하고, 새총으로 쏘아 끊을 수 있다', () => {
+    // 1) 끝까지 운다: 곁의 닭이 실제로 빨라진다
+    {
+      const { world, player } = arena(5);
+      const h = spawnTestEnemy(world, 'hogaekkun', 420, 0);
+      const fat = spawnTestEnemy(world, 'huraideu', 420, 90);
+      const hen = spawnTestEnemy(world, 'amtak', 420, -90);
+      const speedBefore = speed(fat);
+      expect(speedBefore).toBeLessThan(1);
+      // 울음이 터질 때까지 둘을 호객꾼 곁에 붙들어 둔다(걸음새는 그대로 돈다)
+      runTicks(world, 60 * 14, {}, () => {
+        tough(player);
+        fat.x = h.x;
+        fat.y = h.y + 90;
+        hen.x = h.x;
+        hen.y = h.y - 90;
+        return countFx(world, 'crowRelease') > 0;
+      });
+      expect(countFx(world, 'crowRelease')).toBe(1);
+      // 놓아준 뒤 쫓아오는 걸음을 잰다
+      let fs = 0;
+      let hs = 0;
+      let k = 0;
+      runTicks(world, 30, {}, () => {
+        tough(player);
+        if (fat.anim === 'walk' && hen.anim === 'walk') {
+          fs += speed(fat);
+          hs += speed(hen);
+          k++;
+        }
+        return false;
+      });
+      expect(k).toBeGreaterThan(10);
+      expect(fs / k).toBeCloseTo(50 * 1.35, 0);
+      expect(hs / k).toBeCloseTo(78 * 1.35, 0);
+    }
+    // 2) 우는 동안 새총으로 쏜다: 울음이 터지지 않고 끊긴다
+    {
+      const { world, player, log } = arena(5);
+      const h = spawnTestEnemy(world, 'hogaekkun', 420, 0);
+      runTicks(world, 60 * 8, {}, () => {
+        tough(player);
+        return h.anim === 'crow';
+      });
+      expect(h.anim).toBe('crow');
+      runTicks(world, 60 * 6, fireAt(player, h), () => {
+        tough(player);
+        return h.dead || countFx(world, 'crowRelease') > 0;
+      });
+      expect(countFx(world, 'crowRelease')).toBe(0);
+      expect(h.dead).toBe(true);
+      expect(log.counters.crowCuts).toBe(1);
+    }
   });
 });

@@ -425,6 +425,8 @@ export class Run implements RunState {
 
   /** 함께하기 손님 기기의 판: 스스로 나아가지 않고 방장의 흐름(follow)을 따른다 */
   readonly guest: boolean;
+  /** 함께하기(net)로 이어진 판: 고르기마다 남의 기기를 기다리고, 흐름(RunFlow)을 낸다 */
+  private readonly net: boolean;
   /** 고르기 국면을 연 횟수 (함께하기에서 방장과 손님이 같은 고르기를 가리키는 번호) */
   private round = 0;
   /** [손님] 마쳤다고 알린 고르기 번호 · 방장이 넘어가라고 한 고르기 번호 */
@@ -444,7 +446,7 @@ export class Run implements RunState {
   /** 판을 스스로 그만뒀다 (함께하기에서는 끝이 아니라 방을 떠난 것이다) */
   private quitting = false;
 
-  private constructor(config: RunConfig, hooks: Partial<RunHooks> | undefined, guest = false) {
+  private constructor(config: RunConfig, hooks: Partial<RunHooks> | undefined, guest = false, net = false) {
     this.config = deep(config);
     this.hooks = {
       phase: hooks?.phase ?? NO_HOOKS.phase,
@@ -456,6 +458,7 @@ export class Run implements RunState {
       flow: hooks?.flow ?? NO_HOOKS.flow,
     };
     this.guest = guest;
+    this.net = guest || net;
     this.unlocked = new Set(config.unlocked);
     this.solo = config.players.length === 1;
     const built = buildRunMods(config.depth, config.whims);
@@ -509,9 +512,10 @@ export class Run implements RunState {
   /**
    * 새 판. 만드는 동안에는 훅이 불리지 않는다 — 돌려받은 뒤 phase 를 읽을 것.
    * opts.guest: 함께하기 손님 기기의 판 (세계는 닭을 굴리지 않고, 판은 방장의 흐름을 follow 로 받는다)
+   * opts.net: 함께하기 방장 기기의 판 (고르기마다 손님을 기다리고, 판의 흐름을 hooks.flow 로 낸다)
    */
-  static create(config: RunConfig, hooks?: Partial<RunHooks>, opts?: { guest?: boolean }): Run {
-    const run = new Run(config, hooks, opts?.guest === true);
+  static create(config: RunConfig, hooks?: Partial<RunHooks>, opts?: { guest?: boolean; net?: boolean }): Run {
+    const run = new Run(config, hooks, opts?.guest === true, opts?.net === true);
     for (const seat of run.seats) {
       const p = run.playerOf(seat);
       if (!p.local) continue;
@@ -942,7 +946,7 @@ export class Run implements RunState {
         if (elite !== null) this.startCombat('hunt', 'hunt', undefined, elite);
         else this.startCombat('fight', 'purge');
       },
-      // 사건은 방장 쪽에서 한 번 고르면 끝난다. 함께하기에서는 손님이 결과를 읽을 때까지 기다린다(openOffers)
+      // 사건은 방장 쪽에서 한 번 고르면 끝난다: 남의 기기를 기다리지 않는다 (함께하기(net)에서는 손님이 결과를 읽을 때까지 기다린다)
       false,
     );
   }
@@ -1043,7 +1047,7 @@ export class Run implements RunState {
 
   private enterMap(): void {
     this.betweenNodes();
-    if (!this.solo) this.emit({ t: 'sync', act: this.act, depth: this.depth, biomeId: this.biomeId, map: deep(this.map), level: this.level, xp: this.xp });
+    if (this.net) this.emit({ t: 'sync', act: this.act, depth: this.depth, biomeId: this.biomeId, map: deep(this.map), level: this.level, xp: this.xp });
     this.setPhase('map');
     if (this.live) this.hooks.saved();
   }
@@ -1582,7 +1586,7 @@ export class Run implements RunState {
 
   /** 함께하기의 흐름을 내보낸다. 손님은 done · wish 만 낸다 (나머지는 방장의 몫) */
   private emit(f: RunFlow): void {
-    if (this.solo || (this.guest && f.t !== 'done' && f.t !== 'wish')) return;
+    if (!this.net || (this.guest && f.t !== 'done' && f.t !== 'wish')) return;
     if (!this.live) {
       this.unsent.push(f);
       return;
@@ -1610,7 +1614,7 @@ export class Run implements RunState {
       if (p.local) {
         syncStats(p);
         seat.queue.push(...build(seat, p));
-      } else if (waitRemote || this.guest || !this.solo) {
+      } else if (waitRemote || this.net) {
         // 함께하기(net)에서는 늘 남의 기기를 기다린다: 같은 번호의 고르기를 모두 마쳐야 함께 넘어간다 (손님에게는 보여 주기용)
         this.waiting.push(seat.slot);
       }
@@ -1645,7 +1649,7 @@ export class Run implements RunState {
     } else if (this.chooser() !== null || this.waiting.length > 0) {
       this.refresh();
       return;
-    } else if (!this.solo) {
+    } else if (this.net) {
       this.emit({ t: 'go', n: this.round });
     }
     const then = this.afterOffers;
@@ -1881,7 +1885,7 @@ export class Run implements RunState {
   private finish(won: boolean, killedBy: string | null): void {
     if (this.result !== null) return;
     // 함께하기: 방장의 판이 끝나면 손님의 판도 끝난다. 스스로 그만둔 것은 끝이 아니라 방을 떠난 것이다
-    if (!this.solo && !this.quitting) this.emit({ t: 'end', won, killedBy });
+    if (this.net && !this.quitting) this.emit({ t: 'end', won, killedBy });
     this.world.paused = false;
     this.world.endCombat();
     for (const seat of this.seats) seat.queue.length = 0;

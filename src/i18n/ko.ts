@@ -34,6 +34,8 @@ const base = {
   hub: {
     name: '굴',
     back: '처음으로',
+    /** 출발 장의 판심 제목 */
+    question: '누가 닭장에 가는가',
     tab: {
       depart: '출발',
       home: '살림',
@@ -95,6 +97,7 @@ const base = {
     bounty: '깃털 {pct}',
     bountyTip: '깊이와 변덕이 깃털을 불린다.',
     gate: '밤을 한 번 지키면 깊이가 열린다.',
+    modeGate: '밤을 한 번 지키면 열린다.',
     whimLockedAfter: '{name}, 그 일을 해내면 열린다.',
     whimLockedUnknown: '때가 되면 열린다.',
     whimDaily: '오늘 밤의 변덕이다. 끌 수 없다.',
@@ -310,8 +313,8 @@ const base = {
     numpad: '숫자판 {k}',
   },
   lobby: {
-    line1: '함께하기는 중계 서버가 있어야 열린다.',
-    line2: 'npm run serve 로 띄운 곳에서 방을 만든다.',
+    line1: '여기서는 함께하기 방을 열 수 없다.',
+    line2: '혼자 가도 밤은 같다.',
   },
   gloss: {
     rank: { word: '서열', line: '무리 안의 차례. 맨 위가 대장닭이다.' },

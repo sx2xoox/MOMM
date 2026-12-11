@@ -75,6 +75,19 @@ export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+/**
+ * 화면 위·아래를 HUD 가 덮는 높이(CSS 픽셀): [위, 아래]. 카메라가 이만큼 시야를 더 내줘서 싸움터 끝에 선 것이
+ * HUD 밑에 깔리지 않는다(Camera.setInsets). 넓은 화면의 위는 목표표·시간(우두머리 체력바가 있으면 그 아래까지),
+ * 아래는 체력·회피·연장 줄. 좁은 화면은 위 띠 전체와 맨 아래 단계 숫자표.
+ */
+export function hudInsets(lay: HudLayout, h: number): [number, number] {
+  if (lay.mode === 'narrow') return [lay.arrows.y, Math.max(0, h - lay.level.y)];
+  const top = lay.timer.y + lay.timer.h;
+  let low = Math.min(lay.health.y, lay.dash.y, lay.weapon.y, lay.coins.y);
+  for (const r of lay.skills) low = Math.min(low, r.y);
+  return [top, Math.max(0, h - low)];
+}
+
 export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayout {
   const scale = clamp(opts.uiScale ?? 1, 0.7, 1.5);
   const narrow = w < 720 || w < h * 0.9;

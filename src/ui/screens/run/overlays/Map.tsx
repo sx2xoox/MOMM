@@ -117,10 +117,18 @@ function nodeName(n: MapNode, scout = 0): string {
   return kind;
 }
 
+/** 이름 뒤에 붙는 "다"/"이다": 받침이 있으면 "이다" ("초경의 문지기다", "이경의 주인이다") */
+function copula(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code < 11172 && code % 28 !== 0 ? '이다' : '다';
+}
+
 function nodeLine(n: MapNode): string {
   if (n.kind === 'boss') {
     const def = n.bossId ? Bosses.find(n.bossId) : undefined;
-    return def ? tx(def.title) : t('night.map.line.boss');
+    if (!def) return t('night.map.line.boss');
+    const title = tx(def.title);
+    return `${title}${copula(title)}.`;
   }
   if (n.kind === 'fight') return t(`night.map.line.${n.objective === 'survive' || n.objective === 'silence' ? n.objective : 'purge'}` as UiKey);
   return t(`night.map.line.${n.kind}` as UiKey);
@@ -307,7 +315,7 @@ function Purse({ m }: { m: MapView }) {
   if (!hud) return <div class="rmap__purse" />;
   return (
     <ul class="rmap__purse">
-      <li class="rmap__hp" tabIndex={0} {...tipProps({ name: t('night.pause.hp'), desc: `${hud.hp} / ${hud.maxHp}` })}>
+      <li class="rmap__hp" tabIndex={0} {...tipProps({ name: t('night.pause.hp'), desc: t('night.pause.hpTip') })}>
         <span class="rmap__k">{t('night.pause.hp')}</span>
         <b class="num">
           {hud.hp}

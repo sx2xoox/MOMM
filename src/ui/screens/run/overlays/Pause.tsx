@@ -41,11 +41,14 @@ function Ledger() {
         <dt>{t('night.pause.kills')}</dt>
         <dd class="num">{hud.kills}</dd>
       </div>
-      <div tabIndex={0} {...tipProps({ name: t('night.pause.hp'), desc: `${hud.hp} / ${hud.maxHp}` })}>
+      <div tabIndex={0} {...tipProps({ name: t('night.pause.hp'), desc: t('night.pause.hpTip') })}>
         <dt>{t('night.pause.hp')}</dt>
         <dd class="num">
-          {hud.hp}
-          <small>/{hud.maxHp}</small>
+          {/* 싸움 화면 HUD 와 같은 꼴: 94/100 (사이를 띄우지 않는다) */}
+          <span>
+            {hud.hp}
+            <small>/{hud.maxHp}</small>
+          </span>
           <Meter value={hud.hp} max={hud.maxHp} size="sm" label={t('night.pause.hp')} class="rpause__hp" />
         </dd>
       </div>

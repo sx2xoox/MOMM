@@ -16,7 +16,7 @@ export default defineCard({
   icon: { motif: 'gourdflask', variant: 0, tint: P.venom },
   hooks: {
     onUsurp(ctx, ev) {
-      ctx.heal(ctx.level * (1 + Math.max(1, ev.usurp)));
+      ctx.heal(ctx.level * (1 + ev.usurp));
     },
   },
 });

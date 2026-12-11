@@ -4,31 +4,29 @@ import type { Enemy, EnemyCtx, Script } from '@/sim/types';
 
 /** 다음 돌려 굽기가 도는 쪽(+1 · −1). 쓸 때마다 뒤집힌다. 처음은 +1 */
 const DIR = 'jg_dir';
-/** 돌려 굽기의 전조 0.7초 가운데 엔진이 맡는 몫. 나머지는 스크립트가 꼬치를 돌리며 보인다 */
+/** 돌려 굽기의 전조 0.7초 가운데 엔진이 맡는 몫. 나머지는 스크립트가 불씨 팔이 돌 쪽을 미리 돌려 보인다 */
 const WIND_ENGINE = 0.35;
-const WIND_SPIN = 0.7 - WIND_ENGINE;
+/** 미리 돌리는 팔: 0.05초마다 0.55 rad 씩 일곱 번(0.35초) */
+const SPIN_STEPS = 7;
+const SPIN_STEP = 0.55;
 
 /**
  * 돌려 굽기. 불씨 팔 셋(120° 간격)이 2.4초 동안 4.1 rad 를 돈다. 팔은 밤손님보다 빨리 돌아서 따라잡힌다.
  * 도는 쪽으로 같이 걸으면 팔을 한 번만 넘고, 거슬러 가면 세 번 넘는다. 쓸 때마다 도는 쪽이 바뀐다.
- * 전조의 뒤 절반 동안 꼬치 끝 불티가 도는 쪽으로 먼저 돈다. 엔진은 닭이 바라보는 쪽(e.facing)을 콘텐츠에 내주지 않아서,
- * 몸을 돌리는 대신 불티로 보인다.
+ * 전조의 뒤 절반 동안 짧은 빛살 셋이 도는 쪽으로 먼저 돈다. 엔진은 닭이 바라보는 쪽(e.facing)을 콘텐츠에 내주지 않아서,
+ * 꼬치를 돌리는 대신 팔의 그림자를 돌려 보인다.
  */
 function* spitRoast(e: Enemy, ctx: EnemyCtx): Script {
   const dir = (e.data[DIR] ?? 1) >= 0 ? 1 : -1;
   e.data[DIR] = -dir;
   ctx.setAnim(e, 'windup');
-  let phi = ctx.aim(e);
-  const ring = e.radius + 10;
-  const end = ctx.time + WIND_SPIN;
-  let n = 0;
-  while (ctx.time < end - 1e-6) {
-    if (n % 3 === 0) {
-      ctx.fx('spark', e.x + Math.cos(phi) * ring, e.y + Math.sin(phi) * ring, { n: 3, a: phi + (dir * Math.PI) / 2, c: P.dawn, s: 0.8 });
-      phi += dir * 0.55;
+  const a0 = ctx.aim(e);
+  for (let k = 0; k < SPIN_STEPS; k++) {
+    for (let arm = 0; arm < 3; arm++) {
+      const a = a0 + dir * SPIN_STEP * k + (arm * Math.PI * 2) / 3;
+      ctx.fx('beam', e.x + Math.cos(a) * e.radius, e.y + Math.sin(a) * e.radius, { a, s: 60, n: 4, c: P.dawn });
     }
-    n++;
-    yield 0;
+    yield 0.05;
   }
   ctx.setAnim(e, 'attack');
   ctx.pattern(e, { shape: 'spiral', proj: 'eb.ember', count: 3, repeat: 18, interval: 0.14, rotate: 0.24 * dir, speed: 165, damage: 7, range: 460 });

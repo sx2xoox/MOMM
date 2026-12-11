@@ -14,6 +14,13 @@ import { clamp, damp } from '@/core/math';
 export const VIEW_H = 720;
 export const VIEW_W_MIN = 960;
 export const VIEW_W_MAX = 1600;
+/**
+ * 휴대폰을 세워 든 화면(세로가 가로의 1.4배 넘게 길다)의 가로 하한. 960 을 지키면 밤손님이 손톱만 해진다(390 폭에서
+ * 12px). 대신 가로를 덜 보고 세로를 더 본다.
+ */
+export const VIEW_W_MIN_TALL = 600;
+/** HUD 에 가린 띠 안쪽으로 밤손님(과 그 발밑 고리)이 들어오지 않게 더 비켜 두는 너비 */
+export const HUD_CLEAR = 40;
 /** 조준 방향으로 앞서 보는 최대 거리 */
 export const LEAD_MAX = 90;
 /** 싸움터 밖을 얼마나 보여 주나 (벽 그림이 들어갈 자리) */
@@ -68,6 +75,9 @@ export class Camera {
   private bh = 0;
   private bounded = false;
   private margin = ARENA_MARGIN;
+  /** 화면 위·아래를 HUD 가 덮는 높이 (월드 단위). 싸움터 가장자리에 선 것이 그 밑에 깔리지 않게 시야를 더 내준다 */
+  private insetTop = 0;
+  private insetBottom = 0;
   private fresh = true;
 
   /** 캔버스 크기가 바뀌었을 때. dpr 은 이미 상한(2)을 적용한 값 */
@@ -77,7 +87,8 @@ export class Camera {
     this.dpr = dpr;
     let zoom = this.screenH / VIEW_H;
     const vw = this.screenW / zoom;
-    if (vw < VIEW_W_MIN) zoom = this.screenW / VIEW_W_MIN;
+    const minW = this.screenH > this.screenW * 1.4 ? VIEW_W_MIN_TALL : VIEW_W_MIN;
+    if (vw < minW) zoom = this.screenW / minW;
     else if (vw > VIEW_W_MAX) zoom = this.screenW / VIEW_W_MAX;
     this.zoom = zoom;
     this.scale = zoom * dpr;
@@ -97,6 +108,19 @@ export class Camera {
 
   clearBounds(): void {
     this.bounded = false;
+  }
+
+  /**
+   * 화면 위·아래를 HUD 가 덮는 높이(CSS 픽셀). 싸움터 끝에 선 밤손님이 HUD 밑에 깔리지 않도록, 그만큼 시야가
+   * 싸움터 밖으로 더 나갈 수 있다 (바깥 그림은 HUD 가 덮는다).
+   */
+  setInsets(topPx: number, bottomPx: number): void {
+    const top = Math.max(0, topPx) / this.zoom;
+    const bottom = Math.max(0, bottomPx) / this.zoom;
+    if (Math.abs(top - this.insetTop) < 0.5 && Math.abs(bottom - this.insetBottom) < 0.5) return;
+    this.insetTop = top;
+    this.insetBottom = bottom;
+    this.place();
   }
 
   /** 다음 follow 가 부드럽게 따라가지 않고 곧장 자리 잡게 한다 (길목 시작, 순간이동) */
@@ -163,10 +187,14 @@ export class Camera {
       const hw = this.viewW / 2;
       const hh = this.viewH / 2;
       const maxX = this.bw / 2 + this.margin - hw;
-      const maxY = this.bh / 2 + this.margin - hh;
+      // HUD 가 덮는 띠만큼은 여백이 모자라면 더 내준다
+      const up = Math.max(0, this.insetTop + HUD_CLEAR - this.margin);
+      const down = Math.max(0, this.insetBottom + HUD_CLEAR - this.margin);
+      const minY = -(this.bh / 2 + this.margin + up) + hh;
+      const maxY = this.bh / 2 + this.margin + down - hh;
       // 싸움터가 화면보다 좁으면 가운데에 둔다
       this.x = maxX <= 0 ? 0 : clamp(this.x, -maxX, maxX);
-      this.y = maxY <= 0 ? 0 : clamp(this.y, -maxY, maxY);
+      this.y = maxY <= minY ? (minY + maxY) / 2 : clamp(this.y, minY, maxY);
     }
     const cx = this.x + this.shakeX;
     const cy = this.y + this.shakeY;
