@@ -128,3 +128,54 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   G.barkY = r.y + r.h + 7.5 * u;
   return true;
 }
+
+const spreadOrder = new Int8Array(8);
+const spreadStart = new Int8Array(8);
+const spreadCount = new Int8Array(8);
+const spreadSum = new Float64Array(8);
+
+/**
+ * 단계 인장을 찍을 자리. 경계 자리 xs[0..n) 에 찍되, 둘이 gap 보다 가까우면 서로 비켜 나란히 선다
+ * (몰린 무리는 그 경계들의 가운데에 gap 간격으로). 무리는 lo..hi 안으로 민다. 차례(왼쪽·오른쪽)는 바뀌지 않는다.
+ * 경계가 한쪽 끝에 몰린 우두머리(가짜 봉황의 0.08 · 0.06 · 0.05)도 인장이 겹치지 않고 하나하나 갈라진다. 할당 없음
+ */
+export function spreadTicks(xs: ArrayLike<number>, n: number, gap: number, lo: number, hi: number, out: Float64Array | number[]): void {
+  const m = Math.min(n, 8);
+  // 왼쪽부터의 차례 (넣어 고르기: 넷 남짓)
+  for (let i = 0; i < m; i++) {
+    let j = i;
+    while (j > 0 && xs[spreadOrder[j - 1]!]! > xs[i]!) {
+      spreadOrder[j] = spreadOrder[j - 1]!;
+      j--;
+    }
+    spreadOrder[j] = i;
+  }
+  let nc = 0;
+  for (let k = 0; k < m; k++) {
+    spreadStart[nc] = k;
+    spreadCount[nc] = 1;
+    spreadSum[nc] = xs[spreadOrder[k]!]!;
+    nc++;
+    // 바로 왼쪽 무리와 gap 보다 가까우면 합친다 (합친 무리가 또 왼쪽과 닿으면 거듭)
+    while (nc > 1) {
+      const a = nc - 2;
+      const b = nc - 1;
+      const ca = spreadSum[a]! / spreadCount[a]!;
+      const cb = spreadSum[b]! / spreadCount[b]!;
+      const ra = ca + ((spreadCount[a]! - 1) * gap) / 2;
+      const lb = cb - ((spreadCount[b]! - 1) * gap) / 2;
+      if (lb - ra >= gap) break;
+      spreadCount[a] = spreadCount[a]! + spreadCount[b]!;
+      spreadSum[a] = spreadSum[a]! + spreadSum[b]!;
+      nc--;
+    }
+  }
+  for (let c = 0; c < nc; c++) {
+    const cnt = spreadCount[c]!;
+    const span = (cnt - 1) * gap;
+    let first = spreadSum[c]! / cnt - span / 2;
+    if (first + span > hi) first = hi - span;
+    if (first < lo) first = lo;
+    for (let k = 0; k < cnt; k++) out[spreadOrder[spreadStart[c]! + k]!] = first + k * gap;
+  }
+}

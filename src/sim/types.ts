@@ -1894,11 +1894,13 @@ export type RunMode = 'story' | 'endless' | 'daily' | 'custom';
 
 /** 고를 것 하나. UI 는 kind/id 로 정의를 찾아 그린다. */
 export interface UpgradeOption {
-  kind: 'card' | 'skill' | 'skillUp' | 'weaponUp' | 'awakenWeapon' | 'awakenSkill' | 'weaponSwap' | 'boon';
+  kind: 'card' | 'skill' | 'skillUp' | 'weaponUp' | 'awakenWeapon' | 'awakenSkill' | 'weaponSwap' | 'skillSwap' | 'boon';
   /** 정의 id (boon 은 'heal' | 'coins' | 'maxHp') */
   id: string;
   /** 고르면 될 단계/장수 */
   level: number;
+  /** skillSwap: 내려놓는 재주 id (그 자리에 id 가 그 단계 그대로 들어선다) */
+  from?: string;
 }
 
 export interface ShopItem {

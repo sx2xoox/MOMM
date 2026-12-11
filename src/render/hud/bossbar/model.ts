@@ -79,6 +79,19 @@ export const STAMP_HIT = TIMING.STAMP_AT + TIMING.STAMP_DROP;
 export const BIG_HIT = 0.04;
 /** 단계마다 획이 짙어지는 정도 */
 export const DEEP_STEP = 0.14;
+/** 한 프레임에 이만큼(체력의 몫) 넘게 깎이면 탄 끝이 가장 넓게 뜯긴다 */
+export const TEAR_FULL = 0.15;
+/** 뜯긴 넓이가 가장 넓은 채로 머무는 시간, 그 뒤 다 좁아지기까지 */
+export const TEAR_HOLD = 0.5;
+export const TEAR_FADE = 1.2;
+
+/**
+ * 한 프레임에 깎인 몫 → 탄 끝이 뜯긴 넓이의 몫 0..1. 큰 피해일수록 크게 뜯긴다 (작은 피해도 조금은 넓어지게 0.7 제곱).
+ * 잇달아 맞는 작은 피해는 저마다 작게 센다: 고르게 좁은 띠로 탄다
+ */
+export function tearOf(amount: number): number {
+  return amount > 0 ? Math.pow(clamp01(amount / TEAR_FULL), 0.7) : 0;
+}
 /** 막 탄 뒤에 이보다 적게 돌아오면 붓을 들지 않고 모아 둔다 (맞고 차기를 매 프레임 되풀이해도 끝이 떨지 않게) */
 export const HEAL_DEADBAND = 0.005;
 /** 한 프레임에 셈하는 가장 긴 시간 (숨은 탭에서 돌아왔을 때) */
@@ -143,6 +156,11 @@ export class BarModel {
   burnLeft = 0;
   /** 불씨의 달아오름 1 → 0 */
   heat = 0;
+  /** 탄 끝이 뜯긴 넓이 0..1 (tearOf). 크게 맞으면 넓어졌다가 TEAR_HOLD 뒤 천천히 좁아진다 */
+  tear = 0;
+  /** tear 가 따라가는 값, 그것을 정한 뒤 흐른 시간 */
+  tearGoal = 0;
+  tearT = 9;
   paintFrom = 0;
   paintTo = 0;
   paintT = 0;
@@ -233,6 +251,8 @@ export class BarModel {
     this.end = END_NATURAL;
     this.burnLeft = 0;
     this.heat = 0;
+    this.tear = this.tearGoal = 0;
+    this.tearT = 9;
     this.painted = false;
     this.scorch = 0;
     this.endT = 9;
@@ -373,6 +393,12 @@ export class BarModel {
     this.end = END_BURNT;
     this.heat = 1;
     this.burnAt = this.clock;
+    // 뜯긴 넓이: 지금보다 크게 맞았을 때만 새로 잡는다 (작은 피해가 이어져도 큰 상처의 넓이를 붙잡아 두지 않는다)
+    const k = tearOf(amount);
+    if (k >= this.tearGoal) {
+      this.tearGoal = k;
+      this.tearT = 0;
+    }
     const a = this.active >= 0 ? this.ghosts[this.active]! : null;
     if (a && a.on && a.track && a.crumble < 0 && a.since < TIMING.MERGE) a.since = 0;
     else this.openGhost();
@@ -480,6 +506,10 @@ export class BarModel {
     } else {
       this.heat = Math.max(0, this.heat - dt / T.HEAT_DECAY);
     }
+    this.tearT += dt;
+    if (this.tearT > TEAR_HOLD) this.tearGoal = Math.max(0, this.tearGoal - dt / TEAR_FADE);
+    // 넓어질 때는 두세 프레임 안에, 좁아질 때는 tearGoal 그대로 (이미 천천히 내린다)
+    this.tear = this.tearGoal > this.tear ? this.tear + (this.tearGoal - this.tear) * Math.min(1, dt / 0.04) : this.tearGoal;
     if (this.mode === MODE_PAINT) {
       this.paintT += dt;
       const p = this.paintT / this.paintDur;

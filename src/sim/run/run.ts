@@ -211,6 +211,31 @@ export type RunFlow =
   | { t: 'done'; n: number }
   | { t: 'wish'; id: number };
 
+/**
+ * [손님 → 혼자] 방장이 나간 때 이 길목을 다시 세우지 않고 이어 갈 자리 (Run.handoff 가 뜨고 Run.resume 이 받는다).
+ *  phase  cleared: 싸움이 막 닫혔다 · levelup: 싸움 끝의 단계 올림을 고르는 중 · offer: 보상 · 장터 · 쉼터 · 보따리를 고르는 중
+ */
+export interface RunResume {
+  phase: 'cleared' | 'levelup' | 'offer';
+  /** 자리(새 번호)마다 아직 고를 것 (앞에서부터) */
+  queues: Offer[][];
+  /** 자리마다 싸움터에서 주워 아직 열지 않은 보따리 */
+  chests: number[];
+  /** 이르러야 할 단계 (방장이 이미 올린 것) */
+  level: number;
+  /** 아직 열지 않은 단계 올림 */
+  levels: number;
+  /** 싸움의 보상을 아직 짓지 않았다 (다 고르면 보상, 아니면 길목을 떠난다) */
+  reward: boolean;
+  /** 보상을 지을 때 쓰는 싸움의 기록 */
+  from: 'fight' | 'hunt' | 'boss';
+  bosses: string[];
+  /** 이 싸움에서 받은 피해 (우두머리를 한 대도 맞지 않고 잡았는가) */
+  hurt: number;
+  /** 끝 우두머리가 다 운 울음 수 */
+  crows: number;
+}
+
 const NO_HOOKS: RunHooks = {
   phase() {},
   counter() {},
@@ -1555,12 +1580,15 @@ export class Run implements RunState {
   }
 
   /**
-   * [손님] 방장이 나갔다: 이 기기의 밤손님만으로 이어 갈 판을 뜬다. Run.restore(save) 로 되살리고,
-   * node 가 0 이상이면 pickNode(node) 로 지금 길목을 처음부터 다시 세운다 (-1 이면 지도에서 잇는다).
-   * 구성 · 단계는 지금 그대로, 지도와 싸움 번호는 이 길목에 들어서기 전으로 돌린다. 열린 고르기는 첫 것으로 마저 끝낸다.
+   * [손님] 방장이 나갔다: 이 기기의 밤손님만으로 이어 갈 판을 뜬다. Run.restore(save) 로 되살린 뒤
+   *  - resume 이 있으면 run.resume(resume): 싸움이 이미 닫혔거나(남은 단계 올림 · 싸움의 보상부터) 보상 · 장터 · 쉼터 · 보따리를
+   *    고르는 중이면, 이 길목을 다시 세우지 않고 남은 고르기를 그대로 열고 다 고르면 길목을 떠난다.
+   *  - 아니면 node 가 0 이상일 때 pickNode(node) 로 지금 길목을 처음부터 다시 세운다 (-1 이면 지도에서 잇는다).
+   *    구성 · 단계는 지금 그대로, 지도와 싸움 번호는 이 길목에 들어서기 전으로 돌린다. 열린 고르기는 첫 것으로 마저 끝낸다.
    */
-  handoff(): { save: unknown; node: number } {
-    this.settleLocal();
+  handoff(): { save: unknown; node: number; resume?: RunResume } {
+    const resume = this.resumePoint();
+    if (resume === null) this.settleLocal();
     const phase = this._phase;
     let s: SavedState;
     this._phase = 'map';
@@ -1571,7 +1599,7 @@ export class Run implements RunState {
     }
     let node = -1;
     const cur = this.map.at;
-    if (phase !== 'map' && cur >= 0) {
+    if (resume === null && phase !== 'map' && cur >= 0) {
       node = cur;
       // 숨은 우두머리 길목은 지도에서 고르지 않고 곧장 들어선다: 그 앞의 끝 우두머리 길목에서 다시 고른다
       const from = cur === this.nodeAt ? this.nodeFrom : (s.map.nodes.find((n) => n.next.indexOf(cur) >= 0)?.id ?? this.nodeFrom);
@@ -1605,7 +1633,99 @@ export class Run implements RunState {
       else if (slotOf.has(Number(m[2]))) streams[`${m[1]}${slotOf.get(Number(m[2]))}`] = s.streams[name];
     }
     s.streams = streams;
-    return { save: deep(s), node };
+    if (resume === null) return { save: deep(s), node };
+    // 남은 고르기는 저장에 없다: 새 자리 번호의 차례로 따로 싣는다
+    resume.queues = mine.map(() => []);
+    resume.chests = mine.map(() => 0);
+    for (const seat of this.seats) {
+      const i = slotOf.get(seat.slot);
+      if (i === undefined) continue;
+      resume.queues[i] = deep(seat.queue);
+      resume.chests[i] = seat.chests;
+    }
+    return { save: deep(s), node: -1, resume };
+  }
+
+  /** handoff: 이 길목을 다시 세우지 않고 이어 갈 자리. 없으면 null (길목을 처음부터) */
+  private resumePoint(): RunResume | null {
+    if (this.map.at < 0 || this.result !== null) return null;
+    const phase = this._phase;
+    let level = this.level;
+    let crows = this.world.bossCrowsDone;
+    let cleared = false;
+    if (phase === 'offer') {
+      if (!this.leavesAfter) return null;
+      return { phase: 'offer', queues: [], chests: [], level, levels: 0, reward: false, from: this.combatFrom, bosses: [], hurt: 0, crows };
+    }
+    if (phase === 'combat') {
+      // 방장의 싸움은 닫혔고 (싸움의 모습으로 왔다) 그 말(step)만 아직 닿지 않았다
+      cleared = this.world.combat.cleared && !this.flagWiped;
+    } else if (phase === 'levelup') {
+      cleared = this.flagCleared;
+      // 싸움 중 단계 올림을 고르는 사이 방장의 싸움이 닫혔다: 그 말(step)은 고르기를 마칠 때까지 받지 않고 기다리는 중이다
+      for (const f of this.inbox) {
+        if (f.t !== 'step') continue;
+        level = Math.max(level, f.level);
+        if (f.cleared) {
+          cleared = true;
+          if (f.crows !== undefined) crows = f.crows;
+        }
+      }
+    }
+    if (!cleared) return null;
+    return {
+      phase: phase === 'levelup' ? 'levelup' : 'cleared',
+      queues: [],
+      chests: [],
+      level,
+      levels: phase === 'levelup' ? this.pendingLevels : 0,
+      reward: true,
+      from: this.combatFrom,
+      bosses: this.combatBosses.slice(),
+      hurt: Math.max(0, this.damageTaken() - this.hurtAtStart),
+      crows,
+    };
+  }
+
+  /**
+   * [혼자 이어 가는 판] handoff 의 resume 을 받는다 (Run.restore 바로 뒤, 지도에서 부른다). 이 길목을 다시 세우지 않고
+   * 남은 고르기(단계 올림 → 싸움의 보상 → 보따리, 또는 열려 있던 장터 · 쉼터)를 열고, 다 고르면 길목을 떠난다.
+   * 받을 수 없는 때면 false
+   */
+  resume(r: RunResume): boolean {
+    if (this._phase !== 'map' || this.map.at < 0 || this.result !== null) return false;
+    this.seats.forEach((seat, i) => {
+      seat.queue = deep(r.queues[i] ?? []);
+      seat.chests = Math.max(0, r.chests[i] ?? 0);
+    });
+    this.combatFrom = r.from;
+    this.combatBosses = r.bosses.slice();
+    this.hurtAtStart = this.damageTaken() - r.hurt;
+    this.world.bossCrowsDone = r.crows;
+    this.flagCleared = r.reward;
+    this.leavesAfter = !r.reward;
+    if (r.reward) {
+      while (this.level < r.level) {
+        this.level++;
+        this.pendingLevels++;
+        this.world.levelUp(this.level);
+        this.bump('max:level', this.level);
+      }
+      this.pendingLevels += Math.max(0, r.levels);
+    }
+    const then = (): void => {
+      // 남은 단계 올림 → 싸움의 보상 (openLevelUp 이 다 고른 뒤 nodeCleared 로 간다) → 길목을 떠난다
+      if (this.pendingLevels > 0) {
+        this.openLevelUp();
+        return;
+      }
+      this.world.paused = false;
+      if (this.flagCleared) this.nodeCleared();
+      else this.leaveNode();
+    };
+    if (this.seats.some((s) => s.queue.length > 0)) this.openOffers(r.phase === 'levelup' ? 'levelup' : 'offer', () => [], then);
+    else then();
+    return true;
   }
 
   /** 함께하기의 흐름을 내보낸다. 손님은 done · wish 만 낸다 (나머지는 방장의 몫) */

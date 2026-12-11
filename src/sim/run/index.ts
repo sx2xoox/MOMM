@@ -15,7 +15,7 @@ export {
   RUN_FLAGS,
   RUN_SAVE_VERSION,
 } from './run';
-export type { RunFlow, RunHooks, RunView } from './run';
+export type { RunFlow, RunHooks, RunResume, RunView } from './run';
 export { actBossCol, generateMap, nextNodes, MAP_COLS, MAP_ROWS, SHORT_MAP_COLS } from './map';
 export type { MapRules } from './map';
 export {

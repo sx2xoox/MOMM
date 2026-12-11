@@ -256,12 +256,14 @@ describe('bossbar model: 쓰러짐', () => {
 describe('bossbar geo · material', () => {
   it('가만히 있을 때의 그림이 칸 안에 들고, 대사는 칸 아래 18u 안에 든다', () => {
     for (const [w, h, u] of [
-      [420, 60, 1],
-      [589, 60, 1],
-      [860, 78, 1.3],
-      [480, 60 * 0.8, 0.8],
-      [700, 48 * 0.9, 0.9],
-      [560, 48 * 0.6, 0.6],
+      [420, 72, 1],
+      [589, 72, 1],
+      [860, 72 * 1.3, 1.3],
+      [860, 108, 1.5],
+      [480, 72 * 0.8, 0.8],
+      [358, 58 * 0.975, 0.975],
+      [700, 58 * 0.9, 0.9],
+      [560, 58 * 0.6, 0.6],
     ] as const) {
       const G = emptyGeo();
       const r = { x: 100, y: 10, w, h };
@@ -272,8 +274,12 @@ describe('bossbar geo · material', () => {
       expect(G.py + G.ph).toBeLessThanOrEqual(r.y + r.h);
       expect(G.tickY + G.tickSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 1e-6);
       expect(G.sealX + G.sealSize * 0.5).toBeLessThanOrEqual(r.x + r.w);
-      // 넓은 화면의 칸(60u)에서는 호칭이 이름 위에 있다 (호칭은 12px 아래로 줄지 않아서 아주 작은 배율에서는 옆으로 간다)
-      if (Math.abs(h - 60 * u) < 1e-6 && u >= 0.95) expect(G.titleInline).toBe(false);
+      // 넓은 화면의 칸(72u)에서는 호칭이 이름 위에 있다 (호칭은 12px 아래로 줄지 않아서 아주 작은 배율에서는 옆으로 간다)
+      if (Math.abs(h - 72 * u) < 1e-6 && u >= 0.95) expect(G.titleInline).toBe(false);
+      // 획은 1280×720(u = 1)에서 27px: 싸우는 동안 곁눈으로도 읽힌다
+      expect(G.sh).toBeCloseTo(27 * (h / 72), 6);
+      expect(G.sy).toBeGreaterThanOrEqual(G.py);
+      expect(G.sy + G.sh).toBeLessThanOrEqual(G.py + G.ph);
       expect(G.titleSize).toBeGreaterThanOrEqual(12);
       expect(G.tickSize).toBeGreaterThanOrEqual(11);
       // 이름은 종이 윗자락에 걸쳐도 되지만 획을 덮지 않는다 (재어 둔 글자 아랫선이 획 윗선 위)
@@ -283,7 +289,7 @@ describe('bossbar geo · material', () => {
         const titleBottom = G.titleY + GLYPH.readDown * G.titleSize + G.titleOut;
         expect(titleBottom).toBeLessThanOrEqual(G.nameY - GLYPH.displayUp * G.nameSize - 0.2 * G.nameOut + 1e-6);
         // 호칭 윗선(테두리까지)은 칸 위로 4.5u 안
-        expect(G.titleY - GLYPH.readUp * G.titleSize - G.titleOut).toBeGreaterThanOrEqual(r.y - 4.5 * G.s - 1e-6);
+        expect(G.titleY - GLYPH.readUp * G.titleSize - G.titleOut).toBeGreaterThanOrEqual(r.y - 4.5 * G.u - 1e-6);
       }
       expect(G.barkY + G.barkSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 18 * u);
       expect(G.sx1 - G.sx0).toBeGreaterThan(r.w * 0.7);

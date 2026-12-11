@@ -134,10 +134,10 @@ function coverage(polys: number[][], x0: number, y0: number, W: number, H: numbe
 }
 
 describe('bossbar geo: 단계 숫자', () => {
-  it('1280 화면(60u)에서 칠해 본 숫자 획(一 二 三)이 12px 넘게 넓고, 획끼리 붙지 않는다', () => {
+  it('1280 화면(72u)에서 칠해 본 숫자 획(一 二 三)이 12px 넘게 넓고, 획끼리 붙지 않는다', () => {
     for (const [w, h] of [
-      [589, 60],
-      [860, 90],
+      [589, 72],
+      [860, 108],
     ] as const) {
       const G = emptyGeo();
       layoutGeo(G, { x: 0, y: 0, w, h });
@@ -191,7 +191,7 @@ describe('bossbar material: 잃은 자리', () => {
 describe('bossbar bake: 획 그림의 자리', () => {
   it('획 그림의 왼쪽 위가 기기 픽셀에 맞고, 획 자리는 그림 안에 든다', () => {
     const G = emptyGeo();
-    for (const [w, h] of [[589, 60], [860, 90], [480.5, 47.3]] as const) {
+    for (const [w, h] of [[589, 72], [860, 108], [480.5, 56.9]] as const) {
       layoutGeo(G, { x: 346.25, y: 16.5, w, h });
       for (const dpr of [1, 1.25, 1.5, 2]) {
         const sh = { padL: 0.7 * G.sh, padR: 1.35 * G.sh, padY: 0.55 * G.sh };

@@ -13,7 +13,7 @@
  */
 import type { World } from '@/sim';
 import { pilotStep, Run } from '@/sim/run';
-import type { RunFlow, RunHooks } from '@/sim/run';
+import type { RunFlow, RunHooks, RunResume } from '@/sim/run';
 import type { NetAllyData, NetAllySpawn, NetAllyState, NetHit } from '@/sim/net';
 import { allyRigData } from '@/sim/net';
 import type { RunConfig } from '@/sim/types';
@@ -53,17 +53,29 @@ export const FORCE_GRACE_MS = 5_000;
 export const SEND_RATE = 100;
 /** 아직 들어서지 않은 싸움의 편지를 쌓아 두는 한도 */
 const PENDING_CAP = 1200;
+/**
+ * [손님] 싸우는 동안 방장의 편지가 이만큼 끊기면 방장이 자리를 비운 것으로 본다 (가려진 탭이 오래되면 브라우저가 1분에 한 번만 깨운다).
+ * 방장은 싸우는 동안 1초에 15통 넘게 보내고, 가려진 탭도 처음 몇 분은 1초에 한 번은 깨어 몰아 보낸다
+ */
+export const HOST_AWAY_MS = 3000;
 
-/** 방장이 나가 이 기기 혼자 이어 갈 판 (Run.restore 로 되살리고 node 를 다시 고른다) */
+/** 방장이 나가 이 기기 혼자 이어 갈 판 (Run.restore 로 되살리고 node 를 다시 고르거나 resume 으로 남은 고르기부터 잇는다) */
 export interface Handoff {
   save: unknown;
   /** 다시 설 길목 (-1 이면 지도에서 잇는다) */
   node: number;
+  /** 이 길목을 다시 세우지 않고 남은 고르기부터 잇는다 (싸움이 이미 닫혔다 · 보상 · 장터 · 쉼터 · 보따리) */
+  resume?: RunResume;
 }
 
 export interface CoopEvents {
-  /** [손님] 방장이 나갔다. continueSolo(handoff, hooks) 로 이어 간다 */
-  hostLeft?(handoff: Handoff): void;
+  /**
+   * [손님] 방장과 끊겼다. continueSolo(handoff, hooks) 로 이어 간다.
+   * why: 'left' 방장이 나갔다 · 'lost' 중계와 끊겼다 (방장은 남아 있을 수 있다)
+   */
+  hostLeft?(handoff: Handoff, why: 'left' | 'lost'): void;
+  /** [손님] 싸우는 동안 방장의 편지가 HOST_AWAY_MS 넘게 끊겼다(true) · 다시 온다(false) */
+  hostAway?(away: boolean): void;
   /** 남의 자리가 나갔다 (그 밤손님은 사라지고, 다음 싸움부터 셈이 줄어든다) */
   peerLeft?(slot: number): void;
   /** 누군가 지도에서 이 길목이 좋겠다고 했다 */
@@ -93,9 +105,10 @@ export interface CoopStats {
   controlOut: number;
 }
 
-/** 방장이 나갔을 때: 저장에서 혼자의 판을 되살리고 그 길목을 다시 세운다 */
+/** 방장이 나갔을 때: 저장에서 혼자의 판을 되살리고, 남은 고르기부터 잇거나 그 길목을 다시 세운다 */
 export function continueSolo(h: Handoff, hooks?: Partial<RunHooks>): Run {
   const run = Run.restore(h.save, hooks);
+  if (h.resume !== undefined && run.resume(h.resume)) return run;
   if (h.node >= 0) run.pickNode(h.node);
   return run;
 }
@@ -116,6 +129,8 @@ abstract class CoopPeer {
   protected readonly clock: () => number;
   /** 왕복 시간(ms), 자리마다 */
   readonly rtt = new Map<number, number>();
+  /** 자리마다 마지막으로 싸움의 편지(이진)를 받은 때 (ms) */
+  protected readonly heardAt = new Map<number, number>();
   readonly stats: CoopStats = { framesOut: 0, bytesOut: 0, framesIn: 0, bytesIn: 0, controlOut: 0 };
   protected closed = false;
   /** 이번 싸움에서 보낸 틱 수 (보내는 빈도를 센다) */
@@ -263,6 +278,7 @@ abstract class CoopPeer {
       } else if (kind === KIND_HOST || kind === KIND_GUEST) {
         const f = decodeFrame(data);
         this.stats.framesIn++;
+        this.heardAt.set(slot, this.clock());
         if (this.gate.isPast(f.fight)) return;
         this.pending.push({ slot, f });
         if (this.pending.length > PENDING_CAP) this.pending.shift();
@@ -278,7 +294,7 @@ abstract class CoopPeer {
     this.peers[slot] = '';
     this.rtt.delete(slot);
     if (id === this.transport.hostId) {
-      this.hostGone();
+      this.hostGone('left');
       return;
     }
     const a = this.actors.get(slot);

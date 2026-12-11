@@ -101,7 +101,8 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     let u = scale * clamp(Math.min(w / 1180, h / 720), 0.8, 1.7);
     // 낮은 화면(휴대폰 가로): 위에 쌓이는 것들이 한가운데까지 내려오지 않게 줄인다
     const stack = (opts.boss ? BOSS_BAR_H + 8 : 0) + (opts.tall ? 62 : 32) + 20;
-    u = Math.min(u, (h * 0.3 - m) / stack);
+    // (칸마다 따로 반올림하므로 3px 남겨 둔다)
+    u = Math.min(u, (h * 0.3 - m - 3) / stack);
     const xpH = Math.max(3, Math.round(4 * u));
     // 낟알 줄과 아래 칸들 사이: 단계 숫자표가 들어갈 틈
     const foot = Math.round(Math.max(m, 20 * u));
