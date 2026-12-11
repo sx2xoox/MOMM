@@ -33,6 +33,8 @@ function Tale({ o }: { o: EventOffer }) {
   const resolved = o.resolved;
   const choices = def ? eventChoices(def, coins) : [];
   const canPass = resolved === null && session.canLeaveEvent();
+  // 고를 수 있는 말이 하나도 없으면 지나가는 길만 남는다: 또렷하게, 초점도 거기에
+  const stuck = canPass && choices.every((c) => !c.ok);
   const fight = leadsToFight(o.gains);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -114,19 +116,26 @@ function Tale({ o }: { o: EventOffer }) {
             </div>
           )}
 
-          <div class="tb-acts ev__acts">
-            {canPass && (
-              <Button variant="quiet" onPress={() => ready() && session.leaveOffer()} tip={{ name: t('table.event.pass'), desc: t('table.event.passTip') }}>
-                {t('table.event.pass')}
-              </Button>
-            )}
-            <span class="tb-acts__gap" />
-            {resolved !== null && (
-              <Button variant="primary" sealSize="md" onPress={done} autoFocus>
-                {fight ? t('table.event.fight') : t('table.event.go')}
-              </Button>
-            )}
-          </div>
+          {(canPass || resolved !== null) && (
+            <div class="tb-acts ev__acts">
+              {canPass && (
+                <Button
+                  variant={stuck ? 'text' : 'quiet'}
+                  autoFocus={stuck}
+                  onPress={() => ready() && session.leaveOffer()}
+                  tip={{ name: t('table.event.pass'), desc: t('table.event.passTip') }}
+                >
+                  {t('table.event.pass')}
+                </Button>
+              )}
+              <span class="tb-acts__gap" />
+              {resolved !== null && (
+                <Button variant="primary" sealSize="md" onPress={done} autoFocus>
+                  {fight ? t('table.event.fight') : t('table.event.go')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </Sheet>
     </Board>

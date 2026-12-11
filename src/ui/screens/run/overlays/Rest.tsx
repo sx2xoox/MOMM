@@ -69,8 +69,14 @@ function Fire({ o }: { o: RestOffer }) {
           ))}
         </div>
         <div class="tb-acts">
+          {/* 둘 다 못 하면 지나가는 길만 남는다: 또렷하게, 초점도 거기에 */}
           <span class="tb-acts__gap" />
-          <Button variant="quiet" onPress={() => ready() && session.leaveOffer()} tip={{ name: t('table.rest.pass'), desc: t('table.rest.passTip') }}>
+          <Button
+            variant={can.some(Boolean) ? 'quiet' : 'text'}
+            autoFocus={!can.some(Boolean)}
+            onPress={() => ready() && session.leaveOffer()}
+            tip={{ name: t('table.rest.pass'), desc: t('table.rest.passTip') }}
+          >
             {t('table.rest.pass')}
           </Button>
         </div>

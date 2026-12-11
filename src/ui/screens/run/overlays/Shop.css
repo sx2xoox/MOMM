@@ -87,7 +87,8 @@
   box-shadow: none;
 }
 .shop__svc.is-dim .tile__icon,
-.shop__svc.is-dim .shop__svctext {
+.shop__svc.is-dim .shop__svctext,
+.shop__svc.is-dim .shop__price:not(.is-poor) {
   opacity: 0.5;
 }
 .shop__svctext {
@@ -117,8 +118,9 @@
 
 /* ── 패 버리기 ───────────────────────────────────────────────────────────── */
 
+/* 장터 판이 스크롤되어 있어도(좁은 화면) 화면 한가운데에 깔린다 */
 .shop__discard {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 5;
   display: grid;
@@ -145,6 +147,7 @@
 .shop__hand {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 1.1rem 0.9rem;
   max-height: 55vh;
   margin-top: 1rem;

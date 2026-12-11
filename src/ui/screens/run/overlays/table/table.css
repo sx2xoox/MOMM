@@ -208,6 +208,10 @@
 .tb-pick.is-off .tb-pick__btn {
   cursor: default;
 }
+.tb-pick.is-dim .tb-pick__key,
+.tb-pick.is-off .tb-pick__key {
+  opacity: 0.45;
+}
 
 /* 표식 인장: 패의 오른쪽 위 귀에 찍힌다 */
 .tb-pick__mark {
@@ -216,6 +220,10 @@
   right: -0.9rem;
   z-index: 2;
   pointer-events: none;
+}
+/* 테만 있는 도장(이미 가진 것)은 그림 위에서도 읽히게 종이 바탕을 깐다 */
+.tb-pick__mark .seal--line .seal__face {
+  background-color: var(--c-paper-lit);
 }
 .tb-pick__mark .seal--in {
   animation-duration: 220ms;
@@ -249,7 +257,7 @@
   height: 0.85rem;
   background: var(--c-ink);
   clip-path: polygon(0 40%, 4% 8%, 52% 22%, 96% 0, 100% 46%, 95% 88%, 48% 72%, 3% 100%);
-  transform: rotate(-16deg) scaleX(0.35);
+  transform: rotate(var(--strike-turn, -16deg)) scaleX(0.35);
   transform-origin: left center;
   opacity: 0;
   transition:
@@ -259,7 +267,7 @@
 }
 .tb-pick.is-strike .tb-pick__strike {
   opacity: 0.32;
-  transform: rotate(-16deg) scaleX(1);
+  transform: rotate(var(--strike-turn, -16deg)) scaleX(1);
 }
 .tb-pick.is-strike .tb-pick__btn:hover .tb-pick__strike,
 .tb-pick.is-strike .tb-pick__btn:focus-visible .tb-pick__strike {
@@ -300,6 +308,10 @@
   min-height: 0;
   padding-top: calc(var(--w) * 0.06);
 }
+/* 슬립 안의 그림은 화투 그림 크기에 맞춘다 */
+.tb-slip__art .tile {
+  --s: calc(var(--w) * 0.56);
+}
 .tb-slip__text {
   flex: none;
   display: flex;
@@ -329,6 +341,11 @@
 }
 
 /* ── 누르고 있을 때의 자세한 줄 ───────────────────────────────────────────── */
+
+/* 자세한 쪽지를 단 패는 뒤에 깔린 것(늘 있는 일 줄 등)보다 위에 놓인다 */
+.tb-pick.is-more {
+  z-index: 6;
+}
 
 .tb-note {
   position: absolute;
@@ -433,7 +450,6 @@
 
 @media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
   .tb {
-    place-items: start center;
     padding: 0.75rem 0.6rem;
   }
   .tb-sheet {
@@ -460,6 +476,11 @@
   }
   .tb-acts {
     gap: 0.2rem 1.1rem;
+  }
+  /* 좁으면 '더 보기' 알림은 맨 밑 한 줄로 내려 간다 */
+  .tb-acts > .tb-more {
+    order: 10;
+    flex-basis: 100%;
   }
 }
 
@@ -506,14 +527,28 @@
   font-size: var(--fs-body);
   line-height: 1.4;
 }
+/* 눕힌 줄에서는 붓 자국도 거의 눕혀 제 줄 안에 머문다 */
+.tb-pick--row .tb-pick__strike {
+  --strike-turn: -3deg;
+  left: 3%;
+  right: 3%;
+}
 .tb-pick--row .tb-pick__mark {
   top: 0.55rem;
   right: 0.55rem;
 }
+/* 값 같은 밑글은 줄 안 오른쪽 아래에 둔다 (줄 사이가 벌어지지 않게) */
 .tb-pick--row .tb-pick__foot {
-  justify-content: flex-end;
-  margin-top: 0.3rem;
+  position: absolute;
+  right: 0.7rem;
+  bottom: 0.5rem;
+  z-index: 2;
   min-height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.tb-pick--row.has-foot .tb-pick__btn {
+  padding-right: 4.8rem;
 }
 .tb-pick--row .tb-note {
   left: auto;

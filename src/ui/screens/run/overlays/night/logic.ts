@@ -252,3 +252,39 @@ export function isAnyKey(ev: KeyLike, onButton: boolean): boolean {
   if (onButton && (ev.key === 'Enter' || ev.key === ' ')) return false;
   return true;
 }
+
+// ── 결과의 차례 ──────────────────────────────────────────────────────────────
+
+/** 결과 덧판이 차례로 보이는 때(ms, 덧판이 뜬 뒤부터) */
+export interface ResultsTimeline {
+  /** 깃털이 세어지기 시작하는 때와 걸리는 시간 */
+  featherAt: number;
+  featherMs: number;
+  /** 밤눈 막대가 차기 시작하는 때와 단계 하나에 걸리는 시간 */
+  eyeAt: number;
+  legMs: number;
+  /** 도장이 찍히기 시작하는 때와 도장 사이 */
+  stampAt: number;
+  stampMs: number;
+  /** 다 끝나는 때 */
+  end: number;
+}
+
+export function resultsTimeline(feathers: number, legs: number, stamps: number): ResultsTimeline {
+  const featherAt = 320;
+  const featherMs = countDuration(feathers);
+  const eyeAt = featherAt + featherMs + 140;
+  const legMs = 560;
+  const stampAt = eyeAt + Math.max(1, legs) * legMs + 120;
+  const stampMs = 240;
+  return { featherAt, featherMs, eyeAt, legMs, stampAt, stampMs, end: stampAt + stamps * stampMs };
+}
+
+/** 밤눈 막대가 지금 어디까지 찼나: 몇 번째 단계의 막대가 얼마나 */
+export function legAt(legs: readonly BarLeg[], elapsedInBar: number, legMs: number): { index: number; fill: number } {
+  if (legs.length === 0) return { index: 0, fill: 0 };
+  const i = Math.max(0, Math.min(legs.length - 1, Math.floor(Math.max(0, elapsedInBar) / legMs)));
+  const leg = legs[i]!;
+  const k = elapsedInBar >= legs.length * legMs ? 1 : easeOut(Math.min(1, Math.max(0, elapsedInBar - i * legMs) / legMs));
+  return { index: i, fill: leg.from + (leg.to - leg.from) * k };
+}

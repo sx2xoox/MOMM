@@ -11,6 +11,11 @@
 .ev__wrap > .tb-acts {
   margin-top: auto;
 }
+/* 고를 말 바로 밑: 마지막 줄의 밑금이 곧 가름줄이다 */
+.ev__choices + .tb-acts {
+  border-top: 0;
+  padding-top: 0.2rem;
+}
 .ev__head {
   display: flex;
   align-items: flex-start;

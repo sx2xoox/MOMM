@@ -28,8 +28,10 @@ function Table({ o }: { o: LevelUpOffer }) {
   const narrow = useNarrow();
   const calm = useCalm();
   const [striking, setStriking] = useState(false);
-  // 이 판을 열 때의 횟수: 다 쓰고 나면 단추를 흐리게 남긴다 (줄이 흔들리지 않게)
-  const had = useRef({ rerolls: o.rerolls, banishes: o.banishes });
+  // 이 판에서 한 번이라도 있었던 횟수: 다 쓰고 나면 단추를 흐리게 남긴다 (줄이 흔들리지 않게)
+  const had = useRef({ rerolls: 0, banishes: 0 });
+  had.current.rerolls = Math.max(had.current.rerolls, o.rerolls);
+  had.current.banishes = Math.max(had.current.banishes, o.banishes);
   const views = o.options.map(viewOption);
   const ready = useReady(views.map((v) => v.key).join('|'));
   const canStrike = o.banishes > 0 && views.some((v) => v.banishable);

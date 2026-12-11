@@ -238,6 +238,7 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
     strike ? 'is-strike' : '',
     striking && !view.banishable ? 'is-off' : '',
     more ? 'is-more' : '',
+    footer ? 'has-foot' : '',
   ].join(' ');
 
   return (

@@ -47,7 +47,7 @@
 
 본문에서는 `ctx` 를 줄여 `lv(4)`, `ar(120)`, `mem.x` (= `ctx.mem.x`), `player` (= `ctx.player`), `world` (= `ctx.world`), `input` (= `ctx.player.input`) 로 적는다.
 
-- `lv(ctx, x)` = `x × (1 + 0.08 × (ctx.player.level − 1))`. 레벨 1 에서 ×1, 11(초경 끝) ×1.8, 20 ×2.5, 29 ×3.2, 45(오경 끝) ×4.5. 닭 체력 배율 [1, 1.7, 2.7, 4.2, 6.4] 보다 조금 뒤처지게 잡았다. 나머지는 피해 스탯이 메운다.
+- `lv(ctx, x)` = `x × (1 + 0.08 × (ctx.player.level − 1)) × (ctx.hpMul / ACT_HP[ctx.act − 1])`. `ACT_HP = [1, 1.7, 2.7, 4.2, 6.4]`. 앞의 곱은 밤손님 레벨을 따라간다: 레벨 1 에서 ×1, 11(초경 끝) ×1.8, 20 ×2.5, 29 ×3.2, 45(오경 끝) ×4.5. 경 배율보다 조금 뒤처지게 잡았고 나머지는 피해 스탯이 메운다. 뒤의 곱은 깊이와 인원이 닭에 더 얹은 몫이다(깊이 0 · 혼자면 1). 깊이 20 에서도 패의 고정 피해가 닭 체력에 묻히지 않는다.
 - `ar(ctx, r)` = `r × ctx.stat('area')`.
 - `clamp(x, lo, hi)` = `min(hi, max(lo, x))`.
 - `hasStatus(e, id)` = `e.statuses[id] !== undefined && e.statuses[id].t > 0`.
@@ -55,13 +55,9 @@
 - `holds(player, cardId)` = `player.cards.some((c) => c.defId === cardId)`.
 - `roll(ctx, p)` = `ctx.rng.chance(holds(ctx.player, 'ssangnyuk') ? 1 − (1 − p) ** 2 : p)`. 패가 스스로 굴리는 확률은 전부 이것으로 굴린다(쌍륙이 듣게).
 - `gate(ctx, key, id, seconds)`: 닭 하나마다 따로 도는 재사용. `m = ctx.mem[key] ??= {}`; `m[id] > ctx.time` 이면 false, 아니면 `m[id] = ctx.time + seconds` 하고 true. `mem` 은 길목마다 비워지므로 쌓이지 않는다.
-- `keep(ctx, key, mods)`: 움직이는 스탯 보정. 출처 이름을 `<kind>:<id>#<key>` (`kind` · `id` 는 `ctx.source` 의 것. 예: `card:songpyeon#m`)로 해서 `ctx.player.stats.setMods(출처, mods)` 를 부른다. 직전에 건 값과 같으면 부르지 않는다(스탯 캐시를 틱마다 깨지 않게). 빈 배열이면 지운다.
-- `drop(ctx, key)` = 같은 출처 이름으로 `ctx.player.stats.clearMods(출처)`.
-- `boost(ctx, key, mods, seconds)`: `keep` 하고 `mem.until[key] = ctx.time + seconds`. 이미 켜져 있으면 시간만 다시 잡는다.
-- `timed(keys, hooks)`: `boost` 나 길목 한정 `keep` 을 쓰는 패·족보의 훅을 감싼다. `onTick` 앞에서 때가 지난 `boost` 를 `drop` 하고, `onNodeEnter` 앞에서 `keys` 전부를 `drop` 한다(`mem` 이 비워지면서 잃어버린 보정이 남지 않게). 판 내내 가는 보정(볏 꾸러미, 초단, 장땡, 피박, 끗발)은 `keys` 에 넣지 않고 그 항목에 적힌 대로 `onNodeEnter` 에서 다시 건다.
 - `again(ctx, e, id, power, duration, stacks?)`: 이미 계산된 세기로 상태이상을 다시 건다. `ctx.applyStatus(e, { id, power: power / ctx.stat('statusPower'), duration: duration / ctx.stat('duration'), stacks })`. 스탯이 두 번 곱해지지 않게 미리 나눈다.
-- `flockOf(ctx, ev)`: 방금 대장을 잃은 무리의 산 닭들. `KillEvent` 에 무리 번호가 없어서 이렇게 찾는다. `onUsurp` 가 불릴 때 엔진은 이미 그 무리 전원에게 기절 0.8초를 `by = −1` 로 걸어 두었다(더 긴 기절이 걸려 있던 닭도 `by` 는 −1 로 바뀐다). (1) `world.enemies` 에서 `!dead && flockId ≥ 0 && statuses.stun?.by === −1 && statuses.stun.t ≥ 0.75` 인 닭 가운데 (ev.x, ev.y) 에 가장 가까운 닭의 `flockId` 를 잡는다. (2) 없으면(손님 쪽 화면에 기절이 아직 안 온 경우) 200 안의 가장 가까운 닭 가운데 제 무리에 산 대장이 없는 닭의 `flockId`. (3) 그 `flockId` 의 산 닭을 40마리까지 새 배열로 돌려준다. 없으면 빈 배열.
-- `isDawnHit(ctx, attackerId)`: 거짓 새벽의 피해인가. `world.zones.some((z) => z.team === 1 && z.visual === 'dawn' && z.ownerId === attackerId)` 이거나, `attackerId === −1 && world.combat.objective === 'silence' && world.combat.dawn ≥ 0.999`.
+- `flock(ctx, ev)`: 방금 대장을 잃은 무리의 산 닭들. `ev.flockId < 0` 이면 빈 배열. 아니면 `world.enemies` 에서 `!dead && flockId === ev.flockId` 인 닭을 40마리까지 새 배열로 돌려준다.
+- 스탯 보정은 엔진 것을 그대로 쓴다. 판 내내 가는 값은 `ctx.setMods(key, mods)` (저장에 실리고, 패를 잃으면 함께 걷힌다. 길목이 바뀌어도 남는다), 잠깐 가는 값은 `ctx.buff(key, mods, seconds)` (같은 key 로 다시 걸면 값과 시간이 새로 잡히고, 길목이 바뀌면 풀린다). 길목 안에서만 가는 값은 `setMods` 로 걸고 `onNodeEnter` 에서 빈 배열로 걷는다. 같은 값을 틱마다 다시 걸지 않는다(바뀔 때만 부른다).
 - 달: §2 의 `moonPhase(ctx)` · `moonBright(ctx, w)` · `fullMoon(ctx)`.
 - 한도: `world.enemies` 를 통째로 훑는 일은 한 훅에서 0.1초에 한 번을 넘기지 않는다(`ctx.every`). `ctx.enemiesIn` 이 돌려주는 배열은 다음 호출 때 다시 쓰이므로, 훑는 도중에 `enemiesIn` 을 또 부를 일이 있으면 먼저 복사한다.
 
@@ -78,26 +74,26 @@
 - 알림: 보름이 되는 틱에 「보름.」 한마디를 낸다. 여럿이 겹쳐 말하지 않게 삼팔광땡 → 옥토끼 → 달맞이 → 송편 순으로 가장 앞의 것 하나만 말한다(`player.sets` · `holds` 로 본다).
 - 화면 부탁(HUD): 위 넷 가운데 하나라도 쥐었으면 재주 줄 옆에 작은 달 하나를 그려 차오름을 보여 준다. 달이 안 보이면 송편과 달맞이는 읽히지 않는다. 그림은 `moonPhase` 식 그대로면 된다.
 
-## 3. 엔진에 기대는 가정, 엔진이 못 해서 돌아간 길
+## 3. 엔진과 맞춘 것
 
-지금의 `src/sim` 을 읽고 확인한 것과, 타입만으로는 안 되어 돌아간 것이다. "권장"은 있으면 깔끔해지는 덧붙임이고 없어도 이 문서대로 만들 수 있다.
+지금의 `src/sim` 과 `src/sim/types.ts` 를 읽고 맞춘 것이다. 엔진에 새로 바라는 것은 `docs/plan/INDEX.md` 의 「엔진에 더할 것」에만 적는다.
 
-- **잠깐 가는 스탯 보정이 없다.** `player.stats.setMods(source, mods)` 를 `card:<id>#<key>` 출처로 직접 불러 `keep` · `boost` 를 만들었다. 패를 잃거나 족보가 깨질 때 엔진은 `card:<id>` · `set:<id>` 만 지우므로 `card:<id>#` · `set:<id>#` 로 시작하는 출처도 함께 지워야 한다. 이어하기는 `onAcquire` 를 부르지 않으므로, 판 내내 가는 보정은 전부 `onNodeEnter` 에서 다시 건다(각 항목에 적었다). 권장: `PlayerCtx.buff(key, mods, seconds?)`.
-- **`KillEvent` 에 닭 id 와 무리 번호가 없다.** `flockOf` 가 기절 표시(`stun.by === −1`)로 무리를 찾는다. 손님 쪽 화면에서는 상태이상이 한 박자 늦게 올 수 있어 `flockOf` 가 비는 수가 있다(그때는 효과가 한 번 빠진다). 권장: `KillEvent.flockId`.
-- **`modifyHurt` 가 피해의 종류를 모른다.** 거짓 새벽은 `isDawnHit` 으로 가려낸다. 우두머리의 새벽 장판이 살아 있는 1초 남짓은 그 우두머리의 다른 공격도 새벽으로 쳐진다. 권장: 넷째 인자로 종류(`'touch' | 'bullet' | 'zone' | 'dawn' | 'env'`).
-- **재주를 다시 쓰게 하는 길이 없다.** `ctx.refund(999, skillId)` 로 재사용을 끝내 다음 틱에 나가게 한다(달맞이, 굿판, 삼팔광땡). 재주의 재사용은 쓸 때 정해지므로, "잠깐 빨리 돈다"는 가속 스탯으로는 안 되어 `refund(dt × 배수)` 로 만들었다(새벽달).
-- **회피 횟수를 돌려주는 길이 없다.** 어둑시니는 0.5초 동안 `dashCooldown` 을 ×0.05 로 낮춰 곧바로 한 번이 차게 한다.
+- **스탯 보정.** `ctx.setMods` · `ctx.buff` 를 쓴다(§1). 패를 잃거나 족보가 깨지면 엔진이 그 출처의 보정을 함께 걷는다. 이어하기에서도 `setMods` 는 저장에 실려 돌아오므로 `onNodeEnter` 에서 다시 걸 일이 없다.
+- **무리.** `KillEvent.flockId` 와 `KillEvent.enemyId` 를 쓴다. 남은 무리는 `flock(ctx, ev)` 로 찾는다. `onUsurp` 가 불릴 때 엔진은 이미 그 무리 전원에게 기절 0.8초를 걸어 두었다.
+- **피해의 종류.** `modifyHurt` 의 넷째 인자 `kind` 로 가린다. 거짓 새벽은 `kind === 'dawn'` 하나다(낮달, 삼광).
+- **남이 고친 값을 읽는 패.** `modifyLast: true` 를 준다. 쌍륙(치명타 확률을 다 더한 뒤 두 번 굴린다)과 동짓달 긴 밤(섶 지고 불로가 키운 피해까지 보고 쓰러질 일격인지 가린다)이 그렇다.
+- **재주를 다시 쓰게 하기.** `ctx.refund(999, skillId)` 로 재사용을 끝내 다음 틱에 나가게 한다(달맞이, 굿판, 삼팔광땡). "잠깐 빨리 돈다"는 `refund(dt × 배수)` 로 만든다(새벽달).
+- **회피 횟수 돌려주기.** 회피 재사용을 직접 채우는 길은 없다. 어둑시니는 `ctx.buff` 로 0.5초 동안 `dashCooldown` 을 ×0.05 로 낮춰 한 번을 채운다. 무한 회피가 되지 않게 1.5초에 한 번만 건다(그 항목).
+- **우두머리 기절.** 엔진은 우두머리 기절을 한 번에 0.35초로 자른다. 기절이 끝난 뒤 2초 동안 새 기절을 받지 않는 것은 엔진에 바란다(INDEX). 그 전까지 쥐 난 다리 · 날벼락 · 청단 · 옥토끼는 우두머리에게 저마다 재사용을 따로 둔다(각 항목).
 - **줍는 것과 낟알을 만들 수 없다.** 복 기운은 `ctx.addCoins` 와 스탯(`luck` · `coinGain` · `xpGain` · `rerolls`)만 쓴다. 엽전을 잃는 패는 `addCoins(음수)` 를 쓴다(엔진이 0 아래로 내리지 않는다).
 - **울음 게이지, 자리 물려받기, 걸린 상태이상을 직접 고칠 수 없다.** 울음은 피해 · 기절 · 빙결로만 건드리고, 물려받기는 후계자를 쓰러뜨리는 것으로만 건드린다(홍단).
-- **경과 닭 체력 배율을 읽을 수 없다.** `lv()` 로 밤손님 레벨을 따라간다. 권장: `WorldView.act` 나 `hpMul`.
-- **훅 순서가 얻은 순서다.** 쌍륙은 저보다 늦게 얻은 패가 `modifyHit` 에서 더하는 치명타 확률(부지깽이, 벼락 맞을 놈)을 두 번 굴림에 넣지 못한다. 권장: 엔진이 쌍륙의 `modifyHit` 을 맨 뒤에 돌리는 표시를 둔다. 동짓달 긴 밤은 0 을 돌려주므로 순서를 타지 않는다.
 - **피해 0 인 타격.** `ctx.knock` 과 `ctx.applyStatus` 는 피해 0 인 타격으로 들어간다. 지금 엔진은 피해가 0 이면 닭을 번쩍이지 않고 감전 횟수도 쓰지 않는다(`damageEnemy` 에서 확인했다). 풍백과 상태이상만 거는 패들이 이 동작에 기댄다. 바뀌면 안 된다.
-- **`onCrowCut` 이 오는 때.** 우는 닭을 쓰러뜨렸을 때, 그리고 우두머리의 울음을 쓰러뜨리지 않고 끊었을 때(엔진 `world` 에 그 길이 있다) 온다. 울음 끊기 길목에서 닭이 다 울기 전에 잡는 것도 앞의 경우다. 혼불 · 신바람 · 입막음 값 · 청단이 여기 기댄다.
+- **`onCrowCut` 이 오는 때.** 우는 닭을 쓰러뜨렸을 때, 그리고 우두머리의 울음을 쓰러뜨리지 않고 끊었을 때 온다. 울음 끊기 길목에서 닭이 다 울기 전에 잡는 것도 앞의 경우다. 혼불 · 신바람 · 입막음 값 · 청단이 여기 기댄다.
 - **`addCoins` 와 엽전 배율.** `addCoins` 가 `coinGain` 을 곱하는지는 엔진 뜻대로 둔다. 이 문서의 엽전 수는 곱하지 않은 값이다.
 - **다시 뽑기.** `rerolls` 스탯을 "남은 횟수 = 스탯 − 쓴 횟수"로 센다고 보고 개평과 장땡을 적었다.
 - **회복.** `onHeal` 은 `healPlayer` 를 거친 회복(패 · 홍시 · 피 빨기)에만 온다. `regen` 스탯은 체력을 직접 올려서 오지 않는다(병 주고 약 주고가 쑥뜸과 묶이지 않는 까닭).
-- **함께하기.** 훅은 이 기기의 밤손님에게만 돈다. 패는 제 주인의 타격에만 붙고, 닭에 건 상태이상과 기절은 모두에게 보인다. 손님 쪽에서는 타격마다 방장에 알리므로 풍백(0.25초마다 최대 24마리)과 청단(한 번에 전원)이 가장 무겁다. 문제가 되면 풍백을 0.5초마다 220 으로 바꾼다.
-- **멍텅구리가 깨질 때.** 다섯째 재주를 든 채 족보가 깨지면 그 재주를 어떻게 할지 엔진이 정해야 한다. 권장: 그 판이 끝날 때까지 둔다.
+- **함께하기.** 훅은 이 기기의 밤손님에게만 돈다. 패는 제 주인의 타격에만 붙고, 닭에 건 상태이상과 기절은 모두에게 보인다. 손님 쪽에서는 타격마다 방장에 알리므로 풍백(0.25초마다 최대 24마리)이 가장 무겁다. 문제가 되면 풍백을 0.5초마다 220 으로 바꾼다.
+- **멍텅구리가 깨질 때.** 다섯째 재주를 든 채 족보가 깨지면 그 재주는 그 판이 끝날 때까지 둔다(INDEX).
 
 ## 4. 한눈에
 

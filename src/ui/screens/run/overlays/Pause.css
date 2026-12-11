@@ -1,0 +1,210 @@
+/*
+ * 멈춤 창: 멈춘 판 위에 어둠 한 겹, 그 위에 종이 한 장. 굴의 장과 같은 광곽 · 판심.
+ */
+
+.rpause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--sheet-gap);
+  background-color: var(--night-a70);
+  animation: rpause-in var(--t-quick) var(--e-out);
+}
+@keyframes rpause-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.rpause__sheet {
+  width: min(60rem, 100%);
+  height: min(34rem, 100%);
+  animation: rpause-sheet var(--t-base) var(--e-out);
+}
+@keyframes rpause-sheet {
+  from {
+    transform: translateY(0.5rem);
+  }
+}
+.is-calm .rpause__sheet {
+  animation: none;
+}
+
+.rpause__frame {
+  position: absolute;
+  inset: 0.8rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--col-title);
+  border: var(--ln-bold) solid var(--c-ink);
+}
+.rpause__frame::before {
+  content: '';
+  position: absolute;
+  inset: 0.2rem;
+  border: var(--ln-hair) solid var(--c-ink);
+  pointer-events: none;
+}
+
+.rpause__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.3rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.5rem 1.8rem 1.2rem 2rem;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* 장부: 이름표 위, 값 아래. 가는 칸 줄로 나눈다 */
+.rpause__ledger {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, auto));
+  justify-content: start;
+  margin: 0;
+  border-top: var(--ln) solid var(--c-ink);
+  border-bottom: var(--ln-hair) solid var(--u-rule);
+}
+.rpause__ledger > div {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 1.6rem 0.65rem 0;
+  margin-right: 1.4rem;
+  border-right: var(--ln-hair) solid var(--u-rule);
+}
+.rpause__ledger > div:last-child {
+  border-right: 0;
+  margin-right: 0;
+}
+.rpause__ledger dt {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.rpause__ledger dd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rpause__ledger small {
+  font-size: var(--fs-label);
+  font-weight: 400;
+  color: var(--u-text-muted);
+}
+.rpause__hp {
+  align-self: center;
+  width: 3.5rem;
+  margin-left: 0.3rem;
+}
+
+.rpause__head {
+  margin: 0 0 0.6rem;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--u-text-muted);
+}
+
+.rpause__acts {
+  display: flex;
+  align-items: center;
+  gap: 1.8rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.rpause__giveup {
+  margin-left: auto;
+}
+
+/* 설정을 이 장 안에 편다 */
+.rpause__set {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  height: 100%;
+  min-height: 0;
+}
+.rpause__main:has(.rpause__set) {
+  overflow: hidden;
+}
+
+.rpause__spine {
+  display: flex;
+  justify-content: center;
+  padding-top: 1.5rem;
+  border-left: var(--ln-hair) solid var(--c-ink);
+  box-shadow:
+    inset 0.22rem 0 0 var(--c-paper),
+    inset calc(0.22rem + var(--ln-hair)) 0 0 var(--c-ink);
+  overflow: hidden;
+}
+.rpause__spine .vtitle__sub {
+  margin-top: 3rem;
+  font-size: var(--fs-label);
+}
+
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .rpause {
+    padding: 0.5rem;
+  }
+  .rpause__sheet {
+    height: 100%;
+  }
+  .rpause__frame {
+    inset: 0.45rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .rpause__spine {
+    order: -1;
+    justify-content: flex-start;
+    padding: 0.7rem 0.9rem 0.6rem;
+    border-left: 0;
+    border-bottom: var(--ln-hair) solid var(--c-ink);
+    box-shadow: none;
+  }
+  .rpause__spine .vtitle {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  .rpause__spine .vtitle__tail {
+    display: none;
+  }
+  .rpause__spine .vtitle__text {
+    font-size: 1.6rem;
+  }
+  .rpause__spine .upright {
+    flex-direction: row;
+  }
+  .rpause__spine .vtitle__sub {
+    margin: 0;
+    writing-mode: horizontal-tb;
+    letter-spacing: 0;
+  }
+  .rpause__main {
+    gap: 1rem;
+    padding: 0.9rem 0.9rem 0.8rem;
+  }
+  .rpause__ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rpause__ledger > div {
+    margin-right: 0;
+    padding: 0.5rem 0.6rem 0.55rem 0;
+    border-right: 0;
+    border-bottom: var(--ln-hair) solid var(--u-rule);
+  }
+  .rpause__ledger > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .rpause__acts {
+    flex-wrap: wrap;
+    gap: 1.2rem;
+  }
+}
