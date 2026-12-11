@@ -478,6 +478,11 @@ export class Run implements RunState {
   private leavesAfter = false;
   /** 판을 스스로 그만뒀다 (함께하기에서는 끝이 아니라 방을 떠난 것이다) */
   private quitting = false;
+  /**
+   * 숨은 우두머리 싸움의 이어하기 (enterHidden 이 뜬다). 그 싸움은 지도를 거치지 않고 서므로, 끝 우두머리 길목을 지나온 셈을
+   * 한 지도(첫닭 길목에 서서 어미 길목만 남은)를 남겨 둔다. 싸움 중에 창을 닫아도 첫닭을 다시 넘지 않고 어미 앞에서 잇는다
+   */
+  private hiddenSave: unknown = null;
 
   private constructor(config: RunConfig, hooks: Partial<RunHooks> | undefined, guest = false, net = false) {
     this.config = deep(config);
@@ -910,10 +915,13 @@ export class Run implements RunState {
     // 경은 끝 우두머리가 쓰러질 때 이미 넘었다 (숨은 우두머리 길목을 떠날 때 다시 세지 않는다)
     this.actsCleared++;
     this.betweenNodes();
+    // 이어하기: 아직 첫닭 길목에 선 지도. 되살리면 지도에서 어미 길목 하나만 고를 수 있고, 고르면 이 싸움이 그대로 선다
+    this.hiddenSave = this.snapshot();
     this.map.at = hidden.id;
     hidden.visited = true;
     this.pendingFight = null;
     this.startCombat('boss', 'boss', HIDDEN_BOSS);
+    if (this.live) this.hooks.saved();
   }
 
   // ── 지도 ──────────────────────────────────────────────────────────────────
@@ -2117,6 +2125,20 @@ export class Run implements RunState {
   /** 이어하기용으로 판을 뜬다. 길목 경계(지도)에서만 — 그 밖에서는 던진다. 결과는 JSON 으로 그대로 저장된다 */
   serialize(): unknown {
     if (this._phase !== 'map') throw new Error('[run] 길목 경계(지도)에서만 저장할 수 있다');
+    return this.snapshot();
+  }
+
+  /**
+   * 지금 남길 이어하기. 지도에서는 serialize() 와 같고, 숨은 우두머리 싸움(과 그 안의 고르기) 동안은 그 싸움 앞의 지도.
+   * 그 밖(싸움 · 고르기 · 이야기)에서는 null: 지난 길목 경계의 저장을 그대로 둔다
+   */
+  savePoint(): unknown {
+    if (this._phase === 'map') return this.snapshot();
+    if (this.hiddenSave !== null && this._phase !== 'ended') return deep(this.hiddenSave);
+    return null;
+  }
+
+  private snapshot(): unknown {
     const streams: SavedState['streams'] = {};
     for (const [name, rng] of this.streams) {
       // 부호 없는 수로 맞춘다: 같은 상태가 늘 같은 글자로 저장되게

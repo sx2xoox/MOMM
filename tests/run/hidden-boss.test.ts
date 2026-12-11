@@ -170,6 +170,56 @@ describe('어미 길목', () => {
     expect(run.result!.counters.coopWins).toBe(1);
   });
 
+  it('어미 싸움이 서면 그 앞의 이어하기를 남긴다: 되살리면 첫닭 길목에 서서 어미 길목만 고르고, 첫닭을 다시 넘지 않는다', () => {
+    const { hooks, trace } = tracedHooks(() => true);
+    const run = Run.create(config({ seed: 'eomi/save', unlocked: [HIDDEN_BOSS] }), hooks);
+    toFinalBoss(run);
+    const final = run.node!;
+    // 여느 싸움 중에는 새로 남길 것이 없다(지난 길목 경계의 저장이 그대로다)
+    expect(run.savePoint()).toBeNull();
+    const saves = trace.saves;
+    beat(run);
+    while (run.phase === 'story') run.ackStory();
+    expect(run.phase).toBe('combat');
+    expect(run.world.spec!.bossId).toBe(HIDDEN_BOSS);
+    expect(trace.saves).toBe(saves + 1);
+    const spec = JSON.parse(JSON.stringify(run.world.spec)) as unknown;
+    const saved = JSON.parse(JSON.stringify(run.savePoint())) as unknown;
+    expect(saved).not.toBeNull();
+    // 싸움이 흘러도 같은 것을 남긴다
+    for (let i = 0; i < 120; i++) run.step([null]);
+    expect(JSON.parse(JSON.stringify(run.savePoint()))).toEqual(saved);
+
+    const back = Run.restore(saved, { seenStory: () => true });
+    expect(back.phase).toBe('map');
+    expect(back.node!.id).toBe(final.id);
+    expect(back.choices().map((n) => n.bossId)).toEqual([HIDDEN_BOSS]);
+    expect(back.bossKills.at(-1)).toBe('cheotdak');
+    expect(back.counter('quietCheotdak')).toBe(1);
+    expect(back.depth).toBe(run.depth);
+    // 지도에서 다시 남겨도 같은 자리다
+    expect(back.savePoint()).toEqual(back.serialize());
+    expect(back.pickNode(back.choices()[0]!.id)).toBe(true);
+    expect(back.phase).toBe('combat');
+    expect(JSON.parse(JSON.stringify(back.world.spec))).toEqual(spec);
+
+    winFight(run);
+    playOut(run);
+    winFight(back);
+    playOut(back);
+    const a = run.result!;
+    const b = back.result!;
+    expect(b.won).toBe(true);
+    expect(b.bossKills).toEqual(a.bossKills);
+    expect(b.counters.quietCheotdak).toBe(1);
+    expect(b.counters['boss:cheotdak']).toBe(1);
+    expect(b.counters[`boss:${HIDDEN_BOSS}`]).toBe(1);
+    expect(back.depth).toBe(run.depth);
+    expect([b.act, b.depth, b.feathers, b.eggs]).toEqual([a.act, a.depth, a.feathers, a.eggs]);
+    // 판이 끝나면 남길 것이 없다
+    expect(back.savePoint()).toBeNull();
+  });
+
   it('끝없는 밤에는 첫닭도 어미도 지도에 서지 않는다', () => {
     const run = Run.create(config({ seed: 'eomi/f', mode: 'endless', unlocked: [HIDDEN_BOSS] }), { seenStory: () => true });
     playOut(run, 5 * 8 + 2);

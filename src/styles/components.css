@@ -1135,14 +1135,23 @@ button.seal:active {
 
 .toasts {
   position: fixed;
-  left: 1.5rem;
-  bottom: 1.5rem;
+  /* 굴의 종이 틀(광곽) 안쪽에 얹는다: 틀 선 위에 걸치지 않게 */
+  left: 3.4rem;
+  bottom: 3.2rem;
   z-index: 850;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.5rem;
   pointer-events: none;
+}
+/* 판 안: 왼쪽 아래는 체력 칸이다. 비어 있는 오른쪽 위로 올린다 (위 가운데는 목표 · 우두머리 체력바, 왼쪽 위는 동료 표) */
+.app[data-screen='run'] .toasts {
+  top: 1.5rem;
+  right: 1.5rem;
+  bottom: auto;
+  left: auto;
+  align-items: flex-end;
 }
 .toast {
   display: flex;
@@ -1268,14 +1277,22 @@ button.seal:active {
     top: 0.3rem;
     right: 0.3rem;
   }
+  /* 좁은 화면: 갈래가 많으면(도감 아홉) 옆으로 숨기지 않고 두 줄로 접는다 */
   .ttabs {
-    gap: 0.95rem;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.95rem;
   }
-  .toasts {
+  .toasts,
+  .app[data-screen='run'] .toasts {
     left: 0.75rem;
     right: 0.75rem;
     top: 0.75rem;
     bottom: auto;
+    align-items: flex-start;
+  }
+  /* 판 안: 오른쪽 위 멈춤 단추(터치)를 가리지 않는다 */
+  .app[data-screen='run'] .toasts {
+    right: 4.2rem;
   }
   .dialog {
     padding-top: 14vh;

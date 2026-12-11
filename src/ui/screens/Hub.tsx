@@ -9,7 +9,7 @@ import { accountTip } from '../accountTip';
 import { comma } from '../logic/codex';
 import { meta } from '../meta';
 import { pushBack } from '../nav';
-import { HUB_TABS, hubTab } from '../state';
+import { HUB_TABS, hubTab, settingsGroup } from '../state';
 import type { HubTab } from '../state';
 import { Lobby } from './Lobby';
 import { Codex } from './hub/Codex';
@@ -99,6 +99,20 @@ export function Hub() {
           <div class="hub__frame">
             <header class="hub__bar">
               <Purse />
+              {/* 저장소가 막힌 곳: 다시 열면 다 잊는다는 것을 굴에 들 때마다 보이게 한다. 누르면 내보내기로 간다 */}
+              {!meta.persistent && (
+                <Button
+                  variant="quiet"
+                  class="hub__volatile"
+                  onPress={() => {
+                    settingsGroup.value = 'save';
+                    hubTab.value = 'settings';
+                  }}
+                  tip={{ name: t('hub.volatile'), desc: t('settings.volatile') }}
+                >
+                  {t('hub.volatile')}
+                </Button>
+              )}
               <Button variant="quiet" onPress={() => (screen.value = 'title')}>
                 {t('hub.back')}
               </Button>

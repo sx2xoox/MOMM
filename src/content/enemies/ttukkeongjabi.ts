@@ -1,6 +1,6 @@
 import { P } from '@/render/palette';
 import { defineEnemy } from '@/sim/registry';
-import type { Enemy, EnemyCtx } from '@/sim/types';
+import type { Enemy, EnemyCtx, Zone } from '@/sim/types';
 import { bossOf, mates } from '../bosses/_kit';
 import { LID_AIRTIME, LID_BLAST } from '../projectiles/eb-lid';
 
@@ -31,7 +31,27 @@ export const LID = Object.freeze({
   offT: 'lidOffT',
   /** 다음 표식을 깔 때 */
   mark: 'lidMark',
+  /** 바닥에 깐 표식 장판의 id: 마지막 것 · 그 앞의 것 (뚜껑을 다시 들면 걷는다) */
+  markZ: 'lidMarkZ',
+  markZPrev: 'lidMarkZPrev',
 });
+
+/** 바닥 뚜껑 표식 장판을 적어 둔다. 이어 깔면 앞의 것과 잠깐 겹치므로 둘까지 쥔다 */
+export function noteLidMark(b: Enemy, z: Zone): void {
+  const d = b.data;
+  if (d[LID.markZ] !== undefined) d[LID.markZPrev] = d[LID.markZ];
+  d[LID.markZ] = z.id;
+}
+
+/** 뚜껑을 다시 들었다: 바닥에 남은 표식을 걷는다(제 수명까지 두면 주운 뒤에도 몇 초 남는다) */
+export function endLidMarks(b: Enemy, ctx: { endZone(z: number): void }): void {
+  const d = b.data;
+  for (const k of [LID.markZ, LID.markZPrev]) {
+    const id = d[k];
+    if (id !== undefined) ctx.endZone(id);
+    delete d[k];
+  }
+}
 
 export const LID_FRONT = 0;
 export const LID_DUCK = 1;
@@ -199,7 +219,7 @@ export default defineEnemy({
     }
     const far = Math.hypot(lx - e.x, ly - e.y);
     ctx.shoot(e, { proj: 'eb.lid', x: e.x, y: e.y, angle: Math.atan2(ly - e.y, lx - e.x), speed: Math.max(60, far / LID_AIRTIME), damage: LID_DAMAGE, tx: lx, ty: ly, tell: LID_BLAST });
-    ctx.zone(null, {
+    const mark = ctx.zone(null, {
       x: lx,
       y: ly,
       shape: { kind: 'circle', r: LID_MARK.r },
@@ -209,6 +229,7 @@ export default defineEnemy({
       duration: LID_MARK.duration,
       damage: 0,
     });
+    noteLidMark(b, mark);
     ctx.fx('sfx', e.x, e.y, { str: 'kk_gaeng' });
     b.data[LID.off] = 1;
     b.data[LID.atX] = lx;

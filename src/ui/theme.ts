@@ -225,20 +225,25 @@ function drawSealMask(g: CanvasRenderingContext2D, rng: Rng): void {
 }
 
 /**
- * 넘치는 두루마리의 끝에 찍는 작은 어미 표(옛 책 판심의 물고기 꼬리). 아래를 가리킨다. up 이면 뒤집는다.
- * 먹을 조금 묽게 — 글보다 먼저 읽히면 안 된다.
+ * 넘치는 두루마리의 끝에 찍는 작은 어미 표(옛 책 판심의 물고기 꼬리). 기본은 아래를 가리킨다.
+ * up 은 뒤집고, 옆으로 미는 줄(right)에는 눕혀 찍는다. 먹을 조금 묽게 — 글보다 먼저 읽히면 안 된다.
  */
-function cueMark(up: boolean): string | null {
-  const w = 48;
-  const h = 18;
+function cueMark(dir: 'down' | 'up' | 'right'): string | null {
+  const side = dir === 'right';
+  const w = side ? 18 : 48;
+  const h = side ? 48 : 18;
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;
   const g = cv.getContext('2d');
   if (!g) return null;
-  if (up) {
+  if (dir === 'up') {
     g.translate(0, h);
     g.scale(1, -1);
+  } else if (dir === 'right') {
+    // 아래를 가리키는 꼴을 시계 반대로 눕힌다: 끝이 오른쪽
+    g.translate(0, h);
+    g.rotate(-Math.PI / 2);
   }
   g.fillStyle = alpha(P.ink, 0.55);
   g.beginPath();
@@ -299,10 +304,10 @@ export function applyTheme(): void {
   root.style.setProperty('--tex-paper', paper ? `url(${paper})` : 'none');
   root.style.setProperty('--tex-night', night ? `url(${night})` : 'none');
   root.style.setProperty('--tex-seal', seal ? `url(${seal})` : 'none');
-  const down = cueMark(false);
-  const up = cueMark(true);
-  root.style.setProperty('--cue-down', down ? `url(${down})` : 'none');
-  root.style.setProperty('--cue-up', up ? `url(${up})` : 'none');
+  for (const dir of ['down', 'up', 'right'] as const) {
+    const mark = cueMark(dir);
+    root.style.setProperty(`--cue-${dir}`, mark ? `url(${mark})` : 'none');
+  }
 
   applyRootSize();
   window.addEventListener('resize', applyRootSize);

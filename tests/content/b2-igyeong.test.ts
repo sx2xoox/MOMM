@@ -965,15 +965,26 @@ describe('가마솥: 뚜껑', () => {
     r.script = null;
     (r as unknown as { restT: number }).restT = 0.2;
     let cover = -1;
+    const lidMarks = (): number => zonesOf(world, 'slam', 'circle').filter((z) => z.color === P.henBlack).length;
+    let marksBefore = 0;
     runTicks(world, sec(16), {}, () => {
       pin(player, 400, 0);
       if (cover < 0 && barkOf(boss) === '뚜껑 덮어라.') cover = world.time;
+      if (cover < 0) marksBefore = lidMarks();
       return alive(world, 'ttukkeongjabi').length > 0 && cover > 0;
     });
     expect(cover - boss.data[LID.offT]!).toBeGreaterThan(7);
     expect(alive(world, 'ttukkeongjabi').length).toBe(1);
     expect(boss.data[LID.off]).toBe(0);
     expect(boss.data[LID.key]).toBe(LID_FRONT);
+    // 주울 때까지 바닥 표식이 이어져 있다가, 뚜껑잡이가 다시 서면 그 자리에서 걷힌다(제 수명까지 남지 않는다)
+    expect(marksBefore).toBeGreaterThanOrEqual(1);
+    expect(lidMarks()).toBe(0);
+    runTicks(world, sec(5), {}, () => {
+      pin(player, 400, 0);
+      expect(lidMarks()).toBe(0);
+      return alive(world, 'ttukkeongjabi').length === 0;
+    });
   });
 
   it('국물 뿌리기: 국자를 들고(0.6초) 표적 자리 + 둘레 넷(뚜껑이 없으면 일곱)에 전조 원 56', () => {

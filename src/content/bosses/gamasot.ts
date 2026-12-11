@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
-import { LID, LID_DUCK, LID_FLUNG, LID_FRONT, LID_LAG, LID_MARK, LID_REACH } from '../enemies/ttukkeongjabi';
+import { endLidMarks, LID, LID_DUCK, LID_FLUNG, LID_FRONT, LID_LAG, LID_MARK, LID_REACH, noteLidMark } from '../enemies/ttukkeongjabi';
 import { BROTH_AIRTIME, BROTH_SPLASH } from '../projectiles/eb-broth';
 import { GARLIC_LIFE } from '../projectiles/eb-garlic';
 import { answered, beat, daze, hold, mates, rushed, sinkAway, step, stuck } from './_kit';
@@ -34,7 +34,7 @@ const BOIL_RANGE = 700;
 const BOIL_DAMAGE = 20;
 /** 뚜껑이 바닥에 있은 지 이만큼이면 주우러 간다 */
 const PICKUP_AFTER = [7, 5.5] as const;
-/** 바닥 표식은 짧게 깔고 이어 깐다(주운 뒤 오래 남지 않게) */
+/** 바닥 표식은 짧게 깔고 이어 깐다. 뚜껑잡이가 다시 서면 남은 표식을 바로 걷는다 */
 const MARK_EVERY = 2.5;
 const MARK_LAST = 4.5;
 /** 구르기 */
@@ -65,6 +65,7 @@ function raiseCarrier(ctx: BossCtx, spawnT: number): void {
   const a = ctx.aim(b);
   ctx.spawn('ttukkeongjabi', b.x + Math.cos(a) * LID_REACH, b.y + Math.sin(a) * LID_REACH, { spawnT });
   b.data[LID.off] = 0;
+  endLidMarks(b, ctx);
   setLid(ctx, LID_FRONT);
 }
 
@@ -84,7 +85,10 @@ function upkeep(ctx: BossCtx): void {
   const now = ctx.time;
   const n = carriers(ctx).length;
   if (n > 0) {
-    if (d[LID.off] === 1) d[LID.off] = 0;
+    if (d[LID.off] === 1) {
+      d[LID.off] = 0;
+      endLidMarks(b, ctx);
+    }
   } else if (d[LID.off] !== 1) {
     d[LID.off] = 1;
     d[LID.atX] = b.x;
@@ -94,7 +98,7 @@ function upkeep(ctx: BossCtx): void {
   }
   if (d[LID.off] === 1 && now >= (d[LID.mark] ?? 0)) {
     d[LID.mark] = now + MARK_EVERY;
-    ctx.zone(null, {
+    const mark = ctx.zone(null, {
       x: d[LID.atX] ?? b.x,
       y: d[LID.atY] ?? b.y,
       shape: { kind: 'circle', r: LID_MARK.r },
@@ -104,6 +108,7 @@ function upkeep(ctx: BossCtx): void {
       duration: MARK_LAST,
       damage: 0,
     });
+    noteLidMark(b, mark);
   }
   if (d.gm_said !== 1 && d.gm_crowAt !== undefined && now >= d.gm_crowAt - WARN) {
     d.gm_said = 1;

@@ -6,9 +6,11 @@
  *           세로 12% 를 비워 두고 그 안에서만 기운다. 기울기는 천천히 붙고 천천히 풀린다.
  *  전조     우두머리가 전조(windup) · 울음 · 돌진 전조 · 틈(stun)에 들면 그 몸이 화면에 들어야 한다(끊을 울음, 피할 공격,
  *           칠 틈). 그동안은 밤손님 자리를 가로 10% · 세로 3.5% 까지 좁혀 더 기울고 더 빨리 붙는다. 풀릴 때는 천천히.
+ *           단계가 바뀌어 우두머리가 단계 들어서기(무적)를 하는 동안(PHASE_SHOW 초까지)도 그렇다: 싸움터와 몸짓이 바뀌는 때다.
  *  위 여유  우두머리가 싸움터 위 벽에 붙어 서면 머리가 체력바 밑에 든다. 카메라가 싸움터 밖으로 내주는 위 여유
  *           (topRoom)를 그 몸이 드는 만큼 더 늘린다(game.ts 가 Camera.setInsets 로 넘긴다). 늘 때는 빨리, 줄 때는 천천히.
  *  등장     우두머리 쪽지 동안은 우두머리와 밤손님을 한 화면에 담는다(introFrame). 쪽지가 닫히면 천천히 돌아온다.
+ *           기울기는 쪽지 동안 미리 붙여 두고, 넓히기는 돌아오는 걸음에 맞춰 붙인다(돌아오다 지나치지 않게).
  *  쓰러짐   마지막 한 방이 들어가면(체력 0, 몸은 아직 있다) 같은 담기로 천천히 옮겨 가 쓰러지는 연출을 보이고,
  *           몸이 걷히면 천천히 돌아온다. 쓰러지는 동안은 밤손님이 다치지 않는다.
  *  넓히기   기울여도 우두머리 머리 위(체력바 밑)와 밤손님 발밑(아래 HUD 띠 안쪽 12%)을 함께 담을 수 없으면, 화면을
@@ -43,6 +45,8 @@ export const KEEP_X_TELL = 0.1;
 export const KEEP_Y_TELL = 0.035;
 /** 전조에 붙는 빠르기 · 풀리는 빠르기 (초당) · 전조 동안의 기울기 빠르기 */
 const TELL_ON = 7;
+/** 단계가 바뀐 뒤 들어서기(무적)를 전조처럼 보이는 가장 긴 시간 (초) */
+export const PHASE_SHOW = 2.5;
 const TELL_OFF = 1.1;
 const LEAN_RATE_TELL = 5;
 /** 위 여유가 느는 빠르기 · 주는 빠르기 (초당). 머리 위로 더 비워 두는 너비 (월드 단위) */
@@ -185,6 +189,12 @@ export class LeanDirector {
   private tell = 0;
   private room = 0;
   private fitK = 1;
+  /** 등장 쪽지가 닫히고 담기에서 돌아오는 중이다 */
+  private afterIntro = false;
+  /** 단계 바뀜 보기: 지켜보는 우두머리 · 그 단계 · 남은 시간 (손님 기기도 같게 셈하도록 단계 번호만 본다) */
+  private phaseBoss = -1;
+  private phaseSeen = 0;
+  private phaseShow = 0;
 
   /** 판이 바뀌었을 때 (새 싸움터) */
   reset(): void {
@@ -198,6 +208,10 @@ export class LeanDirector {
     this.tell = 0;
     this.room = 0;
     this.fitK = 1;
+    this.afterIntro = false;
+    this.phaseBoss = -1;
+    this.phaseSeen = 0;
+    this.phaseShow = 0;
   }
 
   /** 지금 낸 보기 넓히기 (FIT_MIN..1) */
@@ -277,20 +291,41 @@ export class LeanDirector {
     const box = boss !== null ? bodyBox(boss, boss.px + (boss.x - boss.px) * alpha, boss.py + (boss.y - boss.py) * alpha) : null;
     const [padTop, padBottom] = v.pads;
     // 전조 · 울음 · 틈 동안은 밤손님 자리를 좁혀 더 기운다. 붙을 때는 빨리, 풀릴 때는 천천히(자리가 넓어지며 부드럽게 돌아온다)
-    const tellOn = boss !== null && !inp.intro && bossTell(boss);
+    this.phaseShow = Math.max(0, this.phaseShow - dt);
+    if (boss !== null && boss.boss !== null) {
+      const ph = boss.boss.phase;
+      if (boss.id !== this.phaseBoss) {
+        this.phaseBoss = boss.id;
+        this.phaseSeen = ph;
+        this.phaseShow = 0;
+      } else if (ph !== this.phaseSeen) {
+        this.phaseSeen = ph;
+        this.phaseShow = PHASE_SHOW;
+      }
+    }
+    const entering = boss !== null && this.phaseShow > 0 && boss.boss?.invuln === true;
+    const tellOn = boss !== null && !inp.intro && (bossTell(boss) || entering);
     this.tell = damp(this.tell, tellOn ? 1 : 0, (tellOn ? TELL_ON : TELL_OFF) * slow, dt);
     const tk = this.tell;
     const keepX = v.viewW * (KEEP_X + (KEEP_X_TELL - KEEP_X) * tk);
     const keepY = v.viewH * (KEEP_Y + (KEEP_Y_TELL - KEEP_Y) * tk);
     const keepT = padTop + keepY;
     const keepB = padBottom + keepY;
-    if (box !== null && p !== null && aimOn && boss!.hp > 0 && !inp.intro) {
+    if (box !== null && p !== null && aimOn && boss!.hp > 0) {
       tx = leanAxis(nx, box.x0, box.x1, p.x - 30, p.x + 30, v.viewW, PAD_X, PAD_X, keepX, keepX, false) - nx;
       ty = leanAxis(ny, box.y0, box.y1, p.y - 50, p.y + 20, v.viewH, padTop, padBottom, keepT, keepB, true) - ny;
     }
-    const rate = (LEAN_RATE + (LEAN_RATE_TELL - LEAN_RATE) * tk) * slow;
-    this.leanX = damp(this.leanX, tx, rate, dt);
-    this.leanY = damp(this.leanY, ty, rate, dt);
+    if (inp.intro || (this.afterIntro && this.mix > 0)) {
+      // 쪽지 동안은 담기가 덮어 기울기가 보이지 않는다: 미리 다 붙여 두고, 쪽지가 닫혀 돌아오는 동안도(넓히기가 붙으며 자리가
+      // 옮는다) 그대로 붙여 둔다. 담기에서 기운 자리로 곧게 돌아오고, 기울기가 뒤늦게 붙는 동안 시선이 밤손님 쪽으로
+      // 지나쳤다가 우두머리가 체력바 밑으로 들어가는 일이 없다
+      this.leanX = tx;
+      this.leanY = ty;
+    } else {
+      const rate = (LEAN_RATE + (LEAN_RATE_TELL - LEAN_RATE) * tk) * slow;
+      this.leanX = damp(this.leanX, tx, rate, dt);
+      this.leanY = damp(this.leanY, ty, rate, dt);
+    }
 
     // 위 여유: 우두머리 몸(머리 위 ROOM_HEAD 까지)이 위 HUD 띠 밑으로 들어가지 않게 카메라가 더 올라갈 수 있는 너비
     if (inp.viewTop !== undefined) {
@@ -325,14 +360,18 @@ export class LeanDirector {
     // 넓히기: 등장 쪽지 동안은 하지 않는다. 쓰러지는 동안은 담기가 둘을 함께 담도록 그대로 셈하고, 몸이 걷히면 돌아온다
     if (inp.intro) {
       this.fitK = 1;
+      this.afterIntro = true;
     } else if (box === null) {
       // 몸이 걷혔다: 담기가 돌아오는 시간(EASE_BACK) 안에 같이 돌아온다
       this.fitK = Math.min(1, this.fitK + ((1 - FIT_MIN) * dt * slow) / EASE_BACK);
     } else {
       const want = p !== null ? this.fitNeed(box, p, v, w.arena.h) : 1;
       this.fitK = damp(this.fitK, want, (want < this.fitK ? FIT_ON : FIT_OFF) * slow, dt);
+      // 쪽지가 닫힌 뒤 돌아오는 동안은 넓히기도 담기와 같은 걸음으로 붙는다(돌아온 때 다 붙어 있다)
+      if (this.afterIntro && this.mix > 0 && want < 1) this.fitK = Math.min(this.fitK, 1 + (want - 1) * (1 - this.focusMix));
       if (want >= 1 && this.fitK > 0.998) this.fitK = 1;
     }
+    if (!inp.intro && (this.mix <= 0 || dying)) this.afterIntro = false;
     return { x: cx, y: cy, fit: this.fitK };
   }
 }

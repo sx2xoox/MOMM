@@ -68,8 +68,35 @@
 
 /* 명단: 두 줄로 선 밤손님들 */
 .depart__roster {
+  position: relative;
   display: flex;
   padding-right: 1.4rem;
+}
+/*
+ * 옆으로 미는 칸 줄(.xscroll)의 표: 칸 그림이 줄의 바탕을 가리므로, 바깥 상자가 줄의 오른쪽 끝 위에 찍는다.
+ * 좁은 화면의 밤손님 줄과 살림판. 표 그림은 theme.ts 의 --cue-right
+ */
+.depart__roster:has(> [data-more-x='right'], > [data-more-x='both'])::after,
+.home:has(> .home__board[data-more-x='right'], > .home__board[data-more-x='both'])::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0.8rem;
+  width: 1.1rem;
+  pointer-events: none;
+  /* 종이 여백 한 줄이 칸 끝을 덮고, 그 위에 표 */
+  border-left: var(--ln-hair) solid var(--u-rule);
+  background:
+    var(--cue-right) no-repeat right center / auto 1.6rem,
+    var(--tex-paper) var(--c-paper);
+}
+/* 살림판은 장의 둘째 줄: 그 칸 안에만 찍는다 (절대 자리의 auto 끝선은 틀 끝이라 끝선을 적는다) */
+.home:has(> .home__board[data-more-x='right'], > .home__board[data-more-x='both'])::after {
+  grid-row: 2 / 3;
+  grid-column: 1 / 2;
+  top: 0.9rem;
+  bottom: 0.5rem;
 }
 .depart__roster ul {
   display: grid;
@@ -305,6 +332,7 @@
 /* ── 살림 ─────────────────────────────────────────────────────────────────── */
 
 .home {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 16.5rem;
   grid-template-rows: auto minmax(0, 1fr);

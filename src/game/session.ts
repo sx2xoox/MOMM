@@ -722,13 +722,16 @@ export class RunSession {
     if (run.phase === 'levelup' || S.paused.peek()) this.ports.audio?.duck(0.5, MUSIC_EVERY * 2.5);
   }
 
+  /** 이어하기를 남긴다: 길목 경계(지도)마다, 그리고 숨은 우두머리 싸움이 설 때(그 싸움 앞의 지도를 판이 떠 둔다) */
   private autosave(): void {
     const run = this.run;
-    if (run.phase !== 'map' || this.coop) return;
+    if (this.coop) return;
     const key = `${run.act}:${run.map.at}:${run.depth}`;
     if (key === this.savedKey) return;
+    const state = run.savePoint();
+    if (state === null) return;
     this.savedKey = key;
-    const saved: SavedRun = { v: RUN_SAVE_VERSION, config: run.config, state: run.serialize(), savedAt: Date.now() };
+    const saved: SavedRun = { v: RUN_SAVE_VERSION, config: run.config, state, savedAt: Date.now() };
     this.ports.meta.saveRun(saved);
   }
 

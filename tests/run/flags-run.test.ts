@@ -135,16 +135,25 @@ describe('우두머리 둘 (doubleBoss)', () => {
     toBossFight(run);
     const w = run.world;
     const first = w.combat.bossId;
+    // 목표 꼬리표는 우두머리 둘을 센다: 첫째가 쓰러진 사이에도 "1/1" 로 다 끝난 싸움처럼 보이지 않는다
+    expect(w.combat.goal).toBe(2);
+    expect(w.combat.count).toBe(0);
     let firstGoneAt = -1;
     for (let i = 0; i < 60 * 120 && w.combat.bossId === first; i++) {
       for (const p of w.players) (p as { iframes: number }).iframes = 1;
       if (i % 6 === 0) killAll(w, 0);
       run.step([null]);
       if (firstGoneAt < 0 && !w.enemyById.has(first)) firstGoneAt = w.time;
+      if (firstGoneAt > 0 && w.combat.bossId === first) {
+        expect(w.combat.count).toBe(1);
+        expect(w.combat.progress).toBeCloseTo(0.5, 5);
+      }
       expect(run.phase).toBe('combat');
       expect(w.combat.cleared).toBe(false);
     }
     expect(w.combat.bossId).not.toBe(first);
+    expect(w.combat.goal).toBe(2);
+    expect(w.combat.count).toBe(1);
     const second = w.enemyById.get(w.combat.bossId)!;
     expect(second.boss!.defId).toBe(node.bossNext);
     expect(second.hp).toBe(second.maxHp);

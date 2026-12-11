@@ -49,6 +49,8 @@ const base = {
   hub: {
     name: '굴',
     back: '처음으로',
+    /** 저장소가 막힌 곳(샌드박스 iframe 등)에서 장부 머리에 남는 한 줄 */
+    volatile: '이번 방문만 기억한다',
     /** 출발 장의 판심 제목 */
     question: '누가 닭장에 가는가',
     tab: {
@@ -122,9 +124,10 @@ const base = {
     whimEasy: '더 쉽게',
     bounty: '깃털 {pct}',
     bountyTip: '깊이와 변덕이 깃털을 불린다.',
-    gate: '밤을 한 번 지키면 깊이가 열린다.',
+    gate: '밤을 한 번 지키면 깊이와 변덕이 열린다.',
     modeGate: '밤을 한 번 지키면 열린다.',
-    whimLockedAfter: '{name}, 그 일을 해내면 열린다.',
+    /** 잠긴 변덕의 한 줄: 여는 업적이 시키는 일(그 업적의 desc) 뒤에 */
+    whimLockedAfter: '{desc} 그러면 열린다.',
     whimLockedUnknown: '때가 되면 열린다.',
     whimDaily: '오늘 밤의 변덕이다. 끌 수 없다.',
     go: '출발',

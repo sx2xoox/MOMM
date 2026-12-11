@@ -29,10 +29,10 @@ function lockedTip(def: CharacterDef): TipContent {
   return { name: t('depart.lockedName'), desc: t('depart.unlockAfter', { name: tx(feat.name) }), detail: [tx(feat.desc)] };
 }
 
-/** 잠긴 변덕: 어느 업적이 여는지 귀띔한다 (MutatorDef.unlock) */
+/** 잠긴 변덕: 여는 업적이 시키는 일을 그대로 귀띔한다 (MutatorDef.unlock). 업적 이름만으로는 무엇을 할지 모른다 */
 function whimLockedTip(def: MutatorDef): TipContent {
   const feat = def.unlock ? Achievements.find(def.unlock) : undefined;
-  const desc = !feat || feat.hidden ? t('depart.whimLockedUnknown') : t('depart.whimLockedAfter', { name: tx(feat.name) });
+  const desc = !feat || feat.hidden ? t('depart.whimLockedUnknown') : t('depart.whimLockedAfter', { desc: tx(feat.desc) });
   return { name: tx(def.name), desc, detail: [tx(def.desc)] };
 }
 
@@ -64,6 +64,8 @@ export function Depart() {
   const deepest = meta.maxDepth();
   const depth = extras ? Math.min(Math.max(0, save.last.depth), deepest) : 0;
   const whimDefs = Mutators.all().filter((m) => m.kind === 'whim');
+  // 밤을 한 번 지키기 전에는 잠긴 변덕을 늘어놓지 않는다: 풀린 것이 있을 때만 그것만 보인다 (나머지는 depart.gate 한 줄이 말한다)
+  const listedWhims = extras ? whimDefs : whimDefs.filter((w) => meta.isUnlocked(w));
   // 변덕은 저마다 여는 업적이 있다(MutatorDef.unlock). 풀린 것만 켤 수 있다
   const whims = save.last.whims.filter((id) => whimDefs.some((w) => w.id === id && meta.isUnlocked(w)));
   // 오늘 밤은 고르지 않는다: 그날의 씨앗이 켠 변덕 둘 (잠긴 것도 나온다)
@@ -96,7 +98,7 @@ export function Depart() {
   return (
     <div class={`depart ${extras ? '' : 'depart--first'}`}>
       <section class="depart__roster" aria-label={t('depart.guestsLabel')}>
-        <ul class="scroll">
+        <ul class="scroll xscroll">
           {chars.map((c) => {
             const open = isOpen(c);
             const name = tx(c.name);
@@ -261,7 +263,7 @@ export function Depart() {
           <p class="depart__gate">{t('depart.gate')}</p>
         )}
 
-        {whimDefs.length > 0 && (
+        {listedWhims.length > 0 && (
           <div class="depart__block depart__block--whims">
             <h3>
               {t('depart.whimsLabel')}
@@ -272,7 +274,7 @@ export function Depart() {
               )}
             </h3>
             <ul class="depart__whims scroll">
-              {whimGroups(whimDefs).map((g) => (
+              {whimGroups(listedWhims).map((g) => (
                 <li key={g.key} class="depart__whimgroup">
                   <h4 class="depart__whimhead">{t(WHIM_HEADS[g.key])}</h4>
                   <ul>

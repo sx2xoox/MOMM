@@ -17,7 +17,7 @@ const table = {
   levelup: {
     title: '낟알이 찼다',
     sub: '하나를 고른다.',
-    pending: '{n}번 더 고른다.',
+    pending: '{n}장 더 고른다.',
   },
   reward: {
     title: '챙길 것',

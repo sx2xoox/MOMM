@@ -212,6 +212,13 @@
   padding: 0 1.5rem 0 1.6rem;
   border-bottom: var(--ln) solid var(--c-ink);
 }
+/* 저장소가 막힌 곳의 한 줄: 처음으로 곁에, 인장 먹빛으로 */
+.hub__volatile {
+  margin-left: auto;
+}
+.hub__volatile .btn__label {
+  color: var(--u-seal-deep);
+}
 .purse {
   display: flex;
   align-items: center;
@@ -326,8 +333,17 @@
     padding: 0.28rem;
   }
   .hub__bar {
+    flex-wrap: wrap;
     padding: 0 0.7rem;
-    gap: 0.6rem;
+    gap: 0 0.6rem;
+  }
+  /* 좁은 머리줄에는 다 들지 않는다: 저장 안내는 그 아래 한 줄로 내려 선다 */
+  .hub__volatile {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+    padding-bottom: 0.3rem;
   }
   .purse {
     gap: 0.9rem;

@@ -137,6 +137,8 @@ export interface DirectorState {
   /** 우두머리 둘(CombatSpec.bossNext): 첫 우두머리 뒤에 설 우두머리 · 서기까지 남은 시간(-1 = 아직 첫째가 서 있다) */
   nextBoss: string | null;
   nextBossT: number;
+  /** 우두머리 둘: 이미 쓰러뜨린 앞의 우두머리 수 (목표 꼬리표가 1/2 로 센다) */
+  bossesDown: number;
 }
 
 export function freshDirector(): DirectorState {
@@ -161,6 +163,7 @@ export function freshDirector(): DirectorState {
     raided: true,
     nextBoss: null,
     nextBossT: -1,
+    bossesDown: 0,
   };
 }
 
@@ -440,9 +443,10 @@ export function beginDirector(w: World, spec: CombatSpec): void {
       const id = spec.bossId ?? Biomes.get(spec.biomeId).bosses[0];
       const boss = spawnBoss(w, id, at.x, at.y);
       d.markId = boss.id;
-      c.goal = 1;
       if (spec.kind === 'boss' && hasFlag(w.mods, 'bossEscort') && NO_ESCORT.indexOf(id) < 0) d.escortT = ESCORT_FIRST;
       if (spec.kind === 'boss' && spec.bossNext !== undefined && spec.bossNext !== id) d.nextBoss = spec.bossNext;
+      // 우두머리 둘이면 꼬리표가 둘을 센다: 첫째가 쓰러진 사이에 "1/1" 로 다 끝난 싸움처럼 보이지 않게
+      c.goal = d.nextBoss !== null ? 2 : 1;
       break;
     }
   }
@@ -516,6 +520,7 @@ function raiseNextBoss(w: World, d: DirectorState): void {
   const boss = spawnBoss(w, id, at.x, at.y);
   d.markId = boss.id;
   d.markDown = false;
+  d.bossesDown++;
   d.escorts.clear();
   if (hasFlag(w.mods, 'bossEscort') && NO_ESCORT.indexOf(id) < 0) d.escortT = ESCORT_FIRST;
 }
@@ -744,8 +749,9 @@ export function updateDirector(w: World): void {
       break;
     case 'boss': {
       const boss = w.enemyById.get(d.markId);
-      c.progress = boss !== undefined ? 1 - boss.hp / boss.maxHp : 1;
-      c.count = d.markDown ? 1 : 0;
+      const one = boss !== undefined ? 1 - boss.hp / boss.maxHp : 1;
+      c.count = d.bossesDown + (d.markDown ? 1 : 0);
+      c.progress = Math.min(1, (d.bossesDown + one) / Math.max(1, c.goal));
       if (d.markDown && d.nextBoss !== null) {
         // 우두머리 둘: 첫째가 쓰러지고 숨 한 번 돌린 뒤 둘째가 같은 싸움터에 선다 (사이에 회복 · 보상 없음)
         d.nextBossT = d.nextBossT < 0 ? NEXT_BOSS_WAIT : d.nextBossT - DT;

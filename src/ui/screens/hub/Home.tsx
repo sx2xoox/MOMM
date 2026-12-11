@@ -81,7 +81,7 @@ export function Home() {
         </span>
       </header>
 
-      <div class="home__board scroll" role="group" aria-label={t('home.boardLabel')} ref={boardRef}>
+      <div class="home__board scroll xscroll" role="group" aria-label={t('home.boardLabel')} ref={boardRef}>
         <div class="home__grid" style={{ width: `${board.cols * CELL_W}rem`, height: `${board.rows * CELL_H}rem` }}>
           <svg class="home__links" viewBox={`0 0 ${board.cols * CELL_W} ${board.rows * CELL_H}`} preserveAspectRatio="none" aria-hidden="true">
             {board.links.map((l) => (

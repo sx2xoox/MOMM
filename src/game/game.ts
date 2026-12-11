@@ -114,19 +114,21 @@ export function startGame(env: GameEnv): Game {
           leanWorld = w;
         }
         const lay = renderer.hud.layout();
-        const [insTop, insBottom] = hudInsets(lay, cam0.screenH);
+        const touch = input.device.peek() === 'touch';
+        const [insTop, insBottom] = screenInsets(lay, cam0.screenH, touch);
         const z = cam0.zoom > 0 ? cam0.zoom : 1;
         const focus = lean.update({
           world: w,
           alpha,
           dt,
-          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(lay, cam0.screenH, cam0.zoom) },
+          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(lay, cam0.screenH, cam0.zoom, touch) },
           intro: S.bossIntro.peek() !== null,
           calm: settings().shake <= 0 || reducedMotion(),
           viewTop: -w.arena.h / 2 - Math.max(ARENA_MARGIN, insTop / z + HUD_CLEAR),
         });
         // 위 벽에 붙어 선 우두머리의 머리가 체력바 밑에 들지 않게 카메라가 위로 더 나갈 수 있게 한다(HUD 의 inset 위에 얹는다).
-        // HUD 는 배치가 바뀔 때만 inset 을 다시 넣으므로, 여기서 프레임마다 같은 값(바뀌었을 때만 실제로 바뀐다)을 넣는다
+        // HUD 는 배치가 바뀔 때만 inset 을 다시 넣으므로, 여기서 프레임마다 같은 값(바뀌었을 때만 실제로 바뀐다)을 넣는다.
+        // 손가락으로 할 때는 아래의 막대 · 단추 띠도 HUD 처럼 비워 둔다(screenInsets)
         cam0.setInsets(insTop + lean.topRoom * z, insBottom);
         renderer.renderer.setFocus(focus, 1);
         renderer.renderer.draw(w, alpha, dt);
@@ -367,11 +369,23 @@ const INTRO_PAD_TOP = 80;
 const INTRO_PAD_BOTTOM = 95;
 
 /**
- * 위·아래 가장자리 (월드 단위): HUD 가 실제로 덮는 높이(우두머리 체력바와 그 아래 인장·대사, 좁은 화면의 위 띠 전체)에
- * 조금 더. 화면 크기와 HUD 배율마다 다르므로 그때그때 HUD 배치에서 잰다
+ * 손가락 막대와 단추가 덮는 화면 아래 높이 (CSS 픽셀). src/input/touch.css 의 쉬는 자리(아래에서 92)에 고유 재주 단추(14 위, 64 높이)
+ * 를 더한 것이다. 손가락으로 할 때는 이 띠를 HUD 처럼 비워 둔다: 싸움터 아래 끝에 선 밤손님 · 우두머리가 막대와 단추 밑에 깔리지 않는다
  */
-function introPads(lay: HudLayout, screenH: number, zoom: number): [number, number] {
+const TOUCH_BAND = 170;
+
+/** 화면 위·아래를 덮는 높이 (CSS 픽셀): HUD 와, 손가락으로 할 때는 아래의 막대 · 단추 띠 */
+function screenInsets(lay: HudLayout, screenH: number, touch: boolean): [number, number] {
   const [top, bottom] = hudInsets(lay, screenH);
+  return [top, touch ? Math.max(bottom, TOUCH_BAND) : bottom];
+}
+
+/**
+ * 위·아래 가장자리 (월드 단위): HUD 가 실제로 덮는 높이(우두머리 체력바와 그 아래 인장·대사, 좁은 화면의 위 띠 전체,
+ * 손가락으로 할 때는 아래의 막대 · 단추 띠)에 조금 더. 화면 크기와 HUD 배율마다 다르므로 그때그때 HUD 배치에서 잰다
+ */
+function introPads(lay: HudLayout, screenH: number, zoom: number, touch: boolean): [number, number] {
+  const [top, bottom] = screenInsets(lay, screenH, touch);
   const z = zoom > 0 ? zoom : 1;
   const barFoot = lay.bossBar.y + lay.bossBar.h + 20 * lay.u;
   return [Math.max(INTRO_PAD_TOP, (Math.max(top, barFoot) + 10 * lay.u) / z), Math.max(INTRO_PAD_BOTTOM, (bottom + 10 * lay.u) / z)];

@@ -123,6 +123,12 @@
 .lobby__relay .field {
   grid-template-columns: 6rem minmax(0, 22rem) minmax(0, 1fr);
 }
+/* 접어 둔 중계 주소: 오른쪽 아래 조용한 단추 하나 */
+.lobby__relay--folded {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.45rem;
+}
 .lobby__relayin {
   font-family: var(--font-num);
   font-weight: 400;

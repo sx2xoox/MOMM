@@ -83,7 +83,6 @@ function Choose() {
           <h3 id="lobby-join">{t('coop.choose.joinHead')}</h3>
           <p class="lobby__line">{t('coop.choose.joinLine')}</p>
           <CodeField value={code} onChange={(v) => (codeDraft.value = v)} onEnter={join} />
-          <p class="lobby__line lobby__line--soft">{t('coop.choose.codeHint')}</p>
           <div class="lobby__act lobby__act--text">
             <Button onPress={join} disabled={!full}>
               {t('coop.choose.join')}
@@ -91,7 +90,7 @@ function Choose() {
           </div>
         </section>
       </div>
-      <RelayField />
+      <RelayField folded />
     </div>
   );
 }
@@ -135,17 +134,42 @@ function CodeField({ value, onChange, onEnter }: { value: string; onChange: (v: 
   );
 }
 
-/** 중계 주소: 비워 두면 이 페이지의 /relay. 적은 것은 설정에 남는다 */
-function RelayField() {
+/**
+ * 중계 주소: 비워 두면 이 페이지의 /relay. 적은 것은 설정에 남는다.
+ * 고르기 장(folded)에서는 기본 주소로 될 때 칸을 접어 두고 단추 하나만 둔다: 처음 온 사람에게 ws:// 주소를 내밀지 않는다.
+ */
+function RelayField({ folded = false }: { folded?: boolean }) {
   const saved = meta.save.value.settings.relay ?? '';
   const [draft, setDraft] = useState(saved);
   useEffect(() => setDraft(saved), [saved]);
   // 비워 두면 쓰는 주소: 페이지 주소의 ?relay= → 이 페이지의 /relay
   const fallback = queryRelay() || pageRelay();
+  const [open, setOpen] = useState(!folded || saved !== '' || !fallback);
+  const input = useRef<HTMLInputElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (open && opened.current) input.current?.focus();
+  }, [open]);
   const commit = (): void => {
     const v = draft.trim();
     if (v !== saved) meta.setSettings({ relay: v });
   };
+  if (!open) {
+    return (
+      <div class="lobby__relay lobby__relay--folded">
+        <Button
+          variant="quiet"
+          onPress={() => {
+            opened.current = true;
+            setOpen(true);
+          }}
+          tip={{ name: t('coop.choose.relay'), desc: t('coop.choose.relayTip'), detail: [t('coop.choose.relayDetail')] }}
+        >
+          {t('coop.choose.relayOpen')}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div class="lobby__relay">
       <label class="field">
@@ -153,6 +177,7 @@ function RelayField() {
           {t('coop.choose.relay')}
         </span>
         <input
+          ref={input}
           class="field__input lobby__relayin"
           type="text"
           value={draft}

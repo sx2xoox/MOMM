@@ -43,7 +43,7 @@ function App() {
   useEffect(() => hideTip(), [s]);
 
   return (
-    <div class="app" key={lang}>
+    <div class="app" key={lang} data-screen={s}>
       <InkFilter />
       <div class="app__screens" inert={dialogOpen()}>
         {s === 'boot' && <Boot />}

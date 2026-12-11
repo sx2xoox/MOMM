@@ -4,7 +4,7 @@
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
-import { DEATH_EASE_IN, EASE_BACK, KEEP_X_TELL, KEEP_Y_TELL, LeanDirector, bodyBox, bossTell, frameBoth, leanAxis } from '@/game/lean';
+import { DEATH_EASE_IN, EASE_BACK, KEEP_X_TELL, KEEP_Y_TELL, LeanDirector, PHASE_SHOW, bodyBox, bossTell, frameBoth, leanAxis } from '@/game/lean';
 import type { LeanView, Spot } from '@/game/lean';
 import type { SimEnemy } from '@/sim/internal';
 import { beginBossDeath, spawnBoss } from '@/sim/boss';
@@ -169,6 +169,69 @@ describe('시선 감독(LeanDirector)', () => {
     // 밤손님이 위에 있다: 몸 아래끝이 아래 HUD 띠 끝보다 위에, 몸 위끝은 위 HUD 띠 밑으로 들지 않는다
     expect(box.y1).toBeLessThan(s.y + VIEW.viewH / 2 - VIEW.pads[1] - 40);
     expect(box.y0).toBeGreaterThan(s.y - VIEW.viewH / 2 + VIEW.pads[0]);
+  });
+
+  it('쪽지가 닫히면 담기에서 기운 자리로 곧게 돌아온다: 밤손님 쪽으로 지나쳤다가 되돌아오지 않고, 넓히기도 같이 붙는다', () => {
+    const { world, player, boss } = bossFight();
+    const e = boss as SimEnemy;
+    place(e, 0, -350);
+    place(player, 0, 0);
+    player.aimDist = 0;
+    e.anim = 'idle';
+    const lean = new LeanDirector();
+    let fit = 1;
+    const step = (intro: boolean): Spot => {
+      const s = lean.update({ world, alpha: 1, dt: FRAME, view: { viewW: VIEW.viewW / fit, viewH: VIEW.viewH / fit, pads: [VIEW.pads[0] / fit, VIEW.pads[1] / fit] }, intro, calm: false })!;
+      fit = s.fit ?? 1;
+      return s;
+    };
+    let s = step(true);
+    for (let i = 0; i < 90; i++) s = step(true);
+    const start = s.y;
+    expect(fit).toBe(1);
+    const ys: number[] = [];
+    for (let i = 0; i < 60 * 4; i++) ys.push(step(false).y);
+    const end = ys[ys.length - 1]!;
+    // 우두머리 쪽(위)에서 밤손님 쪽(아래)으로 돌아온다. 지나친 만큼이 몇 단위를 넘지 않는다
+    expect(end).toBeGreaterThan(start + 100);
+    expect(Math.max(...ys)).toBeLessThan(end + 3);
+    // 돌아오기(EASE_BACK)가 끝날 때 넓히기도 거의 다 붙어 있다
+    const atBack = Math.round(EASE_BACK / FRAME);
+    lean.reset();
+    fit = 1;
+    for (let i = 0; i < 91; i++) step(true);
+    for (let i = 0; i < atBack; i++) step(false);
+    const fitBack = fit;
+    for (let i = 0; i < 60 * 3; i++) step(false);
+    expect(fitBack - fit).toBeLessThan(0.01);
+  });
+
+  it('단계가 바뀌어 들어서는 동안(무적)은 전조처럼 우두머리 쪽으로 더 기울고, 길어도 PHASE_SHOW 초면 푼다', () => {
+    const { world, player, boss } = bossFight();
+    const e = boss as SimEnemy;
+    place(e, 0, -900);
+    place(player, 0, 0);
+    player.aimDist = 0;
+    e.anim = 'idle';
+    e.crow = 0;
+    const lean = new LeanDirector();
+    frames(lean, world, 240);
+    expect(lean.tellMix).toBeLessThan(0.01);
+    // 손님 기기의 복제본처럼 phaseT 는 흐르지 않아도, 단계 번호가 바뀐 것을 보고 센다
+    e.boss!.phase = 1;
+    e.boss!.phaseT = 0;
+    e.boss!.invuln = true;
+    frames(lean, world, 45);
+    expect(lean.tellMix).toBeGreaterThan(0.9);
+    // 들어서기가 끝나면(무적이 풀리면) 천천히 푼다
+    e.boss!.invuln = false;
+    frames(lean, world, 240);
+    expect(lean.tellMix).toBeLessThan(0.05);
+    // 무적이 오래 가도(지키기 따위) 단계가 바뀐 뒤 PHASE_SHOW 초까지만 센다
+    e.boss!.phase = 2;
+    e.boss!.invuln = true;
+    frames(lean, world, Math.round((PHASE_SHOW + 3) / FRAME));
+    expect(lean.tellMix).toBeLessThan(0.1);
   });
 
   it('움직임 줄이기에서는 쓰러짐 쪽으로 더 천천히 옮겨 간다', () => {
