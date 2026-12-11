@@ -409,7 +409,7 @@ export function createBossBar(): BossBarView {
     const xV = xAt(model.vis);
     // 타는 동안: 가장자리에서 재료가 떨어진다
     if (model.mode === MODE_BURN || (m.edge === 'ember' && model.heat > 0.25 && model.end === END_BURNT)) {
-      const rate = model.mode === MODE_BURN ? (m.edge === 'feather' ? 26 : m.edge === 'shadow' ? 30 : 80) : 7 * model.heat;
+      const rate = model.mode === MODE_BURN ? (m.edge === 'feather' ? 26 : m.edge === 'shadow' ? 30 : m.edge === 'ink' ? 30 : 80) : 7 * model.heat;
       emitAcc += rate * dt;
       while (emitAcc >= 1) {
         emitAcc -= 1;
@@ -437,7 +437,8 @@ export function createBossBar(): BossBarView {
     }
     // 부서지는 탄 자리: 이번 프레임에 떨어져 나간 알갱이마다 재료 조각 하나
     const pe = CELL_EMIT[m.edge] ?? 0.3;
-    let budget = 36;
+    // 먹물 방울은 길게 떨어져 남는다: 한 프레임에 몇 방울만 (넓게 탄 자리에서 비처럼 쏟아지지 않게)
+    let budget = m.edge === 'ink' ? (model.deathT >= 0 ? 1 : 6) : 36;
     for (let gi = 0; gi < model.ghosts.length && budget > 0; gi++) {
       const gh = model.ghosts[gi]!;
       if (!gh.on || gh.crumble < 0) continue;
@@ -1210,10 +1211,12 @@ export function createBossBar(): BossBarView {
       g.globalAlpha = 1;
       return;
     }
+    // 어두운 종이에 밝은 먹: 빛이 세면 획이 종이에 묻힌다. 종이는 덜 밝히고 획 위로는 비치지 않게
+    const dark = M!.dark;
     if (pass === 1) {
       g.save();
       crowClip(g);
-      g.globalAlpha = Math.min(1, a * (0.5 + 0.4 * c) * pulse);
+      g.globalAlpha = Math.min(1, a * (0.5 + 0.4 * c) * pulse * (dark ? 0.5 : 1));
       blit(g, b.lit);
       g.restore();
       g.globalAlpha = 1;
@@ -1222,7 +1225,7 @@ export function createBossBar(): BossBarView {
     // 얇은 종이라 획 위로도 빛이 비친다 (획이 있는 띠만: 그 밖은 1번에서 이미 비쳤다)
     const st = b.stroke;
     const yTop = Math.max(st.y, level - 2 * s);
-    if (model.vis > 0.0005 && yTop < st.y + st.h) {
+    if (!dark && model.vis > 0.0005 && yTop < st.y + st.h) {
       g.save();
       crowClip(g);
       g.globalAlpha = Math.min(1, a * (0.14 + 0.16 * c) * pulse);

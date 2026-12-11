@@ -291,8 +291,9 @@ async function boot(): Promise<void> {
   painter.invalidate();
   syncFonts();
   size();
+  // 갈무리(manual)에서도 창 크기를 바꾸면 따라간다 (싸우는 중에 창을 끄는 경우를 보려고)
+  window.addEventListener('resize', size);
   if (!manual) {
-    window.addEventListener('resize', size);
     let last = performance.now();
     const loop = (t: number): void => {
       const dt = Math.min(0.1, (t - last) / 1000);

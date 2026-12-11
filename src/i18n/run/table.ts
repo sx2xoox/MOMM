@@ -1,0 +1,101 @@
+/**
+ * 판 안의 고르기 판(단계 올림·보상·장터·쉼터·사건)의 글. 글 이름은 'table.…'.
+ * 꼴과 쓰는 법은 src/i18n/ko.ts 맨 위 설명을 따른다. 한 줄은 34자 아래, 해라체.
+ */
+const table = {
+  reroll: '다시 뽑기',
+  rerollTip: '고를 것을 새로 깐다.',
+  banish: '치우기',
+  banishTip: '하나를 골라 이번 판에서 뺀다.',
+  banishing: '치울 것을 고른다.',
+  banishStop: '그만 치운다',
+  banishNo: '패와 새 재주만 치울 수 있다.',
+  skip: '넘긴다',
+  skipTip: '아무것도 고르지 않는다.',
+  waiting: '다른 밤손님이 아직 고르고 있다.',
+  more: '누르고 있으면 더 보인다.',
+  levelup: {
+    title: '낟알이 찼다',
+    sub: '하나를 고른다.',
+    pending: '{n}번 더 고른다.',
+  },
+  reward: {
+    title: '챙길 것',
+    fight: '닭이 흩어졌다.',
+    hunt: '대장닭이 쓰러졌다.',
+    boss: '우두머리가 쓰러졌다.',
+    chest: '보따리를 풀었다.',
+    other: '길목을 넘었다.',
+    coins: '엽전 +{n}',
+    heal: '체력 +{n}',
+    eggs: '황금알 +{n}',
+  },
+  mark: {
+    stacks: '{n}장',
+    swap: '바꿈',
+  },
+  boon: {
+    heal: { name: '홍시', line: '체력을 {n}% 채운다.' },
+    coins: { name: '엽전 한 줌', line: '엽전 {n}닢을 받는다.' },
+    maxHp: { name: '복숭아', line: '최대 체력이 {n} 는다.' },
+  },
+  swapLine: '지금 단계 그대로 바꿔 든다.',
+  unknown: '알 수 없는 것',
+  shop: {
+    title: '장터',
+    sub: '값은 깎아 주지 않는다.',
+    purse: '엽전',
+    hp: '체력',
+    remove: { name: '패 버리기', line: '쥔 패 한 장을 버린다.' },
+    reroll: { name: '다시 깔기', line: '팔 패를 새로 깐다.' },
+    leave: '떠난다',
+    sold: '샀다',
+    poor: '엽전이 모자라다.',
+    full: '체력이 가득하다.',
+    noCards: '버릴 패가 없다.',
+    pick: '버릴 패를 고른다.',
+    drop: '버린다',
+    keep: '그만둔다',
+  },
+  rest: {
+    title: '쉼터',
+    sub: '불씨 곁에서 한숨 돌린다.',
+    heal: '쉰다',
+    healLine: '체력을 채운다.',
+    full: '체력이 가득하다.',
+    barred: '오늘 밤은 눈을 붙일 수 없다.',
+    train: '단련한다',
+    trainLine: '{name}, {n}단이 된다.',
+    none: '더 올릴 것이 없다.',
+    pass: '그냥 간다',
+    passTip: '쉬지도 단련하지도 않는다.',
+  },
+  event: {
+    poor: '엽전이 모자라다.',
+    go: '간다',
+    fight: '맞선다',
+    pass: '지나간다',
+    passTip: '고를 수 있는 것이 없다.',
+    gain: {
+      heal: '체력 +{n}',
+      hurt: '체력 -{n}',
+      maxHp: '최대 체력 +{n}',
+      coins: '엽전 {n}',
+      feathers: '깃털 +{n}',
+      card: '{name}, 패를 얻었다.',
+      loseCard: '{name}, 패를 잃었다.',
+      up: '{name}, 한 단 올랐다.',
+      lore: '이야기 조각 하나를 주웠다.',
+      fight: '닭 떼가 길을 막는다.',
+      elite: '대장닭이 길을 막는다.',
+    },
+  },
+} as const;
+
+export default table;
+
+declare module '../ko' {
+  interface RunSections {
+    table: typeof table;
+  }
+}

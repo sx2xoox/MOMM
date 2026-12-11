@@ -1,0 +1,226 @@
+/**
+ * 밤길 덧판(지도·이야기·우두머리 쪽지·멈춤·결과·안내)의 셈. DOM 을 모른다 — tests/ui/night.test.ts 가 그대로 돌린다.
+ */
+import { hash01 } from '@/core/math';
+import { Rng } from '@/core/rng';
+import { accountLevelInfo } from '@/meta';
+import type { MapNode, RunResult } from '@/sim/types';
+
+// ── 길목 지도의 자리 ─────────────────────────────────────────────────────────
+
+/** across: 왼쪽에서 오른쪽으로 간다(넓은 화면) · up: 아래에서 위로 간다(세워 든 전화기) */
+export type MapAxis = 'across' | 'up';
+
+export interface Spot {
+  x: number;
+  y: number;
+}
+
+export interface MapLayout {
+  /** 길목 id → 자리(px, 지도 칸 기준) */
+  spots: Map<number, Spot>;
+  /** 굴 어귀(출발점)의 자리 */
+  start: Spot;
+  /** 열 사이 간격(px). 길목 도장의 크기를 정할 때 쓴다 */
+  step: number;
+}
+
+/** 우두머리 칸은 길목 칸보다 넓게 잡는다(그림자가 크다) */
+const BOSS_SPAN = 1.35;
+/** 길목을 손으로 찍은 것처럼 조금씩 비낀다 (간격에 대한 비율) */
+const JITTER = 0.1;
+
+/**
+ * 길목들을 w × h 칸에 놓는다. 굴 어귀가 맨 앞, 열마다 한 줄, 우두머리가 맨 끝.
+ * 행(0..2)은 진행 방향에 직각으로 늘어선다. pad 는 가장자리에 남길 여백(px).
+ */
+export function layoutMap(nodes: readonly MapNode[], w: number, h: number, axis: MapAxis, pad: number): MapLayout {
+  const cols = nodes.reduce((m, n) => Math.max(m, n.col), 0) + 1;
+  const bossCols = new Set(nodes.filter((n) => n.kind === 'boss').map((n) => n.col));
+  // 진행 방향의 칸: 출발점 하나 + 열마다 하나 (우두머리 열은 넓다)
+  const spans: number[] = [1];
+  for (let c = 0; c < cols; c++) spans.push(bossCols.has(c) ? BOSS_SPAN : 1);
+  const total = spans.reduce((a, b) => a + b, 0) - (spans[0]! + spans[spans.length - 1]!) / 2;
+  const along = axis === 'across' ? w : h;
+  const across = axis === 'across' ? h : w;
+  const usable = Math.max(1, along - pad * 2);
+  const step = usable / Math.max(1, total);
+  const centers: number[] = [];
+  let at = 0;
+  for (let i = 0; i < spans.length; i++) {
+    if (i > 0) at += ((spans[i - 1]! + spans[i]!) / 2) * step;
+    centers.push(pad + at);
+  }
+  const rowGap = Math.min(step * 1.05, (across - pad * 2) / 2);
+  const mid = across / 2;
+  const place = (a: number, b: number): Spot => (axis === 'across' ? { x: a, y: b } : { x: b, y: h - a });
+
+  const spots = new Map<number, Spot>();
+  for (const n of nodes) {
+    const jitterA = (hash01(n.id * 7 + 3) - 0.5) * step * JITTER * 2;
+    const jitterB = (hash01(n.id * 13 + 5) - 0.5) * rowGap * JITTER * 2;
+    const boss = n.kind === 'boss';
+    const a = centers[n.col + 1]! + (boss ? 0 : jitterA);
+    const b = mid + (n.row - 1) * rowGap + (boss ? 0 : jitterB);
+    spots.set(n.id, place(a, b));
+  }
+  return { spots, start: place(centers[0]!, mid), step };
+}
+
+/**
+ * 붓으로 그은 길 한 줄의 윤곽(SVG path). 붓이 닿는 쪽이 굵고 들리는 쪽이 가늘다.
+ * 같은 seed 면 같은 획이다. width 는 가장 굵은 곳의 폭(px).
+ */
+export function brushPath(a: Spot, b: Spot, width: number, seed: number): string {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) return '';
+  const nx = -dy / len;
+  const ny = dx / len;
+  // 곧게 긋지 않는다: 가운데가 조금 휜다
+  const bend = (hash01(seed * 3 + 1) - 0.5) * len * 0.16;
+  const cx = (a.x + b.x) / 2 + nx * bend;
+  const cy = (a.y + b.y) / 2 + ny * bend;
+  const N = 14;
+  const left: string[] = [];
+  const right: string[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const u = 1 - t;
+    const x = u * u * a.x + 2 * u * t * cx + t * t * b.x;
+    const y = u * u * a.y + 2 * u * t * cy + t * t * b.y;
+    // 곡선의 접선 → 법선
+    const tx = 2 * u * (cx - a.x) + 2 * t * (b.x - cx);
+    const ty = 2 * u * (cy - a.y) + 2 * t * (b.y - cy);
+    const tl = Math.hypot(tx, ty) || 1;
+    const px = -ty / tl;
+    const py = tx / tl;
+    const swell = t < 0.25 ? 0.55 + (t / 0.25) * 0.45 : 1 - ((t - 0.25) / 0.75) * 0.7;
+    const wobble = 1 + (hash01(seed * 17 + i) - 0.5) * 0.22;
+    const hw = (width / 2) * swell * wobble;
+    left.push(`${(x + px * hw).toFixed(1)} ${(y + py * hw).toFixed(1)}`);
+    right.push(`${(x - px * hw).toFixed(1)} ${(y - py * hw).toFixed(1)}`);
+  }
+  return `M${left.join('L')}L${right.reverse().join('L')}Z`;
+}
+
+/** 숫자 키(1·2·3…)로 고를 때의 차례: 위에서 아래(세운 지도에서는 왼쪽에서 오른쪽)로 */
+export function choiceOrder(nodes: readonly MapNode[], choices: readonly number[]): number[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  return choices
+    .filter((id) => byId.has(id))
+    .slice()
+    .sort((x, y) => byId.get(x)!.row - byId.get(y)!.row || x - y);
+}
+
+export type LinkState = 'walked' | 'open' | 'ahead' | 'behind';
+
+/**
+ * 길 한 줄의 처지. walked 지나온 길 · open 지금 고를 수 있는 길 · ahead 아직 안 간 앞길 · behind 이제 못 가는 길
+ */
+export function linkState(from: MapNode | null, to: MapNode, at: number, nodes: readonly MapNode[]): LinkState {
+  const here = at >= 0 ? nodes[at] : undefined;
+  if (from === null) {
+    if (to.visited) return 'walked';
+    return at < 0 ? 'open' : 'behind';
+  }
+  if (from.visited && to.visited) return 'walked';
+  if (from.id === at) return 'open';
+  const col = here ? here.col : -1;
+  return from.col > col ? 'ahead' : 'behind';
+}
+
+// ── 시간과 셈 ────────────────────────────────────────────────────────────────
+
+/** 초 → 12:05 · 1:02:03 */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
+}
+
+/** 0..1 → 처음은 빠르고 끝에서 느려지는 셈 (깃털이 세어 올라가는 속도) */
+export function easeOut(t: number): number {
+  const x = Math.min(1, Math.max(0, t));
+  return 1 - (1 - x) ** 3;
+}
+
+/** 세어 올라가는 수: 지금(ms)에 보일 값 */
+export function countAt(target: number, elapsedMs: number, durationMs: number): number {
+  if (durationMs <= 0 || elapsedMs >= durationMs) return target;
+  return Math.round(target * easeOut(elapsedMs / durationMs));
+}
+
+/** 세는 데 걸리는 시간(ms): 작은 수는 짧게, 큰 수도 1.4초를 넘지 않는다 */
+export function countDuration(target: number): number {
+  if (target <= 0) return 0;
+  return Math.round(Math.min(1400, 320 + Math.log10(target + 1) * 360));
+}
+
+// ── 밤눈 막대 ────────────────────────────────────────────────────────────────
+
+export interface BarLeg {
+  level: number;
+  /** 이 단계 막대의 시작과 끝 (0..1) */
+  from: number;
+  to: number;
+}
+
+/**
+ * 밤눈 막대가 차오르는 길. 단계를 넘으면 끝까지 찬 뒤 다음 단계의 빈 막대에서 다시 찬다.
+ * 단계를 많이 넘었으면 가운데 단계들은 건너뛰고 처음과 마지막 둘만 그린다.
+ */
+export function accountLegs(xpBefore: number, xpAfter: number): BarLeg[] {
+  const a = accountLevelInfo(Math.max(0, xpBefore));
+  const b = accountLevelInfo(Math.max(xpBefore, xpAfter));
+  const ratio = (into: number, need: number): number => (need > 0 ? Math.min(1, Math.max(0, into / need)) : 0);
+  if (a.level === b.level) return [{ level: a.level, from: ratio(a.into, a.need), to: ratio(b.into, b.need) }];
+  return [
+    { level: a.level, from: ratio(a.into, a.need), to: 1 },
+    { level: b.level, from: 0, to: ratio(b.into, b.need) },
+  ];
+}
+
+// ── 결과 화면의 한 줄 ────────────────────────────────────────────────────────
+
+export type DawnKey = `d${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`;
+export type WinKey = `w${1 | 2 | 3 | 4 | 5 | 6}`;
+
+export interface LineFacts {
+  won: boolean;
+  result: Pick<RunResult, 'act' | 'time' | 'kills' | 'killedBy' | 'level'>;
+  depth: number;
+  /** killedBy 가 우두머리인가 */
+  byBoss: boolean;
+}
+
+const DAWN_PLAIN: readonly DawnKey[] = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'];
+const WIN_PLAIN: readonly WinKey[] = ['w1', 'w2', 'w3', 'w4', 'w5'];
+
+/** 이 판에 맞는 조건 붙은 줄 (docs/plan/story.md 5.1 · 5.2) */
+export function conditionalLines(f: LineFacts): Array<DawnKey | WinKey> {
+  if (f.won) return f.depth >= 1 ? ['w6'] : [];
+  const out: DawnKey[] = [];
+  if (f.result.act === 1 && f.result.time < 150) out.push('d9');
+  if (f.byBoss) out.push('d10');
+  if (f.result.act >= 5) out.push('d11');
+  if (f.result.kills >= 1000) out.push('d12');
+  return out;
+}
+
+/**
+ * 결과 화면 제목 밑의 한 줄을 고른다. 조건에 맞는 줄이 있으면 절반은 그 가운데서, 나머지는 조건 없는 줄에서.
+ * 바로 앞에 나온 줄(last)은 뺀다. 같은 판의 결과는 다시 열어도 같은 줄이다(판의 기록에서 씨앗을 뽑는다).
+ */
+export function pickLine(f: LineFacts, last: string | null): DawnKey | WinKey {
+  const rng = new Rng(`line|${f.won ? 1 : 0}|${f.result.act}|${Math.floor(f.result.time)}|${f.result.kills}|${f.result.level}|${f.depth}`);
+  const plain = (f.won ? WIN_PLAIN : DAWN_PLAIN).filter((k) => k !== last);
+  const special = conditionalLines(f).filter((k) => k !== last);
+  const roll = rng.next();
+  if (special.length > 0 && roll < 0.5) return rng.pick(special);
+  return rng.pick(plain.length > 0 ? plain : f.won ? WIN_PLAIN : DAWN_PLAIN);
+}
