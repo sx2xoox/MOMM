@@ -424,6 +424,8 @@ export class RunSession {
     S.bossIntro.value = { bossId, name: def.name, title: def.title, lines: def.intro.slice(0, 2), seconds: BOSS_INTRO_SECONDS };
     this.bossLeft = BOSS_INTRO_SECONDS;
     this.ports.audio?.duck(0.4, BOSS_INTRO_SECONDS);
+    // 싸움 도중에 서는 둘째 우두머리는 국면이 바뀌지 않는다: 여기서 조작(터치 막대)을 꺼야 쪽지 위에 남지 않는다
+    this.syncInput();
   }
 
   /** @internal */

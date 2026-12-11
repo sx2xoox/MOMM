@@ -18,7 +18,7 @@ import {
 } from '@/game/session';
 import * as S from '@/game/state';
 import { createMeta, type Meta } from '@/meta';
-import { Characters, Events } from '@/sim/registry';
+import { Bosses, Characters, Events } from '@/sim/registry';
 import { botInputs } from '../../tools/bot/bot';
 
 let meta: Meta;
@@ -250,6 +250,19 @@ describe('멈춤 · 그만두기 · 결과 · 다시', () => {
     expect(calls.at(-1)).toBe(true);
     s.tick();
     expect(s.run.world.tick).toBe(t0 + 1);
+  });
+
+  it('싸움 도중에 우두머리 쪽지가 뜨면(우두머리 둘의 둘째) 조작이 꺼지고, 닫으면 다시 켜진다', () => {
+    const calls: boolean[] = [];
+    configureSessions({ meta, input: fakeInput(calls) });
+    const s = start();
+    drive(s, () => S.phase.value === 'combat');
+    expect(calls.at(-1)).toBe(true);
+    s.onBossIntro(Bosses.ids()[0]!);
+    expect(S.bossIntro.value).not.toBeNull();
+    expect(calls.at(-1)).toBe(false);
+    session.skipBossIntro();
+    expect(calls.at(-1)).toBe(true);
   });
 
   it('그만두면 진 판으로 끝나고, 굴에 결과가 들어가고, 이어하기는 지워진다', () => {

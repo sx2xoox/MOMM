@@ -85,6 +85,7 @@ export function startGame(env: GameEnv): Game {
       },
       dawn: t('core.hud.dawn'),
       downed: t('core.hud.downed'),
+      level: t('core.hud.level'),
     },
     // 각성 칸의 잠긴 열쇠: 이 패가 굴에서 아직 풀리지 않았는가
     locked: (_kind, id) => {
