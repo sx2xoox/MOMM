@@ -1,27 +1,11 @@
-import { P, SUIT_COLOR } from '@/render/palette';
-import { Cards, defineSet } from '@/sim/registry';
-import type { Enemy, PlayerCtx } from '@/sim/types';
+import { P } from '@/render/palette';
+import { defineSet } from '@/sim/registry';
+import type { Enemy } from '@/sim/types';
 import { flock } from '../cards/_lib';
+import { stood } from './_ireum';
 
 const NAME = { ko: '홍단' };
 const CARDS = ['bonghwa', 'pungbibaksan', 'pandon'];
-
-/**
- * 족보가 선 것을 알린다(고도리와 같다). 세 패의 기운 색 고리가 세 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  CARDS.forEach((id, i) => {
-    const suit = Cards.find(id)?.suit;
-    if (suit !== undefined) ctx.fx('ring', pl.x, pl.y, { s: 120 + 70 * i, c: SUIT_COLOR[suit] });
-  });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /**
  * 다음에 자리를 물려받을 닭: 무리에 남은 닭 가운데 서열이 가장 높은(rank 가 가장 낮은) 닭.
@@ -53,12 +37,13 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, CARDS);
     },
     onUsurp(ctx, ev) {
       const h = heir(flock(ctx, ev));
       if (h === null || h.elite) return;
-      ctx.fx('slash', h.x, h.y, { a: Math.atan2(h.y - ev.y, h.x - ev.x), s: 56, c: P.gardenia });
+      // 쓰러뜨리는 획은 내 불(도깨비불)의 색이다. 치자색은 주울 것의 색이라 쓰지 않는다(DESIGN §6)
+      ctx.fx('slash', h.x, h.y, { a: Math.atan2(h.y - ev.y, h.x - ev.x), s: 56, c: P.wisp });
       ctx.fx('feathers', h.x, h.y, { n: 10 });
       ctx.hit(h, { damage: h.hp + 1, element: 'fire', raw: true });
     },

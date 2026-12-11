@@ -2,6 +2,7 @@ import { P } from '@/render/palette';
 import { defineCharacter } from '@/sim/registry';
 import type { Enemy, PlayerCtx } from '@/sim/types';
 import { lv } from '../cards/_lib';
+import { biggest } from '../skills/_lib';
 
 /** 이만큼 쏘지 않으면 숨이 찬다 */
 const HUSH = 1.5;
@@ -64,14 +65,7 @@ function quarry(ctx: PlayerCtx): Enemy | null {
       nearD = d;
     }
   }
-  if (aimed !== null) return aimed;
-  if (near !== null) return near;
-  let big: Enemy | null = null;
-  for (const e of ctx.enemiesIn(pl.x, pl.y, BIG_RANGE)) {
-    if (e.dead || e.spawnT > 0) continue;
-    if (big === null || e.maxHp > big.maxHp) big = e;
-  }
-  return big;
+  return aimed ?? near ?? biggest(ctx, pl.x, pl.y, BIG_RANGE, (e) => e.spawnT <= 0);
 }
 
 /**

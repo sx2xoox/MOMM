@@ -15,7 +15,7 @@ import { damageEnemy, F_PRESCALED, F_RAW, hurtPlayer, playerHit } from './damage
 import type { NetStatus } from './net';
 import { propAt } from './arena';
 import { dropFromProp } from './pickups';
-import { createEnemyZone } from './zones';
+import { createEnemyZone, endZone } from './zones';
 import type { PlayerCtxImpl } from './ctx';
 import type { World } from './world';
 
@@ -82,6 +82,10 @@ function fresh(): SimProjectile {
     size: 1,
     flags: 0,
     scale: 1,
+    muzzle: false,
+    ox: 0,
+    oy: 0,
+    tell: null,
   };
 }
 
@@ -142,6 +146,8 @@ export function spawnProjectile(
   p.size = 1;
   p.flags = 0;
   p.scale = 1;
+  p.muzzle = false;
+  p.tell = null;
   const m = def.motion;
   if (m !== undefined) {
     if (m.kind === 'lob') {
@@ -165,10 +171,41 @@ function dropOldest(w: World): void {
       if (!p.dead && p.team === pass) {
         p.dead = true;
         w.liveProjectiles--;
+        dropTell(w, p);
         return;
       }
     }
   }
+}
+
+/** 떨어지기 전에 걷힌 탄: 낙하 전조 원도 걷는다(떨어지지 않을 자리에 전조가 남지 않게) */
+function dropTell(w: World, p: SimProjectile): void {
+  const z = p.tell;
+  if (z === null) return;
+  p.tell = null;
+  endZone(w, z);
+}
+
+/** 총구 둘레로 보는 거리: 총구(MUZZLE_DIST)에 손에서 비킨 만큼(다듬이 방망이 12)을 더한다 */
+const MUZZLE_REACH = MUZZLE_DIST + 12;
+
+/**
+ * 밤손님의 탄이 쏜 이(ox0, oy0) 바로 앞(총구 둘레)에서 나왔으면, 첫 틱에 쏜 이에게서 나온 자리까지의 길도 보게 적어 둔다.
+ * 옆으로 비킨 탄, 부채꼴로 벌어진 탄, ev.x 를 직접 적은 탄이 다 같이 맞는다. 탄이 가는 쪽 앞만 본다(등 뒤는 아니다).
+ * 총구보다 멀리서 나온 탄(일부러 앞에 내놓은 것), 도는 탄, 던지는 탄은 그대로 둔다.
+ */
+export function markMuzzle(p: SimProjectile, ox0: number, oy0: number): void {
+  p.muzzle = false;
+  if (p.team !== 0 || p.airtime > 0) return;
+  const m = p.def.motion;
+  if (m !== undefined && (m.kind === 'orbit' || m.kind === 'lob')) return;
+  const dx = p.x - ox0;
+  const dy = p.y - oy0;
+  if (!(dx * Math.cos(p.angle) + dy * Math.sin(p.angle) > 0.5)) return;
+  if (dx * dx + dy * dy > MUZZLE_REACH * MUZZLE_REACH) return;
+  p.muzzle = true;
+  p.ox = ox0;
+  p.oy = oy0;
 }
 
 /** 밤손님의 발사 주문을 스탯에 곱해 탄으로 만든다. side = 총구에서 옆으로 비킨 거리 */
@@ -207,6 +244,7 @@ export function spawnPlayerShot(w: World, ctx: PlayerCtxImpl, s: ShootSpec, angl
     y += Math.cos(angle) * side;
   }
   const p = spawnProjectile(w, def, 0, pl.slot, true, x, y, angle, speed, life, dmg, el);
+  markMuzzle(p, pl.x, pl.y);
   p.pierce = pierce;
   p.bounce = bounce;
   p.knockback = kb;
@@ -246,6 +284,11 @@ export function spawnEnemyShot(w: World, e: SimEnemy | null, s: EnemyShootSpec, 
   const life = s.life ?? (s.range ?? 900) / Math.max(1, s.speed);
   const p = spawnProjectile(w, def, 1, e !== null ? e.id : -1, true, x, y, s.angle, s.speed, life, s.damage, 'phys');
   p.scale = w.threat * (e !== null ? e.dmgMul : 1);
+  if (p.airtime > 0 && s.airtime !== undefined && s.airtime > 0) {
+    // 한 발만의 체공 시간. 손님 기기의 복제본은 NetShot.life 에서 같은 값을 읽는다
+    p.airtime = s.airtime;
+    p.life = s.airtime;
+  }
   if (s.size !== undefined) {
     p.size = s.size;
     p.radius = def.radius * s.size;
@@ -261,6 +304,16 @@ export function spawnEnemyShot(w: World, e: SimEnemy | null, s: EnemyShootSpec, 
       const d = s.range ?? 300;
       p.tx = x + Math.cos(s.angle) * d;
       p.ty = y + Math.sin(s.angle) * d;
+    }
+    const tell = s.tell ?? def.lobTell ?? 0;
+    if (tell > 0) {
+      // 주인 없이 깐다: 쏜 닭이 쓰러지거나 우두머리의 단계가 바뀌어도, 날아가는 탄은 떨어지므로 전조도 남는다
+      p.tell = createEnemyZone(
+        w,
+        null,
+        { x: p.tx, y: p.ty, shape: { kind: 'circle', r: tell }, visual: 'telegraph', delay: p.airtime, duration: 0, damage: 0 },
+        true,
+      );
     }
   }
   if (w.outbox.enabled) w.outbox.enemyShots.push(netShot(p));
@@ -690,7 +743,11 @@ function hitWalls(w: World, p: SimProjectile, rehit: number): void {
   p.by = p.y;
 }
 
-function hitEnemies(w: World, p: SimProjectile, rehit: number): void {
+/**
+ * 탄이 지금 자리에서 닿은 닭을 친다.
+ * front: 총구 길(첫 틱)을 볼 때 — 쏜 이(p.ox, p.oy)에게서 (fx, fy) 쪽 앞에 선 닭만. 등 뒤에서 몸이 걸친 닭은 아니다
+ */
+function hitEnemies(w: World, p: SimProjectile, rehit: number, front = false, fx = 0, fy = 0): void {
   const list = w.projScratch;
   const n = w.grid.query(p.x, p.y, p.radius, list);
   if (n === 0) return;
@@ -699,6 +756,7 @@ function hitEnemies(w: World, p: SimProjectile, rehit: number): void {
   for (let k = 0; k < n; k++) {
     const e = list[k];
     if (e.dead || e.spawnT > 0 || e.fleeT > 0) continue;
+    if (front && (e.x - p.ox) * fx + (e.y - p.oy) * fy <= 0) continue;
     let slot = -1;
     for (let j = 0; j < ids.length; j++) {
       if (ids[j] === e.id) {
@@ -836,6 +894,23 @@ export function updateProjectiles(w: World): void {
       const m = def.motion;
       const rehit =
         def.rehit !== undefined && def.rehit > 0 ? def.rehit : m !== undefined && (m.kind === 'orbit' || m.kind === 'boomerang') ? REHIT_TIME : Infinity;
+      if (p.muzzle) {
+        // 첫 틱: 쏜 이 앞에서 총구까지. 바싹 붙은 닭은 총구 안쪽에 있다
+        p.muzzle = false;
+        const ex = p.x;
+        const ey = p.y;
+        const mx = p.px - p.ox;
+        const my = p.py - p.oy;
+        const parts = Math.max(1, Math.min(MAX_SWEEP_PARTS, Math.ceil(Math.hypot(mx, my) / (p.radius + SWEEP_MARGIN))));
+        for (let k = 1; k <= parts && !p.dead; k++) {
+          p.x = p.ox + (mx * k) / parts;
+          p.y = p.oy + (my * k) / parts;
+          hitEnemies(w, p, rehit, true, mx, my);
+        }
+        if (p.dead) continue;
+        p.x = ex;
+        p.y = ey;
+      }
       // 빠른 탄이 작은 닭을 건너뛰지 않게, 한 틱에 지나온 길을 몇 토막으로 나눠 본다.
       // 벽·소품보다 먼저 본다: 끝점이 벽 너머여도 그 앞에 선 닭은 맞아야 한다
       const sx = p.x - p.px;
@@ -879,6 +954,7 @@ export function sweepProjectiles(w: World): void {
     if (p.dead) {
       p.ctx = null;
       p.status = null;
+      p.tell = null;
       w.projPool.push(p);
     } else {
       arr[k++] = p;
@@ -903,6 +979,7 @@ export function clearEnemyShotsIn(w: World, x: number, y: number, r: number): nu
     p.dead = true;
     w.liveProjectiles--;
     if (tell) w.outbox.eatenBullets.push(p.id);
+    dropTell(w, p);
     n++;
   }
   return n;

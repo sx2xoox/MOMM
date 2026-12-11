@@ -245,6 +245,21 @@ describe('족제비', () => {
     expect(struck(keen)).toBe(3);
   });
 
+  it('단골 솜씨: 같은 닭을 거듭 치는 여우구슬은 처음 닿는 한 대만 +50%. 구슬이 사는 내내 붙지 않는다', () => {
+    const { world, player } = guest('jokjebi', 'yeouguseul');
+    const e = post(world, 200, 0);
+    dash(world, 0, 1);
+    idle(world, 0.3);
+    Object.assign(e, { x: player.x + 200, y: player.y });
+    world.grid.rebuild(world.enemies);
+    world.fx.length = 0;
+    runTicks(world, 90, { fire: true, aim: 0, aimDist: 200 });
+    const got = hits(world, e);
+    expect(got.length).toBeGreaterThanOrEqual(4);
+    expect(got[0]).toBeCloseTo(got[2]! * 1.5);
+    for (const n of got.slice(1)) expect(n).toBeCloseTo(got[2]!);
+  });
+
   it('구린내: 둘레 150 의 닭을 밀치고 1.2초 기절시키고, 독 구름이 1.6초 남는다. 재사용 14초', () => {
     const { world, player } = guest('jokjebi');
     const near = post(world, 90, 0, 1000, 'a1t.soft');

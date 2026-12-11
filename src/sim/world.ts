@@ -59,9 +59,9 @@ import { eggDefOf, makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateR
 import { updateFlocks } from './flocks';
 import { updatePatterns } from './patterns';
 import type { PatternRun } from './patterns';
-import { clearEnemyShots, hitProp, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
+import { clearEnemyShots, hitProp, markMuzzle, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
 import { Projectiles } from './registry';
-import { clearEnemyZones, createReplicaZone, sweepZones, updateZones } from './zones';
+import { clearEnemyZones, createReplicaZone, sweepZones, updateZones, zoneById } from './zones';
 import { creditPickup, spawnPickup, sweepPickups, updatePickups } from './pickups';
 import { sweepAllies, updateAllies } from './allies';
 import { createPlayer, resetForCombat, updatePlayers } from './players';
@@ -779,6 +779,11 @@ export class World implements WorldView {
     if (def === undefined) return;
     const p = spawnProjectile(this, def, team, n.ownerId, false, n.x, n.y, n.angle, n.speed, n.life, n.damage, n.element);
     p.id = n.id;
+    // 던진 탄: 한 발만의 체공 시간(EnemyShootSpec.airtime)이 life 에 실려 온다
+    if (p.airtime > 0 && n.life > 0) {
+      p.airtime = n.life;
+      p.life = n.life;
+    }
     p.size = n.size;
     p.radius = def.radius * n.size;
     p.pierce = n.pierce;
@@ -788,11 +793,22 @@ export class World implements WorldView {
     p.ty = n.ty;
     p.status = n.status;
     for (let i = 0; i < n.args.length && i < 4; i++) p.args.push(n.args[i]);
+    if (team === 0) {
+      // 바싹 붙은 닭에 맞아 사라지는 것도 쏜 기기와 같게
+      const o = this.bySlot[n.ownerId];
+      if (o) markMuzzle(p, o.x, o.y);
+    }
   }
 
   /** 다른 기기가 깐 장판의 복제본. 닭의 장판이면 이 기기의 밤손님을 때린다 */
   spawnRemoteZone(n: NetZone): void {
     createReplicaZone(this, n);
+  }
+
+  /** 다른 기기가 일찍 걷은 장판(편지함의 zoneEnds)을 이 기기에서도 걷는다 */
+  endZoneById(id: number): void {
+    const z = zoneById(this, id);
+    if (z !== null) z.dead = true;
   }
 
   /** [손님] 방장이 떨어뜨린 것 */

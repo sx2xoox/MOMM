@@ -40,11 +40,11 @@ import type {
   ZoneSpec,
 } from './types';
 import { MUZZLE_DIST } from './internal';
-import type { SimEnemy, SimPlayer } from './internal';
+import type { SimEnemy, SimPlayer, SimZone } from './internal';
 import { F_RAW, F_STATUS, healPlayer, playerHit } from './damage';
 import { BUFF_MARK, runModifyShot } from './build';
 import { clearEnemyShotsIn, spawnEnemyShot, spawnPlayerShot } from './projectiles';
-import { createEnemyZone, createPlayerZone, MIN_ENEMY_ZONE_DELAY } from './zones';
+import { createEnemyZone, createPlayerZone, endZone, MIN_ENEMY_ZONE_DELAY, zoneById } from './zones';
 import { spawnAlly } from './allies';
 import { beginCrow, chargeCrow, crowRelease, endCrow, setAnim, spawnEnemy, strike } from './enemies';
 import { spawnFlock } from './director';
@@ -198,6 +198,13 @@ export class PlayerCtxImpl implements PlayerCtx {
   /** 장판을 깐다. 크기에 area, 지속에 duration 스탯이 곱해진다(raw 면 그대로). 피해는 맞는 순간의 스탯으로 */
   zone(spec: ZoneSpec): Zone {
     return createPlayerZone(this.world, this, spec);
+  }
+
+  endZone(z: Zone | number): void {
+    const w = this.world;
+    const found = typeof z === 'number' ? zoneById(w, z) : (z as SimZone);
+    if (found === null || found.team !== 0 || found.ownerId !== this.player.slot || !found.auth) return;
+    endZone(w, found);
   }
 
   summon(allyId: string, x: number, y: number, life?: number): Ally | null {
@@ -514,6 +521,13 @@ export class EnemyCtxImpl implements EnemyCtx {
     return createEnemyZone(this.world, e as SimEnemy | null, spec);
   }
 
+  endZone(z: Zone | number): void {
+    const w = this.world;
+    const found = typeof z === 'number' ? zoneById(w, z) : (z as SimZone);
+    if (found === null || found.team !== 1 || !found.auth) return;
+    endZone(w, found);
+  }
+
   spawn(enemyId: string, x: number, y: number, opts?: SpawnOpts): Enemy | null {
     return spawnEnemy(this.world, enemyId, x, y, opts);
   }
@@ -570,6 +584,26 @@ export class EnemyCtxImpl implements EnemyCtx {
 
   setAnim(e: Enemy, anim: Anim): void {
     setAnim(e as SimEnemy, anim);
+  }
+
+  holdAnim(e: Enemy, anim: Anim, seconds: number): void {
+    const s = e as SimEnemy;
+    if (!(seconds > 0)) {
+      s.animHoldT = 0;
+      return;
+    }
+    const prev = s.animHoldT > 0 ? s.animHold : null;
+    s.animHold = anim;
+    s.animHoldT = seconds;
+    // 공격·기절·울음 중이면 그쪽이 앞선다: 걷기·서기(또는 앞서 붙든 몸짓) 자리에서만 바로 바꿔 보인다
+    const cur = s.anim;
+    if (cur === 'idle' || cur === 'walk' || cur === 'fly' || cur === prev) setAnim(s, anim);
+  }
+
+  lockFacing(e: Enemy, seconds: number, facing?: 1 | -1): void {
+    const s = e as SimEnemy;
+    s.faceLockT = seconds > 0 ? seconds : 0;
+    if (facing === 1 || facing === -1) s.facing = facing;
   }
 
   fx(kind: string, x: number, y: number, opts?: FxOpts): void {

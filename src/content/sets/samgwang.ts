@@ -1,7 +1,8 @@
-import { P, SUIT_COLOR } from '@/render/palette';
-import { Cards, defineSet } from '@/sim/registry';
+import { P } from '@/render/palette';
+import { defineSet } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
 import { lv } from '../cards/_lib';
+import { stood } from './_ireum';
 
 const NAME = { ko: '삼광' };
 const CARDS = ['gongsanmyeongwol', 'bigwang', 'bulssidanji'];
@@ -17,23 +18,6 @@ interface Mem {
   seen?: number[];
   /** 싸움터를 덮는 거짓 새벽(울음 끊기 길목의 새벽 게이지가 찬 순간)이 막 왔다 */
   broke?: boolean;
-}
-
-/**
- * 족보가 선 것을 알린다(고도리와 같다). 세 패의 기운 색 고리가 세 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  CARDS.forEach((id, i) => {
-    const suit = Cards.find(id)?.suit;
-    if (suit !== undefined) ctx.fx('ring', pl.x, pl.y, { s: 120 + 70 * i, c: SUIT_COLOR[suit] });
-  });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
 }
 
 /** 새벽 빛이 달빛으로 뒤집힌다: 그 자리를 중심으로 싸움터의 닭이 맞고 1초 멎는다 */
@@ -64,7 +48,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, CARDS);
       if (!ctx.every('d', LOOK)) return;
       const m = ctx.mem as Mem;
       if (m.broke === true) {

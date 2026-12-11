@@ -243,6 +243,11 @@ export class NetOutbox {
   flockEvents: NetFlockEvent[] = [];
   /** 부서진 소품 id */
   propBreaks: number[] = [];
+  /**
+   * 일찍 걷은 장판의 id (ctx.endZone, 걷힌 탄의 낙하 전조). 받는 쪽은 world.endZoneById(id) 를 부른다.
+   * 주인 → 모두: 밤손님의 장판은 그 밤손님의 기기가, 닭의 장판은 방장이 보낸다
+   */
+  zoneEnds: number[] = [];
   /** [손님] 이 기기의 타격으로 쓰러졌으리라 미리 본 닭의 id */
   predictedKills: number[] = [];
 
@@ -263,6 +268,7 @@ export class NetOutbox {
     this.pickupGone.length = 0;
     this.flockEvents.length = 0;
     this.propBreaks.length = 0;
+    this.zoneEnds.length = 0;
     this.predictedKills.length = 0;
   }
 }

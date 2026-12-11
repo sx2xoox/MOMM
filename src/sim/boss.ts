@@ -359,7 +359,7 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
     if (!e.crowing) setAnim(e, 'stun');
     return;
   }
-  if (e.hasAim && !e.airborne && run.mode !== M_PATTERN) e.facing = e.aimX >= e.x ? 1 : -1;
+  if (e.hasAim && !e.airborne && run.mode !== M_PATTERN && e.faceLockT <= 0) e.facing = e.aimX >= e.x ? 1 : -1;
 
   switch (run.mode) {
     case M_ENTER:
@@ -373,7 +373,7 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
     case M_REST: {
       const ph = phases[b.phase];
       presetMove(w, e, ph.move, ph.speedMul ?? 1);
-      setAnim(e, e.wantX !== 0 || e.wantY !== 0 ? 'walk' : 'idle');
+      setAnim(e, e.animHoldT > 0 ? e.animHold : e.wantX !== 0 || e.wantY !== 0 ? 'walk' : 'idle');
       run.restT -= DT;
       if (run.restT <= 0) {
         const k = pickPattern(w, e);

@@ -79,7 +79,7 @@ const coop = {
     waiting: '다른 밤손님을 기다린다.',
     choosing: '{name}, 고르는 중',
     mapGuest: '방장이 길을 정한다. 누르면 바란다고 알린다.',
-    mapHost: '길을 정한다. 동무가 바라는 길목에 표가 뜬다.',
+    mapHost: '길을 정한다. 20초가 지나면 동무의 바람대로 간다.',
     wish: '이 길목을 바란다.',
     downMe: '쓰러졌다. 동무가 곁에 서면 일어선다.',
     downOther: '{name}, 쓰러졌다.',

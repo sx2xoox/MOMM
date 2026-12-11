@@ -2,6 +2,7 @@ import { P } from '@/render/palette';
 import { defineCharacter } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
 import { CLONE_LIFE } from '../allies/geurimja';
+import { ar } from '../cards/_lib';
 
 /** 꼬리는 아홉까지 */
 const TAILS_MAX = 9;
@@ -102,7 +103,7 @@ export default defineCharacter({
     cast(ctx) {
       const pl = ctx.player;
       ctx.addIframes(FLIP_IFRAMES);
-      ctx.fx('ring', pl.x, pl.y, { s: FLIP_RING * ctx.stat('area'), c: P.shade });
+      ctx.fx('ring', pl.x, pl.y, { s: ar(ctx, FLIP_RING), c: P.shade });
       ctx.fx('ink', pl.x, pl.y, { s: 1.4, c: P.shade });
       ctx.fx('sfx', pl.x, pl.y, { str: 'swish' });
     },

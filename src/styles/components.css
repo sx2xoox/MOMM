@@ -341,8 +341,10 @@ button.seal:active {
   display: block;
   line-height: 1.06;
 }
+/* 띄어쓰기 자리: 세로로 설 때는 높이, 좁은 화면에서 가로로 눕힐 때는 너비가 된다 */
 .upright__gap {
   height: 0.45em;
+  width: 0.3em;
 }
 
 /* 세로쓰기의 마침표: 세워서 칸의 오른쪽 위로 (VLine) */

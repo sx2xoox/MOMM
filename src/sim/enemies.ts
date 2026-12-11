@@ -155,6 +155,9 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
     hatchT: 0,
     resistT: 0,
     scriptT: 0,
+    animHold: 'idle',
+    animHoldT: 0,
+    faceLockT: 0,
   };
   w.enemies.push(e);
   w.enemyById.set(e.id, e);
@@ -547,7 +550,7 @@ function startWindup(w: World, e: SimEnemy, k: number): void {
   e.atkAngle = Math.atan2(e.aimY - e.y, e.aimX - e.x);
   e.atkX = e.aimX;
   e.atkY = e.aimY;
-  e.facing = e.aimX >= e.x ? 1 : -1;
+  if (e.faceLockT <= 0) e.facing = e.aimX >= e.x ? 1 : -1;
   setAnim(e, 'windup');
   telegraph(w, e, a, windup);
 }
@@ -957,7 +960,7 @@ function think(w: World, e: SimEnemy): void {
         presetMove(w, e, e.def.move, 1);
         if (e.attacks !== null && (w.tick + e.id) % 6 === 0) chooseAttack(w, e);
       }
-      if (e.state === ST_MOVE) setAnim(e, e.wantX !== 0 || e.wantY !== 0 ? (e.flying ? 'fly' : 'walk') : 'idle');
+      if (e.state === ST_MOVE) setAnim(e, e.animHoldT > 0 ? e.animHold : e.wantX !== 0 || e.wantY !== 0 ? (e.flying ? 'fly' : 'walk') : 'idle');
       break;
     }
     case ST_WINDUP:
@@ -978,7 +981,7 @@ function think(w: World, e: SimEnemy): void {
       }
       break;
   }
-  if (e.hasAim) e.facing = e.aimX >= e.x ? 1 : -1;
+  if (e.hasAim && e.faceLockT <= 0) e.facing = e.aimX >= e.x ? 1 : -1;
 }
 
 // ── 이동 적분 ───────────────────────────────────────────────────────────────
@@ -1119,6 +1122,8 @@ export function updateEnemies(w: World): void {
     e.animT += DT;
     if (e.flashT > 0) e.flashT -= DT;
     if (e.touchCd > 0) e.touchCd -= DT;
+    if (e.animHoldT > 0) e.animHoldT -= DT;
+    if (e.faceLockT > 0) e.faceLockT -= DT;
     if (e.spawnT > 0) {
       e.spawnT -= DT;
       if (e.spawnT <= 0) {

@@ -66,6 +66,22 @@ defineEnemy({ ...BASE, id: 's3t.elite', name: T('정예'), tier: 'elite', hp: 60
 /** 밤손님(이나 눈길을 끄는 것)을 쫓아 걷는 닭. 몸은 무해하다 */
 defineEnemy({ ...BASE, id: 's3t.walker', name: T('걷는 닭'), tier: 'grunt', hp: 100, speed: 90, move: { kind: 'chase' } });
 
+/** 출처(연장 · 재주)마다 들어간 피해를 센다. 진짜 싸움 시험에서만 쥐는 패다 */
+const dealt: Record<string, number> = {};
+defineCard({
+  id: 's3t.meter',
+  name: T('셈판'),
+  desc: T('출처마다 피해를 센다.'),
+  suit: 'luck',
+  rank: 'pi',
+  icon: ICON,
+  hooks: {
+    onHit(_ctx, ev) {
+      dealt[ev.source.id] = (dealt[ev.source.id] ?? 0) + ev.damage;
+    },
+  },
+});
+
 // ── 도우미 ──────────────────────────────────────────────────────────────────
 const ticks = (s: number): number => Math.round(s / DT);
 const sim = (p: Player): SimPlayer => p as SimPlayer;
@@ -166,6 +182,24 @@ describe('S3 정의', () => {
     const stone = Projectiles.get('p.biseok');
     expect(stone.look).toMatchObject({ shape: 'stone', color: P.shade, core: P.moon, trail: 'ink' });
     expect(stone.radius).toBe(9);
+  });
+
+  it('5단계에 진짜 열쇠 패를 쥐면 비기가 열린다', () => {
+    const KEYS: Array<[string, string]> = [
+      ['sumbakkokjil', 'dokkaebigamtu'],
+      ['talchum', 'sal'],
+      ['biseokchigi', 'jeoseungmyeongbu'],
+      ['ganggangsullae', 'dalmaji'],
+      ['juldarigi', 'saebyeokdal'],
+      ['chajeon', 'daldochamyeon'],
+    ];
+    for (const [id, key] of KEYS) {
+      const { player } = skillWorld();
+      learn(player, id, 5);
+      expect(awakenSkill(player, id), id).toBe(false);
+      expect(giveCard(player, key), key).toBe(true);
+      expect(awakenSkill(player, id), id).toBe(true);
+    }
   });
 });
 
@@ -470,6 +504,51 @@ describe('비석치기', () => {
     // 버틴 닭도 12 + min(48, 10) 을 맞았다
     for (const e of sturdy) expect(lost(e)).toBeGreaterThanOrEqual(22 - 0.5);
   });
+
+  it('몸이 단단한 진짜 닭(후라이드 · 호위 · 뚜껑잡이)도 넘어간다. 사자탈도 통째로 물어 간다', () => {
+    // 물리 피해를 덜 타는 닭들이다. raw 로 남은 체력만큼 주면 내성에 깎여 1~2% 를 남기고 선다
+    for (const id of ['huraideu', 'howi', 'ttukkeongjabi']) {
+      const { world, player } = skillWorld();
+      const s = learn(player, 'biseokchigi');
+      const e = foe(world, id, 220, 0, 10);
+      e.hp = e.maxHp * 0.18;
+      cast(world, s);
+      runTicks(world, ticks(1), {}, () => e.dead);
+      expect(e.dead, id).toBe(true);
+    }
+    const { world, player } = skillWorld();
+    const s = learn(player, 'talchum', 5, true);
+    const e = foe(world, 'huraideu', 70, 0, 10);
+    e.hp = e.maxHp * 0.12;
+    cast(world, s);
+    runTicks(world, ticks(0.6), {}, () => e.dead);
+    expect(e.dead).toBe(true);
+  });
+
+  it('떡장수와 저승 명부(진짜 패): 명부가 끝낸 대장닭도 넘긴 것으로 쳐 무리가 줄줄이 넘어간다', () => {
+    const { world, player } = skillWorld();
+    const s = learn(player, 'biseokchigi', 5);
+    giveCard(player, 'jeoseungmyeongbu');
+    expect(awakenSkill(player, 'biseokchigi')).toBe(true);
+    const flock = flockAt(world, 'amtak', 5, 260, 0);
+    const leader = flock[0]!;
+    // 대장닭 25%: 돌(14)에 11% 가 되어 명부(15%)가 끝낸다. 무리는 50% 라 돌은 대장닭에게 간다
+    leader.maxHp = 100;
+    leader.hp = 25;
+    for (const m of flock.slice(1)) {
+      m.maxHp = 60;
+      m.hp = 30;
+    }
+    cast(world, s);
+    expect(live(world, 'p.biseok')).toHaveLength(1);
+    runTicks(world, ticks(1), {}, () => leader.dead);
+    expect(leader.dead).toBe(true);
+    // 명부의 자국(크게 벤 자리)이 남았다
+    expect(world.fx.some((f) => f.kind === 'slash' && f.s === 60)).toBe(true);
+    runTicks(world, 2);
+    // 무리는 22 를 맞아 13% 가 되고(넘어갈 닭) 줄줄이 넘어갔다
+    for (const m of flock.slice(1)) expect(m.dead).toBe(true);
+  });
 });
 
 // ── 강강술래 ────────────────────────────────────────────────────────────────
@@ -696,6 +775,19 @@ describe('줄다리기', () => {
     }
     expect(world.fx.some((f) => f.kind === 'ring' && f.c === P.moon && Math.abs(f.y - 260) < 1)).toBe(true);
   });
+
+  it('비기: 줄이 하나뿐이면 밤손님 쪽으로 당기고 넘어지는 피해가 1.7배다', () => {
+    const { world, player } = skillWorld();
+    const s = learn(player, 'juldarigi', 5, true);
+    const flock = flockAt(world, 's3t.grunt', 4, 380, 0);
+    const d0 = dist(flock[1]!, player);
+    cast(world, s);
+    expect(memOf<{ pull?: { ropes: unknown[]; mid: boolean } }>(player, 'juldarigi').pull?.mid).toBe(false);
+    runTicks(world, ticks(1.25));
+    expect(d0 - dist(flock[1]!, player)).toBeGreaterThan(100);
+    // (10 + 2 × 3) × 1.7
+    for (const e of flock) expect(lost(e)).toBeCloseTo(16 * 1.7, 0);
+  });
 });
 
 // ── 차전놀이 ────────────────────────────────────────────────────────────────
@@ -721,6 +813,18 @@ describe('차전놀이', () => {
     expect(Math.abs(block.y)).toBeGreaterThan(15);
     runTicks(world, ticks(0.4));
     expect(allies(world, 'dongchae')).toHaveLength(0);
+  });
+
+  it('3단계: 길을 막는 닭은 피해 9 를 받고 0.5초 넘어진다', () => {
+    const { world, player } = skillWorld();
+    const s = learn(player, 'chajeon', 3);
+    const flock = flockAt(world, 's3t.grunt', 3, 460, 0);
+    flock[0]!.maxHp = flock[0]!.hp = 1000;
+    const block = foe(world, 's3t.grunt', 220, 0, 10);
+    cast(world, s);
+    runTicks(world, ticks(2), {}, () => lost(block) > 0);
+    expect(lost(block)).toBeCloseTo(9, 0);
+    expect(stunT(block)).toBeGreaterThan(0.4);
   });
 
   it('대장닭이 없으면 가장 큰 닭에게 간다', () => {
@@ -778,5 +882,120 @@ describe('차전놀이', () => {
     kill(player, two[0]!);
     runTicks(world, 3);
     expect(allies(world, 'dongchae').filter((a) => a.life > 0.31)).toHaveLength(0);
+  });
+});
+
+// ── 진짜 싸움 ──────────────────────────────────────────────────────────────
+
+/** 가까운 닭에게 다가가 쏘고, 붙으면 옆으로 돈다(재주가 닿는 거리에서 싸우는 밤손님) */
+function brawl(world: World, player: Player): InputFrame {
+  let near: Enemy | null = null;
+  let nd = Infinity;
+  for (const e of world.enemies) {
+    if (e.dead || e.spawnT > 0) continue;
+    const d = dist(e, player);
+    if (d < nd) {
+      near = e;
+      nd = d;
+    }
+  }
+  if (near === null) return input();
+  const a = Math.atan2(near.y - player.y, near.x - player.x);
+  const go = nd > 110 ? 1 : 0;
+  const side = 0.6 * (1 - go);
+  return input({ mx: Math.cos(a) * go - Math.sin(a) * side, my: Math.sin(a) * go + Math.cos(a) * side, aim: a, aimDist: nd, fire: true });
+}
+
+interface FightLog {
+  kills: number;
+  /** 재주가 한 말과 그 수 */
+  said: Map<string, number>;
+  /** 싸움 동안 나온 아군 · 탄의 id, 밤손님 장판(zone:꼴) */
+  seen: Set<string>;
+  /** 분신에게 눈길을 빼앗긴 닭이 있던 틱 수 */
+  taunted: number;
+  /** 분신에게 끌려가며 저주(3단계)를 받은 닭이 있던 틱 수. 이 싸움에서 저주를 거는 것은 분신뿐이다 */
+  hexed: number;
+}
+
+/**
+ * 진짜 싸움: 족제비(새총 · 본보기 재주 쥐불놀이)가 초경 길목에서 연출가가 내보내는 닭 떼와 seconds 초 싸운다.
+ * 밤손님은 다치지 않는다. 출처마다의 피해는 dealt 에 모인다
+ */
+function realFight(skills: Array<[string, number]>, seconds: number): FightLog {
+  const { world, player, log } = makeTestWorld({ idle: false, seed: 5, spec: { nodeIndex: 3, budget: 30 } });
+  expect(player.weapon.defId).toBe('saechong');
+  expect(player.skills.map((k) => k.defId)).toEqual(['jwibulnori']);
+  giveCard(player, 's3t.meter');
+  for (const [id, lv] of skills) learn(player, id, lv);
+  for (const k in dealt) delete dealt[k];
+  const out: FightLog = { kills: 0, said: new Map(), seen: new Set(), taunted: 0, hexed: 0 };
+  const heard = new WeakSet<object>();
+  runTicks(world, ticks(seconds), () => {
+    player.iframes = 1;
+    player.hp = player.maxHp;
+    for (const f of world.fx) {
+      if (f.kind !== 'text' || f.str === undefined || heard.has(f)) continue;
+      heard.add(f);
+      out.said.set(f.str, (out.said.get(f.str) ?? 0) + 1);
+    }
+    for (const a of world.allies) if (!a.dead) out.seen.add(a.defId);
+    for (const q of world.projectiles) if (!q.dead) out.seen.add(q.defId);
+    for (const z of world.zones) if (!z.dead && z.team === 0) out.seen.add(`zone:${z.visual}`);
+    const drawn = world.enemies.filter((e) => !e.dead && (e as SimEnemy).taunt?.defId === 'sumeunbunsin');
+    if (drawn.length > 0) out.taunted++;
+    if (drawn.some((e) => curse(e) > 0)) out.hexed++;
+    return [brawl(world, player)];
+  });
+  out.kills = log.kills.length;
+  return out;
+}
+
+describe('진짜 싸움: 본보기 연장 · 재주 곁에서', () => {
+  it('숨바꼭질 · 비석치기 · 줄다리기가 진짜 닭 떼에게 저마다 제 일을 한다', () => {
+    const f = realFight(
+      [
+        ['sumbakkokjil', 4],
+        ['biseokchigi', 3],
+        ['juldarigi', 3],
+      ],
+      30,
+    );
+    // 본보기 연장과 재주도 그대로 돈다
+    expect(dealt.saechong ?? 0).toBeGreaterThan(0);
+    expect(dealt.jwibulnori ?? 0).toBeGreaterThan(0);
+    // 숨바꼭질: 분신이 졸개의 눈길을 끌어 저주를 걸고, 들키거나 끝까지 숨는다.
+    // 터지거나 붙잡는 피해는 따로 보았다(위). 여기서는 다른 재주가 몰려든 닭을 먼저 눕히기 쉬워 피해를 묻지 않는다
+    expect(f.seen.has('sumeunbunsin')).toBe(true);
+    expect(f.taunted).toBeGreaterThan(30);
+    expect(f.hexed).toBeGreaterThan(10);
+    expect((f.said.get('들켰다.') ?? 0) + (f.said.get('못 찾겠다 꾀꼬리.') ?? 0)).toBeGreaterThanOrEqual(1);
+    // 비석치기: 돌이 날고 닭이 넘어간다
+    expect(f.seen.has('p.biseok')).toBe(true);
+    expect(dealt.biseokchigi ?? 0).toBeGreaterThan(30);
+    // 줄다리기: 줄을 여러 번 걸어 무리를 끌어와 눕힌다
+    expect(f.said.get('영차.') ?? 0).toBeGreaterThanOrEqual(2);
+    expect(dealt.juldarigi ?? 0).toBeGreaterThan(30);
+    expect(f.kills).toBeGreaterThan(15);
+  });
+
+  it('탈춤 · 강강술래 · 차전놀이가 진짜 닭 떼에게 저마다 제 일을 한다', () => {
+    const f = realFight(
+      [
+        ['talchum', 3],
+        ['ganggangsullae', 3],
+        ['chajeon', 3],
+      ],
+      30,
+    );
+    expect(dealt.saechong ?? 0).toBeGreaterThan(0);
+    expect(dealt.jwibulnori ?? 0).toBeGreaterThan(0);
+    expect(f.seen.has('zone:shadow')).toBe(true);
+    expect(dealt.talchum ?? 0).toBeGreaterThan(15);
+    expect(f.seen.has('chumkkun')).toBe(true);
+    expect(dealt.ganggangsullae ?? 0).toBeGreaterThan(0);
+    expect(f.seen.has('dongchae')).toBe(true);
+    expect(dealt.chajeon ?? 0).toBeGreaterThan(30);
+    expect(f.kills).toBeGreaterThan(15);
   });
 });

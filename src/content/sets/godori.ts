@@ -1,7 +1,8 @@
-import { P, SUIT_COLOR } from '@/render/palette';
-import { Cards, defineSet } from '@/sim/registry';
+import { P } from '@/render/palette';
+import { defineSet } from '@/sim/registry';
 import type { Enemy, PlayerCtx } from '@/sim/types';
 import { crowing, lv } from '../cards/_lib';
+import { stood } from './_ireum';
 
 const NAME = { ko: '고도리' };
 const CARDS = ['kkachi', 'kkamagwi', 'solgae'];
@@ -19,25 +20,6 @@ const SWOOP = 50;
 const TILT = [-0.3, 0.3, 0] as const;
 const UP = -Math.PI / 2;
 const BIRD = [P.gardenia, P.shade, P.jade] as const;
-
-/**
- * 족보가 선 것을 알린다. onAcquire 는 고르기 창이 떠 있을 때 불리므로 알림은 싸움이 다시 도는 첫 틱에 낸다
- * (길목 사이에 서도 ctx.counter 라 다음 싸움까지 남는다). 이름 족보는 세 패의 기운 색 고리가 세 겹 퍼지고 박과 징이 울고
- * 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  CARDS.forEach((id, i) => {
-    const suit = Cards.find(id)?.suit;
-    if (suit !== undefined) ctx.fx('ring', pl.x, pl.y, { s: 120 + 70 * i, c: SUIT_COLOR[suit] });
-  });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /** 가까운 것부터: 600 안의 우는 닭 → 대장닭 → 아무 닭 */
 function prey(ctx: PlayerCtx): Enemy | null {
@@ -99,7 +81,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, CARDS);
       if (!ctx.every('b', EVERY)) return;
       const m = ctx.mem as { i?: number };
       const i = (m.i ?? 0) % 3;

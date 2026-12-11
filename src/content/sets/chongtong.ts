@@ -1,6 +1,7 @@
-import { P, SUIT_COLOR } from '@/render/palette';
-import { Cards, defineSet } from '@/sim/registry';
-import type { Enemy, PlayerCtx } from '@/sim/types';
+import { P } from '@/render/palette';
+import { defineSet } from '@/sim/registry';
+import type { Enemy } from '@/sim/types';
+import { stood } from './_ireum';
 
 const NAME = { ko: '총통' };
 const CARDS = ['jeoseungmyeongbu', 'byeorangnom', 'dokbuljanggun'];
@@ -8,25 +9,9 @@ const CARDS = ['jeoseungmyeongbu', 'byeorangnom', 'dokbuljanggun'];
 const LOOK = 0.2;
 /** 최대 체력의 몫 */
 const SHARE = 0.12;
-/** 하늘에서 내리꽂는 빛줄기의 길이 */
+/** 하늘에서 내리꽂는 빛줄기의 길이 · 굵기(실낱 같은 기본 굵기로는 한 번 번쩍이는 순간이 읽히지 않는다) */
 const BEAM = 320;
-
-/**
- * 족보가 선 것을 알린다(고도리와 같다). 세 패의 기운 색 고리가 세 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  CARDS.forEach((id, i) => {
-    const suit = Cards.find(id)?.suit;
-    if (suit !== undefined) ctx.fx('ring', pl.x, pl.y, { s: 120 + 70 * i, c: SUIT_COLOR[suit] });
-  });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
+const WIDTH = 10;
 
 /** 지금 맞을 수 있는 대장닭 · 우두머리인가. 우두머리는 등장 연출과 무적(단계 전환 · 쓰러지는 연출)이 끝난 뒤에 */
 function ready(e: Enemy): boolean {
@@ -52,7 +37,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, CARDS);
       if (!ctx.every('c', LOOK)) return;
       const m = ctx.mem as { seen?: Record<number, number> };
       const seen = (m.seen ??= {});
@@ -64,7 +49,8 @@ export default defineSet({
       }
       // 치는 동안 쓰러진 대장의 무리가 자리를 물려받아도 목록이 흔들리지 않게 다 모은 뒤에 친다
       for (const e of due) {
-        ctx.fx('beam', e.x, e.y, { a: -Math.PI / 2, s: BEAM, c: P.violet });
+        ctx.fx('beam', e.x, e.y, { a: -Math.PI / 2, s: BEAM, c: P.violet, n: WIDTH });
+        ctx.fx('spark', e.x, e.y, { n: 8, c: P.violet });
         ctx.fx('sfx', e.x, e.y, { str: 'chain' });
         ctx.hit(e, { damage: e.maxHp * SHARE, element: 'shock', raw: true });
       }

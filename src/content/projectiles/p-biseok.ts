@@ -46,12 +46,12 @@ function finish(ctx: PlayerCtx, e: Enemy): void {
   ctx.hit(e, { damage: e.maxHp * 4, element: 'shadow', raw: true });
 }
 
-/** e 둘레(몸 + 70)에서 (dx, dy) 쪽 반평면에 선, 아직 넘기지 않은 가장 가까운 닭 */
-function nextInLine(ctx: PlayerCtx, x: number, y: number, reach: number, dx: number, dy: number, done: Set<number>): Enemy | null {
+/** e 둘레(몸 + 70)에서 (dx, dy) 쪽 반평면에 선, 넘길 차례에 들지 않은 가장 가까운 닭 */
+function nextInLine(ctx: PlayerCtx, x: number, y: number, reach: number, dx: number, dy: number, taken: Set<number>): Enemy | null {
   let best: Enemy | null = null;
   let bd = Infinity;
   for (const o of ctx.enemiesIn(x, y, reach)) {
-    if (o.dead || done.has(o.id)) continue;
+    if (o.dead || taken.has(o.id)) continue;
     const ox = o.x - x;
     const oy = o.y - y;
     if (ox * dx + oy * dy <= 0) continue;
@@ -71,27 +71,26 @@ interface Fall {
 }
 
 /**
- * 넘긴다. 아직 서 있으면 남은 체력을 통째로 덜어 쓰러뜨리고, 돌이 가던 쪽(dx, dy)의 다음 닭 하나를 친다.
+ * 넘긴다. 아직 서 있으면 남은 체력을 통째로 거두고, 돌이 가던 쪽(dx, dy)의 다음 닭 하나를 친다.
  * 2단계부터 그 닭이 쓰러졌거나 넘어갈 닭이면 그 닭도 넘긴다(넷까지 이어진다).
  * 비기: 넘어간 닭이 대장닭이었으면 무리 둘레 260 을 친다. 그 피해로 넘어갈 닭이 된 닭도 넘긴다(이어지는 수에 든다).
- * 넘긴 닭의 수를 돌려준다.
+ * 넘길 차례에 든 닭은 다시 치지도 다시 세지도 않는다. 넘긴 닭의 수를 돌려준다.
  */
 export function knockOver(ctx: PlayerCtx, first: Enemy, dx: number, dy: number): number {
   const lv = ctx.level;
-  const done = new Set<number>();
+  const taken = new Set<number>([first.id]);
   const queue: Fall[] = [{ e: first, dx, dy }];
   let links = 0;
   let count = 0;
   const follow = (e: Enemy, fx: number, fy: number): void => {
-    if (lv < 2 || links >= LINKS || done.has(e.id)) return;
+    if (lv < 2 || links >= LINKS || taken.has(e.id)) return;
     if (!e.dead && !topples(ctx, e)) return;
     links++;
+    taken.add(e.id);
     queue.push({ e, dx: fx, dy: fy });
   };
   while (queue.length > 0) {
     const { e, dx: ax, dy: ay } = queue.shift()!;
-    if (done.has(e.id)) continue;
-    done.add(e.id);
     count++;
     // 쓰러뜨리기 전에 적어 둔다(쓰러진 뒤에도 남지만, 그 자리에서 읽는 것이 분명하다)
     const leader = e.leader;
@@ -103,7 +102,7 @@ export function knockOver(ctx: PlayerCtx, first: Enemy, dx: number, dy: number):
     if (!e.dead) finish(ctx, e);
     ctx.fx('dust', x, y, { s: 0.8 });
     ctx.fx('slash', x, y, { a: Math.atan2(ay, ax), s: 26, c: P.shade });
-    const n = nextInLine(ctx, x, y, reach, ax, ay, done);
+    const n = nextInLine(ctx, x, y, reach, ax, ay, taken);
     if (n !== null) {
       ctx.hit(n, { damage: 10 + Math.min(30, 0.1 * big), element: 'shadow', knockback: 120, dirX: ax, dirY: ay });
       follow(n, ax, ay);
@@ -111,7 +110,7 @@ export function knockOver(ctx: PlayerCtx, first: Enemy, dx: number, dy: number):
     if (!ctx.awakened || !leader) continue;
     // 떡장수: 대장닭이 넘어가면 무리가 줄줄이 넘어간다
     for (const m of flockMates(ctx, flockId, x, y, FLOCK_REACH)) {
-      if (done.has(m.id)) continue;
+      if (taken.has(m.id)) continue;
       ctx.hit(m, { damage: 12 + Math.min(48, 0.1 * big), element: 'shadow' });
       const mx = m.x - x;
       const my = m.y - y;

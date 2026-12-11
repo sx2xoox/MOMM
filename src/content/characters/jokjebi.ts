@@ -1,5 +1,5 @@
 import { P } from '@/render/palette';
-import { defineCharacter } from '@/sim/registry';
+import { Projectiles, defineCharacter } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
 import { ar, lv } from '../cards/_lib';
 
@@ -35,6 +35,7 @@ function firing(ctx: PlayerCtx, m: Mem): boolean {
  * 족제비. 밤손님의 기본형: 빠르고, 회피가 두 번이다. 회피가 곧 장전이다.
  * 단골 솜씨: 회피 뒤 2초 안의 첫 발이 꿰뚫기 +2 · 피해 +50%.
  *  - 피해를 싣고 나가는 탄(새총 · 딱총 · 엽전 …)은 쏠 때 그 탄에 덤을 싣는다. 꿰뚫고 퍼지는 알까지 한 발이다.
+ *    같은 닭을 거듭 치는 탄(rehit: 여우구슬 · 반딧불 · 낫)은 빼고, 처음 닿는 타격에 창을 연다.
  *  - 탄 없이 바로 치는 연장(북 · 방울 …)은 그 틱의 타격에, 던지는 연장(먹물통 · 등잔 …)은 떨어져 처음 닿는 타격에
  *    0.15초 창을 연다(arsenal §2 의 "회피 직후의 첫 발").
  *  - 쏘기 전의 연장 타격(먹물 웅덩이가 도는 피해, 탄이 낳은 작은 탄)은 첫 발을 가져가지 않는다.
@@ -65,8 +66,9 @@ export default defineCharacter({
         const m = ctx.mem as Mem;
         if (spec.source?.kind !== 'weapon' || !firing(ctx, m)) return;
         spec.pierce = (spec.pierce ?? 0) + KEEN_PIERCE;
-        // 던지는 탄은 쏠 때 피해가 0 이다: 떨어진 자리의 타격이 덤을 받는다(onFire 의 arm)
-        if (spec.damage > 0) {
+        // 던지는 탄은 쏠 때 피해가 0 이다: 떨어진 자리의 타격이 덤을 받는다(onFire 의 arm).
+        // 같은 닭을 거듭 치며 오래 사는 탄(여우구슬 · 반딧불 · 낫)도 굳히지 않는다: 덤이 탄이 사는 내내 붙으니 처음 닿는 창만 연다
+        if (spec.damage > 0 && Projectiles.find(spec.proj)?.rehit === undefined) {
           spec.damage *= KEEN_MUL;
           m.baked = true;
         }

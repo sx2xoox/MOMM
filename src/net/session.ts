@@ -117,6 +117,8 @@ export function createLobby(transport: Transport, opts: LobbyOptions): Lobby {
   let kits = new Map<string, SeatKit>();
   let hostConfig: RunConfig | null = null;
   let myStart: StartOptions | null = null;
+  /** [방장] 몇 번째 출발인가 (지난 출발의 몫 타이머가 새 출발을 앞당기지 않게) */
+  let startGen = 0;
 
   const state = signal<LobbyState>(view());
 
@@ -232,6 +234,8 @@ export function createLobby(transport: Transport, opts: LobbyOptions): Lobby {
     switch (c.t) {
       case 'lobby':
         if (phase !== 'lobby' && phase !== 'starting') return;
+        // 방장은 판을 여는 동안 대기실 모습을 보내지 않는다: 이것이 오면 누가 나가 대기실로 돌아온 것이다
+        phase = 'lobby';
         seats = c.seats.map((s) => ({ ...s }));
         settings = { ...c.settings, whims: c.settings.whims.slice() };
         publish();
@@ -365,7 +369,10 @@ export function createLobby(transport: Transport, opts: LobbyOptions): Lobby {
       kits.set(transport.selfId, mineBuilt.kit);
       send({ t: 'start', settings });
       publish();
-      later(KIT_WAIT_MS, () => tryBegin(true));
+      const gen = ++startGen;
+      later(KIT_WAIT_MS, () => {
+        if (gen === startGen) tryBegin(true);
+      });
       tryBegin(false);
       return true;
     },

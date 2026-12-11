@@ -3,6 +3,7 @@
  * 콘텐츠와 렌더러는 이 파일을 보지 않는다.
  */
 import type { Rng } from '@/core/rng';
+import type { Anim } from '@/render/look';
 import type {
   AffixDef,
   Ally,
@@ -186,6 +187,11 @@ export interface SimEnemy extends Enemy {
   resistT: number;
   /** 스크립트 공격(kind 'script')이 돈 시간. 너무 길면 끊는다 */
   scriptT: number;
+  /** EnemyCtx.holdAnim: 이 시간 동안은 걷기·서기 대신 animHold 를 보인다 */
+  animHold: Anim;
+  animHoldT: number;
+  /** EnemyCtx.lockFacing: 이 시간 동안은 엔진이 바라보는 쪽을 바꾸지 않는다 */
+  faceLockT: number;
 }
 
 export interface SimProjectile extends Projectile {
@@ -213,6 +219,15 @@ export interface SimProjectile extends Projectile {
   flags: number;
   /** 닭의 탄: damage(기본값)에 곱할 배율 = 길목 위협 × 쏜 닭의 수식어. 밤손님의 탄은 1 */
   scale: number;
+  /**
+   * 총구에서 나온 탄: 첫 틱에 (ox, oy) → 나온 자리 길도 본다. 쏜 밤손님에게 바싹 붙은 작은 닭은
+   * 총구(MUZZLE_DIST) 안쪽에 있어서, 이것이 없으면 곧게 나가는 탄이 영영 맞히지 못한다
+   */
+  muzzle: boolean;
+  ox: number;
+  oy: number;
+  /** 닭이 던진 탄(lob)의 낙하 전조 원 (lobTell · EnemyShootSpec.tell). 떨어지기 전에 걷히면 함께 걷는다 */
+  tell: SimZone | null;
 }
 
 export interface SimZone extends Zone {

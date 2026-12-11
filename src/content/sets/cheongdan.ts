@@ -1,6 +1,6 @@
-import { P, SUIT_COLOR } from '@/render/palette';
-import { Cards, defineSet } from '@/sim/registry';
-import type { PlayerCtx } from '@/sim/types';
+import { P } from '@/render/palette';
+import { defineSet } from '@/sim/registry';
+import { stood } from './_ireum';
 
 const NAME = { ko: '청단' };
 const CARDS = ['goppul', 'nalbyeorak', 'mogitbul'];
@@ -13,23 +13,6 @@ const KEEN = 6;
 const REST = 8;
 /** 고리가 덮는 넓이(싸움터) */
 const SWEEP = 900;
-
-/**
- * 족보가 선 것을 알린다(고도리와 같다). 세 패의 기운 색 고리가 세 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
- */
-function stood(ctx: PlayerCtx): void {
-  const n = ctx.counter('stood');
-  if (n <= 0) return;
-  ctx.counter('stood', -n);
-  const pl = ctx.player;
-  CARDS.forEach((id, i) => {
-    const suit = Cards.find(id)?.suit;
-    if (suit !== undefined) ctx.fx('ring', pl.x, pl.y, { s: 120 + 70 * i, c: SUIT_COLOR[suit] });
-  });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
-  ctx.fx('sfx', pl.x, pl.y, { str: 'jing' });
-  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
-}
 
 /**
  * 청단 (cards.md §14). 고뿔 · 날벼락 · 모깃불. 울음을 끊으면 싸움터의 닭이 전부 1.2초 멎고, 6초 동안 피해 +25%.
@@ -49,7 +32,7 @@ export default defineSet({
       ctx.counter('stood', 1);
     },
     onTick(ctx) {
-      stood(ctx);
+      stood(ctx, NAME.ko, CARDS);
     },
     onCrowCut(ctx, x, y) {
       ctx.buff('cd', [{ stat: 'damage', pct: DAMAGE }], KEEN);

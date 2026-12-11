@@ -16,8 +16,17 @@ import type { Frame, TeamState, WireEnemy } from './protocol';
 
 /** 보간이 늦게 따라가는 정도 (틱). 60Hz 에서 6틱 = 100ms */
 export const INTERP_DELAY_TICKS = 6;
-/** 미리 본 쓰러짐을 감춰 두고 방장의 확인을 기다리는 시간 (틱, 300ms) */
+/** 미리 본 쓰러짐을 감춰 두고 방장의 확인을 기다리는 시간 (틱, 300ms). 왕복이 길면 왕복에 맞춰 늘린다 */
 export const HIDE_TICKS = 18;
+/** 감춰 두는 시간의 상한 (틱, 1초). 이보다 늦은 확인은 없는 것으로 본다 */
+export const HIDE_TICKS_MAX = 60;
+const TICK_MS = 1000 / 60;
+
+/** 방장의 확인이 돌아올 만한 시간: 왕복 + 흔들림 몫 + 양쪽 틱 (틱) */
+export function hideTicksFor(rttMs: number | null | undefined): number {
+  if (rttMs === null || rttMs === undefined || !Number.isFinite(rttMs)) return HIDE_TICKS;
+  return Math.max(HIDE_TICKS, Math.min(HIDE_TICKS_MAX, Math.ceil((rttMs * 1.25 + 80) / TICK_MS)));
+}
 /** 미리 깎은 체력을 지키는 시간 (틱). 그 안에 방장의 체력이 그만큼 내려오지 않으면 방장 값을 따른다 */
 export const PREDICT_TICKS = 40;
 /** 편지가 끊긴 뒤에도 시계를 미리 밀어 보는 한도 (틱) */
@@ -225,6 +234,8 @@ interface Hidden {
 export interface HostReplicaHooks {
   /** 방장의 팀 낟알 · 단계 */
   team?(t: TeamState): void;
+  /** 방장과의 왕복 시간 (ms, 모르면 null): 미리 본 쓰러짐을 감춰 두는 시간을 정한다 */
+  rtt?(): number | null;
 }
 
 /** [손님] 방장의 싸움을 이 기기의 세계에 옮겨 적는다 */
@@ -245,6 +256,8 @@ export class HostReplica {
   private readonly ownKillFx = new Set<number>();
   /** 미리 깎은 체력 */
   private readonly predicted = new Map<number, { hp: number; until: number }>();
+  /** 우두머리 막대: 보여 준 체력 · 그때 받은 방장의 체력 (막대는 진짜로 나을 때만 되오른다) */
+  private readonly bossBar = new Map<number, { shown: number; host: number }>();
   private readonly scratch: NetEnemyState = { id: 0, x: 0, y: 0, hp: 0, anim: 'idle', facing: 1, crow: 0, afflicted: 0, boss: null };
   private readonly bossScratch: NetBossState = { phase: 0, invuln: false, introT: 0, bark: null, barkT: 0 };
   /** 이 기기의 틱 (미리 본 것의 시한을 잰다) */
@@ -304,6 +317,11 @@ export class HostReplica {
     for (const h of out.hits) {
       const e = w.enemyById.get(h.enemyId);
       if (e === undefined) continue;
+      // 우두머리는 단계의 문턱 아래로 깎이지 않는다 (방장이 문턱에서 멈추고 단계를 넘기는 동안 맞지 않는다)
+      if (e.boss !== null) {
+        const floor = bossFloor(e.boss.thresholds, e.boss.phase, e.maxHp);
+        if (e.hp < floor) e.hp = floor;
+      }
       const cur = this.predicted.get(e.id);
       if (cur === undefined || e.hp < cur.hp) this.predicted.set(e.id, { hp: e.hp, until: this.now + PREDICT_TICKS });
       else cur.until = this.now + PREDICT_TICKS;
@@ -327,7 +345,7 @@ export class HostReplica {
         scale: e.scale,
         spawnT: 0,
       };
-      this.hidden.set(id, { spawn, until: this.now + HIDE_TICKS, x: e.x, y: e.y });
+      this.hidden.set(id, { spawn, until: this.now + hideTicksFor(this.hooks.rtt?.()), x: e.x, y: e.y });
       this.stats.hidden++;
       if (e.def.quietDeath !== true) {
         const big = e.elite || e.leader;
@@ -350,6 +368,7 @@ export class HostReplica {
     this.hidden.clear();
     this.ownKillFx.clear();
     this.predicted.clear();
+    this.bossBar.clear();
   }
 
   /** 지금 감춰 둔(미리 쓰러뜨린) 닭의 수 */
@@ -464,6 +483,21 @@ export class HostReplica {
     if (b !== undefined) for (const e of b.list) if (!a.byId.has(e.id)) this.applyWire(e, e, 0);
   }
 
+  /**
+   * 우두머리 막대를 고르게: 미리 깎은 값이 방장의 값보다 낮았다가 시한이 지나도 되오르지 않는다.
+   * 방장의 체력이 (늦은 시계에서) 실제로 올랐을 때만 그만큼 오른다.
+   */
+  private steadyBar(id: number, hostHp: number, want: number): number {
+    const prev = this.bossBar.get(id);
+    let shown = want;
+    if (prev !== undefined) {
+      const healed = hostHp - prev.host;
+      shown = Math.min(want, healed > 1e-6 ? prev.shown + healed : prev.shown);
+    }
+    this.bossBar.set(id, { shown, host: hostHp });
+    return shown;
+  }
+
   private applyWire(a: WireEnemy, b: WireEnemy, t: number): void {
     const w = this.world;
     const e = w.enemyById.get(a.id);
@@ -487,10 +521,12 @@ export class HostReplica {
       s.boss = null;
     }
     const pred = this.predicted.get(a.id);
+    const hostHp = hp;
     if (pred !== undefined) {
       if (pred.until <= this.now || hp <= pred.hp + 1e-6) this.predicted.delete(a.id);
       else hp = pred.hp;
     }
+    if (a.boss !== undefined) hp = this.steadyBar(a.id, hostHp, hp);
     s.hp = hp;
     s.anim = a.anim;
     s.facing = a.facing;
@@ -505,4 +541,9 @@ export class HostReplica {
     else delete s.head;
     w.applyEnemyState(s);
   }
+}
+
+/** 우두머리가 지금 단계에서 내려갈 수 있는 가장 낮은 체력 (마지막 단계는 0) */
+function bossFloor(thresholds: readonly number[], phase: number, maxHp: number): number {
+  return phase < thresholds.length ? thresholds[phase] * maxHp : 0;
 }

@@ -865,8 +865,14 @@ export interface PlayerCtx {
   shoot(spec: ShootSpec): Projectile | null;
   /** 여러 발. multishot 적용. */
   volley(spec: VolleySpec): void;
-  /** 장판을 깐다. area/duration 적용. */
+  /**
+   * 장판을 깐다. area/duration 적용.
+   * 돌려받은 장판은 틱을 넘겨 쥐어도 된다(장판 객체는 다시 쓰지 않는다): 끝났는지는 z.dead 로 본다.
+   * z.id 는 함께하기의 모든 기기에서 같다. 일찍 걷으려면 ctx.endZone(z).
+   */
   zone(spec: ZoneSpec): Zone;
+  /** 이 밤손님이 깐 장판을 바로 걷는다(다른 기기의 복제본도). 이미 끝났거나 남의 것이면 아무 일도 없다. id 로 줘도 된다 */
+  endZone(z: Zone | number): void;
   /** 아군을 부른다 */
   summon(allyId: string, x: number, y: number, life?: number): Ally | null;
 
@@ -948,6 +954,10 @@ export interface EnemyShootSpec {
   args?: number[];
   tx?: number;
   ty?: number;
+  /** lob: 떨어질 자리(tx, ty)에 깔 전조 원의 반지름. 정의의 lobTell 대신 쓴다. 0 이면 깔지 않는다 */
+  tell?: number;
+  /** lob: 이 한 발의 체공 시간(초). 정의의 airtime 대신 쓴다(전조 원도 이 시간에 맞춘다) */
+  airtime?: number;
 }
 
 /**
@@ -1013,8 +1023,13 @@ export interface EnemyCtx {
 
   shoot(e: Enemy, spec: EnemyShootSpec): void;
   pattern(e: Enemy, spec: PatternSpec): void;
-  /** 닭의 장판. 전조(delay)는 최소 0.45초가 강제된다 */
+  /**
+   * 닭의 장판. 전조(delay)는 최소 0.45초가 강제된다.
+   * 돌려받은 장판은 틱을 넘겨 쥐어도 된다(z.dead 로 끝났는지 본다). z.id 를 e.data 에 적어 두었다가 찾아도 된다.
+   */
   zone(e: Enemy | null, spec: ZoneSpec): Zone;
+  /** 닭의 장판을 바로 걷는다(손님 기기의 복제본도). 이미 끝났거나 밤손님의 장판이면 아무 일도 없다. id 로 줘도 된다 */
+  endZone(z: Zone | number): void;
   spawn(enemyId: string, x: number, y: number, opts?: SpawnOpts): Enemy | null;
 
   /** 이번 틱의 이동 의도를 정한다. speedMul 은 정의의 speed 에 곱해진다 */
@@ -1027,6 +1042,16 @@ export interface EnemyCtx {
   impulse(e: Enemy, dirX: number, dirY: number, speed: number): void;
 
   setAnim(e: Enemy, anim: Anim): void;
+  /**
+   * seconds 동안 걷기·서기 몸짓 대신 anim 을 보인다. 엔진의 think 가 틱마다 덮지 않으므로 onTick 에서 한 번 부르면 된다
+   * (같은 anim 으로 다시 불러도 처음부터 돌리지 않는다). 공격의 전조·기절·울음은 그대로 앞선다. seconds ≤ 0 이면 푼다.
+   */
+  holdAnim(e: Enemy, anim: Anim, seconds: number): void;
+  /**
+   * seconds 동안 엔진이 바라보는 쪽(facing)을 표적 쪽으로 돌리지 않는다. 각도가 굳은 공격(서서 뿜는 불)을 하는 동안
+   * 등 뒤로 돈 밤손님을 몸이 따라 돌지 않게. facing 을 주면 그쪽으로 돌려 세운다. seconds ≤ 0 이면 푼다.
+   */
+  lockFacing(e: Enemy, seconds: number, facing?: 1 | -1): void;
   fx(kind: string, x: number, y: number, opts?: FxOpts): void;
   /** 가까운 밤손님에게 접촉형 피해 (돌진·내려찍기 판정) */
   hurtPlayersIn(e: Enemy | null, x: number, y: number, r: number, damage: number, status?: StatusApply[]): void;
@@ -1091,6 +1116,12 @@ export interface ProjectileDef {
   motion?: MotionSpec;
   /** 벽·장애물을 통과 (기본 false) */
   ghost?: boolean;
+  /**
+   * 닭이 던지는 탄(motion 'lob'): 떨어질 자리에 엔진이 전조 원을 깐다. 값은 반지름이고, 원은 체공 시간 동안 차오른다.
+   * 탄이 떨어지기 전에 지워지면(밤손님이 탄을 걷으면) 원도 함께 걷힌다. 쏜 닭이 쓰러지거나 단계가 바뀌어도 남는다.
+   * 쏘는 쪽이 EnemyShootSpec.tell 로 한 발마다 바꿀 수 있다. 생략하면 깔지 않는다(쏘는 쪽이 직접 깐다).
+   */
+  lobTell?: number;
   /**
    * 같은 닭을 다시 맞히기까지의 간격(초). 생략하면 한 닭을 한 번만 맞힌다
    * (orbit · boomerang 은 생략해도 0.25초마다 다시 맞힌다).

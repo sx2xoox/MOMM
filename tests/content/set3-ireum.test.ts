@@ -8,6 +8,8 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { lv } from '@/content/cards/_lib';
+import { Rng } from '@/core/rng';
+import type { InputFrame } from '@/input/types';
 import { createMeta } from '@/meta';
 import { P, SUIT_COLOR } from '@/render/palette';
 import { skillSlots } from '@/sim/build';
@@ -15,11 +17,13 @@ import { spawnFlock } from '@/sim/director';
 import { beginCrow, endCrow } from '@/sim/enemies';
 import { ST_CROW, ST_MOVE } from '@/sim/internal';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
+import { baseRunMods } from '@/sim/mods';
 import { Achievements, Cards, Sets, defineBoss, defineCharacter, defineSkill, defineWeapon } from '@/sim/registry';
-import { isOpen, Run } from '@/sim/run';
-import { giveCard, giveSkill, holdStill, killAll, makeTestWorld, playerCtx, removeCard, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { applyOption, isOpen, levelUpOptions, Run } from '@/sim/run';
+import type { OfferCtx } from '@/sim/run';
+import { giveCard, giveSkill, holdStill, input, killAll, makeTestWorld, playerCtx, removeCard, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestLog, TestWorldOpts } from '@/sim/testkit';
-import type { Enemy, HitSpec, Player, PlayerCtx, Script, StatId, WeaponLevel } from '@/sim/types';
+import type { Enemy, HitSpec, KillEvent, Player, PlayerCtx, Script, StatId, UpgradeOption, WeaponLevel } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
 
@@ -397,7 +401,9 @@ describe('SET3 이름 족보: 홍단', () => {
     const k = log.kills.find((e) => e.enemyId === heir!.id)!;
     expect(k.usurp).toBe(0);
     expect(log.kills.filter((e) => e.usurp > 0).length).toBe(1);
-    expect(fxOf(world, 'slash', P.gardenia)).toBe(1);
+    // 쓰러뜨리는 획은 내 불(도깨비불)의 찬 색이다(치자색은 주울 것의 색)
+    expect(fxOf(world, 'slash', P.wisp)).toBe(1);
+    expect(fxOf(world, 'slash', P.gardenia)).toBe(0);
     expect(fxOf(world, 'feathers')).toBeGreaterThanOrEqual(1);
     // 1.6초 뒤 그다음 서열이 대장이 된다
     runTicks(world, ticks(2));
@@ -437,7 +443,7 @@ describe('SET3 이름 족보: 홍단', () => {
     playerCtx(player).hit(lead!, { damage: lead!.hp + 1, raw: true });
     runTicks(world, 1);
     expect(heir!.dead).toBe(false);
-    expect(fxOf(world, 'slash', P.gardenia)).toBe(0);
+    expect(fxOf(world, 'slash', P.wisp)).toBe(0);
 
     const bare = setWorld();
     giveCard(bare.player, 'bonghwa');
@@ -777,6 +783,7 @@ describe('SET3 이름 족보: 총통', () => {
     const beam = world.fx.find((f) => f.kind === 'beam' && f.c === P.violet)!;
     expect(beam.a).toBeCloseTo(-Math.PI / 2, 9);
     expect(beam.s).toBe(320);
+    expect(beam.n).toBe(10);
     expect(Math.hypot(beam.x - lead!.x, beam.y - lead!.y)).toBeLessThan(1);
     runTicks(world, ticks(2));
     expect(lead!.hp).toBeCloseTo(lead!.maxHp * 0.88, 6);
@@ -881,5 +888,173 @@ describe('SET3 이름 족보: 판과 굴', () => {
       expect(p.sets).toContain(id);
       expect(run.counter(`set:${id}`), id).toBe(1);
     }
+  });
+});
+
+// ── 실제 싸움에서 여럿이 함께 ───────────────────────────────────────────────
+
+describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () => {
+  /** 가장 가까운 닭을 겨눠 쏘는 한 틱의 조작 */
+  const shootNearest = (world: World, player: Player, fire = true): InputFrame => {
+    const e = world.nearestEnemy(player.x, player.y);
+    return input({ fire: fire && e !== null, aim: e === null ? 0 : Math.atan2(e.y - player.y, e.x - player.x), aimDist: 300 });
+  };
+
+  it('대장 사냥(§18): 족제비가 새총으로 연출가의 무리를 잡는다. 홍단이 후계자를 같은 틱에 쓰러뜨리고, 총통이 새 대장마다 12% 를 먼저 깎는다', () => {
+    const kills: Array<{ ev: KillEvent; tick: number }> = [];
+    let ref: World | null = null;
+    const { world, player } = makeTestWorld({
+      charId: 'jokjebi',
+      idle: false,
+      seed: 21,
+      spec: { objective: 'purge', budget: 16 },
+      hooks: { kill: (ev) => kills.push({ ev, tick: ref!.tick }) },
+    });
+    ref = world;
+    sim(player).iframes = 1e9;
+    standUp(player, 'hongdan');
+    standUp(player, 'chongtong');
+    /** 대장이 된 첫 틱 · 그때의 최대 체력 */
+    const led = new Map<number, { tick: number; maxHp: number }>();
+    /** 총통의 빛줄기(굵기 10) · 홍단의 획(도깨비불 색)이 난 틱과 자리 */
+    const beams: Array<{ x: number; y: number; tick: number }> = [];
+    const slashes: Array<{ x: number; y: number; tick: number }> = [];
+    /** 대장마다 그 무리에서 자리를 물려받을 닭(틱 직전에 본 것) · 쓰러진 대장과 그 후계자 */
+    const heirs = new Map<number, Enemy>();
+    const fallen: Array<{ u: { ev: KillEvent; tick: number }; h: Enemy | undefined }> = [];
+    for (let i = 0; i < ticks(90); i++) {
+      heirs.clear();
+      for (const e of world.enemies) {
+        if (e.dead || !e.leader) continue;
+        let h: Enemy | null = null;
+        for (const m of world.enemies) if (!m.dead && !m.leader && m.flockId === e.flockId && m.flockId >= 0 && (h === null || m.rank < h.rank)) h = m;
+        if (h !== null) heirs.set(e.id, h);
+      }
+      world.fx.length = 0;
+      const k0 = kills.length;
+      world.step([shootNearest(world, player)]);
+      for (const k of kills.slice(k0)) if (k.ev.usurp > 0) fallen.push({ u: k, h: heirs.get(k.ev.enemyId) });
+      for (const f of world.fx) {
+        if (f.kind === 'beam' && f.c === P.violet && f.n === 10) beams.push({ x: f.x, y: f.y, tick: world.tick });
+        if (f.kind === 'slash' && f.c === P.wisp) slashes.push({ x: f.x, y: f.y, tick: world.tick });
+      }
+      for (const e of world.enemies) if (e.leader && !e.dead && e.spawnT <= 0 && !led.has(e.id)) led.set(e.id, { tick: world.tick, maxHp: e.maxHp });
+      if (world.combat.cleared) break;
+    }
+    expect(world.combat.cleared).toBe(true);
+    expect(fallen.length).toBeGreaterThanOrEqual(2);
+    let fell = 0;
+    for (const { u, h } of fallen) {
+      if (h === undefined || h.elite) continue;
+      // 후계자는 대장과 같은 틱에 쓰러지고, 그 자리에 홍단의 획이 난다
+      expect(h.dead).toBe(true);
+      expect(kills.some((k) => k.ev.enemyId === h.id && k.tick === u.tick && k.ev.usurp === 0)).toBe(true);
+      expect(slashes.some((s) => s.tick === u.tick && Math.hypot(s.x - h.x, s.y - h.y) < 1)).toBe(true);
+      fell++;
+    }
+    expect(fell).toBeGreaterThanOrEqual(2);
+    // 대장으로 선 닭은 모두(새로 선 대장까지) 선 지 0.25초 안에 총통의 빛줄기를 맞았다
+    expect(led.size).toBeGreaterThanOrEqual(3);
+    for (const [id, l] of led) {
+      expect(
+        beams.some((b) => b.tick >= l.tick && b.tick <= l.tick + ticks(0.25)),
+        `대장 ${id}`,
+      ).toBe(true);
+    }
+  });
+
+  it('두 족보 없이 같은 싸움을 하면 후계자는 대장과 함께 쓰러지지 않는다(앞 시험의 대조)', () => {
+    const kills: Array<{ ev: KillEvent; tick: number }> = [];
+    let ref: World | null = null;
+    const { world, player } = makeTestWorld({
+      charId: 'jokjebi',
+      idle: false,
+      seed: 21,
+      spec: { objective: 'purge', budget: 16 },
+      hooks: { kill: (ev) => kills.push({ ev, tick: ref!.tick }) },
+    });
+    ref = world;
+    sim(player).iframes = 1e9;
+    for (const c of ['bonghwa', 'pungbibaksan', 'jeoseungmyeongbu', 'byeorangnom']) giveCard(player, c);
+    let beams = 0;
+    for (let i = 0; i < ticks(90) && !world.combat.cleared; i++) {
+      world.fx.length = 0;
+      world.step([shootNearest(world, player)]);
+      beams += world.fx.filter((f) => f.kind === 'beam' && f.n === 10).length;
+    }
+    const usurps = kills.filter((k) => k.ev.usurp > 0);
+    expect(usurps.length).toBeGreaterThanOrEqual(2);
+    // 대장이 쓰러진 틱에 같은 무리에서 함께 쓰러진 닭(불 · 바람 패가 우연히 잡은 것 말고)은 거의 없다
+    const together = usurps.filter((u) => kills.some((k) => k.tick === u.tick && k.ev.flockId === u.ev.flockId && k.ev.usurp === 0)).length;
+    expect(together).toBeLessThan(usurps.length);
+    expect(beams).toBe(0);
+  });
+
+  it('울음 장사(§18): 울음 끊기 길목에서 청단과 삼광이 함께 돈다. 끊을 때마다 싸움터가 멎고, 다 운 울음마다 달빛이 닭을 친다', () => {
+    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14, hpMul: 4 } });
+    sim(player).iframes = 1e9;
+    standUp(player, 'cheongdan');
+    standUp(player, 'samgwang');
+    const seenDawn = new Set<number>();
+    const dawns: Array<{ x: number; y: number; tick: number }> = [];
+    const moons: Array<{ x: number; y: number; tick: number }> = [];
+    let sweeps = 0;
+    for (let i = 0; i < ticks(45); i++) {
+      world.fx.length = 0;
+      // 처음 8초는 쏘지 않는다: 그동안 울음이 끝까지 울린다. 그 뒤로는 쏴서 끊는다
+      const firing = world.time > 8;
+      world.step([shootNearest(world, player, firing)]);
+      for (const z of world.zones) {
+        if (z.dead || z.team !== 1 || z.visual !== 'dawn' || seenDawn.has(z.id)) continue;
+        seenDawn.add(z.id);
+        dawns.push({ x: z.x, y: z.y, tick: world.tick });
+      }
+      for (const f of world.fx) if (f.kind === 'ring' && f.c === P.moon && f.s === 900) moons.push({ x: f.x, y: f.y, tick: world.tick });
+      if (world.fx.some((f) => f.kind === 'ring' && f.c === P.ice && f.s === 900)) {
+        sweeps++;
+        // 이 틱에 싸움터의 (정예 · 우두머리가 아닌) 닭이 전부 멎었다
+        const live = world.enemies.filter((e) => !e.dead && e.spawnT <= 0 && !e.elite && e.boss === null);
+        expect(live.length).toBeGreaterThan(0);
+        for (const e of live) expect(e.statuses.stun?.t ?? 0, `${e.defId} ${e.id}`).toBeGreaterThan(1);
+      }
+      if (world.combat.cleared) break;
+    }
+    if (sweeps < 1 || dawns.length < 1) throw new Error(`DBG t ${world.time} sweeps ${sweeps} dawns ${dawns.length} moons ${moons.length} cleared ${world.combat.cleared}`);
+    expect(sweeps).toBeGreaterThanOrEqual(1);
+    expect(dawns.length).toBeGreaterThanOrEqual(1);
+    // 다 운 울음의 새벽 빛 고리마다 0.15초 안에 그 자리에서 달빛 고리가 퍼졌다
+    for (const d of dawns) expect(moons.some((m) => m.tick >= d.tick && m.tick <= d.tick + ticks(0.15) && Math.hypot(m.x - d.x, m.y - d.y) < 1)).toBe(true);
+  });
+
+  it('멍텅구리는 단계 올림에 다섯째 재주를 내놓는다. 골라 든 진짜 재주가 싸움에서 돈다', () => {
+    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 9, spec: { objective: 'purge', budget: 30 } });
+    sim(player).iframes = 1e9;
+    for (const id of ['bulkkonnori', 'chajeon', 'biseokchigi']) expect(giveSkill(player, id)).toBe(true);
+    expect(player.skills.length).toBe(4);
+    const offerCtx = (s: number): OfferCtx => ({ rng: new Rng(`set3-meong/${s}`), unlocked: new Set(), banished: new Set(), act: 1, mods: baseRunMods() });
+    const newSkill = (): UpgradeOption | undefined => {
+      for (let s = 0; s < 200; s++) {
+        const o = levelUpOptions(player, offerCtx(s), 3).find((x) => x.kind === 'skill');
+        if (o) return o;
+      }
+      return undefined;
+    };
+    expect(newSkill()).toBeUndefined();
+    standUp(player, 'meongteongguri');
+    const opt = newSkill()!;
+    expect(opt).toBeDefined();
+    expect(applyOption(player, opt, world.mods)).toBe(true);
+    expect(player.skills.length).toBe(5);
+    const fifth = player.skills[4]!;
+    expect(fifth.defId).toBe(opt.id);
+    // 연출가가 내보내는 닭과 싸우는 동안 다섯째 재주가 재사용을 여러 번 돈다(나갈 때마다 재사용이 새로 잡힌다)
+    let casts = 0;
+    let last = fifth.cd;
+    for (let i = 0; i < ticks(20) && !world.combat.cleared; i++) {
+      world.step([shootNearest(world, player)]);
+      if (fifth.cd > last + 1e-6) casts++;
+      last = fifth.cd;
+    }
+    expect(casts).toBeGreaterThanOrEqual(2);
   });
 });

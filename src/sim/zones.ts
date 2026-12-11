@@ -412,3 +412,20 @@ export function sweepZones(w: World): void {
 export function clearEnemyZones(w: World): void {
   for (const z of w.zones) if (z.team === 1) z.dead = true;
 }
+
+/** 장판 하나를 일찍 걷는다. 이 기기가 만든 것이면 다른 기기의 복제본도 걷히게 편지함에 싣는다 */
+export function endZone(w: World, z: SimZone): void {
+  if (z.dead) return;
+  z.dead = true;
+  if (z.auth && w.outbox.enabled) w.outbox.zoneEnds.push(z.id);
+}
+
+/** id 로 장판을 찾는다(산 것만). 없으면 null */
+export function zoneById(w: World, id: number): SimZone | null {
+  const arr = w.zones;
+  for (let i = 0; i < arr.length; i++) {
+    const z = arr[i];
+    if (z.id === id && !z.dead) return z;
+  }
+  return null;
+}
