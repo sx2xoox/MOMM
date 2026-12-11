@@ -445,7 +445,6 @@ function strokeShape(G: Geo, seed: number): StrokeShape {
 
 interface StrokeOut {
   stroke: Tex;
-  deep: Tex;
   profX0: number;
   profTop: Float32Array;
   profBot: Float32Array;
@@ -613,14 +612,6 @@ function bakeStroke(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeSh
   g.restore();
   const stroke = place(c);
 
-  // ── 같은 꼴, 짙은 먹 (단계마다 덧칠) ──
-  const [dc, dg] = canvas(W, Hc, dpr);
-  dg.setTransform(1, 0, 0, 1, 0, 0);
-  dg.drawImage(c, 0, 0);
-  dg.globalCompositeOperation = 'source-in';
-  dg.fillStyle = M.deep;
-  dg.fillRect(0, 0, dc.width, dc.height);
-
   // ── 획 몸통의 위아래 (불씨 선을 그을 때 쓴다) ──
   const n = Math.ceil(W) + 1;
   const profTop = new Float32Array(n);
@@ -632,10 +623,41 @@ function bakeStroke(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeSh
     profTop[i] = G.sy + (inside ? sh.top(Math.min(L, x)) : yc);
     profBot[i] = G.sy + (inside ? sh.bot(Math.min(L, x)) : yc);
   }
-  return { stroke, deep: place(dc), profX0: G.sx0 - sh.padL, profTop, profBot };
+  return { stroke, profX0: G.sx0 - sh.padL, profTop, profBot };
+}
+
+/** 같은 꼴, 짙은 먹 (단계마다 덧칠) */
+function bakeDeep(stroke: Tex, M: Material, dpr: number): Tex {
+  const [dc, dg] = canvas(stroke.w, stroke.h, dpr);
+  dg.setTransform(1, 0, 0, 1, 0, 0);
+  dg.drawImage(stroke.c, 0, 0);
+  dg.globalCompositeOperation = 'source-in';
+  dg.fillStyle = M.deep;
+  dg.fillRect(0, 0, dc.width, dc.height);
+  return { c: dc, x: stroke.x, y: stroke.y, w: stroke.w, h: stroke.h };
 }
 const lensYs: number[] = [];
 const lensWs: number[] = [];
+
+/** 획의 꼴을 grow 만큼 부풀린 대강의 꼴 (번짐용: 성기게 짚는다) */
+function haloPath(sh: StrokeShape, L: number, H: number, s: number, grow: number): Path2D {
+  const p = new Path2D();
+  const st = Math.max(2, 3 * s);
+  const x0 = 0.15 * H;
+  const xh = -0.1 * H - grow;
+  const xb = 0.6 * H;
+  p.moveTo(xh, sh.yc(0));
+  p.quadraticCurveTo(xh, sh.top(x0) - grow, x0, sh.top(x0) - grow);
+  for (let x = x0 + st; x < L; x += st) p.lineTo(x, sh.top(x) - grow);
+  const t0 = sh.top(L) - grow;
+  const b0 = sh.bot(L) + grow;
+  p.lineTo(L, t0);
+  p.quadraticCurveTo(L + 0.9 * H + grow, (t0 + b0) * 0.5, L, b0);
+  for (let x = L - st; x > xb; x -= st) p.lineTo(x, sh.bot(x) + grow);
+  p.quadraticCurveTo(xh, sh.bot(xb) + grow, xh, sh.yc(0));
+  p.closePath();
+  return p;
+}
 
 /** 젖은 먹: 마른 틈 없이 꽉 찼고, 붓털 결이 짙게 보이고, 둘레의 종이로 먹이 번졌다 (번진 털 같은 결) */
 function bakeWet(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape): Tex {
@@ -650,14 +672,10 @@ function bakeWet(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape
   wg.lineCap = 'round';
   // 번짐: 획 둘레 0.3H 까지 옅게, 그 끝은 한지 섬유를 타고 가늘게 뻗는다
   const bleed = 0.3 * H;
+  // (긴 꼴을 굵은 선으로 긋는 것보다 부풀린 꼴을 채우는 것이 훨씬 싸다)
   wg.fillStyle = alpha(M.wetRim, 0.3);
-  wg.strokeStyle = alpha(M.wetRim, 0.3);
-  wg.lineWidth = bleed * 2;
-  wg.fill(sh.path);
-  wg.stroke(sh.path);
-  wg.lineWidth = bleed;
-  wg.strokeStyle = alpha(M.wetRim, 0.3);
-  wg.stroke(sh.path);
+  wg.fill(haloPath(sh, L, H, s, bleed));
+  wg.fill(haloPath(sh, L, H, s, bleed * 0.5));
   wg.strokeStyle = alpha(M.wetRim, 0.5);
   wg.lineWidth = Math.max(px, 0.32 * s);
   wg.beginPath();
@@ -697,6 +715,8 @@ function bakeWet(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape
 interface GhostOut {
   ghost: Tex[];
   stain: Tex;
+  dpr: number;
+  seed: number;
   cell: number;
   cellX0: number;
   cellY0: number;
@@ -705,61 +725,20 @@ interface GhostOut {
   cellT: Float32Array;
 }
 
-function bakeGhost(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape, stroke: Tex): GhostOut {
+/** 탄 자리 1: 얼룩과 부서지는 칸의 때 */
+function bakeGhostCells(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape): GhostOut {
   const H = G.sh;
-  const L = G.L;
   const s = G.s;
   const box = strokeBox(G, sh);
   const W = box.W;
   const Hc = box.Hc;
-  const place = (c: HTMLCanvasElement): Tex => ({ c, x: box.x, y: box.y, w: W, h: Hc });
-  const nG = Math.round((L * H) / (5 * s * s));
-  const grain = (cg: G2, a: number): void => {
-    cg.save();
-    cg.globalCompositeOperation = 'destination-out';
-    cg.fillStyle = `rgba(0,0,0,${a})`;
-    cg.beginPath();
-    for (let i = 0; i < nG; i++) {
-      const x = hash2(i, seed + 150) * L;
-      const y = sh.top(x) + (sh.bot(x) - sh.top(x)) * hash2(i, seed + 151);
-      const r = (0.25 + 0.6 * hash2(i, seed + 152)) * s;
-      cg.moveTo(x + r, y);
-      cg.arc(x, y, r, 0, Math.PI * 2);
-    }
-    cg.fill();
-    cg.restore();
-  };
 
   // 얼룩: 먹이 닿았던 꼴 전체 (마른 붓의 틈까지 그슬렸다)
   const [sc, sg] = canvas(W, Hc, dpr);
   sg.translate(sh.padL, sh.padY);
   sg.fillStyle = M.stain;
   sg.fill(sh.path);
-  grain(sg, 0.35);
-
-  // 탄 자리: 꼴 전체를 옅게 + 원래 획의 결(마른 붓 자국까지)을 짙게. 마른 끝에서도 덩어리가 되지 않는다
-  const [gc, gg] = canvas(W, Hc, dpr);
-  gg.translate(sh.padL, sh.padY);
-  gg.globalAlpha = 0.6;
-  gg.fillStyle = M.ghost;
-  gg.fill(sh.path);
-  gg.globalAlpha = 1;
-  const [tc, tg] = canvas(W, Hc, dpr);
-  tg.setTransform(1, 0, 0, 1, 0, 0);
-  tg.drawImage(stroke.c, 0, 0);
-  tg.globalCompositeOperation = 'source-in';
-  tg.fillStyle = M.ghost;
-  tg.fillRect(0, 0, tc.width, tc.height);
-  gg.save();
-  gg.setTransform(1, 0, 0, 1, 0, 0);
-  gg.globalAlpha = 0.55;
-  gg.drawImage(tc, 0, 0);
-  gg.restore();
-  grain(gg, 0.25);
-  gg.save();
-  gg.globalCompositeOperation = 'source-atop';
-  ghostDetail(gg, M, sh, L, H, s, seed);
-  gg.restore();
+  ghostGrain(sg, G, sh, seed, 0.35);
 
   // 부서지는 칸: 칸마다 떨어지는 때를 정한다. 재료의 방향(아래로·위로)을 조금 따르고 나머지는 군데군데 몰린 잡음
   const cell = Math.max(2, 2.5 * s);
@@ -767,6 +746,7 @@ function bakeGhost(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeSha
   const rows = Math.ceil(Hc / cell);
   const cellT = new Float32Array(cols * rows);
   const bias = M.crumbleBias;
+  const L = G.L;
   for (let ci = 0; ci < cols; ci++) {
     const x = (ci + 0.5) * cell - sh.padL;
     const xc = Math.max(0, Math.min(L, x));
@@ -786,34 +766,85 @@ function bakeGhost(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeSha
       cellT[ri * cols + ci] = 0.02 + 0.94 * clamp01(bias * dir + (1 - bias) * n);
     }
   }
-  const ghost: Tex[] = [place(gc)];
-  let prev = gc;
-  for (let k = 1; k < GHOST_STAGES; k++) {
-    const [kc, kg] = canvas(W, Hc, dpr);
-    kg.setTransform(1, 0, 0, 1, 0, 0);
-    kg.drawImage(prev, 0, 0);
-    kg.setTransform(dpr, 0, 0, dpr, 0, 0);
-    kg.globalCompositeOperation = 'destination-out';
-    kg.fillStyle = '#000';
-    kg.beginPath();
-    const lo = (k - 1) / GHOST_STAGES;
-    const hi = k / GHOST_STAGES;
-    for (let i = 0; i < cellT.length; i++) {
-      const T = cellT[i]!;
-      if (T < lo || T >= hi) continue;
-      const ci = i % cols;
-      const ri = (i - ci) / cols;
-      const j = hash01(i * 7 + seed);
-      const z = cell * (1.02 + 0.22 * j);
-      const ox = (hash01(i * 13 + seed) - 0.5) * 0.3 * cell;
-      const oy = (hash01(i * 17 + seed) - 0.5) * 0.3 * cell;
-      kg.rect(ci * cell + (cell - z) / 2 + ox, ri * cell + (cell - z) / 2 + oy, z, z);
-    }
-    kg.fill();
-    ghost.push(place(kc));
-    prev = kc;
+  return { ghost: [], stain: { c: sc, x: box.x, y: box.y, w: W, h: Hc }, dpr, seed, cell, cellX0: box.x, cellY0: box.y, cols, rows, cellT };
+}
+
+function ghostGrain(cg: G2, G: Geo, sh: StrokeShape, seed: number, a: number): void {
+  const s = G.s;
+  const L = G.L;
+  const nG = Math.round((L * G.sh) / (5 * s * s));
+  cg.save();
+  cg.globalCompositeOperation = 'destination-out';
+  cg.fillStyle = `rgba(0,0,0,${a})`;
+  cg.beginPath();
+  for (let i = 0; i < nG; i++) {
+    const x = hash2(i, seed + 150) * L;
+    const y = sh.top(x) + (sh.bot(x) - sh.top(x)) * hash2(i, seed + 151);
+    const r = (0.25 + 0.6 * hash2(i, seed + 152)) * s;
+    cg.moveTo(x + r, y);
+    cg.arc(x, y, r, 0, Math.PI * 2);
   }
-  return { ghost, stain: place(sc), cell, cellX0: box.x, cellY0: box.y, cols, rows, cellT };
+  cg.fill();
+  cg.restore();
+}
+
+/** 탄 자리 2: 꼴 전체를 옅게 + 원래 획의 결(마른 붓 자국까지)을 짙게. 마른 끝에서도 덩어리가 되지 않는다 */
+function bakeGhostBody(G: Geo, M: Material, dpr: number, seed: number, sh: StrokeShape, stroke: Tex): Tex {
+  const box = strokeBox(G, sh);
+  const W = box.W;
+  const Hc = box.Hc;
+  const [gc, gg] = canvas(W, Hc, dpr);
+  gg.translate(sh.padL, sh.padY);
+  gg.globalAlpha = 0.6;
+  gg.fillStyle = M.ghost;
+  gg.fill(sh.path);
+  gg.globalAlpha = 1;
+  const [tc, tg] = canvas(W, Hc, dpr);
+  tg.setTransform(1, 0, 0, 1, 0, 0);
+  tg.drawImage(stroke.c, 0, 0);
+  tg.globalCompositeOperation = 'source-in';
+  tg.fillStyle = M.ghost;
+  tg.fillRect(0, 0, tc.width, tc.height);
+  gg.save();
+  gg.setTransform(1, 0, 0, 1, 0, 0);
+  gg.globalAlpha = 0.55;
+  gg.drawImage(tc, 0, 0);
+  gg.restore();
+  ghostGrain(gg, G, sh, seed, 0.25);
+  gg.save();
+  gg.globalCompositeOperation = 'source-atop';
+  ghostDetail(gg, M, sh, G.L, G.sh, G.s, seed);
+  gg.restore();
+  return { c: gc, x: box.x, y: box.y, w: W, h: Hc };
+}
+
+/** 부서지는 k 번째 그림: 앞 그림에서 그 사이에 떨어진 칸을 뺀다 (한 프레임에 몇 장씩 나눠 굽는다) */
+function bakeGhostStage(o: GhostOut, k: number): Tex {
+  const prevT = o.ghost[k - 1]!;
+  const prev = prevT.c;
+  const { cell, cols, cellT, dpr, seed } = o;
+  const [kc, kg] = canvas(prevT.w, prevT.h, dpr);
+  kg.setTransform(1, 0, 0, 1, 0, 0);
+  kg.drawImage(prev, 0, 0);
+  kg.setTransform(dpr, 0, 0, dpr, 0, 0);
+  kg.globalCompositeOperation = 'destination-out';
+  kg.fillStyle = '#000';
+  kg.beginPath();
+  const lo = (k - 1) / GHOST_STAGES;
+  const hi = k / GHOST_STAGES;
+  for (let i = 0; i < cellT.length; i++) {
+    const T = cellT[i]!;
+    if (T < lo || T >= hi) continue;
+    const ci = i % cols;
+    const ri = (i - ci) / cols;
+    const j = hash01(i * 7 + seed);
+    const z = cell * (1.02 + 0.22 * j);
+    const ox = (hash01(i * 13 + seed) - 0.5) * 0.3 * cell;
+    const oy = (hash01(i * 17 + seed) - 0.5) * 0.3 * cell;
+    kg.rect(ci * cell + (cell - z) / 2 + ox, ri * cell + (cell - z) / 2 + oy, z, z);
+  }
+  kg.fill();
+  return { c: kc, x: prevT.x, y: prevT.y, w: prevT.w, h: prevT.h };
 }
 
 /** 탄 자리의 결: 재료마다 다르다 (원래 획의 꼴 안에서만 그린다) */
@@ -1448,6 +1479,9 @@ export class Baker {
   private next = 0;
   private shape: StrokeShape | null = null;
   private paperPath: Path2D | null = null;
+  /** 한 단계를 여러 프레임에 나눌 때 그 안의 차례 */
+  private sub = 0;
+  private gh: GhostOut | null = null;
   /** 가장 오래 걸린 단계 (ms) */
   maxMs = 0;
 
@@ -1493,6 +1527,7 @@ export class Baker {
     if (this.next >= STAGES) return;
     const t0 = now();
     const { G, M, dpr, seed, B } = this;
+    let more = false;
     switch (this.next) {
       case S_PAPER: {
         const p = bakePaper(G, M, dpr, seed);
@@ -1506,25 +1541,37 @@ export class Baker {
         break;
       }
       case S_STROKE: {
-        this.shape = strokeShape(G, seed + 1000);
-        const o = bakeStroke(G, M, dpr, seed + 1000, this.shape);
-        B.stroke = o.stroke;
-        B.deep = o.deep;
-        B.profX0 = o.profX0;
-        B.profTop = o.profTop;
-        B.profBot = o.profBot;
-        prime(o.stroke.c);
-        prime(o.deep.c);
+        if (this.sub === 0) {
+          this.shape = strokeShape(G, seed + 1000);
+          const o = bakeStroke(G, M, dpr, seed + 1000, this.shape);
+          B.stroke = o.stroke;
+          B.profX0 = o.profX0;
+          B.profTop = o.profTop;
+          B.profBot = o.profBot;
+          prime(o.stroke.c);
+          this.sub = 1;
+          more = true;
+        } else {
+          B.deep = bakeDeep(B.stroke, M, dpr);
+          prime(B.deep.c);
+          this.sub = 0;
+        }
         break;
       }
       case S_WET: {
-        B.wet = bakeWet(G, M, dpr, seed + 1000, this.shape!);
-        const bl = bakeBlot(G, M, dpr, seed + 2000);
-        B.blot = bl.c;
-        B.blotW = bl.w;
-        B.blotH = bl.h;
-        prime(B.wet.c);
-        prime(bl.c);
+        if (this.sub === 0) {
+          B.wet = bakeWet(G, M, dpr, seed + 1000, this.shape!);
+          prime(B.wet.c);
+          this.sub = 1;
+          more = true;
+        } else {
+          const bl = bakeBlot(G, M, dpr, seed + 2000);
+          B.blot = bl.c;
+          B.blotW = bl.w;
+          B.blotH = bl.h;
+          prime(bl.c);
+          this.sub = 0;
+        }
         break;
       }
       case S_SEAL: {
@@ -1541,17 +1588,39 @@ export class Baker {
         break;
       }
       case S_GHOST: {
-        const o = bakeGhost(G, M, dpr, seed + 1000, this.shape!, B.stroke);
-        B.ghost = o.ghost;
-        B.stain = o.stain;
-        B.cell = o.cell;
-        B.cellX0 = o.cellX0;
-        B.cellY0 = o.cellY0;
-        B.cols = o.cols;
-        B.rows = o.rows;
-        B.cellT = o.cellT;
-        for (const t of o.ghost) prime(t.c);
-        prime(o.stain.c);
+        // 탄 자리는 여러 프레임에 나눈다: 얼룩과 칸, 바탕, 부서지는 그림은 두 장씩
+        if (this.sub === 0) {
+          const o = bakeGhostCells(G, M, dpr, seed + 1000, this.shape!);
+          this.gh = o;
+          B.ghost = o.ghost;
+          B.stain = o.stain;
+          B.cell = o.cell;
+          B.cellX0 = o.cellX0;
+          B.cellY0 = o.cellY0;
+          B.cols = o.cols;
+          B.rows = o.rows;
+          B.cellT = o.cellT;
+          prime(o.stain.c);
+          this.sub = 1;
+        } else if (this.sub === 1) {
+          const t = bakeGhostBody(G, M, dpr, seed + 1000, this.shape!, B.stroke);
+          this.gh!.ghost.push(t);
+          prime(t.c);
+          this.sub = 2;
+        } else {
+          const o = this.gh!;
+          for (let q = 0; q < 2 && this.sub <= GHOST_STAGES; q++, this.sub++) {
+            const t = bakeGhostStage(o, this.sub - 1);
+            o.ghost.push(t);
+            prime(t.c);
+          }
+        }
+        if (this.sub <= GHOST_STAGES) {
+          more = true;
+        } else {
+          this.sub = 0;
+          this.gh = null;
+        }
         break;
       }
       case S_BITS: {
@@ -1578,7 +1647,7 @@ export class Baker {
         break;
       }
     }
-    this.next++;
+    if (!more) this.next++;
     const ms = now() - t0;
     if (ms > this.maxMs) this.maxMs = ms;
   }

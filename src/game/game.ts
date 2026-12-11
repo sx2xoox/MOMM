@@ -83,7 +83,8 @@ export function startGame(env: GameEnv): Game {
   });
   provideKeyLabel(keyName);
 
-  // 싸움 밖(지도·장터·쉼터·사건·이야기)에서는 싸움터를 지우고 밤빛으로 덮어 둔다. 판이 끝났을 때는 마지막 장면을 남긴다
+  // 싸움과 그 직후의 보상 고르기 동안은 싸움터를 그린다(고르는 동안은 멈춘 장면). 지도·장터·쉼터·사건·이야기에서는
+  // 싸움터를 지우고 밤빛으로 덮어 둔다. 판이 끝났을 때는 마지막 장면을 남긴다(결과 덧판이 그 위에 덮인다)
   let blankedAt = '';
   const loop = new FixedLoop({
     tick: () => currentSession()?.tick(),

@@ -3,24 +3,44 @@
  * docs/DESIGN.md 6장 "우두머리 체력바"가 이 그림의 약속이다.
  *
  *  - 닳을 때: 획의 오른쪽 끝이 탄다. 불씨 선이 120~220ms 동안 왼쪽으로 먹어 들어가고,
- *    잃은 자리는 0.5초쯤 검게 남았다가(얼마나 맞았는지 보이게) 재가 되어 날린다. 4% 넘게 맞으면 종이가 움찔한다.
+ *    잃은 자리는 0.5초쯤 검게 남았다가(얼마나 맞았는지 보이게) 알갱이째 부서져 재가 되어 날린다. 4% 넘게 맞으면 종이가 움찔한다.
  *    잇달아 맞으면 불길이 이어서 먹는다. 가장자리의 성질(skin.edge)마다 타는 꼴이 다르다:
  *    불씨는 빛나는 선과 불티, 서리는 얼었다 얼음 조각으로 떨어지고, 먹은 번져 아래로 흐르고,
  *    깃털은 깃이 되어 떠오르고, 금가루는 금박으로 벗겨지고, 그림자는 김이 되어 위로 흩어진다.
- *  - 차오를 때(등장, 회복): 붓이 왼쪽에서 오른쪽으로 긋는다. 앞은 젖은 먹이 종이에 번지고, 붓끝 앞으로 먹이 튄다.
+ *  - 차오를 때(등장, 회복): 붓이 왼쪽에서 오른쪽으로 긋는다. 붓머리는 먹이 앞자락에 몰린 물방울 꼴, 젖은 먹이 종이로 번지고,
+ *    붓끝 앞으로 먹이 튀어 떨어진다. 지나간 자리는 천천히 말라 마른 붓 결이 드러난다.
  *  - 등장: 종이가 가운데서 펴지고(0.35초), 이름이 쓰이고, 획이 그어지고(0.9초), 인장이 쿵 찍힌다(sfx 'ui_stamp').
- *  - 단계 경계: 획 위의 작은 눈금과 띠 아래의 작은 인장(一 二 三). 넘기면 인장이 갈라지고 종이가 한 번 하얗게 번쩍인 뒤
- *    남은 획을 붓이 조금 더 짙게 덧칠한다.
- *  - 무적: 종이 윗자락이 접혀 획을 덮는다. 울음: 종이 뒤에서 새벽빛이 아래부터 차오른다.
+ *  - 단계 경계: 획에 가는 틈, 그 발치와 종이 아랫자락에 걸쳐 찍은 작은 인장(一 二 三). 넘기면 인장이 튀어 오르며 갈라지고,
+ *    종이가 한 번 하얗게 번쩍인 뒤 남은 획을 붓이 조금 더 짙게 덧칠한다.
+ *  - 무적: 종이 윗자락이 꺾여 획의 위쪽 절반을 덮는다(꺾인 자리는 구멍, 덮은 자락은 종이 뒷면, 비스듬한 그늘).
+ *    아래 절반의 획은 그대로 보여서 체력이 읽힌다. 울음: 종이 뒤에서 새벽빛이 아래부터 차오른다.
  *  - 쓰러질 때: 부적이 가운데부터 타서 없어지고, 인장만 남았다가 마지막에 떨어진다.
  *
- * 그림은 칸 크기·배율·생김새가 바뀔 때만 굽고(bossbar/bake.ts), 프레임마다는 찍고 오리기만 한다.
+ * 그림은 칸 크기·배율·생김새가 바뀔 때만 굽는다(bossbar/bake.ts, 여러 프레임에 나눠). 프레임마다는 찍고 오리기만 한다.
+ * 창 크기를 끄는 동안에는 구운 그림을 늘려 쓰고, 0.2초 멈추면 새로 굽는다.
  */
 import { P } from '../palette';
 import type { BossBarEnv, BossBarLayer, BossBarState } from './bossSlot';
 import type { TextSprite, TextStyle } from './text';
-import { bakeAll, BROKEN_DROP, BROKEN_DX, BROKEN_DY, BROKEN_ROT, crackLine, halfPath, type Baked, type Tex } from './bossbar/bake';
-import { emptyGeo, layoutGeo } from './bossbar/geo';
+import {
+  Baker,
+  BROKEN_DROP,
+  BROKEN_DX,
+  BROKEN_DY,
+  BROKEN_ROT,
+  crackLine,
+  dryness,
+  GHOST_STAGES,
+  halfPath,
+  S_BITS,
+  S_HALO,
+  S_PAPER,
+  S_SEAL,
+  S_WET,
+  type Baked,
+  type Tex,
+} from './bossbar/bake';
+import { emptyGeo, layoutGeo, type Geo } from './bossbar/geo';
 import { C, materialOf, type Material } from './bossbar/material';
 import {
   BarModel,
@@ -46,21 +66,27 @@ type G2 = CanvasRenderingContext2D;
 
 /** 체력바 + 시연장이 읽는 재기 */
 export interface BossBarView extends BossBarLayer {
-  readonly stats: { ms: number; parts: number; bakes: number };
+  readonly stats: { ms: number; parts: number; bakes: number; bakeMs: number };
 }
+
+/** 흔들림 설정을 함께 넘겨 주는 자리 (BossBarEnv 에 아직 없다. 있으면 0..1 로 곱한다) */
+type EnvShake = Readonly<BossBarEnv> & { readonly shake?: number };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOut3 = (t: number): number => 1 - Math.pow(1 - clamp01(t), 3);
-const easeIn2 = (t: number): number => clamp01(t) * clamp01(t);
-const backOut = (t: number): number => {
-  const x = clamp01(t) - 1;
-  return 1 + 2.4 * x * x * x + 1.4 * x * x;
+const smoothstep = (t: number): number => {
+  const x = clamp01(t);
+  return x * x * (3 - 2 * x);
 };
 
 /** 불씨 선의 꼭짓점 수 (획의 띠를 위에서 아래로) */
 const EDGE_N = 20;
 const V0 = -0.62;
 const V1 = 1.62;
+/** 무적의 접힘: 종이 높이의 이만큼이 꺾여 내려와 그만큼을 덮는다 */
+const FOLD_DEPTH = 0.25;
+/** 떨어져 나가는 탄 자리 알갱이 하나가 재료 조각 하나가 될 몫 */
+const CELL_EMIT: Record<string, number> = { ember: 0.42, frost: 0.5, ink: 0.22, feather: 0.09, gold: 0.38, shadow: 0.16 };
 
 interface TextCache {
   text: string;
@@ -69,20 +95,34 @@ interface TextCache {
   sp: TextSprite | null;
 }
 
+function sameRect(a: Geo, b: Geo): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
 export function createBossBar(): BossBarView {
   const model = new BarModel();
   const parts = new Parts(420);
   const dice = new Dice(0x5eed);
+  /** 지금 그리는 그림이 구워진 자리 */
   const G = emptyGeo();
+  /** HUD 가 지금 비워 준 자리 (창을 끄는 중이면 G 와 다르다) */
+  const Gn = emptyGeo();
   let M: Material | null = null;
+  let bk: Baker | null = null;
+  /** 옛 그림을 늘려 쓰는 동안 뒤에서 굽는 새 그림 */
+  let pend: Baker | null = null;
   let B: Baked | null = null;
-  let skinRef: unknown = null;
-  let skinId = '';
-  let bakedDpr = 0;
-  let bakedVer = -1;
+  // 생김새는 값으로 비교한다 (프레임마다 새 skin 객체를 넘겨도 다시 굽지 않게)
+  let kId = '\u0000';
+  let kPaper = '';
+  let kInk = '';
+  let kSeal = '';
+  let kEdge = '';
   let seed = 1;
-  let geoDirty = true;
-  const stats = { ms: 0, parts: 0, bakes: 0 };
+  let fontVer = -1;
+  /** 칸이 마지막으로 바뀐 뒤 흐른 시간 */
+  let still = 0;
+  const stats = { ms: 0, parts: 0, bakes: 0, bakeMs: 0 };
   const cracks: Float32Array[] = [];
   for (let i = 0; i < MAX_TICKS; i++) {
     const a = new Float32Array(10);
@@ -96,8 +136,8 @@ export function createBossBar(): BossBarView {
 
   // 쓰러질 때 떨어지는 인장
   const fall = { on: false, t: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0 };
-  // 단계 인장이 갈라질 때 터진 자리
   let clock = 0;
+  let currentThresholds: readonly number[] = [];
 
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -135,16 +175,16 @@ export function createBossBar(): BossBarView {
     return i < 0 ? 0 : i >= b.profTop.length ? b.profTop.length - 1 : i;
   }
 
-  /** 획 끝 왼쪽의 자리 (끝의 생김새를 따라) */
-  function pathLeftOf(g: G2, x: number, burnt: boolean): void {
+  /** 획 끝 왼쪽의 자리 (끝의 생김새를 따라). x0 = 왼쪽 끝 (그 왼쪽은 오리지 않고 따로 찍는다) */
+  function pathLeftOf(g: G2, x: number, burnt: boolean, x0: number): void {
     const T = B!.stroke;
     g.beginPath();
-    g.moveTo(T.x - 2, T.y - 2);
+    g.moveTo(x0, T.y - 2);
     for (let k = 0; k < EDGE_N; k++) {
       const v = V0 + ((V1 - V0) * k) / (EDGE_N - 1);
       g.lineTo(x + (burnt ? burntOff(v, x) : brushOff(v)), G.sy + v * G.sh);
     }
-    g.lineTo(T.x - 2, T.y + T.h + 2);
+    g.lineTo(x0, T.y + T.h + 2);
     g.closePath();
   }
 
@@ -164,18 +204,19 @@ export function createBossBar(): BossBarView {
     g.closePath();
   }
 
-  /** 탄 끝을 따라 획 몸통 안에서만 긋는 선 */
-  function edgePath(g: G2, x: number, from = 0, to = 1): void {
+  /** 탄 끝을 따라 획 몸통 안에서만 긋는 선. jag > 0 이면 서리처럼 모나게 꺾인다 */
+  function edgePath(g: G2, x: number, from = 0, to = 1, jag = 0): void {
     const b = B!;
     const i = profIndex(x);
     const yt = b.profTop[i]!;
     const yb = b.profBot[i]!;
     g.beginPath();
-    const n = 14;
+    const n = jag > 0 ? 18 : 14;
     for (let k = 0; k <= n; k++) {
       const f = from + ((to - from) * k) / n;
       const y = yt + (yb - yt) * f;
-      const px = x + burntOff((y - G.sy) / G.sh, x);
+      let px = x + burntOff((y - G.sy) / G.sh, x);
+      if (jag > 0) px += (k % 2 === 0 ? -1 : 1) * jag * (0.4 + 0.6 * hash2(k, seed + 31));
       if (k === 0) g.moveTo(px, y);
       else g.lineTo(px, y);
     }
@@ -190,29 +231,110 @@ export function createBossBar(): BossBarView {
     g.drawImage(T.c, (a - T.x) * k, 0, (b - a) * k, T.c.height, a, T.y, b - a, T.h);
   }
 
+  /** 구운 그림의 (x0,y0)-(x1,y1) 네모 (CSS) 만 찍는다 */
+  function blitRect(g: G2, T: Tex, x0: number, y0: number, x1: number, y1: number): void {
+    const a = Math.max(T.x, x0);
+    const b = Math.min(T.x + T.w, x1);
+    const c = Math.max(T.y, y0);
+    const d = Math.min(T.y + T.h, y1);
+    if (b - a <= 0.01 || d - c <= 0.01) return;
+    const kx = T.c.width / T.w;
+    const ky = T.c.height / T.h;
+    g.drawImage(T.c, (a - T.x) * kx, (c - T.y) * ky, (b - a) * kx, (d - c) * ky, a, c, b - a, d - c);
+  }
+
   function blit(g: G2, T: Tex): void {
+    if (T.w <= 0) return;
     g.drawImage(T.c, T.x, T.y, T.w, T.h);
   }
 
   // ── 굽기 ──
-  function ensure(s: Readonly<BossBarState>, env: Readonly<BossBarEnv>): void {
-    if (layoutGeo(G, env.rect)) geoDirty = true;
-    let dirty = geoDirty || B === null;
-    if (s.skin !== skinRef || s.id !== skinId) {
-      skinRef = s.skin;
-      skinId = s.id;
-      M = materialOf(s.skin);
-      seed = seedOf(`${s.id}|${s.skin.seal}|${s.skin.edge}`) % 100000;
-      dirty = true;
-    }
-    if (env.dpr !== bakedDpr || env.painter.version !== bakedVer) dirty = true;
-    if (!dirty) return;
-    bakedDpr = env.dpr;
-    bakedVer = env.painter.version;
-    geoDirty = false;
-    B = bakeAll(G, M!, env.dpr, seed, s.skin.seal, env.fonts.display);
-    parts.s = G.s;
+  function startBake(env: Readonly<BossBarEnv>, glyph: string): Baker {
+    const geo = Object.assign(emptyGeo(), Gn);
     stats.bakes++;
+    return new Baker(geo, M!, env.dpr, seed, glyph, env.fonts.display);
+  }
+
+  function adopt(next: Baker): void {
+    const ox = G.x;
+    const oy = G.y;
+    const ow = G.w;
+    const oh = G.h;
+    const had = bk !== null && ow > 0 && oh > 0;
+    Object.assign(G, next.G);
+    bk = next;
+    B = next.B;
+    parts.s = G.s;
+    if (had && (ox !== G.x || oy !== G.y || ow !== G.w || oh !== G.h)) {
+      // 날리던 것들과 떨어지는 인장도 새 자리로
+      const kx = G.w / ow;
+      const ky = G.h / oh;
+      parts.remap(ox, oy, G.x, G.y, kx, ky);
+      fall.x = G.x + (fall.x - ox) * kx;
+      fall.y = G.y + (fall.y - oy) * ky;
+    }
+  }
+
+  function ensure(s: Readonly<BossBarState>, env: Readonly<BossBarEnv>, dt: number): void {
+    if (layoutGeo(Gn, env.rect)) still = 0;
+    else still += dt;
+    const sk = s.skin;
+    const skinChanged = s.id !== kId || sk.paper !== kPaper || sk.ink !== kInk || sk.seal !== kSeal || sk.edge !== kEdge;
+    if (skinChanged) {
+      kId = s.id;
+      kPaper = sk.paper;
+      kInk = sk.ink;
+      kSeal = sk.seal;
+      kEdge = sk.edge;
+      M = materialOf(sk);
+      seed = seedOf(`${s.id}|${sk.seal}|${sk.edge}`) % 100000;
+    }
+    const fresh = model.uid !== s.uid || model.bossId !== s.id || model.clock < 0.05;
+    if (bk === null || skinChanged || (fresh && (!sameRect(G, Gn) || env.dpr !== bk.dpr))) {
+      // 새로 들어선 우두머리(또는 처음): 펴지는 종이부터 차례로 굽는다. 옛 그림은 버린다
+      pend = null;
+      adopt(startBake(env, sk.seal));
+      fontVer = env.painter.version;
+    } else if (!sameRect(G, Gn) || env.dpr !== bk.dpr) {
+      // 싸우는 중에 칸이 바뀌었다: 옛 그림을 늘려 쓰다가, 0.2초 멈추면 뒤에서 굽고 다 되면 바꾼다
+      const pendStale = pend !== null && (!sameRect(pend.G, Gn) || pend.dpr !== env.dpr);
+      if (pendStale) pend = null;
+      if (pend === null && (still >= 0.2 || env.dpr !== bk.dpr)) pend = startBake(env, sk.seal);
+    } else if (pend !== null) {
+      pend = null;
+    }
+    if (env.painter.version !== fontVer) {
+      // 글꼴이 뒤늦게 올라왔다: 글자를 새긴 인장만 다시 굽는다
+      fontVer = env.painter.version;
+      bk!.refont(env.fonts.display);
+      if (pend) pend.refont(env.fonts.display);
+    }
+  }
+
+  /** 이번 프레임에 그릴 것에 필요한 단계까지 굽고, 남은 것은 한 단계씩 */
+  function bakeStep(): void {
+    const k = bk!;
+    let need = S_PAPER;
+    if (model.painted || model.vis > 0) need = S_WET;
+    if (model.clock >= TIMING.STAMP_AT - 0.1 || model.deathT >= 0) need = Math.max(need, S_SEAL);
+    let ghosts = false;
+    for (let i = 0; i < model.ghosts.length; i++) if (model.ghosts[i]!.on) ghosts = true;
+    if (ghosts || model.scorch > model.vis + 0.002 || model.evN > 0 || parts.n > 0 || model.mode === MODE_BURN || model.deathT >= 0 || model.mode === MODE_PAINT) need = Math.max(need, S_BITS);
+    if (model.crowA > 0) need = S_HALO;
+    const t0 = now();
+    const before = k.has(need);
+    k.need(need);
+    if (before && !k.done) k.step();
+    if (pend) {
+      pend.step();
+      if (pend.done) {
+        const p = pend;
+        pend = null;
+        adopt(p);
+      }
+    }
+    const ms = now() - t0;
+    if (ms > 0.5) stats.bakeMs = Math.max(stats.bakeMs, ms);
   }
 
   // ── 입자 ──
@@ -223,23 +345,45 @@ export function createBossBar(): BossBarView {
     switch (m.edge) {
       case 'ember':
         if (r.next() < 0.55) parts.add(K.SPARK, x, y, r.range(-20, 70) * s * power, -r.range(40, 150) * s * power, r.range(0.22, 0.55), 0, C.HOT2);
-        else parts.add(K.ASH, x, y, r.range(-10, 45) * s * power, r.range(-35, 10) * s * up, r.range(0.6, 1.15), r.range(0.5, 1.15) * s, r.next() < 0.5 ? C.P1 : r.next() < 0.5 ? C.P2 : C.P3, r.range(0, 6.3), r.range(-7, 7), r.range(0, 6.3));
+        else parts.add(K.ASH, x, y, r.range(-10, 45) * s * power, r.range(-35, 10) * s * up, r.range(0.6, 1.15), r.range(0.55, 1.2) * s, r.next() < 0.5 ? C.P1 : r.next() < 0.5 ? C.P2 : C.P3, r.range(0, 6.3), r.range(-7, 7), r.range(0, 6.3));
         break;
       case 'frost':
-        parts.add(K.CHIP, x, y, r.range(-15, 60) * s * power, -r.range(15, 80) * s * power, r.range(0.5, 0.95), r.range(0.7, 1.7) * s, C.P1, r.range(0, 6.3), r.range(-14, 14));
+        parts.add(K.CHIP, x, y, r.range(-15, 60) * s * power, -r.range(15, 80) * s * power, r.range(0.5, 0.95), r.range(0.9, 1.9) * s, C.P1, r.range(0, 6.3), r.range(-14, 14));
         break;
       case 'ink':
-        parts.add(K.DRIP, x, y, r.range(-6, 6) * s, r.range(5, 40) * s * power, r.range(0.5, 0.9), r.range(0.42, 0.85) * s, r.next() < 0.6 ? C.P1 : C.P2);
+        parts.add(K.DRIP, x, y, r.range(-6, 6) * s, r.range(5, 40) * s * power, r.range(0.5, 0.9), r.range(0.5, 0.95) * s, r.next() < 0.6 ? C.P1 : C.P2);
         break;
       case 'feather':
-        parts.add(K.FEATHER, x, y, r.range(0, 45) * s * power, -r.range(10, 45) * s * power * up, r.range(0.9, 1.5), B!.featherLen * r.range(0.55, 0.95), r.next() < 0.5 ? 0 : 1, 0, 0, r.range(0, 6.3), r.range(-0.7, 0.7));
+        parts.add(K.FEATHER, x, y, r.range(0, 45) * s * power, -r.range(10, 45) * s * power * up, r.range(0.9, 1.5), B!.featherLen * r.range(0.7, 1.05), r.next() < 0.5 ? 0 : 1, 0, 0, r.range(0, 6.3), r.range(-0.7, 0.7));
         break;
       case 'gold':
-        parts.add(K.LEAF, x, y, r.range(-10, 45) * s * power, -r.range(20, 70) * s * power, r.range(0.8, 1.4), r.range(0.75, 1.45) * s, C.P1, r.range(0, 6.3), r.range(-11, 11), r.range(-1, 1));
+        parts.add(K.LEAF, x, y, r.range(-10, 45) * s * power, -r.range(20, 70) * s * power, r.range(0.8, 1.4), r.range(0.8, 1.5) * s, C.P1, r.range(0, 6.3), r.range(-11, 11), r.range(-1, 1));
         break;
       case 'shadow':
       default:
-        parts.add(K.WISP, x, y, r.range(-6, 26) * s * power, -r.range(8, 32) * s * power * up, r.range(0.7, 1.2), r.range(3, 5.5) * s, C.P1, 0, 0, r.range(0, 6.3));
+        parts.add(K.WISP, x, y, r.range(-6, 26) * s * power, -r.range(10, 34) * s * power * up, r.range(0.7, 1.2), r.range(2.6, 4.4) * s, C.P1, 0, 0, r.range(0, 6.3));
+        break;
+    }
+  }
+
+  /** 떨어져 나간 탄 자리 알갱이 하나 */
+  function emitCell(x: number, y: number): void {
+    const s = G.s;
+    const m = M!;
+    const r = dice;
+    switch (m.edge) {
+      case 'ember':
+        if (r.next() < 0.12) parts.add(K.SPARK, x, y, r.range(-15, 15) * s, -r.range(30, 90) * s, r.range(0.2, 0.45), 0, C.HOT2);
+        else parts.add(K.ASH, x, y, r.range(-14, 14) * s, r.range(-6, 26) * s, r.range(0.7, 1.3), r.range(0.55, 1.2) * s, r.next() < 0.4 ? C.P1 : r.next() < 0.6 ? C.P2 : C.P3, r.range(0, 6.3), r.range(-6, 6), r.range(0, 6.3));
+        break;
+      case 'frost':
+        parts.add(K.CHIP, x, y, r.range(-12, 12) * s, r.range(-10, 20) * s, r.range(0.45, 0.8), r.range(0.8, 1.6) * s, r.next() < 0.7 ? C.P1 : C.P3, r.range(0, 6.3), r.range(-14, 14));
+        break;
+      case 'ink':
+        parts.add(K.DRIP, x, y, 0, r.range(10, 40) * s, r.range(0.45, 0.8), r.range(0.5, 0.95) * s, r.next() < 0.5 ? C.P1 : C.P3);
+        break;
+      default:
+        emitMaterial(x, y, 0.7, 1);
         break;
     }
   }
@@ -256,81 +400,64 @@ export function createBossBar(): BossBarView {
 
   let emitAcc = 0;
   let dropAcc = 0;
-  let crumbleAcc = 0;
   let deathAcc = 0;
 
   function emitFrame(dt: number, env: Readonly<BossBarEnv>): void {
     const m = M!;
     const s = G.s;
+    const b = B!;
     const xV = xAt(model.vis);
     // 타는 동안: 가장자리에서 재료가 떨어진다
     if (model.mode === MODE_BURN || (m.edge === 'ember' && model.heat > 0.25 && model.end === END_BURNT)) {
-      const rate = model.mode === MODE_BURN ? (m.edge === 'feather' ? 26 : m.edge === 'shadow' ? 34 : 80) : 7 * model.heat;
+      const rate = model.mode === MODE_BURN ? (m.edge === 'feather' ? 26 : m.edge === 'shadow' ? 30 : 80) : 7 * model.heat;
       emitAcc += rate * dt;
       while (emitAcc >= 1) {
         emitAcc -= 1;
         edgePoint(xV, pt);
-        if (m.edge === 'ink') {
-          const i = profIndex(xV);
-          pt.y = B!.profBot[i]! - 0.5 * s;
-        }
+        if (m.edge === 'ink') pt.y = b.profBot[profIndex(xV)]! - 0.5 * s;
         emitMaterial(pt.x, pt.y, 1, 1);
       }
     } else {
       emitAcc = 0;
     }
-    // 붓이 긋는 동안: 붓끝 앞으로 먹이 튄다
+    // 붓이 긋는 동안: 붓끝 앞으로 먹이 튀어 종이에 떨어진다 (한 번 긋는 데 몇 방울, 눈에 보이는 크기로)
     if (model.mode === MODE_PAINT) {
       const speed = (model.paintTo - model.paintFrom) / Math.max(0.05, model.paintDur);
-      dropAcc += (10 + 30 * Math.min(1, speed)) * dt;
+      dropAcc += (3 + 9 * Math.min(1, speed)) * dt * (1 - 0.7 * dryness(model.vis));
       const i = profIndex(xV);
-      const mid = (B!.profTop[i]! + B!.profBot[i]!) * 0.5;
+      const mid = (b.profTop[i]! + b.profBot[i]!) * 0.5;
+      const zs = Math.max(0.85, s);
       while (dropAcc >= 1) {
         dropAcc -= 1;
-        const land = G.py + G.ph * dice.range(0.1, 0.9);
-        const big = dice.next() < 0.25;
-        parts.add(
-          K.DROP,
-          xV + G.sh * 0.15,
-          mid + dice.range(-0.35, 0.35) * G.sh,
-          dice.range(70, 230) * s,
-          -dice.range(25, 120) * s,
-          1.4,
-          (big ? dice.range(0.7, 1.05) : dice.range(0.3, 0.62)) * s,
-          C.WET,
-          0,
-          0,
-          land,
-          dice.range(0.2, 1),
-        );
+        const land = G.py + G.ph * dice.range(0.12, 0.88);
+        parts.add(K.DROP, xV + G.sh * 0.1, mid + dice.range(-0.3, 0.3) * G.sh, dice.range(50, 170) * s, -dice.range(20, 90) * s, 1.4, dice.range(0.6, 1.25) * zs, C.WET, 0, 0, land, dice.range(0.2, 1));
       }
     } else {
       dropAcc = 0;
     }
-    // 부서지는 탄 자리
-    crumbleAcc += dt;
-    for (let gi = 0; gi < model.ghosts.length; gi++) {
+    // 부서지는 탄 자리: 이번 프레임에 떨어져 나간 알갱이마다 재료 조각 하나
+    const pe = CELL_EMIT[m.edge] ?? 0.3;
+    let budget = 36;
+    for (let gi = 0; gi < model.ghosts.length && budget > 0; gi++) {
       const gh = model.ghosts[gi]!;
       if (!gh.on || gh.crumble < 0) continue;
+      const c0 = Math.max(0, gh.crumble0);
+      const c1 = gh.crumble;
+      if (c1 <= c0) continue;
       const xa = xAt(Math.max(gh.x0, model.vis));
       const xb = xAt(gh.x1);
-      const w = xb - xa;
-      if (w <= 0.3) continue;
-      const dens = m.edge === 'feather' ? 0.3 : m.edge === 'shadow' ? 0.5 : m.edge === 'ink' ? 0.45 : m.edge === 'frost' ? 1.3 : 1.6;
-      let n = (w / s) * dens * dt * (1 / m.crumbleDur) * 1.1;
-      while (n > 0) {
-        if (n < 1 && dice.next() > n) break;
-        n -= 1;
-        const x = xa + w * dice.next();
-        const i = profIndex(x);
-        const yt = B!.profTop[i]!;
-        const yb = B!.profBot[i]!;
-        const c = gh.crumble;
-        const y = m.crumbleDir > 0 ? yt + (yb - yt) * c : m.crumbleDir < 0 ? yb - (yb - yt) * c : yt + (yb - yt) * dice.next();
-        if (m.edge === 'ember' && dice.next() < 0.12) parts.add(K.SPARK, x, y, dice.range(-15, 15) * s, -dice.range(30, 90) * s, dice.range(0.2, 0.45), 0, C.HOT2);
-        else if (m.edge === 'ember') parts.add(K.ASH, x, y, dice.range(-14, 14) * s, dice.range(-6, 26) * s, dice.range(0.7, 1.3), dice.range(0.5, 1.2) * s, dice.next() < 0.4 ? C.P1 : dice.next() < 0.6 ? C.P2 : C.P3, dice.range(0, 6.3), dice.range(-6, 6), dice.range(0, 6.3));
-        else if (m.edge === 'ink') parts.add(K.DRIP, x, yb + dice.range(0, 2) * s, 0, dice.range(20, 60) * s, dice.range(0.45, 0.8), dice.range(0.4, 0.9) * s, dice.next() < 0.5 ? C.P1 : C.P3);
-        else emitMaterial(x, y, 0.8, 1);
+      if (xb - xa <= 0.3) continue;
+      const cs = b.cell;
+      const ci0 = Math.max(0, Math.floor((xa - b.cellX0) / cs));
+      const ci1 = Math.min(b.cols - 1, Math.ceil((xb - b.cellX0) / cs));
+      for (let ci = ci0; ci <= ci1 && budget > 0; ci++) {
+        for (let ri = 0; ri < b.rows; ri++) {
+          const T = b.cellT[ri * b.cols + ci]!;
+          if (T < c0 || T >= c1) continue;
+          if (dice.next() > pe) continue;
+          emitCell(b.cellX0 + (ci + 0.5) * cs, b.cellY0 + (ri + 0.5) * cs);
+          if (--budget <= 0) break;
+        }
       }
     }
     // 쓰러질 때: 가운데서 바깥으로 번지는 불길
@@ -365,13 +492,13 @@ export function createBossBar(): BossBarView {
         for (let i = 0; i < 12; i++) {
           const ang = dice.range(0, 6.283);
           const r = G.sealSize * dice.range(0.5, 0.66);
-          parts.add(K.SPECK, G.sealX + Math.cos(ang) * r, G.sealY + Math.sin(ang) * r, Math.cos(ang) * dice.range(20, 70) * s, Math.sin(ang) * dice.range(20, 70) * s, dice.range(0.8, 1.3), dice.range(0.25, 0.55) * s, C.SEAL);
+          parts.add(K.SPECK, G.sealX + Math.cos(ang) * r, G.sealY + Math.sin(ang) * r, Math.cos(ang) * dice.range(20, 70) * s, Math.sin(ang) * dice.range(20, 70) * s, dice.range(0.8, 1.3), dice.range(0.3, 0.6) * s, C.SEAL);
         }
       } else if (k === EV_TICK) {
         const thr = currentThresholds[a | 0];
         if (thr === undefined) continue;
         const x = xAt(thr);
-        for (let i = 0; i < 4; i++) parts.add(K.SPECK, x + dice.range(-1, 1) * G.tickSize * 0.6, G.tickY + dice.range(-1, 1) * G.tickSize * 0.6, dice.range(-30, 30) * s, dice.range(-30, 30) * s, 0.8, dice.range(0.2, 0.4) * s, C.SEAL);
+        for (let i = 0; i < 4; i++) parts.add(K.SPECK, x + dice.range(-1, 1) * G.tickSize * 0.6, G.tickY + dice.range(-1, 1) * G.tickSize * 0.6, dice.range(-30, 30) * s, dice.range(-30, 30) * s, 0.8, dice.range(0.3, 0.5) * s, C.SEAL);
       } else if (k === EV_BIG) {
         const xV = xAt(model.evB[e]!);
         const n = Math.min(34, 8 + Math.round(a * 90));
@@ -387,11 +514,13 @@ export function createBossBar(): BossBarView {
         const thr = currentThresholds[a | 0];
         if (thr === undefined) continue;
         const x = xAt(thr);
-        for (let i = 0; i < 10; i++) {
+        // 갈라진 인장의 붉은 부스러기: 1px 넘게, 눈에 보이게
+        const zs = Math.max(1, s);
+        for (let i = 0; i < 14; i++) {
           const ang = dice.range(0, 6.283);
-          parts.add(K.SPECK, x, G.tickY, Math.cos(ang) * dice.range(30, 90) * s, Math.sin(ang) * dice.range(30, 90) * s, dice.range(0.5, 0.9), dice.range(0.25, 0.5) * s, C.SEAL);
+          parts.add(K.SPECK, x, G.tickY, Math.cos(ang) * dice.range(40, 110) * s, Math.sin(ang) * dice.range(40, 110) * s, dice.range(0.5, 0.9), dice.range(0.5, 0.78) * zs, C.SEAL);
         }
-        for (let i = 0; i < 8; i++) parts.add(K.ASH, x + dice.range(-2, 2) * s, G.tickY, dice.range(-30, 30) * s, -dice.range(10, 60) * s, dice.range(0.6, 1), dice.range(0.4, 0.8) * s, C.SEAL, dice.range(0, 6.3), dice.range(-8, 8), dice.range(0, 6.3));
+        for (let i = 0; i < 8; i++) parts.add(K.ASH, x + dice.range(-2, 2) * s, G.tickY, dice.range(-30, 30) * s, -dice.range(10, 60) * s, dice.range(0.6, 1), dice.range(0.6, 1.0) * zs, C.SEAL, dice.range(0, 6.3), dice.range(-8, 8), dice.range(0, 6.3));
       } else if (k === EV_SEAL_FALL) {
         fall.on = true;
         fall.t = 0;
@@ -496,44 +625,30 @@ export function createBossBar(): BossBarView {
     g.globalCompositeOperation = 'source-over';
   }
 
-  let currentThresholds: readonly number[] = [];
-
-  // ── 그리기 ──
-  function drawStroke(g: G2): void {
+  // ── 획 ──
+  /** 획의 겹(본 획 · 덧칠 · 젖은 먹)을 x0..x1 만큼 찍는다 */
+  function strokeLayers(g: G2, x0: number, x1: number, right: number): void {
     const b = B!;
-    const m = M!;
-    const xV = xAt(model.vis);
-    const painting = model.mode === MODE_PAINT;
-    const burning = model.mode === MODE_BURN;
-    if (model.vis <= 0.0005 && !painting) return;
-    const natural = model.end === END_NATURAL && !painting && !burning;
-    const burnt = burning || (!painting && model.end === END_BURNT);
-    const right = natural ? b.stroke.x + b.stroke.w : xV + G.sh * 0.6;
-    if (!natural) {
-      g.save();
-      pathLeftOf(g, xV, burnt);
-      g.clip();
-    }
-    blitRange(g, b.stroke, b.stroke.x, right);
+    blitRange(g, b.stroke, x0, x1);
     // 단계마다 덧칠한 짙은 먹 (덧칠하는 중이면 붓이 지나간 자리까지만 새 짙기)
     if (model.reinkT >= 0) {
       const p = easeOut3(model.reinkT / TIMING.REINK);
       const hx = G.sx0 + (right - G.sx0) * p;
       if (model.deepTo > 0) {
         g.globalAlpha = model.deepTo;
-        blitRange(g, b.deep, b.stroke.x, hx);
+        blitRange(g, b.deep, x0, Math.min(x1, hx));
       }
       if (model.deepFrom > 0) {
         g.globalAlpha = model.deepFrom;
-        blitRange(g, b.deep, hx, right);
+        blitRange(g, b.deep, Math.max(x0, hx), x1);
       }
       g.globalAlpha = 1;
     } else if (model.deep > 0) {
       g.globalAlpha = model.deep;
-      blitRange(g, b.deep, b.stroke.x, right);
+      blitRange(g, b.deep, x0, x1);
       g.globalAlpha = 1;
     }
-    // 젖은 먹: 갓 그은 자리일수록 짙고 번졌다
+    // 젖은 먹: 갓 그은 자리일수록 짙고 번졌다. 젖은 자리만 몇 조각으로 나눠 마른 정도를 따라 찍는다
     let wa = 2;
     let wb = -1;
     for (let si = 0; si < model.sweeps.length; si++) {
@@ -543,30 +658,108 @@ export function createBossBar(): BossBarView {
       const e = Math.min(sw.to, model.vis);
       if (e > wb) wb = e;
     }
-    if (wb > wa) {
-      // 젖은 자리만 잘게 나눠 찍는다 (조각이 2px 남짓이라 계단이 보이지 않는다)
-      const n = Math.max(6, Math.min(28, Math.ceil(((wb - wa) * G.L) / (2.2 * G.s))));
-      for (let i = 0; i < n; i++) {
-        const f0 = wa + ((wb - wa) * i) / n;
-        const f1 = wa + ((wb - wa) * (i + 1)) / n;
-        const w = model.wetness((f0 + f1) * 0.5);
-        if (w <= 0.02) continue;
-        g.globalAlpha = 0.92 * w;
-        blitRange(g, b.wet, i === 0 ? xAt(f0) - G.sh : xAt(f0), i === n - 1 ? right : xAt(f1));
+    if (wb <= wa) return;
+    const xs = wa <= 0.001 ? b.wet.x : xAt(wa);
+    let xa = Math.max(x0, xs);
+    const xb = Math.min(x1, wb >= model.vis - 1e-4 ? right : xAt(wb));
+    if (xb - xa <= 0.5) return;
+    // 붓이 내려앉은 자리는 칼로 자른 듯 끊기지 않게 짧게 짙어진다
+    if (wa > 0.001) {
+      const ramp = 0.9 * G.sh;
+      for (let k = 0; k < 3; k++) {
+        const p0 = Math.max(xa, xs + (ramp * k) / 3);
+        const p1 = Math.min(xb, xs + (ramp * (k + 1)) / 3);
+        if (p1 - p0 <= 0.05) continue;
+        const w = model.wetness(clamp01(((p0 + p1) * 0.5 - G.sx0) / G.L));
+        g.globalAlpha = 0.95 * w * ((k + 0.5) / 3);
+        blitRange(g, b.wet, p0, p1);
       }
-      g.globalAlpha = 1;
+      xa = Math.max(xa, xs + ramp);
+      if (xb - xa <= 0.05) {
+        g.globalAlpha = 1;
+        return;
+      }
     }
-    if (!natural) g.restore();
+    const n = Math.max(2, Math.min(10, Math.ceil((xb - xa) / (5 * G.s))));
+    for (let i = 0; i < n; i++) {
+      const p0 = xa + ((xb - xa) * i) / n;
+      const p1 = xa + ((xb - xa) * (i + 1)) / n;
+      const w = model.wetness(clamp01(((p0 + p1) * 0.5 - G.sx0) / G.L));
+      if (w <= 0.02) continue;
+      g.globalAlpha = 0.95 * w;
+      blitRange(g, b.wet, p0, p1);
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** 단계 경계의 틈: 획을 가로지르는 가는 종이 빛 (붓을 잠깐 들었다 다시 댄 자리) */
+  function thresholdCuts(g: G2, limit: number): void {
+    const n = Math.min(MAX_TICKS, currentThresholds.length);
+    if (n === 0) return;
+    const b = B!;
+    const m = M!;
+    const s = G.s;
+    g.fillStyle = m.paper;
+    for (let i = 0; i < n; i++) {
+      const x = xAt(currentThresholds[i]!);
+      if (x > limit) continue;
+      // 경계 인장이 찍힐 때 함께 드러난다
+      const pop = model.introDone ? 1 : clamp01((model.clock - TIMING.TICK_AT - i * TIMING.TICK_GAP) / 0.08);
+      if (pop <= 0) continue;
+      g.globalAlpha = 0.9 * pop;
+      g.beginPath();
+      const j = profIndex(x);
+      const yt = b.profTop[j]! - 0.6 * s;
+      const yb = b.profBot[j]! + 0.6 * s;
+      const w = Math.max(0.7, 0.75 * s);
+      const k = 4;
+      g.moveTo(x - w * 0.5, yt);
+      for (let q = 1; q <= k; q++) g.lineTo(x - w * 0.5 + (hash2(q, seed + 70 + i) - 0.5) * 0.7 * s, yt + ((yb - yt) * q) / k);
+      for (let q = k; q >= 0; q--) g.lineTo(x + w * 0.5 + (hash2(q, seed + 80 + i) - 0.5) * 0.7 * s, yt + ((yb - yt) * q) / k);
+      g.closePath();
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  function drawStroke(g: G2): void {
+    const b = B!;
+    const xV = xAt(model.vis);
+    const painting = model.mode === MODE_PAINT;
+    const burning = model.mode === MODE_BURN;
+    if (model.vis <= 0.0005 && !painting) return;
+    const natural = model.end === END_NATURAL && !painting && !burning;
+    // 다 긋고 붓을 뗀 끝은 0.12초에 걸쳐 털이 갈라진 끝으로 풀린다 (한 프레임에 튀지 않게)
+    const easing = natural && model.endT < TIMING.END_EASE;
+    const full = b.stroke.x + b.stroke.w;
+    if (natural && !easing) {
+      strokeLayers(g, b.stroke.x, full, full);
+      thresholdCuts(g, full);
+      return;
+    }
+    const burnt = burning || (!natural && !painting && model.end === END_BURNT);
+    const clipX = easing ? xAt(1) + 1.35 * G.sh * easeOut3(model.endT / TIMING.END_EASE) : xV;
+    const right = clipX + G.sh * 0.75;
+    // 끝에서 멀리 떨어진 왼쪽은 오리지 않고 찍는다 (오리는 자리를 줄여 래스터를 아낀다)
+    const split = clipX - 1.3 * G.sh;
+    if (split > b.stroke.x) strokeLayers(g, b.stroke.x, split, right);
+    g.save();
+    pathLeftOf(g, clipX, burnt, Math.max(b.stroke.x, split) - 1);
+    g.clip();
+    strokeLayers(g, Math.max(b.stroke.x, split - 0.5), right, right);
+    g.restore();
+    thresholdCuts(g, clipX - 0.5 * G.sh);
     if (painting) {
-      // 붓머리: 먹을 머금은 붓이 종이를 누른 자리
+      // 붓머리: 먹을 머금은 붓이 종이를 누른 자리. 마른 붓 쪽으로 갈수록 먹이 빠져 옅다
       const i = profIndex(xV);
       const mid = (b.profTop[i]! + b.profBot[i]!) * 0.5;
-      const D = b.blotD * (0.9 + 0.12 * Math.sin(clock * 40));
-      g.globalAlpha = 0.95;
-      g.drawImage(b.blot, xV - D * 0.95, mid - D * 0.4, D * 1.3, D * 0.8);
-      g.globalAlpha = 1;
+      const a = 0.95 * (1 - 0.85 * dryness(model.vis));
+      if (a > 0.02) {
+        g.globalAlpha = a;
+        g.drawImage(b.blot, xV + 0.06 * G.sh - b.blotW, mid - b.blotH * 0.5, b.blotW, b.blotH);
+        g.globalAlpha = 1;
+      }
     }
-    void m;
   }
 
   function drawGhost(g: G2, gh: Ghost): void {
@@ -576,65 +769,43 @@ export function createBossBar(): BossBarView {
     const xb = xAt(gh.x1);
     if (xb - xa < 0.25) return;
     const c = gh.crumble;
+    const stage = c < 0 ? 0 : Math.min(GHOST_STAGES - 1, Math.floor(c * GHOST_STAGES));
+    const tex = b.ghost[Math.min(stage, b.ghost.length - 1)]!;
     g.save();
     pathBetween(g, xa, xb);
     g.clip();
-    if (c >= 0) {
-      const e = easeIn2(c) * 0.55 + c * 0.45;
-      if (m.crumbleDir !== 0) {
-        // 부서지는 선: 위에서 아래로(재·금박) 또는 아래에서 위로(깃털·그림자)
-        const top = G.sy - 0.25 * G.sh;
-        const span = 1.5 * G.sh;
-        const yl = m.crumbleDir > 0 ? top + span * e : top + span * (1 - e);
-        g.beginPath();
-        const n = 8;
-        for (let k = 0; k <= n; k++) {
-          const x = xa - G.sh + ((xb - xa + 2 * G.sh) * k) / n;
-          const y = yl + (vnoise(x * (0.25 / G.s), seed + gh.seed * 13) - 0.5) * 2.2 * G.s;
-          if (k === 0) g.moveTo(x, y);
-          else g.lineTo(x, y);
-        }
-        const far = m.crumbleDir > 0 ? G.sy + 3 * G.sh : G.sy - 3 * G.sh;
-        g.lineTo(xb + G.sh, far);
-        g.lineTo(xa - G.sh, far);
-        g.closePath();
-        g.clip();
-        g.globalAlpha = 1 - 0.35 * c;
-      } else {
-        g.globalAlpha = 1 - c * c;
-      }
-    }
-    blitRange(g, b.ghost, xa - G.sh, xb + G.sh);
-    g.globalAlpha = 1;
+    blitRange(g, tex, xa - G.sh, xb + G.sh);
     g.restore();
 
     if (m.edge === 'ink') {
-      // 먹이 다시 젖어 아래로 흘러내린다
-      const n = Math.max(1, Math.floor((xb - xa) / (4.5 * G.s)));
+      // 먹이 다시 젖어 아래로 흘러내린다: 군데군데 몰려서, 길고 짧게, 몇 줄은 합쳐 굵게
+      const s = G.s;
       const grow = Math.min(1, gh.age / 0.45);
       const fade = c >= 0 ? 1 - c : 1;
-      g.strokeStyle = m.ghost;
+      const cw = 11 * s;
+      const k0 = Math.floor((xa - G.sx0) / cw);
+      const k1 = Math.ceil((xb - G.sx0) / cw);
       g.fillStyle = m.ghost;
-      g.lineCap = 'round';
       g.globalAlpha = fade;
       g.beginPath();
-      for (let k = 0; k < n; k++) {
-        const x = xa + (xb - xa) * ((k + 0.25 + 0.5 * hash2(k, gh.seed + 70)) / n);
+      for (let k = k0; k <= k1; k++) {
+        const h1 = hash2(k, seed + 70);
+        if (vnoise(k * 0.55, seed + 73) < 0.38 && h1 < 0.7) continue;
+        const x = G.sx0 + (k + 0.15 + 0.7 * hash2(k, seed + 71)) * cw;
+        if (x < xa + 0.5 * s || x > xb - 0.5 * s) continue;
         const yb = b.profBot[profIndex(x)]!;
-        const len = (2 + 5.5 * hash2(k, gh.seed + 71)) * G.s * grow;
-        g.moveTo(x, yb - 0.5 * G.s);
-        g.lineTo(x + 0.2 * G.s, yb + len);
-      }
-      g.lineWidth = 0.9 * G.s;
-      g.stroke();
-      g.beginPath();
-      for (let k = 0; k < n; k++) {
-        const x = xa + (xb - xa) * ((k + 0.25 + 0.5 * hash2(k, gh.seed + 70)) / n);
-        const yb = b.profBot[profIndex(x)]!;
-        const len = (2 + 5.5 * hash2(k, gh.seed + 71)) * G.s * grow;
-        const r = (0.65 + 0.35 * hash2(k, gh.seed + 72)) * G.s;
-        g.moveTo(x + 0.2 * G.s + r, yb + len);
-        g.arc(x + 0.2 * G.s, yb + len, r, 0, 6.2832);
+        const wide = h1 > 0.78;
+        const w = (wide ? 2.2 : 1) * (0.8 + 0.9 * hash2(k, seed + 72)) * s;
+        // 종이 끝을 넘어 허공에 매달리지는 않는다
+        const len = Math.min((2 + 8 * Math.pow(hash2(k, seed + 74), 1.5)) * s, G.py + G.ph - 0.7 * s - yb) * grow;
+        if (len <= 0.3 * s) continue;
+        const r = w * 0.55;
+        g.moveTo(x - w * 0.5, yb - 0.8 * s);
+        g.lineTo(x + w * 0.5, yb - 0.8 * s);
+        g.lineTo(x + w * 0.32, yb + len);
+        g.arc(x, yb + len, r, 0, Math.PI);
+        g.lineTo(x - w * 0.5, yb - 0.8 * s);
+        g.closePath();
       }
       g.fill();
       g.globalAlpha = 1;
@@ -643,6 +814,7 @@ export function createBossBar(): BossBarView {
 
   function drawEdge(g: G2, env: Readonly<BossBarEnv>): void {
     const m = M!;
+    const b = B!;
     const xV = xAt(model.vis);
     const heat = model.heat;
     const s = G.s;
@@ -674,31 +846,42 @@ export function createBossBar(): BossBarView {
         break;
       }
       case 'frost': {
-        edgePath(g, xV);
+        // 얼어붙은 끝: 모나게 꺾인 돌판 테, 흰 서리 선, 세 갈래로 돋은 서릿발 (2~4px)
+        edgePath(g, xV, -0.02, 1.02, 0.9 * s);
         g.strokeStyle = m.char;
-        g.lineWidth = 2.3 * s;
-        g.globalAlpha = 0.9;
+        g.lineWidth = 2.6 * s;
+        g.globalAlpha = 0.95;
         g.stroke();
+        g.lineJoin = 'miter';
         g.strokeStyle = m.hot2;
-        g.lineWidth = 0.7 * s;
-        g.globalAlpha = 0.45 + 0.55 * heat;
+        g.lineWidth = Math.max(0.8, 0.75 * s);
+        g.globalAlpha = 0.6 + 0.4 * heat;
         g.stroke();
-        // 서릿발: 끝에서 오른쪽으로 돋은 바늘
         const i = profIndex(xV);
-        const yt = B!.profTop[i]!;
-        const yb = B!.profBot[i]!;
+        const yt = b.profTop[i]!;
+        const yb = b.profBot[i]!;
+        const zs = Math.max(1, s);
         g.beginPath();
-        for (let k = 0; k < 7; k++) {
-          const y = yt + ((yb - yt) * (k + 0.5)) / 7;
+        for (let k = 0; k < 6; k++) {
+          const y = yt + ((yb - yt) * (k + 0.5)) / 6;
           const x = xV + burntOff((y - G.sy) / G.sh, xV);
-          const len = (0.8 + 1.6 * hash2(k, seed + Math.floor(xV))) * s;
+          const len = (2 + 2 * hash2(k, seed + Math.floor(xV / 3))) * zs;
+          const a = (hash2(k, seed + 3) - 0.5) * 0.7;
           g.moveTo(x, y);
-          g.lineTo(x + len, y + (hash2(k, seed + 3) - 0.5) * len);
+          g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+          // 곁가지 둘
+          const mx = x + Math.cos(a) * len * 0.45;
+          const my = y + Math.sin(a) * len * 0.45;
+          g.moveTo(mx, my);
+          g.lineTo(mx + Math.cos(a - 0.9) * len * 0.45, my + Math.sin(a - 0.9) * len * 0.45);
+          g.moveTo(mx, my);
+          g.lineTo(mx + Math.cos(a + 0.9) * len * 0.45, my + Math.sin(a + 0.9) * len * 0.45);
         }
         g.strokeStyle = m.hot;
-        g.lineWidth = 0.35 * s;
-        g.globalAlpha = 0.85;
+        g.lineWidth = Math.max(0.7, 0.45 * s);
+        g.globalAlpha = 0.95;
         g.stroke();
+        g.lineJoin = 'round';
         break;
       }
       case 'ink': {
@@ -710,12 +893,12 @@ export function createBossBar(): BossBarView {
         // 번진 먹
         g.beginPath();
         const i = profIndex(xV);
-        const yt = B!.profTop[i]!;
-        const yb = B!.profBot[i]!;
+        const yt = b.profTop[i]!;
+        const yb = b.profBot[i]!;
         for (let k = 0; k < 5; k++) {
           const y = yt + ((yb - yt) * (k + 0.5)) / 5;
           const x = xV + burntOff((y - G.sy) / G.sh, xV) + (0.6 + 1.2 * hash2(k, seed + 11)) * s;
-          const r = (0.5 + 0.8 * hash2(k, seed + 12)) * s;
+          const r = (0.6 + 0.9 * hash2(k, seed + 12)) * s;
           g.moveTo(x + r, y);
           g.arc(x, y, r, 0, 6.2832);
         }
@@ -732,19 +915,19 @@ export function createBossBar(): BossBarView {
         g.stroke();
         // 깃가지처럼 풀린 끝
         const i = profIndex(xV);
-        const yt = B!.profTop[i]!;
-        const yb = B!.profBot[i]!;
+        const yt = b.profTop[i]!;
+        const yb = b.profBot[i]!;
         g.beginPath();
         for (let k = 0; k < 11; k++) {
           const y = yt + ((yb - yt) * (k + 0.5)) / 11;
           const x = xV + burntOff((y - G.sy) / G.sh, xV);
-          const len = (1.4 + 1.8 * hash2(k, seed + 21)) * s * (0.7 + 0.3 * heat);
+          const len = (1.6 + 2 * hash2(k, seed + 21)) * s * (0.7 + 0.3 * heat);
           const up = k < 5.5 ? -1 : 1;
           g.moveTo(x, y);
           g.quadraticCurveTo(x + len * 0.6, y, x + len, y + up * len * 0.55);
         }
         g.strokeStyle = m.hot;
-        g.lineWidth = 0.38 * s;
+        g.lineWidth = Math.max(0.6, 0.42 * s);
         g.globalAlpha = 0.9;
         g.stroke();
         break;
@@ -784,15 +967,15 @@ export function createBossBar(): BossBarView {
     if (heat > 0.02 && (m.edge === 'ember' || m.edge === 'gold' || m.edge === 'frost')) {
       g.globalCompositeOperation = 'lighter';
       const i = profIndex(xV);
-      const yt = B!.profTop[i]!;
-      const yb = B!.profBot[i]!;
+      const yt = b.profTop[i]!;
+      const yb = b.profBot[i]!;
       const z = (m.edge === 'ember' ? 6.5 : 4.5) * s;
-      const amt = (env.reduceFlash ? 0.25 : 0.5) * heat * (m.edge === 'frost' ? 0.6 : 1);
+      const amt = (env.reduceFlash ? 0.25 : 0.5) * heat * (m.edge === 'frost' ? 0.45 : 1);
       for (let k = 0; k < 4; k++) {
         const y = yt + ((yb - yt) * (k + 0.5)) / 4;
         const x = xV + burntOff((y - G.sy) / G.sh, xV);
         g.globalAlpha = amt * (0.75 + 0.25 * Math.sin(clock * 29 + k * 1.7));
-        g.drawImage(B!.glow, x - z, y - z, z * 2, z * 2);
+        g.drawImage(b.glow, x - z, y - z, z * 2, z * 2);
       }
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
@@ -801,35 +984,10 @@ export function createBossBar(): BossBarView {
 
   function drawTicks(g: G2, thresholds: readonly number[]): void {
     const b = B!;
-    const m = M!;
     const n = Math.min(MAX_TICKS, thresholds.length);
     if (n === 0) return;
     const T = G.tickSize;
     const box = b.tickBox;
-    // 종이 위아래 가장자리의 눈금: 붓끝으로 콕 찍은 쐐기 (획은 가리지 않는다)
-    const gs = G.s;
-    g.fillStyle = m.dark ? P.ash : P.ink;
-    for (let i = 0; i < n; i++) {
-      const pop = model.introDone ? 1 : clamp01((model.clock - TIMING.TICK_AT - i * TIMING.TICK_GAP) / 0.08);
-      if (pop <= 0) continue;
-      const x = xAt(thresholds[i]!);
-      const yt = G.py + 0.7 * gs;
-      const yb = G.py + G.ph - 0.7 * gs;
-      const len = Math.max(2.5 * gs, (G.sy - G.py) - 0.2 * gs) * pop;
-      g.globalAlpha = m.dark ? 0.8 : 0.72;
-      g.beginPath();
-      g.moveTo(x - 0.85 * gs, yt);
-      g.quadraticCurveTo(x + 0.2 * gs, yt - 0.3 * gs, x + 0.8 * gs, yt + 0.1 * gs);
-      g.lineTo(x + 0.1 * gs, yt + len);
-      g.closePath();
-      g.moveTo(x - 0.8 * gs, yb - 0.1 * gs);
-      g.quadraticCurveTo(x - 0.1 * gs, yb + 0.3 * gs, x + 0.85 * gs, yb);
-      g.lineTo(x - 0.1 * gs, yb - len);
-      g.closePath();
-      g.fill();
-      g.globalAlpha = 1;
-    }
-    // 띠 아래의 작은 인장
     for (let i = 0; i < n; i++) {
       const pop = model.introDone ? 1 : clamp01((model.clock - TIMING.TICK_AT - i * TIMING.TICK_GAP) / 0.08);
       if (pop <= 0) continue;
@@ -844,13 +1002,15 @@ export function createBossBar(): BossBarView {
       } else if (cr >= TIMING.CRACK) {
         g.drawImage(b.ticksBroken[i]!, cx - box / 2, cy - box / 2, box, box);
       } else {
-        // 갈라지는 중: 금을 따라 두 쪽이 벌어지고 빛이 바랜다
-        const k = easeOut3(cr / TIMING.CRACK);
+        // 갈라지는 중: 인장이 한 번 튀어 올랐다(0.15초 동안 1.6배) 금을 따라 두 쪽이 벌어지고 빛이 바랜다
+        const k = easeOut3((cr - 0.06) / (TIMING.CRACK - 0.06));
+        const sc = cr < 0.15 ? 1 + 0.6 * Math.sin((Math.PI * cr) / 0.15) : 1;
         for (let half = 0; half < 2; half++) {
           const sgn = half === 0 ? -1 : 1;
           g.save();
           g.translate(cx + sgn * T * BROKEN_DX * k, cy + sgn * T * BROKEN_DY * k + (half === 1 ? T * BROKEN_DROP * k : 0));
           g.rotate(sgn * BROKEN_ROT * k);
+          g.scale(sc, sc);
           halfPath(g, cracks[i]!, T, half);
           g.clip();
           g.drawImage(b.ticks[i]!, -box / 2, -box / 2, box, box);
@@ -861,12 +1021,12 @@ export function createBossBar(): BossBarView {
         // 갈라진 금이 잠깐 하얗게
         g.globalAlpha = 1 - k;
         g.strokeStyle = P.paperLit;
-        g.lineWidth = 0.6 * G.s;
+        g.lineWidth = Math.max(1, 0.8 * G.s);
         g.beginPath();
         const cl = cracks[i]!;
         for (let p = 0; p < 5; p++) {
-          const x = cx + cl[p * 2]! * T;
-          const y = cy + cl[p * 2 + 1]! * T;
+          const x = cx + cl[p * 2]! * T * sc;
+          const y = cy + cl[p * 2 + 1]! * T * sc;
           if (p === 0) g.moveTo(x, y);
           else g.lineTo(x, y);
         }
@@ -876,166 +1036,234 @@ export function createBossBar(): BossBarView {
     }
   }
 
-  // 접힌 자락의 사다리꼴 (프레임마다 새 함수를 만들지 않게 자리만 바꿔 쓴다)
-  const fl = { g: null as G2 | null, xl: 0, xr: 0, d: 0, top: 0, bot: 0 };
-  function foldTrap(dx: number, dy: number): void {
-    const g = fl.g!;
+  // ── 무적: 종이 윗자락이 꺾여 내려온다 ──
+  const fold = { on: false, yC: 0, hole: 0, fh: 0, xl: 0, xr: 0 };
+  function foldGeom(): void {
+    const f = model.fold;
+    fold.on = f > 0.001;
+    if (!fold.on) return;
+    const s = G.s;
+    const c = G.ph * FOLD_DEPTH;
+    fold.yC = G.py + c;
+    fold.xl = G.sx0 - 6 * s;
+    fold.xr = G.sx1 + 4 * s;
+    // 꺾여 넘어가는 각 (끝에서 살짝 더 넘어갔다 앉는다)
+    const e = f >= 1 ? 1 : smoothstep(f) * (1 + 0.08 * Math.sin(Math.PI * f));
+    const cosT = Math.cos(Math.PI * Math.min(1.04, e));
+    if (cosT >= 0) {
+      // 아직 앞면이 보인다: 위쪽 띠가 일어서며 줄어든다
+      fold.hole = fold.yC - c * cosT;
+      fold.fh = 0;
+    } else {
+      fold.hole = fold.yC;
+      fold.fh = c * -cosT;
+    }
+  }
+  /** 접혀 나간 자리(구멍)를 빼고 그리게 오린다 */
+  function foldClip(g: G2): void {
+    const top = G.y - 80 * G.s;
     g.beginPath();
-    g.moveTo(fl.xl + dx, fl.top + dy);
-    g.lineTo(fl.xr + dx, fl.top + dy);
-    g.lineTo(fl.xr - fl.d + dx, fl.bot + dy);
-    g.lineTo(fl.xl + fl.d + dx, fl.bot + dy);
+    g.rect(G.x - 200, top, G.w + 400, G.h + 200 * G.s);
+    g.rect(fold.xl, top, fold.xr - fold.xl, fold.hole - top);
+    g.clip('evenodd');
+  }
+  function foldTrap(g: G2, dx: number, dy: number, d: number): void {
+    g.beginPath();
+    g.moveTo(fold.xl + dx, fold.yC + dy);
+    g.lineTo(fold.xr + dx, fold.yC + dy);
+    g.lineTo(fold.xr - d + dx, fold.yC + fold.fh + dy);
+    g.lineTo(fold.xl + d + dx, fold.yC + fold.fh + dy);
     g.closePath();
   }
-
   function drawFold(g: G2): void {
-    const f = model.fold;
-    if (f <= 0.001) return;
+    if (!fold.on) return;
     const b = B!;
     const m = M!;
     const s = G.s;
-    const e = model.fold >= 1 ? 1 : backOut(f);
-    fl.g = g;
-    const crease = G.py + 0.9 * s;
-    const full = G.ph - 2.4 * s;
-    const hgt = full * e;
-    const xl = G.sx0 - 6 * s;
-    const xr = G.sx1 + 5 * s;
-    const d = Math.min(hgt * 0.95, (xr - xl) * 0.2);
-    const bot = crease + hgt;
-    fl.xl = xl;
-    fl.xr = xr;
-    fl.d = d;
-    fl.top = crease;
-    fl.bot = bot;
-    const trap = foldTrap;
-    // 접힌 자락이 드리운 그림자 (비스듬한 양옆과 아랫자락)
-    trap(0.9 * s, 1.9 * s);
-    g.fillStyle = m.foldShade;
-    g.fill();
-    trap(0.4 * s, 0.8 * s);
-    g.fill();
-    // 자락: 종이 뒷면 (앞면의 결이 뒤집혀 비친다)
-    g.save();
-    trap(0, 0);
-    g.clip();
-    g.save();
-    g.translate(0, crease * 2);
-    g.scale(1, -1);
-    blit(g, b.paper);
-    // 얇은 종이라 뒤로 획이 비친다
-    g.globalAlpha = 0.2;
-    blitRange(g, b.stroke, b.stroke.x, xAt(model.vis) + G.sh * 0.5);
-    g.restore();
-    g.globalAlpha = 0.5;
-    g.fillStyle = m.back;
-    g.fillRect(xl - 1, crease - 1, xr - xl + 2, hgt + 2);
-    // 꺾인 자리 바로 아래는 둥글게 휘어 그늘지고, 아랫자락 끝은 빛을 받는다
-    g.globalAlpha = 0.3;
-    g.fillStyle = m.fibreDark;
-    g.fillRect(xl - 1, crease, xr - xl + 2, 1.5 * s);
-    g.globalAlpha = 0.45;
-    g.fillStyle = P.paperLit;
-    g.fillRect(xl - 1, bot - 1.1 * s, xr - xl + 2, 0.7 * s);
-    g.globalAlpha = 1;
-    g.restore();
-    // 접힌 금: 위는 밝게 꺾이고, 비스듬한 양옆은 그늘진 선
-    g.lineCap = 'round';
+    const yC = fold.yC;
+    const xl = fold.xl;
+    const xr = fold.xr;
+    // 구멍의 잘린 양옆
+    if (fold.hole > G.py + 0.5 * s) {
+      g.strokeStyle = m.rim;
+      g.lineWidth = Math.max(1, 0.7 * s);
+      g.beginPath();
+      g.moveTo(xl, G.py);
+      g.lineTo(xl, fold.hole);
+      g.moveTo(xr, G.py);
+      g.lineTo(xr, fold.hole);
+      g.stroke();
+    }
+    const fh = fold.fh;
+    if (fh > 0.3) {
+      const d = Math.min(fh * 0.9, (xr - xl) * 0.2);
+      // 자락이 드리운 그림자: 아랫자락과 비스듬한 양끝 아래로
+      g.fillStyle = m.foldShade;
+      foldTrap(g, 0.9 * s, 1.8 * s, d);
+      g.fill();
+      foldTrap(g, 0.3 * s, 0.7 * s, d);
+      g.fill();
+      // 자락: 종이 뒷면 (꺾인 금을 축으로 뒤집힌 윗자락. 얇아서 획이 거꾸로 비친다)
+      g.save();
+      foldTrap(g, 0, 0, d);
+      g.clip();
+      const c = G.ph * FOLD_DEPTH;
+      g.save();
+      g.translate(0, yC);
+      g.scale(1, -fh / c);
+      g.translate(0, -yC);
+      blit(g, b.paper);
+      g.globalAlpha = 0.24;
+      blitRange(g, b.stroke, b.stroke.x, xAt(model.vis) + G.sh * 0.5);
+      g.restore();
+      g.globalAlpha = 0.42;
+      g.fillStyle = m.back;
+      g.fillRect(xl - 1, yC - 1, xr - xl + 2, fh + 2);
+      // 꺾인 자리 바로 아래는 휘어 그늘지고, 아랫자락 끝은 빛을 받는다
+      g.globalAlpha = 0.32;
+      g.fillStyle = m.fibreDark;
+      g.fillRect(xl - 1, yC, xr - xl + 2, Math.min(fh, 1.4 * s));
+      g.globalAlpha = 0.5;
+      g.fillStyle = P.paperLit;
+      g.fillRect(xl - 1, yC + fh - Math.min(fh, 1.1 * s), xr - xl + 2, Math.min(fh, 0.7 * s));
+      g.globalAlpha = 1;
+      g.restore();
+      // 테두리, 비스듬한 양끝의 그늘진 금
+      g.lineCap = 'round';
+      g.strokeStyle = m.rim;
+      g.globalAlpha = 0.95;
+      g.lineWidth = Math.max(0.8, 0.55 * s);
+      foldTrap(g, 0, 0, d);
+      g.stroke();
+      g.strokeStyle = m.foldShade;
+      g.globalAlpha = 1;
+      g.lineWidth = Math.max(1, 1.1 * s);
+      g.beginPath();
+      g.moveTo(xl + 0.6 * s, yC + 0.6 * s);
+      g.lineTo(xl + d + 0.5 * s, yC + fh + 0.6 * s);
+      g.moveTo(xr - 0.2 * s, yC + 0.6 * s);
+      g.lineTo(xr - d + 0.2 * s, yC + fh + 0.6 * s);
+      g.stroke();
+    }
+    // 꺾인 금: 밝게 선 접힘
     g.strokeStyle = P.paperLit;
-    g.globalAlpha = 0.7;
-    g.lineWidth = 0.6 * s;
+    g.globalAlpha = 0.8;
+    g.lineWidth = Math.max(1, 0.7 * s);
     g.beginPath();
-    g.moveTo(xl + 0.5 * s, crease);
-    g.lineTo(xr - 0.5 * s, crease);
+    g.moveTo(xl + 0.5 * s, yC);
+    g.lineTo(xr - 0.5 * s, yC);
     g.stroke();
-    g.strokeStyle = m.rim;
-    g.globalAlpha = 0.95;
-    g.lineWidth = 0.55 * s;
-    trap(0, 0);
-    g.stroke();
-    g.strokeStyle = m.foldShade;
     g.globalAlpha = 1;
-    g.lineWidth = 0.9 * s;
-    g.beginPath();
-    g.moveTo(xl + 0.6 * s, crease + 0.6 * s);
-    g.lineTo(xl + d + 0.4 * s, bot + 0.5 * s);
-    g.moveTo(xr - 0.2 * s, crease + 0.6 * s);
-    g.lineTo(xr - d + 0.2 * s, bot + 0.5 * s);
-    g.stroke();
   }
 
+  // ── 울음 ──
   /** 새벽빛 윗선의 물결 */
   function crowWave(x: number): number {
     const s = G.s;
     return Math.sin(x * (0.045 / s) + clock * 2.2) * 0.9 * s + Math.sin(x * (0.11 / s) - clock * 1.3) * 0.5 * s;
   }
-
-  function drawCrow(g: G2, env: Readonly<BossBarEnv>, back: boolean): void {
+  function crowLevel(): number {
+    return G.py + G.ph + 3 * G.s - (G.ph + 7 * G.s) * model.crow;
+  }
+  function crowPulse(env: Readonly<BossBarEnv>): number {
+    const c = model.crow;
+    const hot = c > 0.8 ? (c - 0.8) / 0.2 : 0;
+    return 1 + hot * (env.reduceFlash ? 0.08 : 0.32) * Math.sin(clock * (env.reduceFlash ? 4 : 10));
+  }
+  function crowClip(g: G2): void {
+    const s = G.s;
+    const x0 = G.px;
+    const x1 = G.px + G.pw;
+    const level = crowLevel();
+    g.beginPath();
+    g.moveTo(x0, G.py + G.ph + 4 * s);
+    for (let k = 0; k <= 14; k++) {
+      const x = x0 + ((x1 - x0) * k) / 14;
+      g.lineTo(x, level + crowWave(x));
+    }
+    g.lineTo(x1, G.py + G.ph + 4 * s);
+    g.closePath();
+    g.clip();
+  }
+  /** pass 0 = 종이 뒤의 번짐, 1 = 종이에 비친 빛, 2 = 획 위로도 옅게 비친 빛과 새벽의 윗선 */
+  function drawCrow(g: G2, env: Readonly<BossBarEnv>, pass: number): void {
     const a = model.crowA;
     if (a <= 0.005) return;
     const b = B!;
     const s = G.s;
     const c = model.crow;
-    const hot = c > 0.8 ? (c - 0.8) / 0.2 : 0;
-    const pulse = 1 + hot * (env.reduceFlash ? 0.08 : 0.32) * Math.sin(clock * (env.reduceFlash ? 4 : 10));
-    const level = G.py + G.ph + 3 * s - (G.ph + 7 * s) * c;
-    const wave = crowWave;
-    if (back) {
-      // 종이 뒤의 번짐: 아래에서부터 차오른다
-      g.save();
-      g.beginPath();
-      g.rect(b.halo.x, level - 4 * s, b.halo.w, b.halo.y + b.halo.h - level + 4 * s);
-      g.clip();
+    const pulse = crowPulse(env);
+    const level = crowLevel();
+    if (pass === 0) {
+      // 번짐은 종이 둘레에서만 보인다: 종이가 덮을 가운데는 찍지 않는다
+      const h = b.halo;
+      const y0 = level - 4 * s;
+      const yT = G.py + 1.5 * s;
+      const yB = G.py + G.ph - 1.5 * s;
+      const xl = G.px + 4 * s;
+      const xr = G.px + G.pw - 4 * s;
       g.globalAlpha = Math.min(1, a * (0.5 + 0.6 * c) * pulse);
-      blit(g, b.halo);
+      blitRect(g, h, h.x, y0, h.x + h.w, yT);
+      blitRect(g, h, h.x, Math.max(y0, yB), h.x + h.w, h.y + h.h);
+      blitRect(g, h, h.x, Math.max(y0, yT), xl, yB);
+      blitRect(g, h, xr, Math.max(y0, yT), h.x + h.w, yB);
+      g.globalAlpha = 1;
+      return;
+    }
+    if (pass === 1) {
+      g.save();
+      crowClip(g);
+      g.globalAlpha = Math.min(1, a * (0.5 + 0.4 * c) * pulse);
+      blit(g, b.lit);
       g.restore();
       g.globalAlpha = 1;
       return;
     }
-    // 종이에 비친 빛: 물결진 윗선 아래로 종이가 누렇게 밝다
+    // 얇은 종이라 획 위로도 빛이 비친다 (획이 있는 띠만: 그 밖은 1번에서 이미 비쳤다)
+    const st = b.stroke;
+    const yTop = Math.max(st.y, level - 2 * s);
+    if (model.vis > 0.0005 && yTop < st.y + st.h) {
+      g.save();
+      crowClip(g);
+      g.globalAlpha = Math.min(1, a * (0.14 + 0.16 * c) * pulse);
+      blitRect(g, b.lit, st.x, yTop, xAt(model.vis) + G.sh * 0.6, st.y + st.h);
+      g.restore();
+    }
     const x0 = G.px;
     const x1 = G.px + G.pw;
-    g.save();
-    g.beginPath();
-    g.moveTo(x0, G.py + G.ph + 4 * s);
-    for (let k = 0; k <= 14; k++) {
-      const x = x0 + ((x1 - x0) * k) / 14;
-      g.lineTo(x, level + wave(x));
-    }
-    g.lineTo(x1, G.py + G.ph + 4 * s);
-    g.closePath();
-    g.clip();
-    g.globalAlpha = Math.min(1, a * (0.34 + 0.3 * c) * pulse);
-    blit(g, b.lit);
-    g.restore();
     // 아랫자락으로 새는 빛
     g.strokeStyle = P.dawnHot;
-    g.lineWidth = 0.8 * s;
-    g.globalAlpha = a * (0.4 + 0.4 * c) * pulse;
+    g.lineWidth = Math.max(1, 0.9 * s);
+    g.globalAlpha = a * (0.45 + 0.4 * c) * pulse;
     g.beginPath();
-    g.moveTo(x0 + 4 * s, G.py + G.ph - 0.3 * s);
-    g.lineTo(x1 - 4 * s, G.py + G.ph - 0.3 * s);
+    g.moveTo(x0 + 4 * s, G.py + G.ph - 0.4 * s);
+    g.lineTo(x1 - 4 * s, G.py + G.ph - 0.4 * s);
     g.stroke();
-    g.globalAlpha = 1;
-    // 새벽의 윗선 (종이 안에서만)
+    // 새벽의 윗선 (종이 안에서만): 굵은 새벽빛에 밝은 심
     if (level > G.py + 0.8 * s && level < G.py + G.ph - 0.8 * s) {
       g.beginPath();
-      for (let k = 0; k <= 14; k++) {
-        const x = x0 + 4 * s + ((x1 - x0 - 8 * s) * k) / 14;
-        if (k === 0) g.moveTo(x, level + wave(x));
-        else g.lineTo(x, level + wave(x));
+      for (let k = 0; k <= 16; k++) {
+        const x = x0 + 4 * s + ((x1 - x0 - 8 * s) * k) / 16;
+        if (k === 0) g.moveTo(x, level + crowWave(x));
+        else g.lineTo(x, level + crowWave(x));
       }
-      g.strokeStyle = P.dawnHot;
-      g.lineWidth = 0.8 * s;
-      g.globalAlpha = Math.min(1, a * 0.8 * pulse);
+      g.lineCap = 'round';
+      g.strokeStyle = P.dawn;
+      g.lineWidth = Math.max(1.2, 1.3 * s);
+      g.globalAlpha = Math.min(1, a * 0.9 * pulse);
       g.stroke();
-      g.globalAlpha = 1;
+      g.strokeStyle = P.dawnHot;
+      g.lineWidth = Math.max(0.6, 0.5 * s);
+      g.globalAlpha = Math.min(1, a * pulse);
+      g.stroke();
     }
+    g.globalAlpha = 1;
   }
 
   function drawSeal(g: G2): void {
     const b = B!;
     const box = b.sealBox;
+    if (box <= 0) return;
     if (fall.on) {
       const t = fall.t;
       const fade = t < TIMING.SEAL_FALL - 0.3 ? 1 : clamp01((TIMING.SEAL_FALL - t) / 0.3);
@@ -1069,32 +1297,62 @@ export function createBossBar(): BossBarView {
     g.globalAlpha = 1;
   }
 
+  // ── 글 ──
+  /** 글 그림을 왼쪽부터 frac 만큼 드러낸다. 드러나는 끝은 4px 에 걸쳐 옅어진다 (글자를 칼로 자른 듯 보이지 않게) */
+  function reveal(g: G2, sp: TextSprite, x: number, y: number, frac: number, dpr: number): void {
+    const img = sp.img;
+    const W = img.width;
+    const H = img.height;
+    if (frac >= 1) {
+      g.drawImage(img, x, y, W / dpr, H / dpr);
+      return;
+    }
+    const edge = Math.max(2, Math.round(4 * dpr));
+    const sw = Math.round((W + edge) * frac);
+    const hard = Math.min(W, sw - edge);
+    const base = g.globalAlpha;
+    if (hard > 0) g.drawImage(img, 0, 0, hard, H, x, y, hard / dpr, H / dpr);
+    const q = 4;
+    for (let k = 0; k < q; k++) {
+      const a0 = Math.max(0, hard + Math.round((edge * k) / q));
+      const a1 = Math.min(W, hard + Math.round((edge * (k + 1)) / q));
+      if (a1 <= a0) continue;
+      g.globalAlpha = base * (1 - (k + 0.5) / q);
+      g.drawImage(img, a0, 0, a1 - a0, H, x + a0 / dpr, y, (a1 - a0) / dpr, H / dpr);
+    }
+    g.globalAlpha = base;
+  }
+
+  /** 기기 픽셀에 맞춘다 (반 픽셀에 걸친 글은 흐리다) */
+  const snap = (v: number, dpr: number): number => Math.round(v * dpr) / dpr;
+
   function drawNames(g: G2, s: Readonly<BossBarState>, env: Readonly<BossBarEnv>): void {
     const dpr = env.dpr;
     const t = model.clock;
     const nst = nameStyle;
     nst.size = Math.round(G.nameSize * dpr);
-    nst.outlineWidth = Math.max(2, nst.size * 0.16);
+    nst.outlineWidth = Math.max(2, Math.round(nst.size * 0.14));
     const sp = textOf(nameC, env, s.name, nst);
     if (s.title !== '') {
       const p = model.introDone ? 1 : clamp01((t - TIMING.TITLE_AT) / TIMING.TITLE_DUR);
       if (p > 0) {
         const st = titleStyle;
         st.size = Math.round(G.titleSize * dpr);
-        st.outlineWidth = Math.max(2, st.size * 0.2);
+        // 작은 글은 테두리가 받침을 먹는다: 1~2 기기 픽셀만
+        st.outlineWidth = Math.max(1, Math.round(st.size * 0.1));
         const tp = textOf(titleC, env, s.title, st);
         // 낮은 칸에서는 이름 오른쪽에 붙여 쓴다
         const tx = G.titleInline ? G.nameX + sp.w / dpr + 0.6 * G.titleSize : G.nameX + 0.6 * G.s;
+        const y = p >= 1 ? G.titleY : G.titleY + (1 - p) * 2 * G.s;
         g.globalAlpha = p;
-        g.drawImage(tp.img, tx - tp.ox / dpr, G.titleY - tp.oy / dpr + (1 - p) * 2 * G.s, tp.img.width / dpr, tp.img.height / dpr);
+        g.drawImage(tp.img, snap(tx - tp.ox / dpr, dpr), snap(y - tp.oy / dpr, dpr), tp.img.width / dpr, tp.img.height / dpr);
         g.globalAlpha = 1;
       }
     }
     const p = model.introDone ? 1 : easeOut3((t - TIMING.NAME_AT) / TIMING.NAME_DUR);
     if (p <= 0) return;
     // 붓으로 쓰듯 왼쪽부터 드러난다
-    const sw = Math.max(1, Math.round((sp.ox * 2 + sp.w) * p));
-    g.drawImage(sp.img, 0, 0, Math.min(sp.img.width, sw), sp.img.height, G.nameX - sp.ox / dpr, G.nameY - sp.oy / dpr, Math.min(sp.img.width, sw) / dpr, sp.img.height / dpr);
+    reveal(g, sp, snap(G.nameX - sp.ox / dpr, dpr), snap(G.nameY - sp.oy / dpr, dpr), p, dpr);
   }
 
   function drawBark(g: G2, env: Readonly<BossBarEnv>): void {
@@ -1102,30 +1360,28 @@ export function createBossBar(): BossBarView {
     const dpr = env.dpr;
     const st = barkStyle;
     st.size = Math.round(G.barkSize * dpr);
-    st.outlineWidth = Math.max(2, st.size * 0.2);
+    st.outlineWidth = Math.max(2, Math.round(st.size * 0.16));
     const sp = textOf(barkC, env, model.bark, st);
     const p = easeOut3(model.barkT / 0.3);
-    const full = sp.img.width;
-    const sw = Math.max(1, Math.round(full * p));
-    const x = G.x + G.w * 0.5 - (sp.w / dpr) * 0.5 - sp.ox / dpr;
+    const x = snap(G.x + G.w * 0.5 - (sp.w / dpr) * 0.5 - sp.ox / dpr, dpr);
     g.globalAlpha = model.barkA;
-    g.drawImage(sp.img, 0, 0, sw, sp.img.height, x, G.barkY - sp.oy / dpr, sw / dpr, sp.img.height / dpr);
+    reveal(g, sp, x, snap(G.barkY - sp.oy / dpr, dpr), p, dpr);
     g.globalAlpha = 1;
   }
 
   const nameStyle: TextStyle = { role: 'display', size: 16, weight: 900, color: P.paper, outline: P.ink };
-  const titleStyle: TextStyle = { role: 'read', size: 10, weight: 700, color: P.paperShade, outline: P.ink };
+  const titleStyle: TextStyle = { role: 'read', size: 12, weight: 700, color: P.paper, outline: P.ink };
   const barkStyle: TextStyle = { role: 'read', size: 12, weight: 700, color: P.paperLit, outline: P.ink };
 
   function draw(g: G2, s: Readonly<BossBarState>, env: Readonly<BossBarEnv>, dtIn: number): void {
     const t0 = now();
     const dt = dtIn > 0 ? (dtIn < 0.1 ? dtIn : 0.1) : 0;
-    if (s.uid !== model.uid) {
+    if (s.uid !== model.uid || s.id !== model.bossId || (model.done && !s.dead)) {
       parts.clear();
       fall.on = false;
       dice.reseed((s.uid * 7919 + 17) >>> 0);
     }
-    ensure(s, env);
+    ensure(s, env, dt);
     const m = M!;
     model.crumbleDur = m.crumbleDur;
     model.hold = m.hold;
@@ -1139,6 +1395,7 @@ export function createBossBar(): BossBarView {
       stats.parts = 0;
       return;
     }
+    bakeStep();
     drainEvents(env);
     emitFrame(dt, env);
     parts.update(dt);
@@ -1155,27 +1412,40 @@ export function createBossBar(): BossBarView {
     const dying = model.deathT >= TIMING.DEATH_WAIT;
     const burnedOut = model.deathT >= TIMING.DEATH_WAIT + TIMING.DEATH_BURN;
     const unroll = model.clock < TIMING.UNROLL ? easeOut3(model.clock / TIMING.UNROLL) : 1;
+    const shake = (env as EnvShake).shake;
+    const jk = typeof shake === 'number' && Number.isFinite(shake) ? Math.max(0, Math.min(1.5, shake)) : 1;
 
     g.save();
-    g.translate(model.jx * gs, model.jy * gs);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
+    if (!sameRect(G, Gn) && G.w > 0 && G.h > 0) {
+      // 창을 끄는 중: 구워 둔 그림을 새 칸에 맞춰 늘린다 (멈추면 새로 굽는다)
+      g.translate(Gn.x, Gn.y);
+      g.scale(Gn.w / G.w, Gn.h / G.h);
+      g.translate(-G.x, -G.y);
+    }
+    g.translate(model.jx * gs * jk, model.jy * gs * jk);
     if (!burnedOut) {
       if (dying) {
         g.save();
         deathClip(g);
       }
       const cxP = G.px + G.pw * 0.5;
-      const hw = (G.pw * 0.5 + 4 * gs) * unroll;
+      const hw = G.pw * 0.5 * unroll + 0.5 * gs;
       if (unroll < 1) {
         g.save();
         g.beginPath();
         g.rect(cxP - hw, G.y - 20 * gs, hw * 2, G.h + 40 * gs);
         g.clip();
       }
-      drawCrow(g, env, true);
+      foldGeom();
+      if (fold.on) {
+        g.save();
+        foldClip(g);
+      }
+      drawCrow(g, env, 0);
       blit(g, b.paper);
-      drawCrow(g, env, false);
+      drawCrow(g, env, 1);
       // 획이 있던 자리의 얼룩 (한 번이라도 그은 곳까지)
       if (model.scorch > model.vis + 0.002) {
         g.globalAlpha = m.dark ? 0.55 : 0.5;
@@ -1186,6 +1456,8 @@ export function createBossBar(): BossBarView {
       drawStroke(g);
       for (let gi = 0; gi < model.ghosts.length; gi++) if (model.ghosts[gi]!.on) drawGhost(g, model.ghosts[gi]!);
       if (model.end === END_BURNT && model.mode !== MODE_PAINT && model.vis > 0.0005) drawEdge(g, env);
+      drawCrow(g, env, 2);
+      if (fold.on) g.restore();
       drawFold(g);
       if (model.flashT >= 0) {
         const p = model.flashT / TIMING.FLASH;
@@ -1195,13 +1467,13 @@ export function createBossBar(): BossBarView {
       }
       if (unroll < 1) {
         g.restore();
-        // 말려 있던 두 끝: 두루마리가 양옆으로 굴러 가며 가늘어진다
+        // 말려 있던 두 끝: 두루마리가 양옆으로 굴러 가며 가늘어진다 (종이 끝 안쪽에서)
         const rw = (5.5 * Math.sqrt(1 - unroll) + 1) * gs;
         const ry = rw * 0.2;
         const top = G.py - 0.6 * gs;
         const hgt = G.ph + 1.2 * gs;
         for (let side = -1; side <= 1; side += 2) {
-          const x = cxP + side * hw - rw * 0.5;
+          const x = side > 0 ? cxP + hw - rw : cxP - hw;
           // 몸통
           g.fillStyle = m.back;
           g.fillRect(x, top, rw, hgt);
@@ -1230,7 +1502,7 @@ export function createBossBar(): BossBarView {
           }
         }
       }
-      drawTicks(g, s.thresholds);
+      if (b.tickBox > 0) drawTicks(g, s.thresholds);
       drawNames(g, s, env);
       if (dying) {
         g.restore();
@@ -1260,10 +1532,11 @@ export function createBossBar(): BossBarView {
     destroy() {
       model.reset();
       parts.clear();
+      bk = null;
+      pend = null;
       B = null;
       M = null;
-      skinRef = null;
-      skinId = '';
+      kId = '\u0000';
     },
     stats,
   };
