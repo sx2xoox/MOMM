@@ -11,12 +11,15 @@
  *  등장     우두머리 쪽지 동안은 우두머리와 밤손님을 한 화면에 담는다(introFrame). 쪽지가 닫히면 천천히 돌아온다.
  *  쓰러짐   마지막 한 방이 들어가면(체력 0, 몸은 아직 있다) 같은 담기로 천천히 옮겨 가 쓰러지는 연출을 보이고,
  *           몸이 걷히면 천천히 돌아온다. 쓰러지는 동안은 밤손님이 다치지 않는다.
+ *  넓히기   기울여도 우두머리 머리 위(체력바 밑)와 밤손님 발밑(아래 HUD 띠 안쪽 12%)을 함께 담을 수 없으면, 화면을
+ *           조금 물려 더 넓게 본다(Spot.fit, FIT_MIN 까지). 키 큰 우두머리(무정란 · 어미)가 위 벽에 붙어 설 때다.
+ *           HUD 는 화면 크기 그대로다. 등장 쪽지 동안은 넓히지 않는다. 넓힐 때는 조금 빨리, 돌아올 때는 천천히.
  *
  * 함께하기의 기기마다 제 밤손님(localPlayer)을 두고 따로 정한다. 손님의 복제본도 체력 · 생김새를 받으므로 같은 셈이 된다.
  * 시선을 넘기는 동안 그림의 카메라는 조준 쪽으로 앞서 보지 않으므로, 앞서 보기를 여기서 같은 값으로 셈해 넣는다.
  */
 import { clamp, damp } from '@/core/math';
-import { LEAD_MAX } from '@/render/camera';
+import { FIT_MIN, HUD_CLEAR, LEAD_MAX } from '@/render/camera';
 import { bossLookMark } from '@/sim/boss';
 import type { Enemy, WorldView } from '@/sim/types';
 
@@ -48,6 +51,9 @@ const ROOM_OFF = 1.6;
 const ROOM_HEAD = 12;
 /** 둘이 한 화면에 들지 않을 때 쓰러지는 몸을 띠 끝에서 띄우는 몫(띠에 남는 자리 가운데) */
 const FAR_SHIFT = 0.55;
+/** 넓히는 빠르기 · 돌아오는 빠르기 (초당) */
+const FIT_ON = 1.5;
+const FIT_OFF = 0.55;
 
 export interface Box {
   x0: number;
@@ -59,6 +65,8 @@ export interface Box {
 export interface Spot {
   x: number;
   y: number;
+  /** 보기 넓히기 (FIT_MIN..1). 없으면 1. 시선 감독이 내는 자리에만 붙는다 */
+  fit?: number;
 }
 
 export interface LeanView {
@@ -176,6 +184,7 @@ export class LeanDirector {
   private active = false;
   private tell = 0;
   private room = 0;
+  private fitK = 1;
 
   /** 판이 바뀌었을 때 (새 싸움터) */
   reset(): void {
@@ -188,6 +197,28 @@ export class LeanDirector {
     this.active = false;
     this.tell = 0;
     this.room = 0;
+    this.fitK = 1;
+  }
+
+  /** 지금 낸 보기 넓히기 (FIT_MIN..1) */
+  get fit(): number {
+    return this.fitK;
+  }
+
+  /**
+   * 넓혀야 할 만큼. 우두머리 머리 위(ROOM_HEAD) 부터 밤손님 발밑까지가, 위 HUD 띠와 아래 넉넉한 자리(HUD 띠 + 12%)를
+   * 뺀 띠에 들어가는 배율. LeanView 는 지금 넓히기(fitK)를 건 카메라의 값이므로 넓히지 않은 값으로 되돌려 셈한다
+   */
+  private fitNeed(box: Box, p: Spot, v: LeanView, arenaH: number): number {
+    const [padTop, padBottom] = v.pads;
+    const f0 = this.fitK;
+    const room = (v.viewH - padTop - padBottom - v.viewH * KEEP_Y) * f0;
+    const span = p.y + 20 - (box.y0 - ROOM_HEAD);
+    if (span <= room || room <= 0) return 1;
+    // 카메라는 싸움터 밖(HUD 비켜 두기와 위 여유 너머)을 보이지 않는다: 띠가 그보다 넓어지게는 물리지 않는다
+    const band = (v.viewH - padTop - padBottom) * f0;
+    const wnd = arenaH + 2 * HUD_CLEAR + this.room;
+    return clamp(Math.max(room / span, band / Math.max(1, wnd)), FIT_MIN, 1);
   }
 
   /** 카메라가 싸움터 위로 더 내줄 너비 (월드 단위, 0 이상). LeanInput.viewTop 을 줄 때만 0 이 아니다 */
@@ -212,7 +243,7 @@ export class LeanDirector {
     const dt = Math.max(0, inp.dt);
     const boss = fightBoss(w);
     const lp = w.players.length > 0 ? w.localPlayer() : null;
-    if (boss === null && this.mix <= 0) {
+    if (boss === null && this.mix <= 0 && this.fitK >= 1) {
       this.active = false;
       this.tell = 0;
       this.room = inp.viewTop === undefined ? 0 : damp(this.room, 0, ROOM_OFF * slow, dt);
@@ -290,6 +321,18 @@ export class LeanDirector {
       cx += (this.spot.x - cx) * k;
       cy += (this.spot.y - cy) * k;
     }
-    return { x: cx, y: cy };
+
+    // 넓히기: 등장 쪽지 동안은 하지 않는다. 쓰러지는 동안은 담기가 둘을 함께 담도록 그대로 셈하고, 몸이 걷히면 돌아온다
+    if (inp.intro) {
+      this.fitK = 1;
+    } else if (box === null) {
+      // 몸이 걷혔다: 담기가 돌아오는 시간(EASE_BACK) 안에 같이 돌아온다
+      this.fitK = Math.min(1, this.fitK + ((1 - FIT_MIN) * dt * slow) / EASE_BACK);
+    } else {
+      const want = p !== null ? this.fitNeed(box, p, v, w.arena.h) : 1;
+      this.fitK = damp(this.fitK, want, (want < this.fitK ? FIT_ON : FIT_OFF) * slow, dt);
+      if (want >= 1 && this.fitK > 0.998) this.fitK = 1;
+    }
+    return { x: cx, y: cy, fit: this.fitK };
   }
 }

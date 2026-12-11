@@ -183,12 +183,13 @@ export class RunSession {
   }
 
   /**
-   * 싸움터를 그릴 때: 싸움 중이거나, 싸움을 막 마치고 보상을 고르는 중 (닭이 흩어진 싸움터가 고르기 뒤에 멈춰 있다).
+   * 싸움터를 그릴 때: 싸움 중이거나, 싸움을 막 마치고 단계 올림 · 보상을 고르는 중 (닭이 흩어진 싸움터가 고르기 뒤에 멈춰 있다).
+   * 우두머리 싸움의 낟알은 싸움이 닫히는 틱에 한꺼번에 들어와, 단계 올림이 싸움이 닫힌 뒤(inCombat 이 꺼진 뒤)에 열릴 수 있다.
    * 그 밖(지도·장터·쉼터·사건·이야기)에는 싸움터가 비어 있다.
    */
   arenaVisible(): boolean {
     const run = this.run;
-    if (run.world.inCombat) return true;
+    if (run.world.inCombat || run.phase === 'levelup') return true;
     return run.phase === 'offer' && run.offer?.kind === 'reward';
   }
 

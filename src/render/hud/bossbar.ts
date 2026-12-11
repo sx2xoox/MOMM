@@ -971,7 +971,15 @@ export function createBossBar(): BossBarView {
       blitRange(g, b.deep, x0, x1);
       g.globalAlpha = 1;
     }
-    if (wetOn) wetMask.blit(g, x0, x1);
+    if (wetOn) {
+      // 젖은 먹은 종이에만 번진다: 종이띠 위아래 끝 너머(이름 쪽지 · 낮은 칸에서 이름 옆에 쓰는 호칭)로 번진 결이 나가지 않게
+      g.save();
+      g.beginPath();
+      g.rect(x0 - G.sh, G.py + 0.4 * G.s, x1 - x0 + 2 * G.sh, G.ph - 0.8 * G.s);
+      g.clip();
+      wetMask.blit(g, x0, x1);
+      g.restore();
+    }
     if (b.split !== null) {
       // 반반: 획의 아래 가닥은 다른 빛깔, 두 가닥 사이로 종이가 가늘게 비친다
       const mid = G.sy + G.sh * 0.52;

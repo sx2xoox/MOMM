@@ -122,16 +122,20 @@ describe('단계 올림은 쓰러지는 연출이 끝난 뒤에 온다', () => {
     let goneAt = -1;
     let objectiveAt = -1;
     let xpAt = -1;
+    let clearedAt = -1;
     runTicks(world, sec(12), {}, () => {
       if (goneAt < 0 && boss.dead) goneAt = world.tick;
       if (objectiveAt < 0 && countFx(world, 'objective') > 0) objectiveAt = world.tick;
       if (xpAt < 0 && log.xp >= before + 40) xpAt = world.tick;
-      return xpAt >= 0 && objectiveAt >= 0;
+      if (clearedAt < 0 && log.cleared) clearedAt = world.tick;
+      return xpAt >= 0 && objectiveAt >= 0 && clearedAt >= 0;
     });
     expect(goneAt).toBeGreaterThan(0);
     expect(objectiveAt).toBeGreaterThanOrEqual(goneAt);
     expect(xpAt).toBeGreaterThan(objectiveAt);
     expect(xpAt - goneAt).toBeGreaterThanOrEqual(sec(XP_HOLD_AFTER) - 1);
+    // 남은 낟알이 날아오는 정리 시간 동안에도 붙잡는다: 싸움이 닫히는 그 틱에 한꺼번에 넘어간다
+    expect(xpAt).toBe(clearedAt);
     // 붙잡아 둔 것은 한 알도 잃지 않는다
     expect(log.xp).toBeGreaterThanOrEqual(before + 40);
   });
@@ -170,6 +174,8 @@ describe('단계 올림은 쓰러지는 연출이 끝난 뒤에 온다', () => {
     run.step([idle]);
     // 쓰러지는 동안 주운 낟알로 단계가 찬다
     world.hooks.xp(10);
+    // 멀리 떨어진 큰 낟알: 싸움이 닫히는 정리 시간에야 날아와 단계를 한 번 더 채운다
+    world.dropPickup('xp', me.x > 0 ? me.x - 700 : me.x + 700, me.y, run.xpNext * 4);
     let goneAt = -1;
     let objectiveAt = -1;
     let ringAt = -1;
@@ -180,7 +186,7 @@ describe('단계 올림은 쓰러지는 연출이 끝난 뒤에 온다', () => {
       if (ringAt < 0 && countFx(world, 'levelUp') > 0) ringAt = world.tick;
     }
     expect(run.phase).toBe('levelup');
-    expect(run.level).toBe(level + 1);
+    expect(run.level).toBeGreaterThanOrEqual(level + 2);
     expect(goneAt).toBeGreaterThan(0);
     expect(objectiveAt).toBeGreaterThanOrEqual(goneAt);
     expect(ringAt).toBeGreaterThan(objectiveAt);
@@ -195,6 +201,8 @@ describe('단계 올림은 쓰러지는 연출이 끝난 뒤에 온다', () => {
     expect(seen[0]).toBe('levelup');
     expect(seen).toContain('offer');
     expect(seen.indexOf('offer')).toBeGreaterThan(0);
+    // 고르기를 닫은 뒤 싸움이 잠깐 다시 돌다가 남은 낟알로 또 오르는 일이 없다: 단계 올림이 내리 이어진 뒤 보상
+    expect(seen).not.toContain('combat');
   });
 
   it('싸움을 접으면 붙잡아 둔 낟알을 넘긴다', () => {
@@ -282,5 +290,25 @@ describe('흰닭의 띠는 제 수명대로 걷히고, 쓰러진 뒤에는 힘�
     expect(boss.dead).toBe(true);
     runTicks(world, sec(1));
     expect(me.hp).toBe(hp0);
+  });
+});
+
+describe('쓰러지는 동안 머리 위의 말은 뜨지 않는다', () => {
+  it('재주의 외침(say)과 머리 위 글자는 휴전 동안 내지 않는다. 휴전 전에는 낸다', () => {
+    const { world, boss, me } = fight('ogol', 4);
+    const ctx = playerCtx(me);
+    const n0 = countFx(world, 'text');
+    ctx.say({ ko: '모.' });
+    expect(countFx(world, 'text')).toBe(n0 + 1);
+    die(world, boss);
+    const n1 = countFx(world, 'text');
+    // 던져 둔 윷가락이 쓰러진 뒤에 떨어져도 "모."가 뜨지 않는다
+    ctx.say({ ko: '모.' });
+    ctx.fx('text', me.x, me.y - 34, { str: '9' });
+    expect(countFx(world, 'text')).toBe(n1);
+    // 다른 연출(재주가 떨어진 고리 같은 것)은 그대로 쌓인다
+    const rings = countFx(world, 'ring');
+    ctx.fx('ring', me.x, me.y, { s: 60 });
+    expect(countFx(world, 'ring')).toBe(rings + 1);
   });
 });

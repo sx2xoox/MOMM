@@ -121,7 +121,9 @@ export function weaponTables(rows: WeaponRow[]): SectionOut {
     const lv1 = r.single[0]?.dps ?? null;
     const lv5 = r.single[4]?.dps ?? null;
     const awk = r.single[5]?.dps ?? null;
-    const rt = ratio(r);
+    // 5단계에만 붙는 덤(bonus5)은 5÷1 에서 덜어 낸다
+    const rawRt = ratio(r);
+    const rt = rawRt === null ? null : rawRt / (plan?.bonus5 ?? 1);
     const j1 = judge(lv1, plan?.lv1);
     const j5 = judge(lv5, plan?.lv5);
     const rTarget = plan?.ratio ?? WEAPON_RATIO;

@@ -76,6 +76,9 @@ export class LightBuffer {
   private k = 1;
   private w = 4;
   private h = 4;
+  /** 이번 프레임에 쓰는 넓이 (빛판 픽셀). 보기 넓히기 동안은 캔버스 / fit 만큼 넓다 */
+  private uw = 4;
+  private uh = 4;
   private sprites = new Map<string, HTMLCanvasElement>();
   private mistSprite: HTMLCanvasElement | null = null;
   private mistColor = '';
@@ -102,9 +105,24 @@ export class LightBuffer {
     this.h = Math.max(2, Math.round(deviceH * this.k));
     this.canvas.width = this.w;
     this.canvas.height = this.h;
+    this.uw = this.w;
+    this.uh = this.h;
     this.sprites.clear();
     this.mistSprite = null;
     this.nightImg = null;
+  }
+
+  /**
+   * 이번 프레임에 그릴 넓이(기기 픽셀). 보기 넓히기 동안 renderer 가 가상 캔버스 크기를 넘긴다. 빛판 한 칸의 크기(k)는
+   * resize 의 것을 그대로 쓰고(빛 그림을 다시 굽지 않게), 모자라면 빛판만 키운다
+   */
+  fitTo(deviceW: number, deviceH: number): void {
+    this.uw = Math.max(2, Math.round(deviceW * this.k));
+    this.uh = Math.max(2, Math.round(deviceH * this.k));
+    if (this.uw > this.canvas.width || this.uh > this.canvas.height) {
+      this.canvas.width = Math.max(this.uw, this.canvas.width);
+      this.canvas.height = Math.max(this.uh, this.canvas.height);
+    }
   }
 
   setAmbient(ambient: Ambient): void {
@@ -133,7 +151,9 @@ export class LightBuffer {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
-    g.drawImage(this.nightImg, 0, 0);
+    // 가장자리 어둠이 지금 쓰는 넓이의 가장자리에 오게 (넓히는 동안은 늘여 깐다)
+    if (this.uw === this.w && this.uh === this.h) g.drawImage(this.nightImg, 0, 0);
+    else g.drawImage(this.nightImg, 0, 0, this.uw, this.uh);
     g.globalCompositeOperation = 'lighter';
   }
 
@@ -146,7 +166,7 @@ export class LightBuffer {
     const rq = Math.max(q, Math.round(rp / q) * q);
     const cx = Math.round(x * this.s + this.tx);
     const cy = Math.round(y * this.s + this.ty);
-    if (cx + rq < 0 || cy + rq < 0 || cx - rq > this.w || cy - rq > this.h) return;
+    if (cx + rq < 0 || cy + rq < 0 || cx - rq > this.uw || cy - rq > this.uh) return;
     const g = this.g;
     g.globalAlpha = strength > 1 ? 1 : strength;
     g.drawImage(this.sprite(rq, color), cx - rq, cy - rq);
@@ -244,7 +264,7 @@ export class LightBuffer {
     this.g.globalAlpha = 1;
     main.globalCompositeOperation = 'multiply';
     main.imageSmoothingEnabled = false;
-    main.drawImage(this.canvas, 0, 0, deviceW, deviceH);
+    main.drawImage(this.canvas, 0, 0, this.uw, this.uh, 0, 0, deviceW, deviceH);
     main.imageSmoothingEnabled = true;
     main.globalCompositeOperation = 'source-over';
   }

@@ -10,7 +10,7 @@ import { ahead, beat, daze, first, hold, sinkAway, step } from './_kit';
  *  머리만 닭이고 몸은 마디 스물넷(ttari)이 머리의 발자취를 따라온다. 몸으로 마당 가장자리를 감고 돌며, 감은 만큼 마당이 준다.
  *  고유 규칙 「똬리」:
  *   둘레 길 — 벽에서 I 만큼 들어온 둥근 네모(모서리 200). 쉼(무늬 끝의 1.0–1.6초)마다 머리가 이 길을 시곗바늘 반대로 돈다.
- *   조인 땅 — 둘레 길 바깥, 벽에서 I − 70 까지의 네 띠(shadow · 6 · 둔화 0.35). 1초마다 이어 깐다. I 가 커지면 첫 장은 전조 1.5초.
+ *   조인 땅 — 둘레 길 바깥, 벽에서 I − 70 까지의 네 띠(shadow · 4 · 둔화 0.25). 1초마다 이어 깐다. I 가 커지면 첫 장은 전조 1.5초.
  *     주인 없는 장판이라 단계가 바뀌어도 이어진다. 이어 깔기와 발자취 적기는 모든 무늬 · enter 의 틱마다 돈다(upkeep).
  *   I — 처음 160. 용울음을 다 울면 +120, 끊기면 −120(160 아래로는 안 간다). 단계에 들 때 +80. 위 끝은 min(W, H)/2 − 300.
  *   제 꼬리 물기 — 가로지르는 동안 머리가 번호 5 이상인 산 마디와 78 안에 들면 돌진을 끊고 틈 2.0초.
@@ -33,7 +33,7 @@ const DIZZY: LText = { ko: '어지럽다.' };
 /** 둘레 길. start 처음 I · crow 울음 한 번에 · phase 단계마다 · wallGap I 의 위 끝은 min(W, H)/2 − wallGap · lead 걸음이 겨누는 앞 · mul 걸음 배율 */
 export const LOOP = Object.freeze({ corner: 200, start: 160, crow: 120, phase: 80, wallGap: 300, lead: 120, mul: 2.0 });
 /** 조인 땅: 벽에서 I − inner 까지 */
-export const BAND = Object.freeze({ inner: 70, period: 1.0, delay: 0.45, first: 1.5, damage: 6, tick: 0.5, slow: 0.35, early: 0.1 });
+export const BAND = Object.freeze({ inner: 70, period: 1.0, delay: 0.45, first: 1.5, damage: 4, tick: 0.5, slow: 0.25, early: 0.1 });
 /** 넘어가기 */
 export const HOP = Object.freeze({ every: 0.5, stuck: 20, ahead: 220, airtime: 0.6, radius: 90, damage: 12 });
 /** 단계별 걸음 배율 */
@@ -41,7 +41,7 @@ const PHASE_MUL = [1, 1.15, 1.25];
 /** 쉼: 무늬 끝에 둘레 길을 도는 시간 */
 const REST: [number, number] = [1.0, 1.6];
 /** 불 뿜기 */
-export const FIRE = Object.freeze({ windup: 0.7, r: 560, arc: 0.8, delay: 0.8, damage: 16, every: 0.4, sweep: 0.45 });
+export const FIRE = Object.freeze({ windup: 0.7, r: 560, arc: 0.8, delay: 0.8, damage: 13, every: 0.4, sweep: 0.45 });
 /** 가로지르기 */
 export const CROSS = Object.freeze({ windup: 1.0, windup2: 0.7, speed: 720, damage: 20, width: 90, again: 0.4, min: 300, max: 1600 });
 /** 제 꼬리 물기 */

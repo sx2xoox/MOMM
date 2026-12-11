@@ -74,6 +74,13 @@ export const RAID_AT = 0.4;
 export const TWO_LEADERS_MIN = 4;
 /** 뒤집힌 서열(lowestLeads): 급이 낮을수록 앞이다 */
 const TIER_ORDER: Readonly<Record<EnemyTier, number>> = { fodder: 0, grunt: 1, heavy: 2, elite: 3 };
+/**
+ * 울음 끊기 길목에서 울음닭들의 첫 울음: 싸움 CRIER_FIRST 초에 첫째, 그 뒤 CRIER_GAP 초마다 하나씩 (경마다. 끝없는 밤은 오경 값).
+ * 조율 3차: 초경은 늦추고 벌렸다(4초 · 3.5초, 전에는 모든 경 2.5초 · 2.2초). 처음 쥔 사람의 새총 1단계(초당 22)로는
+ * 세 마리가 10초 안에 함께 울어, 첫 판 둘째 길목의 울음 끊기에서 체력 40% 를 잃었다(사람 손은 2%).
+ */
+const CRIER_FIRST: readonly number[] = [4, 2.5, 2.5, 2.5, 2.5];
+const CRIER_GAP: readonly number[] = [3.5, 2.2, 2.2, 2.2, 2.2];
 /** 울음 끊기 길목에서 울음닭이 없는 경(更)을 위한 기본 울음 */
 const FALLBACK_CROW = Object.freeze({ kind: 'crow' as const, cooldown: 7, windup: 0.6, charge: 6, radius: 250, damage: 14, buff: 0.3, warmup: 3 });
 
@@ -542,7 +549,8 @@ function placeCriers(w: World, spec: CombatSpec): void {
     }
     // 울음닭들이 한꺼번에 울지 않게 첫 울음을 엇갈린다
     const k = crier.attacks.findIndex((a) => a.kind === 'crow');
-    if (k >= 0) crier.cds[k] = 2.5 + i * 2.2;
+    const a = Math.max(1, Math.min(CRIER_FIRST.length, Math.floor(spec.act))) - 1;
+    if (k >= 0) crier.cds[k] = CRIER_FIRST[a] + i * CRIER_GAP[a];
     d.criers++;
   }
 }

@@ -52,6 +52,43 @@ export interface HudLayout {
   centre: Rect;
 }
 
+/** 화면 밖 화살표 하나의 자리 */
+export interface ArrowSpot {
+  /** 화살 몸의 자리 (CSS 픽셀) */
+  x: number;
+  y: number;
+  /** 가리키는 쪽 (단위 벡터) */
+  dx: number;
+  dy: number;
+}
+
+/** 화살표의 크기 s(화살촉 길이의 바탕, CSS 픽셀)와 먹 테두리 grow 로 화살촉 끝이 화살 몸에서 바깥으로 나가는 거리 */
+export function arrowReach(s: number, grow: number): number {
+  return s * 1.15 + grow * 1.6;
+}
+
+/**
+ * 화면 밖 화살표의 자리: 칸(arrows) 가운데에서 (sx, sy) 쪽으로 그은 줄 위, 화살촉 끝(reach)까지 칸 안에 드는 가장 먼 곳.
+ * 칸은 재주 줄 · 체력 칸 위에서 끝나므로 화살촉도 그 위에 머문다(아래를 가리키는 우두머리 표가 재주 칸을 덮지 않는다)
+ */
+export function arrowSpot(A: Rect, sx: number, sy: number, reach: number, out: ArrowSpot = { x: 0, y: 0, dx: 0, dy: 1 }): ArrowSpot {
+  const ox = A.x + A.w / 2;
+  const oy = A.y + A.h / 2;
+  const hw = Math.max(1, A.w / 2 - reach);
+  const hh = Math.max(1, A.h / 2 - reach);
+  let dx = sx - ox;
+  let dy = sy - oy;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len;
+  dy /= len;
+  const t = Math.min(hw / Math.max(1e-4, Math.abs(dx)), hh / Math.max(1e-4, Math.abs(dy)));
+  out.x = ox + dx * t;
+  out.y = oy + dy * t;
+  out.dx = dx;
+  out.dy = dy;
+  return out;
+}
+
 export interface LayoutOpts {
   /** 설정의 글씨·HUD 배율 0.85..1.3 */
   uiScale?: number;

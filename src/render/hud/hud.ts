@@ -22,7 +22,7 @@ import type { IconApi } from '../icons/api';
 import type { Color, IconSpec } from '../look';
 import { alpha as rgba, mix, P } from '../palette';
 import { paintFeather } from '../particles';
-import { bossClearBottom, hudInsets, layoutHud, LEVEL_EDGE, MAX_SKILL_TILES, skillTileCount, type HudLayout, type Rect } from './layout';
+import { arrowReach, arrowSpot, bossClearBottom, hudInsets, layoutHud, LEVEL_EDGE, MAX_SKILL_TILES, skillTileCount, type ArrowSpot, type HudLayout, type Rect } from './layout';
 import { createHudMarks, dashSlots, type MarkEnv } from './marks';
 import { clockText, intText, TextPainter, type FontRole, type FontSet, type TextStyle } from './text';
 
@@ -826,32 +826,25 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   }
 
   const ARROW_COLOR: readonly Color[] = [P.vermilion, P.celadon, P.dawn, P.cinnabar];
+  const arrowAt: ArrowSpot = { x: 0, y: 0, dx: 0, dy: 1 };
 
   function drawArrows(g: G, world: WorldView, alpha: number): void {
     const n = collectArrows(world, alpha);
     if (n === 0) return;
     const u = lay.u;
     const A = lay.arrows;
-    const ox = A.x + A.w / 2;
-    const oy = A.y + A.h / 2;
-    const hw = A.w / 2;
-    const hh = A.h / 2;
     for (let pass = 0; pass < 4; pass++) {
       for (let i = 0; i < n; i++) {
         const a = arrows[i]!;
         if (a.kind !== pass) continue;
-        const sx = (a.x * cam.scale + cam.tx) / D;
-        const sy = (a.y * cam.scale + cam.ty) / D;
-        let dx = sx - ox;
-        let dy = sy - oy;
-        const len = Math.hypot(dx, dy) || 1;
-        dx /= len;
-        dy /= len;
-        const t = Math.min(hw / Math.max(1e-4, Math.abs(dx)), hh / Math.max(1e-4, Math.abs(dy)));
-        const x = ox + dx * t;
-        const y = oy + dy * t;
         const big = a.kind === 3;
         const s = (big ? 17 : a.kind === 1 ? 10 : a.kind === 0 ? 14 : 12) * u;
+        // 화살촉 끝까지 칸 안에: 아래를 가리키는 표가 재주 줄 위에 얹히지 않는다
+        const spot = arrowSpot(A, (a.x * cam.scale + cam.tx) / D, (a.y * cam.scale + cam.ty) / D, arrowReach(s, Math.max(2, 2.4 * u)), arrowAt);
+        const x = spot.x;
+        const y = spot.y;
+        const dx = spot.dx;
+        const dy = spot.dy;
         const color = ARROW_COLOR[a.kind]!;
         const urgent = a.kind === 2 && a.p > 0.7;
         const beat = urgent ? 0.5 + 0.5 * Math.sin(clock * 14) : 0;

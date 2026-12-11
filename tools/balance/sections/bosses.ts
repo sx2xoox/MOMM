@@ -14,7 +14,7 @@ import { forcedFight, type FightOpts, type FightOut } from '../play';
 import { NOVICE_PILOT, pilotLabel, type Pilot } from '../profile';
 import type { Section, SectionCtx, SectionOut } from '../section';
 import { flagRow, judge, num, share, table, type FlagRow } from '../table';
-import { BOSS_HP_LOST, BOSS_TIME, BOSS_TIME_DEFAULT, NOVICE_EARLY_BOSS_SECONDS, NOVICE_EARLY_WIN } from '../targets';
+import { BOSS_HP_LOST, BOSS_TIME, BOSS_TIME_DEFAULT, BOSS_WIN_FAIR, NOVICE_EARLY_BOSS_SECONDS, NOVICE_EARLY_WIN } from '../targets';
 
 const MAX_SECONDS = 360;
 
@@ -125,6 +125,8 @@ export const bossesSection: Section = {
       flags.push(flagRow('우두머리', `${r.name} 잡는 시간 (정확히 겨눔)`, ttk, target, '초'));
       flags.push(flagRow('우두머리', `${r.name} ${pilotLabel(head)}이 이긴 싸움 길이`, fairTime, target, '초'));
       flags.push(flagRow('우두머리', `${r.name} ${pilotLabel(head)}이 이긴 싸움에서 잃은 체력`, lost === null ? null : lost * 100, { range: [BOSS_HP_LOST[0] * 100, BOSS_HP_LOST[1] * 100] }, '%'));
+      // 이긴 몫: 하나도 못 이기면 위의 두 줄이 비어 표에서 사라지니 따로 단다
+      flags.push(flagRow('우두머리', `${r.name} ${pilotLabel(head)} 이긴 몫`, (100 * fairWon.length) / Math.max(1, r.fair[0].length), { range: [BOSS_WIN_FAIR * 100, 100] }, '%'));
       const line = (fs: FightOut[]): string[] => {
         const won = fs.filter((f) => f.won).length;
         const wl = wonLost(fs);
@@ -145,7 +147,7 @@ export const bossesSection: Section = {
       '',
       fairTable(builds, 'boss'),
       '',
-      `(가) 정확히 겨눔: 쓰러지지 않는 봇이 우두머리만 겨눠 쏜다. 잡는 시간 = 이긴 싸움의 평균. (나) ${pilotLabel(head)}이 이긴 싸움의 평균 길이와 그 싸움에서 잃은 체력(${share(BOSS_HP_LOST[0])}–${share(BOSS_HP_LOST[1])} 을 겨눈다). 표시는 설계 범위와 견준 것.`,
+      `(가) 정확히 겨눔: 쓰러지지 않는 봇이 우두머리만 겨눠 쏜다. 잡는 시간 = 이긴 싸움의 평균. (나) ${pilotLabel(head)}이 이긴 싸움의 평균 길이와 그 싸움에서 잃은 체력(${share(BOSS_HP_LOST[0])}–${share(BOSS_HP_LOST[1])} 을 겨눈다). 표시는 설계 범위와 견준 것. ${pilotLabel(head)}의 이긴 몫은 ${share(BOSS_WIN_FAIR)} 이상을 겨눈다(벗어난 것 표에만 단다).`,
       '',
       table(['우두머리', '경', '잡는 시간', '잡음', `${pilotLabel(head)}이 이긴 길이`, '설계', '(가) 표시', '(나) 표시', '이긴 싸움 잃은 체력', '표시'], t1),
       '',

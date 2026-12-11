@@ -10,7 +10,7 @@ import { clamp01, TAU } from '@/core/math';
 import type { WorldView, Zone } from '@/sim/types';
 import type { Camera } from '../camera';
 import { LAYER, type RenderLayer } from '../fx/api';
-import { layoutHud, type HudLayout } from '../hud/layout';
+import { arrowReach, arrowSpot, layoutHud, type ArrowSpot, type HudLayout } from '../hud/layout';
 import { P } from '../palette';
 import { longRect, zoneContains, zoneOutline } from './zoneShapes';
 import { isHandOffTell } from './zones';
@@ -156,6 +156,7 @@ export function createZoneCueLayer(opts: ZoneCueOptions): RenderLayer {
   const box: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
   const spot: CueSpot = { x: 0, y: 0, p: 0 };
   const pt = { x: 0, y: 0 };
+  const cueAt: ArrowSpot = { x: 0, y: 0, dx: 0, dy: 1 };
   const cues: Cue[] = [];
   for (let i = 0; i < MAX_CUES; i++) cues.push({ x: 0, y: 0, dx: 0, dy: 0, p: 0, a: 0 });
 
@@ -185,23 +186,18 @@ export function createZoneCueLayer(opts: ZoneCueOptions): RenderLayer {
     box.x1 = pt.x;
     box.y1 = pt.y;
 
-    const ox = A.x + A.w / 2;
-    const oy = A.y + A.h / 2;
-    const hw = A.w / 2;
-    const hh = A.h / 2;
+    // 쐐기 끝까지 칸 안에 (HUD 의 화면 밖 화살표와 같은 자리 셈: 재주 줄 위에 얹히지 않는다)
+    const reach = arrowReach(10 * lay.u, Math.max(2, 2.2 * lay.u));
     let n = 0;
     for (let i = 0; i < zs.length; i++) {
       const z = zs[i]!;
       if (!zoneCueFor(z, box, spot)) continue;
       cam.worldToScreen(spot.x, spot.y, pt);
-      let dx = pt.x - ox;
-      let dy = pt.y - oy;
-      const len = Math.hypot(dx, dy) || 1;
-      dx /= len;
-      dy /= len;
-      const t = Math.min(hw / Math.max(1e-4, Math.abs(dx)), hh / Math.max(1e-4, Math.abs(dy)));
-      const x = ox + dx * t;
-      const y = oy + dy * t;
+      const at = arrowSpot(A, pt.x, pt.y, reach, cueAt);
+      const x = at.x;
+      const y = at.y;
+      const dx = at.dx;
+      const dy = at.dy;
       // 막 깔린 것은 잠깐 사이에 떠오른다(번쩍 튀지 않게)
       const a = clamp01(z.age / 0.12);
       let merged = false;

@@ -191,6 +191,46 @@ function lateProxy(late: LateView): WorldView {
   });
 }
 
+/**
+ * 밤손님이 닭의 네모 장판 안에 있으면 나올 쪽(단위 벡터). 네모의 짧은 축으로 나오되, 나온 자리가 마당 밖이면 반대쪽,
+ * 둘 다 마당 안이면 가까운 쪽. 네모 안이 아니면 null.
+ */
+function rectEscape(w: WorldView, x: number, y: number, margin: number): { x: number; y: number } | null {
+  const hw = w.arena.w / 2 - margin;
+  const hh = w.arena.h / 2 - margin;
+  for (const z of w.zones) {
+    if (z.dead || z.team !== 1 || z.shape.kind !== 'rect') continue;
+    const s = z.shape;
+    const c = Math.cos(z.angle);
+    const sn = Math.sin(z.angle);
+    const dx = x - z.x;
+    const dy = y - z.y;
+    const u = dx * c + dy * sn;
+    const v = -dx * sn + dy * c;
+    if (Math.abs(u) > s.w / 2 + margin || Math.abs(v) > s.h / 2 + margin) continue;
+    // 짧은 축: 국소 x(angle 쪽) 아니면 국소 y
+    const alongX = s.w <= s.h;
+    const half = (alongX ? s.w : s.h) / 2 + margin;
+    const ax = alongX ? c : -sn;
+    const ay = alongX ? sn : c;
+    const k = alongX ? u : v;
+    let best: { x: number; y: number } | null = null;
+    let bestD = Infinity;
+    for (const sgn of [1, -1]) {
+      const ex = z.x + (alongX ? 0 : u * c) + (alongX ? -v * sn : 0) + ax * sgn * half;
+      const ey = z.y + (alongX ? 0 : u * sn) + (alongX ? v * c : 0) + ay * sgn * half;
+      const inArena = Math.abs(ex) <= hw && Math.abs(ey) <= hh;
+      const d = Math.abs(sgn * half - k) + (inArena ? 0 : 1e6);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: ax * sgn, y: ay * sgn };
+      }
+    }
+    return best;
+  }
+  return null;
+}
+
 /** 사람 손 하나 (자리 하나). 판 하나에 하나를 만든다 */
 export class HumanHand {
   readonly o: HumanOpts;
@@ -291,6 +331,15 @@ export class HumanHand {
     // 표적이 없거나 바꾸는 중이면 마지막 각도 그대로 (봇이 쏘려 하면 쏜다)
     out.aim = this.aim;
     out.aimDist = this.aimDist;
+
+    // ── 네모 장판에서 나오기: 봇은 네모의 긴 변이 angle 쪽이라고 보고 늘 그 옆(가까운 쪽)으로 비킨다.
+    //    세로로 긴 네모(계룡의 옆 띠)에서는 띠를 따라 걷고, 벽에 붙은 띠에서는 벽 쪽으로 간다.
+    //    사람은 짧은 쪽으로, 마당 안쪽의 빈 땅으로 나온다 ──
+    const esc = rectEscape(this.view, p.x, p.y, p.radius + 14);
+    if (esc !== null) {
+      out.mx = esc.x;
+      out.my = esc.y;
+    }
 
     // ── 회피: 봇이 누른 때보다 조금 늦게, 그때 정한 방향으로 ──
     if (out.dash && this.dashAt < 0) {

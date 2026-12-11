@@ -107,6 +107,8 @@ const TOUCH_OFF_HOLD = 6 * DT;
 
 /** 휴전 동안의 찾기용 격자: 비어 있다(쓰러지는 우두머리 · 곁닭 · 남은 닭 모두에 탄 · 범위 · 아군의 몸이 닿지 않는다) */
 const NO_TARGETS: readonly SimEnemy[] = [];
+/** 휴전 동안 내지 않은 연출 자리 (쌓지도 보내지도 않는다) */
+const MUTED_FX: FxEvent = Object.freeze({ kind: 'text', x: 0, y: 0 });
 
 /** 연출이 소비되지 않고 쌓일 때(머리 없는 실행)의 안전 한도 */
 const FX_CAP = 4096;
@@ -209,8 +211,9 @@ export class World implements WorldView {
    */
   truce = false;
   /**
-   * 낟알을 붙잡아 두는 끝(world.time). 이 싸움의 우두머리가 쓰러지는 동안(몸이 걷히기 전)과 걷힌 뒤 이 때까지 들어온 낟알은
-   * 판 진행 층에 넘기지 않고 모아 두었다가 한꺼번에 넘긴다: 쓰러지는 연출 위로 단계 올림이 튀어나오지 않는다(손님은 방장의 단계를 따른다)
+   * 낟알을 붙잡아 두는 끝(world.time). 이 싸움의 우두머리가 쓰러지는 동안(몸이 걷히기 전)과 걷힌 뒤 이 때까지(이겨서 닫히는 중이면
+   * 닫힐 때까지) 들어온 낟알은 판 진행 층에 넘기지 않고 모아 두었다가 한꺼번에 넘긴다: 쓰러지는 연출 위로 단계 올림이 튀어나오지 않는다
+   * (손님은 방장의 단계를 따른다)
    */
   xpHoldUntil = -1;
   private heldXp = 0;
@@ -378,11 +381,16 @@ export class World implements WorldView {
     this.grid.rebuild(this.truce ? NO_TARGETS : this.enemies);
   }
 
-  /** 낟알을 붙잡아 둘 때인가: 이 싸움의 우두머리가 쓰러지는 중이거나, 몸이 걷힌 뒤 xpHoldUntil 전이다 */
+  /**
+   * 낟알을 붙잡아 둘 때인가: 이 싸움의 우두머리가 쓰러지는 중이거나, 몸이 걷힌 뒤 xpHoldUntil 전이거나,
+   * 이겨서 닫히는 중(남은 낟알이 날아오는 정리 시간)이다. 정리 시간 동안 단계가 오르면 고르기를 닫은 뒤 싸움이 잠깐 다시 돌고
+   * 남은 낟알로 또 오른다: 다 모아서 싸움이 닫히는 틱에 한꺼번에 넘긴다(손님은 판을 접을 때)
+   */
   private holdingXp(): boolean {
     if (!this.truce) return false;
     const b = this.enemyById.get(this.combat.bossId);
     if (b !== undefined && !b.dead) return true;
+    if (this.combat.cleared && this.inCombat) return true;
     return this.time < this.xpHoldUntil - 1e-9;
   }
 
@@ -484,6 +492,8 @@ export class World implements WorldView {
 
   /** 연출 하나를 쌓는다 (이 기기에서만 보인다) */
   emit(kind: string, x: number, y: number, n?: number, s?: number, a?: number, id?: number, c?: Color, str?: string): FxEvent {
+    // 우두머리가 쓰러지는 동안에는 머리 위의 말(재주의 외침 · 족보 이름 · 셈)을 내지 않는다: 던져 둔 윷이 늦게 떨어져도 "모."가 뜨지 않는다
+    if (this.truce && kind === 'text') return MUTED_FX;
     const fx = this.fx;
     if (fx.length >= FX_CAP) fx.splice(0, FX_CAP >> 1);
     const ev: FxEvent = { kind, x, y, a, s, n, c, str, id };
@@ -494,7 +504,7 @@ export class World implements WorldView {
   /** 연출 하나를 쌓고, 함께하기라면 다른 기기에도 보낸다 (방장이 일으킨 일) */
   emitShared(kind: string, x: number, y: number, n?: number, s?: number, a?: number, id?: number, c?: Color, str?: string): void {
     const ev = this.emit(kind, x, y, n, s, a, id, c, str);
-    if (this.outbox.enabled) this.outbox.fx.push(ev);
+    if (this.outbox.enabled && ev !== MUTED_FX) this.outbox.fx.push(ev);
   }
 
   /** 닭 목록용 임시 배열을 빌린다. 쓰고 나면 반드시 releaseList (겹쳐 빌릴 수 있다) */

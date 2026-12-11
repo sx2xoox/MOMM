@@ -9,6 +9,7 @@
 import { Biomes } from '@/sim/registry';
 import type { Arena, WorldView } from '@/sim/types';
 import { Camera } from './camera';
+import { fitTransforms } from './fitCtx';
 import { LAYER, type DecalKind, type DecalOpts, type FxHost, type RenderLayer } from './fx/api';
 import { GROUND_AMBIENT, GroundCache, dressOf, type Ambient } from './ground/index';
 import { createEntityLayers } from './layers/entities';
@@ -78,13 +79,15 @@ export interface Renderer extends FxHost {
   /**
    * 시선을 끈다: 카메라가 밤손님에서 그 자리 쪽으로 weight(0..1) 만큼 옮겨 간 곳을 따라간다(부드럽게).
    * null 이면 다시 밤손님만 따라간다. 우두머리 등장 쪽지 동안 우두머리를 화면에 넣을 때 쓴다.
+   * point.fit 은 보기 넓히기(camera.FIT_MIN..1, 생략하면 1): 판 그림만 그만큼 줄여 더 넓게 보이고, HUD 는 화면 크기 그대로다.
+   * null 이면 넓히기도 1 로 돌아간다.
    */
-  setFocus(point: { x: number; y: number } | null, weight?: number): void;
+  setFocus(point: { x: number; y: number; fit?: number } | null, weight?: number): void;
   /** 지금 그림이 멈춰 있는가 (게임 루프가 시뮬레이션도 같이 세울 때 본다) */
   readonly frozen: boolean;
   /** 그림 창고를 바꾼다 (배율이 달라졌거나 굵은 탄 설정이 바뀌었을 때) */
   setBank(bank: SpriteBank): void;
-  /** 기기 픽셀 / 월드 단위. 그림 창고는 이 배율로 굽는다 */
+  /** 기기 픽셀 / 월드 단위. 그림 창고는 이 배율로 굽는다 (보기 넓히기와 상관없다) */
   readonly pixelScale: number;
   readonly stats: RenderStats;
   destroy(): void;
@@ -188,7 +191,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     sh.ambient = biome.ambient;
     playerGlow = lightOf(biome.ambient.light);
     light.setAmbient(biome.ambient);
-    ground.build(biome.ground, arena, biome.ambient, camera.scale);
+    ground.build(biome.ground, arena, biome.ambient, camera.bakeScale);
     stats.groundBakeMs = ground.bakeMs;
     camera.setBounds(arena.w, arena.h);
   }
@@ -427,7 +430,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     const cssH = canvas.clientHeight || window.innerHeight;
     const w = Math.max(1, Math.round(cssW * dpr));
     const h = Math.max(1, Math.round(cssH * dpr));
-    const before = camera.scale;
+    const before = camera.bakeScale;
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
     const changed = !sized || w !== sh.canvasW || h !== sh.canvasH;
@@ -438,13 +441,13 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
       light.resize(w, h, dpr);
       dawnEdge = bakeDawnEdge(light.canvas.width, light.canvas.height);
     }
-    const rescaled = sized && Math.abs(before - camera.scale) > 1e-6;
+    const rescaled = sized && Math.abs(before - camera.bakeScale) > 1e-6;
     if (!sized || rescaled) {
       clearScaleCaches();
       rebuildGround();
     }
     sized = true;
-    if (rescaled) opts.onScale?.(camera.scale);
+    if (rescaled) opts.onScale?.(camera.bakeScale);
   }
 
   function setBiome(b: BiomeLook, a: Arena): void {
@@ -499,17 +502,44 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
       camera.follow(x, y, lp.aim, lp.alive && !lp.downed && focus === null ? lp.aimDist : 0, dt);
     }
     camera.update(dt, sh.settings().shake);
-    sh.scene.build(world, camera, alpha);
-    stats.items = sh.scene.items.length;
 
-    const s = camera.scale;
-    for (let i = 0; i < layers.length; i++) {
-      const layer = layers[i]!;
-      if (layer.space === 'world') g.setTransform(s, 0, 0, s, camera.tx, camera.ty);
-      else g.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
-      layer.draw(g, world, camera, alpha, dt);
+    // 보기 넓히기: 판 그림 층(WASH 아래)은 굽는 배율 그대로 가상 캔버스(캔버스 / fit)에 그리고, 캔버스 변환으로 fit 만큼
+    // 줄여 찍는다. 번쩍임 · 가장자리 표시 · HUD(WASH 부터)는 화면 크기 그대로
+    const realW = sh.canvasW;
+    const realH = sh.canvasH;
+    const fit = camera.fit;
+    let unfit: (() => void) | null = null;
+    if (fit < 1) {
+      camera.useFace('bake');
+      sh.canvasW = Math.ceil(realW / fit);
+      sh.canvasH = Math.ceil(realH / fit);
+      unfit = fitTransforms(g, fit);
+    }
+    light.fitTo(sh.canvasW, sh.canvasH);
+    try {
+      sh.scene.build(world, camera, alpha);
+      stats.items = sh.scene.items.length;
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i]!;
+        if (unfit !== null && layer.order >= LAYER.WASH) {
+          unfit();
+          unfit = null;
+          camera.useFace('screen');
+          sh.canvasW = realW;
+          sh.canvasH = realH;
+        }
+        const s = camera.scale;
+        if (layer.space === 'world') g.setTransform(s, 0, 0, s, camera.tx, camera.ty);
+        else g.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+        layer.draw(g, world, camera, alpha, dt);
+      }
+    } finally {
+      if (unfit !== null) unfit();
+      camera.useFace('screen');
+      sh.canvasW = realW;
+      sh.canvasH = realH;
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
@@ -530,6 +560,8 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     setFocus(point, weight = 0.5) {
       focus = point === null ? null : { x: point.x, y: point.y };
       focusWeight = Math.max(0, Math.min(1, weight));
+      // 넓히기는 곧장 건다: 시선 감독이 다음 프레임에 읽는 카메라 값(보이는 넓이 · 배율)이 제가 낸 값과 맞게
+      camera.setFit(point === null ? 1 : (point.fit ?? 1));
     },
     get frozen() {
       return freezeT > 0;
@@ -543,7 +575,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     },
     get pixelScale() {
       if (!sized) resize();
-      return camera.scale;
+      return camera.bakeScale;
     },
     shake(amount: number) {
       camera.addShake(amount);

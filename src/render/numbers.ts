@@ -31,6 +31,20 @@ const MERGE_WINDOW = 0.4;
 /** 숫자가 이만큼 떠 있으면 작은 타격은 새로 띄우지 않는다 */
 const CROWDED = 100;
 const MIN_CSS_PX = 11;
+/**
+ * 내 밤손님 둘레(월드 단위): 이 안에서 솟는 타격 숫자는 옅어진다. 붙어 싸울 때 숫자 더미가 내 몸과 날아드는 닭의 탄을
+ * 덮지 않게. 반지름의 절반 안쪽은 NEAR_ALPHA, 바깥 끝은 그대로
+ */
+export const NEAR_R = 76;
+export const NEAR_ALPHA = 0.18;
+
+/** 내 밤손님 둘레에서 타격 숫자의 진하기 (d = 밤손님 가운데에서의 거리, r = NEAR_R 의 그 배율 값) */
+export function nearFade(d: number, r: number): number {
+  if (d >= r) return 1;
+  const k = (d - r * 0.5) / (r * 0.5);
+  if (k <= 0) return NEAR_ALPHA;
+  return NEAR_ALPHA + (1 - NEAR_ALPHA) * k * k * (3 - 2 * k);
+}
 
 export interface FloatTextOpts {
   color?: Color;
@@ -277,6 +291,18 @@ export class Floaters {
     const H = cam.screenH * cam.dpr;
     if (this.count > 0) {
       this.build(cam);
+      // 내 밤손님의 몸 가운데 (기기 픽셀)
+      let lx = Number.NaN;
+      let ly = Number.NaN;
+      const ps = world.players;
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i]!;
+        if (!p.local || !p.alive) continue;
+        lx = (p.px + (p.x - p.px) * alpha) * s + tx;
+        ly = (p.py + (p.y - p.py) * alpha - p.radius) * s + ty;
+        break;
+      }
+      const nearR = NEAR_R * s;
       const buf = this.scratch;
       for (let i = 0; i < CAP; i++) {
         const n = this.nums[i]!;
@@ -296,7 +322,9 @@ export class Floaters {
           v = (v / 10) | 0;
         } while (v > 0);
         const sc = 1 + 0.32 * n.bump * n.bump;
-        const fade = t > 0.74 ? (1 - t) / 0.26 : 1;
+        let fade = t > 0.74 ? (1 - t) / 0.26 : 1;
+        // 닭을 친 숫자만 (내가 맞은 값 · 회복은 내 머리 위에 그대로)
+        if (n.style <= 1 && !Number.isNaN(lx)) fade *= nearFade(Math.hypot(X - lx, Y - ly), nearR);
         const sign = this.signs[n.style];
         let width = 0;
         for (let d = 0; d < len; d++) width += row[buf[d]!]!.w;

@@ -11,14 +11,15 @@ import type { Target } from './table';
  * cond: 설계서가 저울과 다른 자리를 두고 셈한 값(장판에 반쯤 걸친 닭 따위). 저울의 과녁은 장판을 떠나지 않으니 값이 늘 더 크다.
  * 이런 줄은 값과 차이만 적고 표시(HIGH/LOW)는 달지 않는다.
  */
-export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Target; note?: string; cond?: string }> = {
+export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Target; note?: string; cond?: string; bonus5?: number }> = {
   saechong: { lv1: { value: 22.4 }, lv5: { value: 49.9 } },
   hwal: { lv1: { value: 25.0 }, lv5: { value: 54.2 } },
   // 딱총 · 방울의 5단계는 설계 값에 붙을 때 · 서서 울릴 때 덤(+25%)을 얹어 견준다. 저울의 과녁은 그 자리에 있다
-  ttakchong: { lv1: { value: 28.8 }, lv5: { value: 78.0 }, note: '5단계는 설계 62.4 에 붙을 때 덤 +25%' },
+  // bonus5: 5÷1 을 견줄 때는 5단계에서 그 덤을 덜어 낸다(1.8–2.6 은 단계가 오르며 느는 몫이지, 5단계에만 붙는 덤의 몫이 아니다)
+  ttakchong: { lv1: { value: 28.8 }, lv5: { value: 78.0 }, note: '5단계는 설계 62.4 에 붙을 때 덤 +25%', bonus5: 1.25 },
   hwaseung: { lv1: { value: 26.9 }, lv5: { value: 50.0 } },
   buchae: { lv1: { value: 19.2 }, lv5: { value: 43.5 } },
-  bangul: { lv1: { value: 19.8 }, lv5: { value: 53.9 }, note: '5단계는 설계 43.1 에 서서 울리기 덤 +25%' },
+  bangul: { lv1: { value: 19.8 }, lv5: { value: 53.9 }, note: '5단계는 설계 43.1 에 서서 울리기 덤 +25%', bonus5: 1.25 },
   yeopjeon: { lv1: { value: 25.2 }, lv5: { value: 57.3 } },
   solip: { lv1: { value: 26 }, lv5: { value: 53 } },
   dokkaebibul: { lv1: { value: 22.8 }, lv5: { value: 43.0 } },
@@ -64,7 +65,8 @@ export const SKILL_PLAN: Record<string, { three: number; one: number; note: stri
   // 투호 한 마리는 독이 쌓이며 5 → 19 로 오른다(독 세기 0.8). 저울의 30초 평균은 그 가운데쯤이다
   tuho: { three: 5, one: 12, note: '한 마리에 독 스무 겹, 5 → 19' },
   malttukbakgi: { three: 9, one: 5, note: '둔화 45%, 기절 1.2초' },
-  sumbakkokjil: { three: 1, one: 0, note: '닭이 딴 데 본다, 치명타 +20%' },
+  // 숨바꼭질 한 마리: 표의 0 은 "거의 없음"이다. 못 찾겠다 터짐(1단계 5, 둘레 80)이 14초에 한 번 한 마리에도 닿아 0.36 이 난다(skills.md 숨바꼭질 (저울))
+  sumbakkokjil: { three: 1, one: 0.3, note: '닭이 딴 데 본다, 치명타 +20%' },
   talchum: { three: 4, one: 1.5, note: '저주 25%, 보호막 8' },
   biseokchigi: { three: 4, one: 4, note: '체력 20% 건너뛰기' },
   ganggangsullae: { three: 10, one: 4, note: '탄 다섯에 하나를 막음' },
@@ -86,6 +88,11 @@ export const BOSS_TIME: Record<string, [number, number]> = {
   eomi: [150, 180],
 };
 export const BOSS_TIME_DEFAULT: [number, number] = [60, 110];
+/**
+ * 공정한 구성을 쥔 사람 손이 그 경의 우두머리를 이기는 몫의 바닥. 이보다 낮으면 "벽"이다.
+ * (잃은 체력 · 싸움 길이 표시는 이긴 싸움으로만 세니, 하나도 못 이긴 우두머리는 이 줄이 없으면 표에서 사라진다)
+ */
+export const BOSS_WIN_FAIR = 0.6;
 /** 사람 손이 이긴 우두머리 싸움에서 잃는 체력의 몫 (길기만 하고 이빨이 없는 싸움을 가린다) */
 export const BOSS_HP_LOST: [number, number] = [0.3, 0.7];
 /**

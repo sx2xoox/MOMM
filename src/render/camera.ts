@@ -8,6 +8,14 @@
  *  world  월드 단위
  *  screen CSS 픽셀 (캔버스 왼쪽 위가 0,0)
  *  device 캔버스 실제 픽셀 = screen × dpr.  device = world × scale + (tx, ty), tx·ty 는 정수.
+ *
+ * 보기 넓히기(fit, FIT_MIN..1): 키 큰 우두머리와 싸울 때 시선 감독이 화면을 조금 물려 더 넓게 보인다. 구운 그림은
+ * 배율마다 다시 구워야 하므로, 그림의 배율(bakeScale)은 그대로 두고 판 그림 전체를 fit 만큼 줄여 찍는다.
+ *  - 'screen' 면(기본): 화면에 보이는 그대로의 값. zoom · scale · tx · ty 에 fit 이 들어 있고, screenW/H 는 캔버스 크기.
+ *    HUD · 입력 · 화면 밖 표시가 쓴다.
+ *  - 'bake' 면: 판 그림 층을 그리는 동안(renderer). zoom · scale 은 굽는 배율, tx · ty · screenW/H 는 fit 로 넓힌
+ *    가상 캔버스(캔버스 / fit)의 값. 이 동안 캔버스 변환에 fit 이 곱해진다(renderer 가 건다).
+ *  두 면의 view · viewW · viewH (보이는 월드 넓이)는 같다. fit = 1 이면 두 면이 똑같다.
  */
 import { clamp, damp } from '@/core/math';
 
@@ -25,6 +33,8 @@ export const HUD_CLEAR = 40;
 export const LEAD_MAX = 90;
 /** 싸움터 밖을 얼마나 보여 주나 (벽 그림이 들어갈 자리) */
 export const ARENA_MARGIN = 84;
+/** 보기 넓히기의 하한: 이보다 더 물리지 않는다 (몸과 글씨가 15% 넘게 작아지지 않게) */
+export const FIT_MIN = 0.85;
 
 const SHAKE_MAX = 15; // 월드 단위
 const TRAUMA_DECAY = 1.7; // 초당
@@ -43,16 +53,19 @@ export interface Point {
   y: number;
 }
 
+/** 카메라 값의 면. Camera 머리말 참고 */
+export type CameraFace = 'screen' | 'bake';
+
 export class Camera {
   /** 보는 중심(월드). 흔들림은 들어 있지 않다 */
   x = 0;
   y = 0;
-  /** CSS 픽셀 / 월드 단위 */
+  /** CSS 픽셀 / 월드 단위 (지금 면의 값) */
   zoom = 1;
-  /** 기기 픽셀 / 월드 단위 (= zoom × dpr) */
+  /** 기기 픽셀 / 월드 단위 (= zoom × dpr, 지금 면의 값) */
   scale = 1;
   dpr = 1;
-  /** 캔버스 크기 (CSS 픽셀) */
+  /** 캔버스 크기 (CSS 픽셀). 'bake' 면에서는 fit 로 넓힌 가상 캔버스의 크기 */
   screenW = 1280;
   screenH = 720;
   /** 보이는 넓이 (월드 단위) */
@@ -76,25 +89,62 @@ export class Camera {
   private bounded = false;
   private margin = ARENA_MARGIN;
   /** 화면 위·아래를 HUD 가 덮는 높이 (월드 단위). 싸움터 가장자리에 선 것이 그 밑에 깔리지 않게 시야를 더 내준다 */
-  private insetTop = 0;
-  private insetBottom = 0;
+  private insetTopPx = 0;
+  private insetBottomPx = 0;
   private fresh = true;
+  /** 보기 넓히기 (FIT_MIN..1) */
+  private fitK = 1;
+  private faceNow: CameraFace = 'screen';
+  /** 굽는 배율 (fit 과 상관없다) */
+  private zoomB = 1;
+  private cssW = 1280;
+  private cssH = 720;
+  /** 'bake' 면의 이동량 (가상 캔버스의 기기 픽셀, 정수) */
+  private txB = 0;
+  private tyB = 0;
 
   /** 캔버스 크기가 바뀌었을 때. dpr 은 이미 상한(2)을 적용한 값 */
   setViewport(cssW: number, cssH: number, dpr: number): void {
-    this.screenW = Math.max(1, cssW);
-    this.screenH = Math.max(1, cssH);
+    this.cssW = Math.max(1, cssW);
+    this.cssH = Math.max(1, cssH);
     this.dpr = dpr;
-    let zoom = this.screenH / VIEW_H;
-    const vw = this.screenW / zoom;
-    const minW = this.screenH > this.screenW * 1.4 ? VIEW_W_MIN_TALL : VIEW_W_MIN;
-    if (vw < minW) zoom = this.screenW / minW;
-    else if (vw > VIEW_W_MAX) zoom = this.screenW / VIEW_W_MAX;
-    this.zoom = zoom;
-    this.scale = zoom * dpr;
-    this.viewW = this.screenW / zoom;
-    this.viewH = this.screenH / zoom;
+    let zoom = this.cssH / VIEW_H;
+    const vw = this.cssW / zoom;
+    const minW = this.cssH > this.cssW * 1.4 ? VIEW_W_MIN_TALL : VIEW_W_MIN;
+    if (vw < minW) zoom = this.cssW / minW;
+    else if (vw > VIEW_W_MAX) zoom = this.cssW / VIEW_W_MAX;
+    this.zoomB = zoom;
     this.place();
+  }
+
+  /** 굽는 배율: 기기 픽셀 / 월드 단위 (fit 과 상관없다). 구운 그림의 크기는 이것을 따른다 */
+  get bakeScale(): number {
+    return this.zoomB * this.dpr;
+  }
+
+  /** 보기 넓히기 (FIT_MIN..1, 1 = 넓히지 않는다) */
+  get fit(): number {
+    return this.fitK;
+  }
+
+  /** 보기 넓히기를 정한다. FIT_MIN..1 로 묶는다 */
+  setFit(k: number): void {
+    const f = Number.isFinite(k) ? Math.min(1, Math.max(FIT_MIN, k)) : 1;
+    if (Math.abs(f - this.fitK) < 1e-5) return;
+    this.fitK = f;
+    this.place();
+  }
+
+  /** 지금 면 */
+  get face(): CameraFace {
+    return this.faceNow;
+  }
+
+  /** 면을 바꾼다 (renderer 가 판 그림 층 동안 'bake' 로 두었다가 'screen' 으로 돌린다) */
+  useFace(face: CameraFace): void {
+    if (face === this.faceNow) return;
+    this.faceNow = face;
+    this.expose();
   }
 
   /** 싸움터(원점 중심 사각형) 안으로 시야를 묶는다 */
@@ -115,11 +165,11 @@ export class Camera {
    * 싸움터 밖으로 더 나갈 수 있다 (바깥 그림은 HUD 가 덮는다).
    */
   setInsets(topPx: number, bottomPx: number): void {
-    const top = Math.max(0, topPx) / this.zoom;
-    const bottom = Math.max(0, bottomPx) / this.zoom;
-    if (Math.abs(top - this.insetTop) < 0.5 && Math.abs(bottom - this.insetBottom) < 0.5) return;
-    this.insetTop = top;
-    this.insetBottom = bottom;
+    const top = Math.max(0, topPx);
+    const bottom = Math.max(0, bottomPx);
+    if (Math.abs(top - this.insetTopPx) < 0.5 && Math.abs(bottom - this.insetBottomPx) < 0.5) return;
+    this.insetTopPx = top;
+    this.insetBottomPx = bottom;
     this.place();
   }
 
@@ -183,13 +233,17 @@ export class Camera {
   }
 
   private place(): void {
+    // 화면에 보이는 배율 (CSS 픽셀 / 월드 단위): 넓히면 그만큼 작아진다
+    const zs = this.zoomB * this.fitK;
+    this.viewW = this.cssW / zs;
+    this.viewH = this.cssH / zs;
     if (this.bounded) {
       const hw = this.viewW / 2;
       const hh = this.viewH / 2;
       const maxX = this.bw / 2 + this.margin - hw;
-      // HUD 가 덮는 띠만큼은 여백이 모자라면 더 내준다
-      const up = Math.max(0, this.insetTop + HUD_CLEAR - this.margin);
-      const down = Math.max(0, this.insetBottom + HUD_CLEAR - this.margin);
+      // HUD 가 덮는 띠만큼은 여백이 모자라면 더 내준다 (HUD 는 화면 크기 그대로이므로 넓힐수록 월드로는 넓게 덮는다)
+      const up = Math.max(0, this.insetTopPx / zs + HUD_CLEAR - this.margin);
+      const down = Math.max(0, this.insetBottomPx / zs + HUD_CLEAR - this.margin);
       const minY = -(this.bh / 2 + this.margin + up) + hh;
       const maxY = this.bh / 2 + this.margin + down - hh;
       // 싸움터가 화면보다 좁으면 가운데에 둔다
@@ -198,15 +252,38 @@ export class Camera {
     }
     const cx = this.x + this.shakeX;
     const cy = this.y + this.shakeY;
-    const s = this.scale;
-    // 정수 픽셀에 맞춘다 — 구운 그림이 흐려지지 않는다
-    this.tx = Math.round((this.screenW * this.dpr) / 2 - cx * s);
-    this.ty = Math.round((this.screenH * this.dpr) / 2 - cy * s);
+    const s = this.zoomB * this.dpr;
+    // 가상 캔버스(캔버스 / fit)의 기기 픽셀. 정수 픽셀에 맞춘다 — 구운 그림이 흐려지지 않는다
+    const W = (this.cssW * this.dpr) / this.fitK;
+    const H = (this.cssH * this.dpr) / this.fitK;
+    this.txB = Math.round(W / 2 - cx * s);
+    this.tyB = Math.round(H / 2 - cy * s);
     const v = this.view;
-    v.x0 = -this.tx / s;
-    v.y0 = -this.ty / s;
-    v.x1 = v.x0 + (this.screenW * this.dpr) / s;
-    v.y1 = v.y0 + (this.screenH * this.dpr) / s;
+    v.x0 = -this.txB / s;
+    v.y0 = -this.tyB / s;
+    v.x1 = v.x0 + W / s;
+    v.y1 = v.y0 + H / s;
+    this.expose();
+  }
+
+  /** 지금 면의 값을 내놓는다 */
+  private expose(): void {
+    const k = this.fitK;
+    if (this.faceNow === 'bake') {
+      this.zoom = this.zoomB;
+      this.scale = this.zoomB * this.dpr;
+      this.tx = this.txB;
+      this.ty = this.tyB;
+      this.screenW = this.cssW / k;
+      this.screenH = this.cssH / k;
+    } else {
+      this.zoom = this.zoomB * k;
+      this.scale = this.zoomB * this.dpr * k;
+      this.tx = this.txB * k;
+      this.ty = this.tyB * k;
+      this.screenW = this.cssW;
+      this.screenH = this.cssH;
+    }
   }
 
   /** 월드 → 화면(CSS 픽셀) */

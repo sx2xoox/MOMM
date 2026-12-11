@@ -571,7 +571,8 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
         api.world = w;
         tick(Math.min(DT_MAX, Math.max(0, dt)));
         g.setTransform(1, 0, 0, 1, 0, 0);
-        particles.drawLit(g, cam, g.canvas.width, g.canvas.height);
+        // 보기 넓히기 동안은 카메라가 가상 캔버스(캔버스 / fit)의 크기를 낸다
+        particles.drawLit(g, cam, Math.ceil(cam.screenW * cam.dpr), Math.ceil(cam.screenH * cam.dpr));
         stats.ms = now() - t0;
       },
     }),
@@ -581,7 +582,7 @@ export function createFx(host: FxHost, opts: FxSystemOptions): FxSystem {
       draw(g) {
         const t0 = now();
         g.setTransform(1, 0, 0, 1, 0, 0);
-        particles.drawGlow(g, cam, g.canvas.width, g.canvas.height);
+        particles.drawGlow(g, cam, Math.ceil(cam.screenW * cam.dpr), Math.ceil(cam.screenH * cam.dpr));
         stats.ms += now() - t0;
       },
     }),
