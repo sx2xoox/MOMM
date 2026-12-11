@@ -17,6 +17,7 @@ import { botInputs } from '../bot/bot';
 import { attachLedger, topOf } from './ledger';
 import { metaAt, runConfig, type MetaState } from './meta';
 import { guestVariant } from './probe';
+import { handsFor, type Pilot } from './profile';
 
 export const BASE_CHAR = 'jokjebi';
 
@@ -30,6 +31,17 @@ export interface Snap {
   cards: CardStack[];
 }
 
+/** 길목 싸움 하나의 길이 */
+export interface NodeTime {
+  act: number;
+  kind: MapNode['kind'];
+  objective: string;
+  /** 싸움 시간(초) */
+  time: number;
+  /** 이 싸움에서 쓰러져 판이 끝났는가 */
+  lost: boolean;
+}
+
 export interface RunOut {
   won: boolean;
   timedOut: boolean;
@@ -41,6 +53,7 @@ export interface RunOut {
   level: number;
   killedBy: string | null;
   snaps: Snap[];
+  nodes: NodeTime[];
 }
 
 const KIND: Record<MapNode['kind'], string> = { fight: '싸움', hunt: '사냥', boss: '우두머리', event: '사건', shop: '장터', rest: '쉼터', chest: '보따리' };
@@ -65,7 +78,8 @@ function snapOf(run: Run, act: number, at: Snap['at']): Snap {
 
 export interface RunOpts {
   seed: string;
-  care: number;
+  /** 누가 조작하나 (profile.ts) */
+  pilot: Pilot;
   depth: number;
   /** 놀이 시간(굴의 상태). null 이면 아무것도 없는 굴 */
   hours: number | null;
@@ -77,7 +91,10 @@ export function playRun(o: RunOpts): RunOut {
   const meta = o.hours === null ? null : metaAt(o.hours);
   const run = Run.create(runConfig(o.seed, o.depth, meta, BASE_CHAR));
   const frames: Array<InputFrame | null> = [];
+  const hands = handsFor(o.pilot, o.seed);
   const snaps: Snap[] = [];
+  const nodes: NodeTime[] = [];
+  let open: NodeTime | null = null;
   let lastStart = 0;
   let lastBoss = 0;
   for (let guard = 0; guard < 50_000_000 && run.phase !== 'ended'; guard++) {
@@ -87,8 +104,13 @@ export function playRun(o: RunOpts): RunOut {
         lastBoss = run.act;
         snaps.push(snapOf(run, run.act, 'boss'));
       }
-      botInputs(run.world, frames, o.care);
+      if (open === null) {
+        open = { act: run.act, kind: node?.kind ?? 'fight', objective: run.world.combat.objective, time: 0, lost: false };
+        nodes.push(open);
+      }
+      hands(run.world, frames);
       run.step(frames);
+      open.time = run.world.time;
       run.world.fx.length = 0;
       if (o.hpFloor !== undefined) {
         const p = run.world.players[0];
@@ -97,6 +119,7 @@ export function playRun(o: RunOpts): RunOut {
       if (run.time > o.maxSeconds) break;
       continue;
     }
+    open = null;
     if (run.phase === 'map' && lastStart < run.act) {
       lastStart = run.act;
       snaps.push(snapOf(run, run.act, 'start'));
@@ -109,7 +132,8 @@ export function playRun(o: RunOpts): RunOut {
   if (timedOut) run.abandon();
   const r = run.result;
   if (r === null) throw new Error('[balance] 판이 끝났는데 결과가 없다');
-  return { won: r.won, timedOut, act: r.act, where, time: r.time, level: r.level, killedBy: timedOut ? null : r.killedBy, snaps };
+  if (!r.won && !timedOut && nodes.length > 0) nodes[nodes.length - 1].lost = true;
+  return { won: r.won, timedOut, act: r.act, where, time: r.time, level: r.level, killedBy: timedOut ? null : r.killedBy, snaps, nodes };
 }
 
 // ── 억지로 세운 싸움 ─────────────────────────────────────────────────────────
@@ -123,7 +147,8 @@ export interface FightOpts {
   /** null 이면 그 경에 처음 들어선 그대로(단계 1, 시작 구성) */
   build: Snap | null;
   hours: number | null;
-  care: number;
+  /** 누가 조작하나. mode 'aim' 이면 보지 않는다(솜씨꾼이 피하고 우두머리만 겨눈다) */
+  pilot: Pilot;
   mode: 'bot' | 'aim';
   maxSeconds: number;
   /** 구성 위에 더 쥐여 줄 패 */
@@ -221,13 +246,14 @@ export function forcedFight(o: FightOpts): FightOut {
   if (phase() !== 'combat') throw new Error(`[balance] 싸움이 열리지 않았다 (${phase()})`);
   const ledger = attachLedger(run.world);
   const frames: Array<InputFrame | null> = [];
+  const hands = handsFor(o.mode === 'aim' ? 1 : o.pilot, o.seed);
   const t0 = run.world.time;
   const taken0 = p.damageTaken;
   const crowd = run.world.enemies.length;
   let peak = crowd;
   while (phase() === 'combat' && run.world.time - t0 < o.maxSeconds) {
     peak = Math.max(peak, run.world.enemies.length);
-    botInputs(run.world, frames, o.mode === 'aim' ? 1 : o.care);
+    hands(run.world, frames);
     if (o.mode === 'aim') aimAtBoss(run, frames[0]);
     run.step(frames);
     run.world.fx.length = 0;

@@ -10,7 +10,7 @@ import type { InputFrame } from '@/input/types';
 import type { Enemy } from '@/sim/types';
 import { DT } from '@/sim/types';
 import { dummyFight, equip } from '../arena';
-import { fairBuilds, fairSeeds, FAIR_CARE, FAIR_HOURS, snapFor } from '../fair';
+import { fairBuilds, fairSeeds, FAIR_PILOT, FAIR_HOURS, snapFor } from '../fair';
 import type { FightOpts, FightOut } from '../play';
 import { NEUTRAL_GUEST } from '../probe';
 import type { Section, SectionCtx, SectionOut } from '../section';
@@ -145,15 +145,15 @@ export const suspectsSection: Section = {
         echoDs.flatMap((d) => [0, 0.15].map((react) => ({ d, react, speed: 200 }))),
       ),
       pool.map<{ deaths: number[]; outright: number; crowingAtDeath: number; n: number }>('godori', [1, 3, 5].map((act) => ({ act }))),
-      fight({ act: 1, kind: { boss: 'alhalmeom' }, hours: null, care: FAIR_CARE, mode: 'bot', maxSeconds: 360 }, null),
-      fight({ act: 1, kind: { boss: 'alhalmeom' }, hours: null, care: 1, mode: 'aim', maxSeconds: 360 }, null),
+      fight({ act: 1, kind: { boss: 'alhalmeom' }, hours: null, pilot: FAIR_PILOT, mode: 'bot', maxSeconds: 360 }, null),
+      fight({ act: 1, kind: { boss: 'alhalmeom' }, hours: null, pilot: 1, mode: 'aim', maxSeconds: 360 }, null),
       Promise.all(
         ['huindak', 'gyeryong'].filter((id) => Bosses.has(id)).map((id) =>
-          fight({ act: Bosses.get(id).act, kind: { boss: id }, hours: FAIR_HOURS, care: FAIR_CARE, mode: 'bot', maxSeconds: 360 }, { act: 3, at: 'boss' }),
+          fight({ act: Bosses.get(id).act, kind: { boss: id }, hours: FAIR_HOURS, pilot: FAIR_PILOT, mode: 'bot', maxSeconds: 360 }, { act: 3, at: 'boss' }),
         ),
       ),
-      fight({ act: 2, kind: { silence: true }, hours: FAIR_HOURS, care: FAIR_CARE, mode: 'bot', maxSeconds: 240 }, { act: 2, at: 'start' }),
-      fight({ act: 2, kind: { silence: true }, hours: FAIR_HOURS, care: FAIR_CARE, mode: 'bot', maxSeconds: 240, extraCards: setCards('godori') }, { act: 2, at: 'start' }),
+      fight({ act: 2, kind: { silence: true }, hours: FAIR_HOURS, pilot: FAIR_PILOT, mode: 'bot', maxSeconds: 240 }, { act: 2, at: 'start' }),
+      fight({ act: 2, kind: { silence: true }, hours: FAIR_HOURS, pilot: FAIR_PILOT, mode: 'bot', maxSeconds: 240, extraCards: setCards('godori') }, { act: 2, at: 'start' }),
     ]);
     const rows: string[][] = [];
     const skill = (id: string): SkillRow | undefined => skills.find((s) => s.id === id);
@@ -229,7 +229,7 @@ export const suspectsSection: Section = {
     // 서당 은 7 구역에 있다
     const flags: FlagRow[] = [];
     const md = [
-      `씨앗 ${seeds}개. 공정한 구성은 fair.ts (봇 눈썰미 ${FAIR_CARE}, ${FAIR_HOURS}시간의 굴). 참 = 짚은 대로다.`,
+      `씨앗 ${seeds}개. 공정한 구성은 fair.ts (봇 눈썰미 ${FAIR_PILOT}, ${FAIR_HOURS}시간의 굴). 참 = 짚은 대로다.`,
       '',
       table(['짚은 것', '참/거짓', '잰 값'], rows),
       '',

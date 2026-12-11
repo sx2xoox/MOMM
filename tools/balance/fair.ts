@@ -4,11 +4,13 @@
  * 우두머리 · 싸움 구역이 함께 쓴다. 한 번 돌린 것은 이 프로세스 안에서 다시 쓴다.
  */
 import { playRun, type Snap } from './play';
+import type { Pilot } from './profile';
 import type { SectionCtx } from './section';
 import { num, table } from './table';
 
 export const FAIR_HOURS = 10;
-export const FAIR_CARE = 0.5;
+/** 공정한 구성을 모으는 손: 봇 눈썰미 0.5 (체력을 30% 아래로 떨어뜨리지 않으니 누가 쥐어도 구성은 거의 같다) */
+export const FAIR_PILOT: Pilot = 0.5;
 export const FAIR_SEEDS = 5;
 const FLOOR = 0.3;
 
@@ -17,7 +19,7 @@ export interface ProbeArgs {
 }
 
 export function probeJob(a: ProbeArgs): Snap[] {
-  return playRun({ seed: a.seed, care: FAIR_CARE, depth: 0, hours: FAIR_HOURS, maxSeconds: 75 * 60, hpFloor: FLOOR }).snaps;
+  return playRun({ seed: a.seed, pilot: FAIR_PILOT, depth: 0, hours: FAIR_HOURS, maxSeconds: 75 * 60, hpFloor: FLOOR }).snaps;
 }
 
 /** 씨앗마다의 찍은 구성 [씨앗][…] */
