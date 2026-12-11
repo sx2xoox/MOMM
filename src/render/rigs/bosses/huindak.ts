@@ -6,16 +6,19 @@
  *         게이지만큼 발밑 깃이 몸을 감고 위로 솟구친다. 미끄러짐(stun) 때 깃이 다 축 처진다.
  *  단계 1 꼬리깃이 헝클어져 한 번 꼬이고, 볏이 앞으로 기운다.
  *  단계 2 깃이 반쯤 빠져 살갗이 드러났다(깃보라가 제 깃이다). 꼬리깃은 한 가닥만 남았다.
+ *  쓰러지면(엔진의 표시 'down') 빠진 깃이 몸 밑에 무더기로 쌓이고 그 위에 눕는다.
  *
  * 이 파일은 이 덧그림 묶음(흰닭 · 오골 · 계룡 · 가짜 봉황 · 첫닭 · 어미)이 함께 쓰는 날개 · 깃 도우미도 내보낸다.
  */
+import { bossLookMark } from '@/sim/boss';
+import type { ChickenLook, ChickenPose } from '../../look';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import type { HeadGeo } from '../chicken/rc';
 import { kit as baseKit } from '../kit';
 import type { DrawKit, Part } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, clamp01, headPathOf, headPts, hullPathOf, lerp, onBody, outside, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, clamp01, flat, headPathOf, headPts, hullPathOf, lerp, onBody, onGround, outside, phaseOf, smooth } from './saebyeokjabi';
 
 // ═══════════════════════════════════════════════════════════════════
 // 덧그림 묶음 공용: 편 날개, 깃 하나, 몸 좌표 → 땅 좌표
@@ -381,10 +384,42 @@ function plucked(g: G, k: DrawKit, f: BodyFrame): void {
   }
 }
 
+/**
+ * 쓰러진 흰닭(엔진의 표시 'down'): 남은 깃이 다 빠져 몸 밑에 무더기로 쌓이고, 그 위에 눕는다.
+ * 무더기 뒤쪽 깃은 몸 밑(under)에, 앞쪽 깃은 몸 앞(over)에 그려 몸이 깃 속에 파묻힌다. grow 0..1 = 쌓인 정도
+ */
+function featherPile(g: G, k: DrawKit, f: BodyFrame, grow: number, front: boolean): void {
+  if (grow <= 0.01) return;
+  const ink = f.tone(P.ink);
+  const cx = f.a.body.x;
+  if (!front) flat(g, k.ellipse(cx, -0.01, 0.66 * grow, 0.11 * grow, 0), f.tone(P.paperShade), 0.95);
+  const n = 11;
+  for (let i = 0; i < n; i++) {
+    if ((i % 2 === 1) !== front) continue;
+    const u = (i + 0.5) / n;
+    const h = k.hash2(i, f.seed + 811);
+    const x = cx + (u * 2 - 1) * 0.6 * grow;
+    const y = front ? 0.03 + 0.03 * h : -0.05 - 0.05 * h;
+    // 가운데 깃은 눕고 가장자리 깃은 바깥으로 비스듬히 뻗는다
+    const ang = (u < 0.5 ? Math.PI : 0) + (u < 0.5 ? 1 : -1) * (0.15 + 0.5 * Math.abs(u * 2 - 1)) * (front ? -1 : 1);
+    const fill = f.tone(i % 3 === 0 ? P.paperShade : P.white);
+    looseFeather(g, k, x, y, (0.15 + 0.07 * h) * (0.6 + 0.4 * grow), ang, fill, ink, f.w * 0.7, 0.25);
+  }
+}
+
+/** 쓰러지는 동안 깃 무더기가 쌓인 정도: 눕는 동안(stun) 1.2초에 걸쳐, 가라앉는 동안(burrow)은 다 쌓였다 */
+function pileOf(look: ChickenLook, pose: ChickenPose): number {
+  if (bossLookMark(look) !== 'down') return 0;
+  if (pose.anim === 'burrow') return 1;
+  return pose.anim === 'stun' ? smooth(Math.max(0, pose.t) / 1.2) : 0;
+}
+
 const rig: BossOverlayRig = {
   under(g, look, pose, k, phase) {
     const f = bodyFrame(look, pose);
     const ph = phaseOf(phase, LAST_PHASE);
+    const pile = pileOf(look, pose);
+    if (pile > 0) onGround(g, f, () => featherPile(g, k, f, pile, false));
     onBody(g, f, () => {
       windArcs(g, k, f, false);
       featherRing(g, k, f, false);
@@ -402,6 +437,8 @@ const rig: BossOverlayRig = {
       windArcs(g, k, f, true);
       featherRing(g, k, f, true);
     });
+    const pile = pileOf(look, pose);
+    if (pile > 0) onGround(g, f, () => featherPile(g, k, f, pile, true));
   },
 };
 

@@ -4,7 +4,7 @@ import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { LID, LID_DUCK, LID_FLUNG, LID_FRONT, LID_LAG, LID_MARK, LID_REACH } from '../enemies/ttukkeongjabi';
 import { BROTH_AIRTIME, BROTH_SPLASH } from '../projectiles/eb-broth';
 import { GARLIC_LIFE } from '../projectiles/eb-garlic';
-import { beat, daze, hold, mates, step, stuck } from './_kit';
+import { beat, daze, hold, mates, sinkAway, step, stuck } from './_kit';
 
 /**
  * 가마솥 — 이경의 우두머리, 끓어 넘치는 솥 (docs/plan/bosses.md 5장). 뚜껑 벗기기다.
@@ -481,7 +481,8 @@ function* light(ctx: BossCtx): Script {
   if (carriers(ctx).length === 0) raiseCarrier(ctx, 0.6);
   else setLid(ctx, LID_FRONT);
   ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
-  yield 0.8;
+  yield 0.6;
+  yield* sinkAway(ctx);
 }
 
 /** 단계 1 에 들 때(2.2초): 제자리에서 세 번 덜컹 → 밑불이 확 번진다 → 「불 좀 더 때라.」 → 뚜껑잡이가 없으면 새로 세운다 */

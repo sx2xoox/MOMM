@@ -4,7 +4,7 @@ import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { DT } from '@/sim/types';
 import { EGG_IDS, eggsAlive, expireEggs } from '../enemies/_egg';
 import { EGG_BLAST } from '../projectiles/eb-egg';
-import { ahead, daze, first, hold, mates } from './_kit';
+import { ahead, daze, first, hold, mates, sinkAway } from './_kit';
 
 /**
  * 알할멈 — 초경의 우두머리, 둥지에서 안 나오는 늙은 암탉 (docs/plan/bosses.md 3장). 솎아내기다.
@@ -332,12 +332,17 @@ function* slump(ctx: BossCtx): Script {
   ctx.setAnim(b, 'stun');
   ctx.fx('dust', b.x, b.y + 10, { s: 1.8, c: P.paperAged });
   yield 0.4;
+  // 남은 알이 한꺼번에 떤다: 움찔(hurt)과 가만히(idle)를 번갈아 0.7초씩 두 번
   for (let k = 0; k < 2; k++) {
     for (const id of EGG_IDS) for (const e of mates(ctx.world, id)) ctx.fx('dust', e.x, e.y, { s: 0.5 });
-    yield 0.7;
+    yield* hold(ctx, 0.7, (t) => {
+      const on = Math.floor(t / 0.1) % 2 === 0;
+      for (const id of EGG_IDS) for (const e of mates(ctx.world, id)) ctx.setAnim(e, on ? 'hurt' : 'idle');
+    });
   }
   // 남은 알은 처치가 아니다: 엔진이 남은 닭을 쓰러뜨리기 전에 거둔다
   expireEggs(ctx);
+  yield* sinkAway(ctx);
 }
 
 const ALNAT: BossPattern = { id: 'alnatgi', weight: 3, cooldown: 9, run: voiced(alnatgi) };

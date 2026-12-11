@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { DOOR_INSET, seatAt } from '../enemies/munhasaeng';
-import { ahead, daze, first, hold } from './_kit';
+import { ahead, daze, first, hold, sinkAway } from './_kit';
 
 /**
  * 오골 — 사경의 우두머리, 말수가 적은 칼 (docs/plan/bosses.md 9장). 맞수 겨루기다. 탄이 거의 없다.
@@ -312,7 +312,8 @@ function* fall(ctx: BossCtx): Script {
   ctx.fx('dust', b.x, b.y + 10, { s: 2.2 });
   ctx.fx('feathers', b.x, b.y, { n: 14, c: P.henBlack });
   ctx.fx('shake', b.x, b.y, { s: 0.3 });
-  yield 1.4;
+  yield 1.0;
+  yield* sinkAway(ctx);
 }
 
 function pat(id: string, weight: number, cooldown: number, range: [number, number] | undefined, run: (ctx: BossCtx) => Script): BossPattern {

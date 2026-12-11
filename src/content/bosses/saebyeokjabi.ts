@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { ahead, beat, daze, first, step, stuck } from './_kit';
+import { ahead, beat, daze, first, sinkAway, step, stuck } from './_kit';
 
 /**
  * 새벽잡이 — 초경의 우두머리, 마당의 장닭 (docs/plan/bosses.md 2장). 소싸움이다.
@@ -192,10 +192,12 @@ function* fall(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'crow');
   yield 0.8;
+  // 쓰러진 몸의 stun 은 옆으로 눕는 자세다(리그) → 땅에 가라앉는다
   ctx.setAnim(b, 'stun');
   ctx.fx('feathers', b.x, b.y, { n: 12, c: P.henRust });
   ctx.fx('dust', b.x, b.y + 10, { s: 1.4 });
-  yield 1.2;
+  yield 1.0;
+  yield* sinkAway(ctx);
 }
 
 const TTANG: BossPattern = { id: 'ttanggeulgi', weight: 3, cooldown: 2.5, range: [220, 1100], run: ttanggeulgi };

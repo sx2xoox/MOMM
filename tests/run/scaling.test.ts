@@ -4,12 +4,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountXpFor,
+  ACT_DAMAGE,
   ACT_HP,
+  actBaseHp,
   actDamageMul,
   actHpMul,
   actSpeedMul,
+  BOSS_DAMAGE,
+  BOSS_HP,
   bossHpMul,
   CARD_PRICE,
+  CHICKEN_HP,
+  chickenActHp,
   chickenHpMul,
   combatSpec,
   eggsFor,
@@ -84,15 +90,34 @@ describe('경마다 세진다', () => {
     expect(actHpMul(6)).toBeCloseTo(6.4 * 1.5);
     expect(actHpMul(7)).toBeCloseTo(6.4 * 2.25);
     expect(actDamageMul(1)).toBe(1);
+    expect([1, 2, 3, 4, 5].map(actDamageMul)).toEqual([...ACT_DAMAGE]);
     expect(actDamageMul(6) - actDamageMul(5)).toBeGreaterThan(actDamageMul(5) - actDamageMul(4));
     expect(actSpeedMul(1)).toBe(1);
     expect(actSpeedMul(40)).toBe(1.25);
     expect(flockBudget(1, 0, mods, 1)).toBe(10);
     expect(flockBudget(3, 4, mods, 1)).toBe(10 + 12 + 18);
     expect(flockBudget(1, 0, mods, 3)).toBeCloseTo(18);
-    expect(chickenHpMul(2, 4, mods, 1)).toBeCloseTo(1.7 * 1.2);
-    expect(chickenHpMul(1, 0, mods, 2)).toBeCloseTo(1.55);
-    expect(bossHpMul(3, mods, 2)).toBeCloseTo(2.7 * 1.7);
+    expect(chickenHpMul(2, 4, mods, 1)).toBeCloseTo(CHICKEN_HP[1] * 1.2);
+    expect(chickenHpMul(1, 0, mods, 2)).toBeCloseTo(CHICKEN_HP[0] * 1.55);
+    expect(bossHpMul(3, mods, 2)).toBeCloseTo(2.7 * BOSS_HP * 1.7);
+  });
+
+  it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
+    expect(CHICKEN_HP).toEqual([4, 9, 24, 70, 220]);
+    expect(ACT_DAMAGE).toEqual([1, 1.4, 1.8, 2.4, 3.1]);
+    expect(BOSS_HP).toBe(2);
+    expect(BOSS_DAMAGE).toBe(1.3);
+    // 길목 닭은 경마다 가파르게, 끝없는 밤은 오경 뒤로 ×1.5
+    for (let act = 1; act < 5; act++) expect(chickenActHp(act + 1)).toBeGreaterThan(chickenActHp(act));
+    expect(chickenActHp(6)).toBeCloseTo(CHICKEN_HP[4] * 1.5);
+    // 패의 lv 가 나누는 기본 배율: 깊이 0 · 혼자면 주문서의 hpMul 과 같다 (길목 0)
+    for (let act = 1; act <= 5; act++) {
+      expect(actBaseHp(act, false)).toBeCloseTo(chickenHpMul(act, 0, mods, 1));
+      expect(actBaseHp(act, true)).toBeCloseTo(bossHpMul(act, mods, 1));
+    }
+    // 우두머리 싸움만 피해 몫이 더 붙는다
+    expect(combatSpec(order({ kind: 'boss', objective: 'boss', act: 3 })).damageMul).toBeCloseTo(ACT_DAMAGE[2] * BOSS_DAMAGE);
+    expect(combatSpec(order({ act: 3 })).damageMul).toBeCloseTo(ACT_DAMAGE[2]);
   });
 });
 
@@ -119,7 +144,7 @@ describe('싸움 주문서', () => {
     expect(spec.damageMul).toBe(plain.damageMul);
     expect(spec.mods).toBe(hard);
     const boss = combatSpec(order({ act: 2, nodeIndex: 7, kind: 'boss', objective: 'boss', bossId: 'b', mods: hard }));
-    expect(boss.hpMul).toBeCloseTo(actHpMul(2) * 2);
+    expect(boss.hpMul).toBeCloseTo(actHpMul(2) * BOSS_HP * 2);
     expect(boss.bossId).toBe('b');
     expect(combatSpec(order({ kind: 'hunt', objective: 'hunt', eliteId: 'e' })).eliteId).toBe('e');
     expect('bossId' in plain).toBe(false);

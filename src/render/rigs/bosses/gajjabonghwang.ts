@@ -1,7 +1,8 @@
 /**
  * 가짜 봉황 덧그림 — 오경, 감물을 뒤집어쓴 흰 닭(docs/plan/bosses.md 11장).
  *
- *  under  쓰러질 때(stun)와 일어날 때(spawn) 발밑의 재 무더기(뒤쪽 둔덕, 불씨, 연기).
+ *  under  쓰러질 때(stun)와 일어날 때(spawn) 발밑의 재 무더기(뒤쪽 둔덕, 불씨, 연기). 마지막에 쓰러지면(엔진의 표시 'down')
+ *         몸이 무더기 속으로 가라앉고(burrow) 무더기만 남는다.
  *         꽁무니에 끈으로 묶은 가짜 긴 꼬리(칠한 눈알 무늬). 봉황 자세(fly) 때 먼 날개를 활짝 편다.
  *  over   재 무더기 앞자락(발을 덮는다), 꼬리를 묶은 매듭, 볏에서 흘러내린 물감.
  *         봉황 자세(fly) 때 가까운 날개도 펴고 가짜 꼬리를 부채처럼 세운다. 울 때(crow) 꼬리를 치켜든다.
@@ -12,6 +13,7 @@
  *
  * 금칠은 치자색(주울 것)이 아니라 새벽빛(dawn)과 감색으로 칠한다.
  */
+import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import { kit as baseKit } from '../kit';
@@ -39,6 +41,8 @@ const GILT_SHADE = baseKit.mix(P.dawn, P.persimmon, 0.55);
 function moundOf(f: BodyFrame): number {
   const anim = f.p.anim;
   if (anim === 'stun') return smooth((f.t - 0.3) / 0.6);
+  // 쓰러진 뒤(엔진의 표시 'down') 재가 되는 동안: 몸은 무더기 속으로 가라앉고 무더기는 그대로 남는다
+  if (anim === 'burrow' && bossLookMark(f.look) === 'down') return 1;
   if (anim === 'spawn') return 1 - smooth((f.t - 0.08) / 0.4);
   return 0;
 }

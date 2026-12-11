@@ -166,6 +166,19 @@ export function* hold(ctx: BossCtx, sec: number, each?: (t: number) => void): Sc
   }
 }
 
+/** 쓰러지는 연출 끝의 가라앉기(초): 누운 몸이 땅(재 · 깃 무더기)에 가라앉는 시간 */
+export const SINK_T = 0.9;
+
+/**
+ * 쓰러지는 연출(death)의 끝: 누운 몸이 SINK_T 초에 걸쳐 땅에 가라앉는다(쓰러진 우두머리의 burrow 는 리그가 눕는 자세에서
+ * 천천히 내려앉는 그림으로 그린다). 엔진이 몸을 걷을 때 툭 사라지지 않게 마지막에 부른다
+ */
+export function* sinkAway(ctx: BossCtx, sec = SINK_T): Script {
+  ctx.stop(ctx.boss);
+  ctx.setAnim(ctx.boss, 'burrow');
+  yield sec;
+}
+
 /** step · hold 의 each(t) 안에서: t 가 period 의 배수를 막 넘은 틱(t = 0 포함)에 true. "0.3초마다 한 번 긁는다" */
 export function beat(t: number, period: number): boolean {
   return Math.floor(t / period + 1e-6) !== Math.floor((t - DT) / period + 1e-6);

@@ -5,6 +5,7 @@
  * 화면 좌표(y 가 아래)에서 양의 회전은 시계 방향 = 오른쪽을 보는 닭이 앞으로 숙이는 쪽이다.
  */
 import type { Anim, ChickenBody, ChickenLook } from '../../look';
+import { bossLookMark } from '@/sim/boss';
 
 const TAU = Math.PI * 2;
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -51,9 +52,28 @@ export function walkPeriod(look: ChickenLook): number {
   return lerp(0.72, 0.36, gait) * big;
 }
 
+/**
+ * 쓰러진 우두머리(엔진의 표시 'down')의 자세는 되풀이하지 않고 한 번 흘러가 멈춘다: 장 번호가 시간에 따라 늘기만 한다.
+ * 동작마다 장이 바뀌는 시각(초)과 그 장을 구울 대표 시각
+ */
+const DOWN_STEPS: Partial<Record<Anim, { at: readonly number[]; t: readonly number[] }>> = {
+  stun: { at: [0.12, 0.28, 0.46], t: [0.06, 0.2, 0.36, 0.62] },
+  fly: { at: [0.1, 0.22, 0.34], t: [0.05, 0.16, 0.28, 0.44] },
+  burrow: { at: [0.2, 0.42, 0.7], t: [0.1, 0.3, 0.56, 0.95] },
+};
+
+/** 쓰러진 우두머리의 몸인가(엔진이 붙인 표시). 이때만 눕는 자세 · 품는 자세 · 가라앉는 자세를 쓴다 */
+export const isDown = (look: ChickenLook): boolean => bossLookMark(look) === 'down';
+
 /** 지금 보여 줄 장 번호 */
 export function animFrame(look: ChickenLook, anim: Anim, t: number): number {
   const s = t > 0 ? t : 0;
+  const down = DOWN_STEPS[anim];
+  if (down !== undefined && isDown(look)) {
+    let k = 0;
+    while (k < down.at.length && s >= down.at[k]!) k++;
+    return k;
+  }
   switch (anim) {
     case 'idle':
       return IDLE_STEPS[Math.floor(frac(s / IDLE_LOOP) * IDLE_STEPS.length) % IDLE_STEPS.length]!;
@@ -80,6 +100,8 @@ export function animFrame(look: ChickenLook, anim: Anim, t: number): number {
 
 /** 그 장을 구울 때 쓰는 대표 시각 */
 export function frameTime(look: ChickenLook, anim: Anim, frame: number): number {
+  const down = DOWN_STEPS[anim];
+  if (down !== undefined && isDown(look)) return down.t[Math.max(0, Math.min(down.t.length - 1, frame))]!;
   switch (anim) {
     case 'idle':
       return [0, 0.4, 1.5, 2.08][frame] ?? 0;
@@ -219,10 +241,97 @@ export function spawnStyleOf(look: Pick<ChickenLook, 'body' | 'size'>): SpawnSty
 /** 떠 있는 몸인가(다리가 없다) */
 export const hovers = (body: ChickenBody): boolean => body === 'ghost' || body === 'head';
 
+/** 다리 없이 그리는 몸(알 · 머리 · 넋 · 뱀): 눕는 자세를 몸통을 숙이는 것으로만 푼다 */
+const legless = (body: ChickenBody): boolean => body === 'egg' || body === 'head' || body === 'ghost' || body === 'serpent';
+
+/**
+ * 쓰러진 우두머리의 자세(isDown). 기절의 X 눈과 흔들림 대신, 한 번 무너져 그대로 있는다.
+ *  stun    엎드려 눕는다: 다리를 접고 땅에 배를 대고, 머리를 앞으로 떨어뜨리고, 날개가 늘어진다. 눈을 감는다
+ *  fly     누운 채 날개를 한 번 폈다 접는다(첫닭)
+ *  spawn   품는다: 다리를 접고 깃을 부풀려 날개를 내려 덮으며 앉는다(어미). 알 몸은 원래의 'still' 그대로
+ *  burrow  누운 몸이 천천히 땅(재 · 깃 무더기)에 가라앉는다. 흙은 튀지 않는다
+ * 그 밖의 동작(울음 · 움찔)은 살아 있을 때와 같다
+ */
+function downPose(look: ChickenLook, anim: Anim, t: number, p: Pose): boolean {
+  const odd = legless(look.body);
+  const lie = (k: number): void => {
+    if (odd) {
+      p.crouch = k;
+      p.pitch = 0.2 * k;
+      p.headY = 0.16 * k;
+      p.headRot = 0.5 * k;
+      p.sy = 1 - 0.08 * k;
+      p.sx = 1 + 0.05 * k;
+    } else {
+      p.crouch = k;
+      p.tuck = k;
+      p.sink = 0.11 * k;
+      p.pitch = 0.42 * k;
+      p.rot = 0.1 * k;
+      p.bodyX = 0.03 * k;
+      p.headX = 0.15 * k;
+      p.headY = 0.3 * k;
+      p.headRot = 0.95 * k;
+      p.sy = 1 - 0.07 * k;
+      p.sx = 1 + 0.06 * k;
+    }
+    p.wing = -0.4 * k;
+    p.tail = -0.45 * k;
+    p.comb = 1 - 0.4 * k;
+    p.beak = 0.12 * k;
+    p.eye = k < 0.35 ? 'wince' : 'blink';
+  };
+  switch (anim) {
+    case 'stun': {
+      // 무너지는 동안 한 번 크게 기울었다가 바닥에 닿아 조금 튄다
+      const k = smooth(t / 0.5);
+      lie(k);
+      if (!odd) p.rot += 0.08 * Math.sin(Math.PI * clamp01(t / 0.5));
+      return true;
+    }
+    case 'fly': {
+      lie(1);
+      const open = Math.sin(Math.PI * clamp01(t / 0.44));
+      p.wing = lerp(-0.4, 1, open);
+      p.headY = lerp(p.headY, p.headY * 0.4, open);
+      p.headRot = lerp(p.headRot, p.headRot * 0.4, open);
+      p.eye = open > 0.3 ? 'narrow' : 'blink';
+      return true;
+    }
+    case 'burrow': {
+      lie(1);
+      const k = smooth(t / 0.95);
+      p.sink += (0.86 - p.sink) * k;
+      return true;
+    }
+    case 'spawn': {
+      if (odd) return false;
+      const k = smooth(t / 0.45);
+      p.crouch = k;
+      p.tuck = k;
+      p.sink = 0.11 * k;
+      p.pitch = 0.08 * k;
+      p.puff = 0.6 * k;
+      p.ruff = 0.3 * k;
+      p.wing = 0.32 * k;
+      p.tail = -0.15 * k;
+      p.headY = 0.05 * k;
+      p.headRot = 0.18 * k;
+      p.sx = 1 + 0.05 * k;
+      p.sy = 1 - 0.04 * k;
+      p.eye = t < 0.3 ? 'open' : 'blink';
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
 export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: number): Pose {
   const t = time > 0 ? time : 0;
   const p = restPose(anim, t);
   const gait = look.gait ?? 0.5;
+  if (isDown(look) && downPose(look, anim, t, p)) return p;
 
   switch (anim) {
     case 'idle': {

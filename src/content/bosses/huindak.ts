@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, LText, Script } from '@/sim/types';
-import { beat, daze, first, hold, mates, step } from './_kit';
+import { beat, daze, first, hold, mates, sinkAway, step } from './_kit';
 
 /**
  * 흰닭 — 사경의 우두머리, 계림의 흰 닭 (docs/plan/bosses.md 8장). 길 읽기다.
@@ -618,11 +618,12 @@ function* settle(ctx: BossCtx): Script {
   ctx.setAnim(b, 'stun');
   ctx.fx('snow', b.x, b.y - 80, { n: 24, s: 2 });
   ctx.fx('feathers', b.x, b.y - 40, { n: 24, s: 1.6, c: P.white });
+  // 눕는 동안(stun) 덧그림이 몸 밑에 깃 무더기를 쌓는다 → 무더기 속으로 가라앉는다
   yield 1.2;
   ctx.fx('feathers', b.x, b.y + 10, { n: 16, s: 1.2, c: P.white });
-  ctx.setAnim(b, 'burrow');
-  const left = 2.4 - (ctx.time - t0);
+  const left = 1.9 - (ctx.time - t0);
   if (left > 0) yield left;
+  yield* sinkAway(ctx);
 }
 
 const P0 = [GITBORA, GIL, GITSAL, HOEORI, HUIN];

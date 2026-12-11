@@ -4,7 +4,7 @@ import { DT } from '@/sim/types';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { REDRESS_FUSE, REDRESS_WINDUP } from '../enemies/beoseunjjok';
 import { BB, ORDER_GUARD, ORDER_HUNT, ORDER_TEND, RAM, TRAIL } from '../enemies/twiginjjok';
-import { ahead, beat, daze, first, hold, mates, reserve, step } from './_kit';
+import { ahead, beat, daze, first, hold, mates, reserve, sinkAway, step } from './_kit';
 
 /**
  * 반반 — 이경의 우두머리, 한 마리 값에 두 마리 (docs/plan/bosses.md 4장). 둘 갈라 치기다.
@@ -586,6 +586,7 @@ function* fall(ctx: BossCtx): Script {
   if (mate !== null) ctx.fx('shell', (b.x + mate.x) / 2, (b.y + mate.y) / 2 - 20, { n: 10, c: P.batter });
   const left = 2.4 - (ctx.time - t0);
   if (left > 0) yield left;
+  yield* sinkAway(ctx);
 }
 
 // ── 무늬 표 ────────────────────────────────────────────────────────────────

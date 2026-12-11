@@ -7,6 +7,7 @@
  *         windup 국자를 든 팔이 국물에서 나온다 · attack(구르기) 솥이 옆으로 누워 구른다 · stun 김이 한꺼번에 빠진다.
  *  단계 1 옆구리에 붉은 금이 가고 국물이 검붉다.
  */
+import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
 import { kit as baseKit } from '../kit';
@@ -71,17 +72,18 @@ function potLegs(g: G, k: DrawKit, f: BodyFrame): void {
   }
 }
 
-function fire(g: G, k: DrawKit, f: BodyFrame): void {
+/** heat 1 = 한창 타는 밑불, 0 = 꺼진 장작(쓰러질 때 잦아든다) */
+function fire(g: G, k: DrawKit, f: BodyFrame, heat = 1): void {
   const ink = f.tone(P.ink);
   const b = f.a.body;
   const t = f.t;
   // 땅에 번진 불빛(평평한 반투명 두 겹)
-  flat(g, k.ellipse(b.x - 0.04, 0.0, 0.78, 0.14, 0), f.tone(P.persimmon), 0.16 + 0.04 * Math.sin(t * 9));
-  flat(g, k.ellipse(b.x - 0.04, 0.0, 0.48, 0.08, 0), f.tone(P.dawn), 0.14 + 0.04 * Math.sin(t * 13 + 1));
+  flat(g, k.ellipse(b.x - 0.04, 0.0, 0.78, 0.14, 0), f.tone(P.persimmon), (0.16 + 0.04 * Math.sin(t * 9)) * heat);
+  flat(g, k.ellipse(b.x - 0.04, 0.0, 0.48, 0.08, 0), f.tone(P.dawn), (0.14 + 0.04 * Math.sin(t * 13 + 1)) * heat);
   // 불꽃: 몸 밑에서 옆으로 혀를 날름거린다
-  const tongues = [-0.5, -0.32, -0.14, 0.06, 0.24, 0.4];
+  const tongues = heat > 0.04 ? [-0.5, -0.32, -0.14, 0.06, 0.24, 0.4] : [];
   tongues.forEach((dx, i) => {
-    const h = 0.16 + 0.1 * Math.abs(Math.sin(t * (7 + i) + i * 1.7)) + (i === 0 || i === tongues.length - 1 ? 0.06 : 0);
+    const h = heat * (0.16 + 0.1 * Math.abs(Math.sin(t * (7 + i) + i * 1.7)) + (i === 0 || i === tongues.length - 1 ? 0.06 : 0));
     const x = b.x + dx;
     const sway = Math.sin(t * 11 + i * 2.3) * 0.03;
     const outer = k.blob([x - 0.07, 0.0, x - 0.05, -h * 0.45, x + sway, -h, x + 0.05, -h * 0.45, x + 0.07, 0.0], 0.45);
@@ -97,12 +99,55 @@ function fire(g: G, k: DrawKit, f: BodyFrame): void {
     logs.push({ path: k.limb(x0, y0, 0.036, x1, y1, 0.032), fill: f.tone(WOOD), shade: f.tone(WOOD_LIT), shadeDx: 0, shadeDy: 0.02 });
   }
   k.group(g, logs, f.w, ink);
-  // 장작 끝의 나이테와 숯불
-  g.fillStyle = f.tone(P.persimmon);
+  // 장작 끝의 나이테와 숯불(꺼지면 재)
+  g.fillStyle = f.tone(heat > 0.3 ? P.persimmon : P.ash);
   g.beginPath();
   g.arc(b.x + 0.38, 0.035, 0.018, 0, TAU);
   g.arc(b.x - 0.45, 0.03, 0.018, 0, TAU);
   g.fill();
+}
+
+/** 꺼진 밑불에서 오르는 가는 연기 두 줄 */
+function smoke(g: G, k: DrawKit, f: BodyFrame, a: number): void {
+  if (a <= 0.02) return;
+  const b = f.a.body;
+  for (let i = 0; i < 2; i++) {
+    const x0 = b.x - 0.3 + i * 0.5;
+    const pts: number[] = [];
+    for (let j = 0; j <= 6; j++) {
+      const u = j / 6;
+      pts.push(x0 + Math.sin(u * 4 - f.t * 2 + i * 2) * 0.03 * u - 0.05 * u, -0.02 - 0.3 * u);
+    }
+    g.save();
+    g.globalAlpha *= 0.5 * a;
+    k.stroke(g, pts, 0.03, 0.008, { color: P.ash, smooth: true, seed: f.seed + 70 + i, wobble: 0.1 });
+    g.restore();
+  }
+}
+
+/**
+ * 쓰러진 솥(엔진의 표시 'down'): 밑불이 잦아들어 꺼지고, 앞으로 기운 아가리에서 국물이 쏟아져 앞쪽 땅에 고인다.
+ * spill 0..1 = 고인 국물이 번진 정도
+ */
+function spilt(g: G, k: DrawKit, f: BodyFrame, ph: number, spill: number): void {
+  if (spill <= 0.01) return;
+  const b = f.a.body;
+  const cx = b.x + 0.42 + 0.16 * spill;
+  const rx = 0.12 + 0.42 * spill;
+  const ry = 0.035 + 0.09 * spill;
+  const pool = k.blob(
+    [cx - rx, 0.01, cx - rx * 0.4, -ry, cx + rx * 0.5, -ry * 0.8, cx + rx, 0.0, cx + rx * 0.3, ry * 0.9, cx - rx * 0.6, ry * 0.7],
+    0.5,
+  );
+  k.group(g, [{ path: pool, fill: f.tone(BROTH[ph]!), shade: f.tone(BROTH_LIT[ph]!), shadeDx: -0.02, shadeDy: -0.015 }], f.w * 0.8, f.tone(P.ink));
+  // 쏟아지는 줄기: 다 쏟으면 끊긴다
+  const pour = 1 - smooth((spill - 0.75) / 0.25);
+  if (pour > 0.02) {
+    const r = rimOf(f);
+    const [x0, y0] = rimPt(r, 0.95, 0);
+    const line = [x0, y0, x0 + 0.08, (y0 + 0.0) * 0.5, cx - rx * 0.5, 0.0];
+    k.stroke(g, line, 0.05 * pour, 0.03 * pour, { color: f.tone(BROTH[ph]!), smooth: true, seed: f.seed + 77, wobble: 0.08 });
+  }
 }
 
 // ── 몸 ──────────────────────────────────────────────────────────
@@ -326,12 +371,23 @@ function rolling(g: G, k: DrawKit, f: BodyFrame, ph: number): void {
 }
 
 const rig: BossOverlayRig = {
-  under(g, look, pose, k) {
-    if (pose.anim === 'attack' || pose.anim === 'burrow') return;
+  under(g, look, pose, k, phase) {
+    const down = bossLookMark(look) === 'down';
+    if (pose.anim === 'attack' || (pose.anim === 'burrow' && !down)) return;
     const f = bodyFrame(look, pose);
     onGround(g, f, () => {
-      fire(g, k, f);
-      potLegs(g, k, f);
+      if (!down) {
+        fire(g, k, f);
+        potLegs(g, k, f);
+        return;
+      }
+      // 쓰러지는 동안(stun) 밑불이 0.7초에 잦아들고, 가라앉는 동안(burrow)은 꺼진 장작과 고인 국물만 남는다
+      const sinking = pose.anim === 'burrow';
+      const heat = sinking ? 0 : 1 - smooth(f.t / 0.7);
+      fire(g, k, f, heat);
+      smoke(g, k, f, sinking ? 1 : smooth((f.t - 0.4) / 0.6));
+      spilt(g, k, f, phaseOf(phase, LAST_PHASE), sinking ? 1 : smooth((f.t - 0.45) / 1.4));
+      if (!sinking) potLegs(g, k, f);
     });
   },
   over(g, look, pose, k, phase) {
@@ -347,7 +403,7 @@ const rig: BossOverlayRig = {
       flange(g, k, f);
       mouth(g, k, f, ph);
       if (pose.anim === 'windup') ladleArm(g, k, f, ph);
-      steam(g, k, f, pose.anim === 'stun');
+      steam(g, k, f, pose.anim === 'stun' && bossLookMark(look) !== 'down');
     });
   },
 };

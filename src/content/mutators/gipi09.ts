@@ -7,8 +7,8 @@ export default defineMutator({
   depth: 9,
   name: { ko: '빈 주머니' },
   desc: { ko: '엽전이 덜 떨어진다.' },
-  detail: [{ ko: '떨어지는 엽전 -20%' }],
+  detail: [{ ko: '떨어지는 엽전 -30%' }],
   apply(mods) {
-    mods.coins *= 0.8;
+    mods.coins *= 0.7;
   },
 });

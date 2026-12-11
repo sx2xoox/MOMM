@@ -211,7 +211,7 @@ describe('7. 일찍 걷은 장판 · 처치 없이 사라진 닭', () => {
     expect(p.rig.until(() => p.gw.enemyById.get(hb.id) !== undefined && hb.boss!.introT <= 0 && !hb.boss!.invuln, 60 * 8)).toBe(true);
     // 우두머리에 붙은 긴 전조 (단계가 바뀌면 방장은 이것을 z.dead 로 바로 걷는다: boss.ts enterPhase)
     const ectx = enemyCtx(p.hw);
-    const z = ectx.zone(hb, { shape: { kind: 'circle', r: 60 }, visual: 'telegraph', delay: 20, duration: 2, damage: 5, follow: true });
+    const z = ectx.zone(hb, { x: hb.x, y: hb.y, shape: { kind: 'circle', r: 60 }, visual: 'telegraph', delay: 20, duration: 2, damage: 5, follow: true });
     // 제 수명대로 꺼질 짧은 것
     const short = ectx.zone(null, { x: 300, y: 300, shape: { kind: 'circle', r: 30 }, visual: 'telegraph', delay: 0.2, duration: 0.1, damage: 1 });
     expect(p.rig.until(() => liveZone(p.gw, z.id) !== undefined && liveZone(p.gw, short.id) !== undefined, 60)).toBe(true);
@@ -343,8 +343,9 @@ describe('8. 손님의 우두머리 막대', () => {
     expect(low).toBeGreaterThan(0);
     expect(Math.abs(gb.hp - hb.hp)).toBeLessThan(1e-6);
     expect(above).toBeLessThan(1e-6);
-    // 손님이 무적을 보는 때(지연 + 보간)를 넘겨 낮은 채 머물지 않는다 (예전: 4.5초)
-    expect(low).toBeLessThanOrEqual(60);
+    // 손님이 무적을 보면 곧장 방장의 체력으로 돌아간다: 0.5초 넘게 낮은 채 머물지 않는다 (예전: 4.5초.
+    // 무적을 보고도 미리 깎기의 시한을 기다리면 40틱 남짓)
+    expect(low).toBeLessThanOrEqual(30);
   });
 
   it('무적이 없어도: 방장이 받지 않은 미리 깎기는 시한이 지나면 돌아온다 (계속 쳐도 시한이 늘지 않는다)', () => {
@@ -361,6 +362,8 @@ describe('8. 손님의 우두머리 막대', () => {
     let dips = 0;
     for (let i = 0; i < 60 * 4; i++) {
       guard(p);
+      // 숨바꼭질(무적)이 끼면 손님이 제 기기에서 치지 못해 쉬지 않고 치는 내내를 보지 못한다: 방장에서 무적을 풀어 둔다
+      hb.boss!.invuln = false;
       p.rig.tick();
       expect(hb.hp).toBe(keep);
       if (run === 0 && keep - gb.hp > 0.03 * hb.maxHp) dips++;
@@ -372,6 +375,7 @@ describe('8. 손님의 우두머리 막대', () => {
     expect(stuck).toBeGreaterThan(0);
     // 예전: 손님이 치는 내내(3초) 막대가 바닥에 머물렀다. 이제는 시한만큼 내려갔다가 돌아오고, 한동안 방장의 체력만 따른다
     expect(stuck).toBeLessThanOrEqual(predictTicksFor((p.guest.coop as CoopGuest).rtt.get(0) ?? null) + 12);
+    // 받지 않은 뒤 한동안(holdOff) 미리 깎지 않는다: 3초를 쳐도 세 번 넘게 내려가지 않는다 (holdOff 가 없으면 다섯 번)
     expect(dips).toBeLessThanOrEqual(3);
     expect(Math.abs(gb.hp - keep)).toBeLessThan(1e-6);
   });

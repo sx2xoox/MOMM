@@ -22,6 +22,47 @@ const ASH_RAIN: BurstSpec = { speed: [4, 30], up: [-30, 0], z: [60, 200], life: 
 const SHELL_BITS: BurstSpec = { speed: [60, 200], up: [100, 250], z: [10, 40], scatter: 10 };
 const SHELL_BIG: BurstSpec = { speed: [90, 320], up: [140, 320], z: [20, 70], size: [6, 12] };
 
+/** 쓰러지는 연출이 아무리 길어도 이 안에 끝난다(엔진의 DEATH_MAX 8초 + 여유) */
+const REMAINS_WATCH = 10;
+
+/**
+ * 남는 자국: 엔진이 쓰러진 몸을 걷는 순간 그 자리에 바닥 자국을 남긴다(몸이 사라진 뒤에도 무엇이 쓰러졌는지 보이게).
+ * 몸은 그 전에 땅에 가라앉는다(콘텐츠의 sinkAway). 어미는 쓰러지지 않고 도로 앉으므로 남기지 않는다
+ */
+function remains(fx: FxApi, bossId: string, x: number, y: number, R: number, facing: number, body: Color, wing: Color, egg: boolean): void {
+  const spot = (n: number, kind: 'feather' | 'shell' | 'ash', color: Color, spread: number, size: [number, number]): void => {
+    for (let i = 0; i < n; i++) {
+      const a = fx.rng.angle();
+      const d = R * spread * Math.sqrt(fx.rng.next());
+      fx.decal(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6, kind, { size: fx.rng.range(size[0], size[1]), color });
+    }
+  };
+  switch (bossId) {
+    case 'eomi':
+      return;
+    case 'gajjabonghwang':
+      fx.decal(x, y, 'scorch', { size: R * 0.9 });
+      fx.decal(x, y, 'ash', { size: R * 0.75 });
+      spot(4, 'ash', P.ashDark, 0.8, [R * 0.15, R * 0.3]);
+      return;
+    case 'gamasot':
+      fx.decal(x, y, 'scorch', { size: R * 0.7 });
+      fx.decal(x + facing * R * 0.6, y + 6, 'puddle', { size: R * 0.55, color: P.batter });
+      spot(3, 'ash', P.ash, 0.5, [R * 0.12, R * 0.2]);
+      return;
+    case 'dalgyalgwisin':
+      spot(5, 'shell', P.henWhite, 0.6, [R * 0.12, R * 0.22]);
+      return;
+    default:
+      if (egg) {
+        spot(7, 'shell', body, 0.7, [R * 0.12, R * 0.24]);
+        return;
+      }
+      spot(bossId === 'huindak' ? 8 : 5, 'feather', body, 0.6, [R * 0.12, R * 0.2]);
+      spot(3, 'feather', wing, 0.7, [R * 0.1, R * 0.17]);
+  }
+}
+
 /** 쓰러지는 우두머리가 알 몸인가(그때 몸의 색도) */
 function eggBody(fx: FxApi, id: number): Color | null {
   const e = fx.world.getEnemy(id);
@@ -114,6 +155,29 @@ defineFx(
     let y = ev.y;
     const egg = eggBody(fx, id);
     fx.ring(x, y, R * 3, P.paper, { hard: true, life: 0.4, width: 8 });
+
+    // 몸이 걷히는 순간을 지켜보다가 그 자리에 자국을 남긴다
+    {
+      const bossId = ev.str ?? '';
+      let lx = x;
+      let ly = y;
+      let facing = 1;
+      let body: Color = P.henBrown;
+      let wing: Color = P.henBlack;
+      fx.run(REMAINS_WATCH, (_t, _dt, f) => {
+        const e = f.world.getEnemy(id);
+        if (e && !e.dead) {
+          lx = e.x;
+          ly = e.y;
+          facing = e.facing;
+          body = e.def.look.palette.body;
+          wing = e.def.look.palette.wing ?? body;
+          return true;
+        }
+        remains(f, bossId, lx, ly, R, facing, body, wing, egg !== null);
+        return false;
+      });
+    }
     fx.flash(P.white, 0.3, 0.22);
     fx.freeze(0.1);
     fx.shake(0.6);

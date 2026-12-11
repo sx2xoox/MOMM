@@ -7,9 +7,9 @@ export default defineMutator({
   depth: 17,
   name: { ko: '질긴 살' },
   desc: { ko: '닭도 우두머리도 질겨진다.' },
-  detail: [{ ko: '닭과 우두머리의 체력 +35%' }],
+  detail: [{ ko: '닭과 우두머리의 체력 +60%' }],
   apply(mods) {
-    mods.enemyHp *= 1.35;
-    mods.bossHp *= 1.35;
+    mods.enemyHp *= 1.6;
+    mods.bossHp *= 1.6;
   },
 });

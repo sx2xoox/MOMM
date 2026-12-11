@@ -45,30 +45,30 @@ interface Row {
 
 const SPEC: Row[] = [
   // 0줄 · 몸
-  { id: 'jangdokdae', at: [0, 0], currency: 'feathers', cost: [20, 30, 50, 85, 140, 225, 360, 585, 950, 1535], mods: [{ stat: 'maxHp', add: 50 }], motif: 'moonjar' },
-  { id: 'yaksuteo', at: [1, 0], currency: 'feathers', cost: [150, 250, 425, 710, 1195, 2005], requires: ['jangdokdae', 3], mods: [{ stat: 'regen', add: 0.24 }], motif: 'well' },
+  { id: 'jangdokdae', at: [0, 0], currency: 'feathers', cost: [20, 30, 50, 85, 140, 225, 360, 585, 950, 1535], mods: [{ stat: 'maxHp', add: 30 }], motif: 'moonjar' },
+  { id: 'yaksuteo', at: [1, 0], currency: 'feathers', cost: [150, 250, 425, 710, 1195, 2005], requires: ['jangdokdae', 3], mods: [{ stat: 'regen', add: 0.12 }], motif: 'well' },
   { id: 'toenmaru', at: [2, 0], currency: 'feathers', cost: [300], requires: ['yaksuteo', 1], perk: 'restBoost', motif: 'den' },
   { id: 'sotttukkeong', at: [3, 0], currency: 'feathers', cost: [600, 1800, 4500], requires: ['toenmaru', 1], mods: [{ stat: 'armor', add: 3 }], motif: 'potlid' },
-  { id: 'doroni', at: [4, 0], currency: 'feathers', cost: [1200, 2600, 5000], requires: ['sotttukkeong', 1], mods: [{ stat: 'evade', add: 0.06 }], motif: 'reed' },
+  { id: 'doroni', at: [4, 0], currency: 'feathers', cost: [1200, 2600, 5000], requires: ['sotttukkeong', 1], mods: [{ stat: 'evade', add: 0.03 }], motif: 'reed' },
   { id: 'yaktanggi', at: [5, 0], currency: 'feathers', cost: [2000, 6000], requires: ['doroni', 1], perk: 'actHeal', motif: 'peach' },
   { id: 'samsinsang', at: [7, 0], currency: 'eggs', cost: [30, 120], requires: ['yaktanggi', 1], mods: [{ stat: 'revives', add: 2 }], motif: 'incense' },
   // 1줄 · 손
-  { id: 'sutdol', at: [0, 1], currency: 'feathers', cost: [25, 40, 55, 85, 125, 190, 285, 425, 640, 960, 1440, 2160], mods: [{ stat: 'damage', pct: 0.24 }], motif: 'crossedtools' },
+  { id: 'sutdol', at: [0, 1], currency: 'feathers', cost: [25, 40, 55, 85, 125, 190, 285, 425, 640, 960, 1440, 2160], mods: [{ stat: 'damage', pct: 0.12 }], motif: 'crossedtools' },
   { id: 'meokjul', at: [1, 1], currency: 'feathers', cost: [60, 130, 280, 600, 1300], requires: ['sutdol', 2], mods: [{ stat: 'critChance', add: 0.05 }], motif: 'brush' },
-  { id: 'kotturae', at: [2, 1], currency: 'feathers', cost: [300, 520, 900, 1550, 2700], requires: ['meokjul', 1], mods: [{ stat: 'dmgVsLeader', pct: 0.2 }], motif: 'comb' },
-  { id: 'aguni', at: [3, 1], currency: 'feathers', cost: [500, 1000, 2000, 4000], requires: ['kotturae', 1], mods: [{ stat: 'statusPower', pct: 0.2 }], motif: 'brazier' },
-  { id: 'meongseok', at: [4, 1], currency: 'feathers', cost: [700, 1100, 1800, 2900, 4700], requires: ['aguni', 1], mods: [{ stat: 'area', pct: 0.15 }], motif: 'wave' },
-  { id: 'sogo', at: [5, 1], currency: 'feathers', cost: [800, 1300, 2200, 3600, 6000], requires: ['meongseok', 1], mods: [{ stat: 'skillPower', pct: 0.2 }], motif: 'janggu' },
+  { id: 'kotturae', at: [2, 1], currency: 'feathers', cost: [300, 520, 900, 1550, 2700], requires: ['meokjul', 1], mods: [{ stat: 'dmgVsLeader', pct: 0.1 }], motif: 'comb' },
+  { id: 'aguni', at: [3, 1], currency: 'feathers', cost: [500, 1000, 2000, 4000], requires: ['kotturae', 1], mods: [{ stat: 'statusPower', pct: 0.12 }], motif: 'brazier' },
+  { id: 'meongseok', at: [4, 1], currency: 'feathers', cost: [700, 1100, 1800, 2900, 4700], requires: ['aguni', 1], mods: [{ stat: 'area', pct: 0.1 }], motif: 'wave' },
+  { id: 'sogo', at: [5, 1], currency: 'feathers', cost: [800, 1300, 2200, 3600, 6000], requires: ['meongseok', 1], mods: [{ stat: 'skillPower', pct: 0.1 }], motif: 'janggu' },
   { id: 'geulbang', at: [6, 1], currency: 'feathers', cost: [2500, 8000], requires: ['sogo', 1], perk: 'startSkill', motif: 'scroll' },
   { id: 'sarangbang', at: [7, 1], currency: 'eggs', cost: [150], requires: ['geulbang', 1], mods: [{ stat: 'skillSlots', add: 1 }], motif: 'lantern' },
   // 2줄 · 발
-  { id: 'mituri', at: [0, 2], currency: 'feathers', cost: [25, 60, 150, 380, 950], mods: [{ stat: 'moveSpeed', pct: 0.1 }], motif: 'sandal' },
+  { id: 'mituri', at: [0, 2], currency: 'feathers', cost: [25, 60, 150, 380, 950], mods: [{ stat: 'moveSpeed', pct: 0.05 }], motif: 'sandal' },
   { id: 'galkwi', at: [1, 2], currency: 'feathers', cost: [30, 70, 160, 360, 800], requires: ['mituri', 1], mods: [{ stat: 'pickupRadius', add: 40 }], motif: 'leaves' },
-  { id: 'daenim', at: [2, 2], currency: 'feathers', cost: [300, 700, 1600, 3600], requires: ['galkwi', 2], mods: [{ stat: 'dashCooldown', pct: -0.16 }], motif: 'footprint' },
+  { id: 'daenim', at: [2, 2], currency: 'feathers', cost: [300, 700, 1600, 3600], requires: ['galkwi', 2], mods: [{ stat: 'dashCooldown', pct: -0.08 }], motif: 'footprint' },
   { id: 'mangnu', at: [4, 2], currency: 'feathers', cost: [400, 3000], requires: ['daenim', 1], perk: 'scout', motif: 'eye' },
   { id: 'dwitmun', at: [7, 2], currency: 'eggs', cost: [100], requires: ['mangnu', 1], mods: [{ stat: 'dashCharges', add: 1 }], motif: 'gate' },
   // 3줄 · 셈
-  { id: 'duiju', at: [0, 3], currency: 'feathers', cost: [20, 35, 60, 100, 175, 300, 520, 890], mods: [{ stat: 'xpGain', pct: 0.24 }], motif: 'grain' },
+  { id: 'duiju', at: [0, 3], currency: 'feathers', cost: [20, 35, 60, 100, 175, 300, 520, 890], mods: [{ stat: 'xpGain', pct: 0.16 }], motif: 'grain' },
   { id: 'dongwe', at: [1, 3], currency: 'feathers', cost: [35, 65, 125, 240, 455, 865], requires: ['duiju', 1], mods: [{ stat: 'coinGain', pct: 0.24 }], motif: 'coin' },
   { id: 'ssamjitdon', at: [2, 3], currency: 'feathers', cost: [90, 190, 400, 850], requires: ['dongwe', 2], perk: 'startCoins', motif: 'pouch' },
   { id: 'bokjori', at: [3, 3], currency: 'feathers', cost: [350, 700, 1400, 2800, 5500], requires: ['ssamjitdon', 1], mods: [{ stat: 'luck', add: 0.5 }], motif: 'magpie' },
@@ -504,17 +504,17 @@ describe('살림 32 · 굴에서 산다', () => {
 });
 
 describe('살림 32 · 0줄 몸: 싸움터에서 일어난다', () => {
-  it('장독대: 단계마다 최대 체력 +5 로 판을 연다', () => {
+  it('장독대: 단계마다 최대 체력 +3 으로 판을 연다', () => {
     const base = arena(cfg()).player.maxHp;
     for (const n of [1, 3, 10]) {
-      expect(arena(cfg({ jangdokdae: n })).player.maxHp).toBe(base + 5 * n);
+      expect(arena(cfg({ jangdokdae: n })).player.maxHp).toBe(base + 3 * n);
       const run = Run.create(cfg({ jangdokdae: n }), QUIET);
-      expect(run.world.players[0]!.maxHp).toBe(base + 5 * n);
-      expect(run.world.players[0]!.hp).toBe(base + 5 * n);
+      expect(run.world.players[0]!.maxHp).toBe(base + 3 * n);
+      expect(run.world.players[0]!.hp).toBe(base + 3 * n);
     }
   });
 
-  it('약수터: 싸우는 동안 초당 0.04 × 단계씩 찬다', () => {
+  it('약수터: 싸우는 동안 초당 0.02 × 단계씩 찬다', () => {
     const gain = (c: RunConfig): number => {
       const { world, player } = arena(c);
       player.hp = 50;
@@ -522,8 +522,8 @@ describe('살림 32 · 0줄 몸: 싸움터에서 일어난다', () => {
       return player.hp - 50;
     };
     expect(gain(cfg())).toBeCloseTo(0, 6);
-    expect(gain(cfg({ yaksuteo: 1 }))).toBeCloseTo(0.4, 1);
-    expect(gain(cfg({ yaksuteo: 6 }))).toBeCloseTo(2.4, 1);
+    expect(gain(cfg({ yaksuteo: 1 }))).toBeCloseTo(0.2, 1);
+    expect(gain(cfg({ yaksuteo: 6 }))).toBeCloseTo(1.2, 1);
   });
 
   it('솥뚜껑: 맞는 피해에서 단계만큼 빼고, 1 아래로는 줄이지 않는다', () => {
@@ -538,7 +538,7 @@ describe('살림 32 · 0줄 몸: 싸움터에서 일어난다', () => {
     expect(hit(cfg({ sotttukkeong: 3 }), 2)).toBeCloseTo(1, 6);
   });
 
-  it('도롱이: 3단계면 피해 백에 여섯꼴을 통째로 흘린다', () => {
+  it('도롱이: 3단계면 피해 백에 세꼴을 통째로 흘린다', () => {
     const slipped = (c: RunConfig): number => {
       const { world, player } = arena(c);
       let n = 0;
@@ -550,8 +550,8 @@ describe('살림 32 · 0줄 몸: 싸움터에서 일어난다', () => {
     };
     expect(slipped(cfg())).toBe(0);
     const three = slipped(cfg({ doroni: 3 }));
-    expect(three).toBeGreaterThan(35);
-    expect(three).toBeLessThan(90);
+    expect(three).toBeGreaterThan(15);
+    expect(three).toBeLessThan(50);
   });
 
   it('삼신상: 쓰러지면 체력 50%로 일어나 2초 동안 안 맞는다. 단계만큼 그렇고, 그 뒤엔 쓰러진다', () => {
@@ -599,11 +599,11 @@ describe('살림 32 · 1줄 손: 싸움터에서 일어난다', () => {
     return before - e.hp;
   }
 
-  it('숫돌: 무엇으로 치든 단계마다 피해 +2%', () => {
+  it('숫돌: 무엇으로 치든 단계마다 피해 +1%', () => {
     const plain = struck(cfg());
-    expect(struck(cfg({ sutdol: 1 })) / plain).toBeCloseTo(1.02, 9);
-    expect(struck(cfg({ sutdol: 12 })) / plain).toBeCloseTo(1.24, 9);
-    expect(struck(cfg({ sutdol: 12 }), { skill: true }) / struck(cfg(), { skill: true })).toBeCloseTo(1.24, 9);
+    expect(struck(cfg({ sutdol: 1 })) / plain).toBeCloseTo(1.01, 9);
+    expect(struck(cfg({ sutdol: 12 })) / plain).toBeCloseTo(1.12, 9);
+    expect(struck(cfg({ sutdol: 12 }), { skill: true }) / struck(cfg(), { skill: true })).toBeCloseTo(1.12, 9);
   });
 
   it('먹줄: 5단계면 치명타가 백에 다섯 → 열꼴로 난다', () => {
@@ -626,10 +626,10 @@ describe('살림 32 · 1줄 손: 싸움터에서 일어난다', () => {
     expect(five / plain).toBeLessThan(2.5);
   });
 
-  it('코뚜레: 대장닭과 우두머리만 단계마다 +4% 더 아프다', () => {
+  it('코뚜레: 대장닭과 우두머리만 단계마다 +2% 더 아프다', () => {
     const lead = struck(cfg({ kotturae: 5 }), { leader: true });
     const tail = struck(cfg({ kotturae: 5 }), { leader: false });
-    expect(lead / tail).toBeCloseTo(1.2, 9);
+    expect(lead / tail).toBeCloseTo(1.1, 9);
     expect(struck(cfg(), { leader: true }) / struck(cfg(), { leader: false })).toBeCloseTo(1, 9);
     // 우두머리
     const boss = (c: RunConfig): number => {
@@ -644,10 +644,10 @@ describe('살림 32 · 1줄 손: 싸움터에서 일어난다', () => {
       return before - b.hp;
     };
     const [pre, five] = pair('kotturae', 5);
-    expect(boss(five) / boss(pre)).toBeCloseTo(1.2, 6);
+    expect(boss(five) / boss(pre)).toBeCloseTo(1.1, 6);
   });
 
-  it('아궁이: 거는 상태이상의 위력이 단계마다 +5%', () => {
+  it('아궁이: 거는 상태이상의 위력이 단계마다 +3%', () => {
     const burn = (c: RunConfig): number => {
       const { world, player } = arena(c);
       const e = dummy(world, 300, 0);
@@ -655,10 +655,10 @@ describe('살림 32 · 1줄 손: 싸움터에서 일어난다', () => {
       return e.statuses.burn!.power;
     };
     expect(burn(cfg())).toBeCloseTo(10, 9);
-    expect(burn(cfg({ aguni: 4 }))).toBeCloseTo(12, 9);
+    expect(burn(cfg({ aguni: 4 }))).toBeCloseTo(11.2, 9);
   });
 
-  it('멍석: 장판이 단계마다 3% 넓게 깔려, 둘레 밖에 서 있던 닭이 맞는다', () => {
+  it('멍석: 장판이 단계마다 2% 넓게 깔려, 둘레 밖에 서 있던 닭이 맞는다', () => {
     const lay = (c: RunConfig): { r: number; hurt: boolean } => {
       const { world, player } = arena(c);
       const probe = dummy(world, 0, 400);
@@ -672,14 +672,14 @@ describe('살림 32 · 1줄 손: 싸움터에서 일어난다', () => {
     const plain = lay(pre);
     const wide = lay(five);
     expect(plain.r).toBeCloseTo(100, 6);
-    expect(wide.r).toBeCloseTo(115, 6);
+    expect(wide.r).toBeCloseTo(110, 6);
     expect(plain.hurt).toBe(false);
     expect(wide.hurt).toBe(true);
   });
 
-  it('소고: 재주가 친 것만 단계마다 +4%, 연장은 그대로', () => {
+  it('소고: 재주가 친 것만 단계마다 +2%, 연장은 그대로', () => {
     const [pre, five] = pair('sogo', 5);
-    expect(struck(five, { skill: true }) / struck(pre, { skill: true })).toBeCloseTo(1.2, 9);
+    expect(struck(five, { skill: true }) / struck(pre, { skill: true })).toBeCloseTo(1.1, 9);
     expect(struck(five) / struck(pre)).toBeCloseTo(1, 9);
   });
 
@@ -705,7 +705,7 @@ describe('살림 32 · 1줄 손: 싸움터에서 일어난다', () => {
 });
 
 describe('살림 32 · 2줄 발: 싸움터와 지도에서 일어난다', () => {
-  it('미투리: 1초 동안 걸은 거리가 단계마다 2% 길다', () => {
+  it('미투리: 1초 동안 걸은 거리가 단계마다 1% 길다', () => {
     const walk = (c: RunConfig): number => {
       const { world, player } = arena(c);
       const x0 = player.x;
@@ -714,7 +714,7 @@ describe('살림 32 · 2줄 발: 싸움터와 지도에서 일어난다', () => 
     };
     const plain = walk(cfg());
     expect(plain).toBeGreaterThan(100);
-    expect(walk(cfg({ mituri: 5 })) / plain).toBeCloseTo(1.1, 2);
+    expect(walk(cfg({ mituri: 5 })) / plain).toBeCloseTo(1.05, 2);
   });
 
   it('갈퀴: 줍는 거리 밖이던 낟알을 5단계면 긁어 온다', () => {
@@ -731,7 +731,7 @@ describe('살림 32 · 2줄 발: 싸움터와 지도에서 일어난다', () => 
     expect(far.got).toBeGreaterThan(0);
   });
 
-  it('대님: 회피가 단계마다 4% 빨리 찬다', () => {
+  it('대님: 회피가 단계마다 2% 빨리 찬다', () => {
     const recharge = (c: RunConfig): number => {
       const { world, player } = arena(c);
       const full = player.dashCharges;
@@ -740,7 +740,7 @@ describe('살림 32 · 2줄 발: 싸움터와 지도에서 일어난다', () => 
       return runTicks(world, ticks(10), undefined, () => player.dashCharges === full);
     };
     const plain = recharge(cfg());
-    expect(recharge(cfg({ daenim: 4 })) / plain).toBeCloseTo(0.84, 1);
+    expect(recharge(cfg({ daenim: 4 })) / plain).toBeCloseTo(0.92, 1);
   });
 
   it('망루: 1단계는 지도에 우두머리를, 2단계는 사냥의 정예와 사건 이름까지 보인다', () => {
@@ -819,9 +819,9 @@ describe('살림 32 · 3줄 셈: 싸움터 · 장 · 판을 열 때 일어난다
     return log;
   };
 
-  it('뒤주: 주운 낟알이 단계마다 3% 많다', () => {
+  it('뒤주: 주운 낟알이 단계마다 2% 많다', () => {
     expect(pick(cfg(), 'xp', 50).xp).toBeCloseTo(50, 6);
-    expect(pick(cfg({ duiju: 8 }), 'xp', 50).xp).toBeCloseTo(62, 6);
+    expect(pick(cfg({ duiju: 8 }), 'xp', 50).xp).toBeCloseTo(58, 6);
   });
 
   it('돈궤: 주운 엽전이 단계마다 4% 많다', () => {
@@ -982,7 +982,8 @@ describe('살림 32 · 판을 걸어 닿는 곳', () => {
     const healed: number[] = [];
     for (const run of [plain, owned]) {
       const p = simP(run.world.players[0]);
-      p.hp = p.maxHp * 0.3;
+      // 정수로 둔다: 0.3 × 최대 체력의 소수 끝자리가 반올림한 회복량을 흔들지 않게
+      p.hp = Math.round(p.maxHp * 0.3);
       expect(run.pickNode(node.id)).toBe(true);
       const offer = run.offer;
       if (offer === null || offer.kind !== 'rest') throw new Error('쉼터가 아니다');
@@ -1045,8 +1046,8 @@ describe('살림 32 · 진짜 싸움: 연장을 쏘고, 재주가 돌고, 닭이
     const lead = [volley(base, true).dealt, volley(owned, true).dealt];
     expect(tail[0]).toBeGreaterThan(50);
     expect(lead[0]).toBeGreaterThan(50);
-    expect(tail[1]! / tail[0]!).toBeCloseTo(1.24 / 1.04, 3);
-    expect(lead[1]! / lead[0]!).toBeCloseTo((1.24 * 1.2) / 1.04, 3);
+    expect(tail[1]! / tail[0]!).toBeCloseTo(1.12 / 1.02, 3);
+    expect(lead[1]! / lead[0]!).toBeCloseTo((1.12 * 1.1) / 1.02, 3);
   });
 
   it('아궁이 · 불똥(패): 연장에 붙은 패가 거는 화상이 아궁이만큼 세다', () => {
@@ -1055,7 +1056,7 @@ describe('살림 32 · 진짜 싸움: 연장을 쏘고, 재주가 돌고, 닭이
     const a = volley(pre, false, fire);
     const b = volley(four, false, fire);
     expect(a.burn).toBeGreaterThan(0);
-    expect(b.burn / a.burn).toBeCloseTo(1.2, 6);
+    expect(b.burn / a.burn).toBeCloseTo(1.12, 6);
     expect(b.dealt).toBeGreaterThan(a.dealt);
   });
 
@@ -1076,7 +1077,7 @@ describe('살림 32 · 진짜 싸움: 연장을 쏘고, 재주가 돌고, 닭이
     const [pre, five] = pair('sogo', 5);
     const plain = spin(pre);
     expect(plain).toBeGreaterThan(10);
-    expect(spin(five) / plain).toBeCloseTo(1.2, 3);
+    expect(spin(five) / plain).toBeCloseTo(1.1, 3);
     expect(volley(five, false).dealt / volley(pre, false).dealt).toBeCloseTo(1, 6);
   });
 
@@ -1154,7 +1155,7 @@ describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
     expect(arena(pre, { mods: whim('mukkinbalmok') }).player.dashMax).toBe(0);
   });
 
-  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.2 → 1.04)', () => {
+  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.3 → 1.22)', () => {
     const recharge = (c: RunConfig, mods: RunMods): number => {
       const { world, player } = arena(c, { mods });
       const full = player.dashCharges;
@@ -1163,8 +1164,8 @@ describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
     };
     const [pre, four] = pair('daenim', 4);
     const slow = recharge(pre, whim('gipi11'));
-    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.2, 1);
-    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.04 / 1.2, 1);
+    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.3, 1);
+    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.22 / 1.3, 1);
   });
 
   it('굶는 밤 · 약수터 · 삼신상: 약수터는 차지 않고, 삼신상은 그대로 50%로 일으킨다', () => {

@@ -7,11 +7,11 @@ export default defineMetaUpgrade({
   id: 'mituri',
   name: { ko: '미투리' },
   desc: { ko: '발이 가볍다.' },
-  detail: [{ ko: '단계마다 걸음 +2%. 5단계까지' }],
+  detail: [{ ko: '단계마다 걸음 +1%. 5단계까지' }],
   icon: { motif: 'sandal' },
   maxRank: COST.length,
   cost: (r) => COST[r],
   currency: 'feathers',
-  mods: (n) => [{ stat: 'moveSpeed', pct: 0.02 * n }],
+  mods: (n) => [{ stat: 'moveSpeed', pct: 0.01 * n }],
   at: [0, 2],
 });

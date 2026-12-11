@@ -6,6 +6,7 @@ import type { AuraKind, ChickenLook } from '../../look';
 import { P } from '../../palette';
 import { kit } from '../kit';
 import type { Part } from '../kit';
+import { isDown } from './pose';
 import type { Rc } from './rc';
 import { TAU } from './rc';
 
@@ -41,7 +42,7 @@ function coreOf(look: ChickenLook): Core {
 
 export function auraBack(rc: Rc): void {
   const aura = rc.look.aura;
-  if (!aura) return;
+  if (!aura || isDown(rc.look)) return;
   const { g, pose: p, w } = rc;
   const c = coreOf(rc.look);
   const color = aura.color;
@@ -210,7 +211,7 @@ export function auraBack(rc: Rc): void {
 
 export function auraFront(rc: Rc): void {
   const aura = rc.look.aura;
-  if (!aura) return;
+  if (!aura || isDown(rc.look)) return;
   const { g, pose: p, w } = rc;
   const c = coreOf(rc.look);
   const color = aura.color;

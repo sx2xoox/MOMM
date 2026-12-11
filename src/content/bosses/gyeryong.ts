@@ -3,7 +3,7 @@ import { defineBoss } from '@/sim/registry';
 import { DT } from '@/sim/types';
 import type { Arena, BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { BODY, GY, TT, pathAt, seedPath, segDist, track } from '../enemies/ttari';
-import { ahead, beat, daze, first, hold, step } from './_kit';
+import { ahead, beat, daze, first, hold, sinkAway, step } from './_kit';
 
 /**
  * 계룡 — 오경의 우두머리, 뿌리를 감은 닭 (docs/plan/bosses.md 10장). 좁아지는 마당이다.
@@ -679,7 +679,8 @@ function* unwind(ctx: BossCtx): Script {
     yield 0.08;
     used += 0.08;
   }
-  yield Math.max(0.1, 3.0 - used);
+  yield Math.max(0.1, 2.4 - used);
+  yield* sinkAway(ctx);
 }
 
 function pat(id: string, weight: number, cooldown: number, range: [number, number] | undefined, run: (ctx: BossCtx) => Script): BossPattern {

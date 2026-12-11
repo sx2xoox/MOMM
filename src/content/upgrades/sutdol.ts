@@ -7,11 +7,11 @@ export default defineMetaUpgrade({
   id: 'sutdol',
   name: { ko: '숫돌' },
   desc: { ko: '무엇으로 치든 더 아프다.' },
-  detail: [{ ko: '단계마다 피해 +2%. 12단계까지' }],
+  detail: [{ ko: '단계마다 피해 +1%. 12단계까지' }],
   icon: { motif: 'crossedtools' },
   maxRank: COST.length,
   cost: (r) => COST[r],
   currency: 'feathers',
-  mods: (n) => [{ stat: 'damage', pct: 0.02 * n }],
+  mods: (n) => [{ stat: 'damage', pct: 0.01 * n }],
   at: [0, 1],
 });

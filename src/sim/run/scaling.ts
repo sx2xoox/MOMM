@@ -12,8 +12,12 @@ export const LAST_ACT = 5;
 export const ACT_HP: readonly number[] = [1, 1.7, 2.7, 4.2, 6.4];
 /** 끝없는 밤: 오경 뒤로 경마다 이만큼씩 더 곱한다 */
 const ENDLESS_HP_STEP = 1.5;
-const ACT_DAMAGE_STEP = 0.3;
-const ENDLESS_DAMAGE_STEP = 0.25;
+/**
+ * 경마다 닭이 주는 피해의 배율 (초경 = 1). 뒤 경일수록 가파르다: 살림을 갖춘 구성이 늦은 경을 그냥 걷지 않게.
+ * (조율 전에는 경마다 +0.22 로 곧았다: 1 · 1.22 · 1.44 · 1.66 · 1.88)
+ */
+export const ACT_DAMAGE: readonly number[] = [1, 1.4, 1.8, 2.4, 3.1];
+const ENDLESS_DAMAGE_STEP = 0.8;
 const ACT_SPEED_STEP = 0.02;
 const SPEED_CAP = 1.25;
 /** 밤손님이 하나 늘 때마다: 무리의 예산 · 닭의 체력 · 우두머리의 체력 */
@@ -31,8 +35,11 @@ export const BOSS_HP = 2;
  * 그 경에 맞는 구성(저울의 공정한 구성)이 여느 섬멸 길목을 60–100초에 걷게. 밤손님이 경마다 크는 만큼 가파르다.
  */
 export const CHICKEN_HP: readonly number[] = [4, 9, 24, 70, 220];
-/** 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위) */
-export const BOSS_DAMAGE = 1;
+/**
+ * 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위).
+ * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다.
+ */
+export const BOSS_DAMAGE = 1.3;
 
 export function actHpMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
@@ -42,8 +49,8 @@ export function actHpMul(act: number): number {
 
 export function actDamageMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
-  if (a <= LAST_ACT) return 1 + ACT_DAMAGE_STEP * (a - 1);
-  return 1 + ACT_DAMAGE_STEP * (LAST_ACT - 1) + ENDLESS_DAMAGE_STEP * (a - LAST_ACT);
+  if (a <= LAST_ACT) return ACT_DAMAGE[a - 1];
+  return ACT_DAMAGE[LAST_ACT - 1] + ENDLESS_DAMAGE_STEP * (a - LAST_ACT);
 }
 
 export function actSpeedMul(act: number): number {

@@ -35,11 +35,23 @@ export function lookKey(look: ChickenLook | BulletLook): string {
 
 const seedCache = new WeakMap<object, number>();
 
+/**
+ * 이름표에는 들지만 씨앗에는 들지 않는 칸: 엔진이 우두머리의 몸에 붙이는 표시(sim/boss 의 'down').
+ * 자세가 달라 구운 장은 따로 두되, 같은 몸이니 무늬와 떨림은 그대로여야 한다
+ */
+const MARK = '_mark';
+
 /** 생김새에서 나온 32비트 씨앗 */
 export function lookHash(look: ChickenLook | BulletLook): number {
   let s = seedCache.get(look);
   if (s === undefined) {
-    s = hashString(lookKey(look));
+    if (MARK in look) {
+      const rest: Record<string, unknown> = { ...look };
+      delete rest[MARK];
+      s = hashString(canon(rest));
+    } else {
+      s = hashString(lookKey(look));
+    }
     seedCache.set(look, s);
   }
   return s;

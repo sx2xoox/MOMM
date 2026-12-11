@@ -5,7 +5,7 @@ import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { GA, SLOT_ARC, SLOTS, phiOf, shellOf, spin, sprout } from '../enemies/gyeotal';
 import { CHEOTDAK_BLURB, CHEOTDAK_LOOK, CHEOTDAK_NAME, CHEOTDAK_RADIUS, HC, TURN } from '../enemies/heotcheotdak';
 import { LID, LID_FRONT, LID_ORBIT, LID_REACH } from '../enemies/ttukkeongjabi';
-import { ahead, beat, daze, first, hold, mates, perches, relay, relayReset, step, stuck } from './_kit';
+import { ahead, beat, daze, first, hold, mates, perches, relay, relayReset, sinkAway, step, stuck } from './_kit';
 
 /**
  * 첫닭 — 끝 우두머리, 첫 가지의 닭 (docs/plan/bosses.md 12장). 새벽과의 줄다리기다.
@@ -961,7 +961,8 @@ function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'stun');
   ctx.fx('feathers', b.x, b.y - 20, { n: 14, c: P.henRust });
-  yield* hold(ctx, 3.0, (t) => {
+  // 쓰러진 몸의 stun 은 엎드린 자세, fly 는 엎드린 채 날개를 한 번 편다(리그)
+  yield* hold(ctx, 2.6, (t) => {
     ctx.stop(b);
     if (at(t, 0.8)) {
       ctx.setAnim(b, 'fly');
@@ -972,6 +973,7 @@ function* death(ctx: BossCtx): Script {
       ctx.fx('dust', b.x, b.y + 12, { s: 1.0 });
     }
   });
+  yield* sinkAway(ctx);
 }
 
 const EARLY = [P_CROW, P_HOP, P_KICK, P_FEATHER, P_SLAP, P_SIT];

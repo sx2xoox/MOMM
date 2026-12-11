@@ -7,8 +7,8 @@ export default defineMutator({
   depth: 11,
   name: { ko: '무거운 발' },
   desc: { ko: '회피가 더디게 찬다.' },
-  detail: [{ ko: '회피 재충전 시간 +30%' }],
+  detail: [{ ko: '회피 재충전 시간 +40%' }],
   apply(mods) {
-    mods.playerMods.push({ stat: 'dashCooldown', pct: 0.3 });
+    mods.playerMods.push({ stat: 'dashCooldown', pct: 0.4 });
   },
 });

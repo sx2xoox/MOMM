@@ -7,11 +7,11 @@ export default defineMetaUpgrade({
   id: 'duiju',
   name: { ko: '뒤주' },
   desc: { ko: '낟알이 더 모인다.' },
-  detail: [{ ko: '단계마다 낟알 +3%. 8단계까지' }],
+  detail: [{ ko: '단계마다 낟알 +2%. 8단계까지' }],
   icon: { motif: 'grain' },
   maxRank: COST.length,
   cost: (r) => COST[r],
   currency: 'feathers',
-  mods: (n) => [{ stat: 'xpGain', pct: 0.03 * n }],
+  mods: (n) => [{ stat: 'xpGain', pct: 0.02 * n }],
   at: [0, 3],
 });

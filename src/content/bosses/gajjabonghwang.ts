@@ -323,6 +323,8 @@ function* death(ctx: BossCtx): Script {
   yield* hold(ctx, 3.0, (t) => {
     ctx.stop(b);
     if (Math.abs(t - 0.8) < ctx.dt / 2) {
+      // 재가 된다: 쓰러진 몸의 burrow 는 재 무더기 속으로 가라앉는 그림이다(무더기는 덧그림이 남긴다)
+      ctx.setAnim(b, 'burrow');
       ash(ctx, 1.8);
       ash(ctx, 1.4);
     }

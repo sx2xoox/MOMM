@@ -653,8 +653,10 @@ function* enter3(ctx: BossCtx): Script {
   b.data[KE.hugAt] = ctx.time + HUG_GAP;
   const egg = eggOf(ctx);
   if (egg !== null) {
-    const a = Math.atan2(b.y - egg.y, b.x - egg.x);
-    const gap = b.radius + HAEAL_RADIUS + 8;
+    // 해알을 앞에 두고 비스듬히 아래(화면 앞쪽)에 앉는다: 그림에서 어미의 몸과 내린 날개가 알을 덮는다.
+    // 둘이 밀어내지 않을 만큼만 붙는다(닭끼리 미는 거리는 반지름 합의 0.9)
+    const a = b.x >= egg.x ? 0.6 : Math.PI - 0.6;
+    const gap = (b.radius + HAEAL_RADIUS) * 0.92;
     yield* step(ctx.moveTo(egg.x + Math.cos(a) * gap, egg.y + Math.sin(a) * gap, 2, 1.6), () => keep(ctx));
   }
   ctx.stop(b);

@@ -377,7 +377,9 @@ function markedDefOf(d: EnemyDef, mark: BossLookMark): EnemyDef {
   }
   let c = m.get(mark);
   if (c === undefined) {
-    c = { ...d, look: { ...d.look } };
+    // 'down' 은 자세가 다르다(리그가 눕는 자세를 쓴다): 그림 창고가 살아 있을 때의 장을 내주지 않게 이름표 칸(_mark)을 단다.
+    // 씨앗은 이 칸을 읽지 않으므로 무늬는 흔들리지 않는다(render/rigs/chicken/key.ts)
+    c = { ...d, look: mark === 'down' ? ({ ...d.look, _mark: mark } as ChickenLook) : { ...d.look } };
     marked.set(c.look, mark);
     if (bossLooks.has(d.look)) bossLooks.add(c.look);
     m.set(mark, c);

@@ -7,11 +7,11 @@ export default defineMetaUpgrade({
   id: 'jangdokdae',
   name: { ko: '장독대' },
   desc: { ko: '어느 밤손님으로 나가도 체력이 는다.' },
-  detail: [{ ko: '단계마다 최대 체력 +5. 10단계까지' }],
+  detail: [{ ko: '단계마다 최대 체력 +3. 10단계까지' }],
   icon: { motif: 'moonjar' },
   maxRank: COST.length,
   cost: (r) => COST[r],
   currency: 'feathers',
-  mods: (n) => [{ stat: 'maxHp', add: 5 * n }],
+  mods: (n) => [{ stat: 'maxHp', add: 3 * n }],
   at: [0, 0],
 });
