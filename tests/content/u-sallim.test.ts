@@ -11,16 +11,17 @@ import { EMPTY_INPUT } from '@/input/types';
 import { createMeta, freshSave, SAVE_KEY } from '@/meta';
 import type { Meta, StorageLike } from '@/meta';
 import { stepCost, upgradeMods, upgradePerks } from '@/meta/upgrades';
-import { BASE_SKILL_SLOTS, giveSkill, removeSkill, REVIVE_SHARE, skillSlots, World } from '@/sim';
+import { BASE_SKILL_SLOTS, giveCard, giveSkill, removeSkill, REVIVE_SHARE, skillSlots, World } from '@/sim';
+import { ST_WINDUP } from '@/sim/internal';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { baseRunMods } from '@/sim/mods';
 import { spawnPickup } from '@/sim/pickups';
-import { Biomes, Bosses, Cards, Characters, Enemies, Events, MetaUpgrades, Skills } from '@/sim/registry';
+import { Biomes, Bosses, Cards, Characters, Enemies, Events, MetaUpgrades, Mutators, Skills } from '@/sim/registry';
 import { ODDS_BASE, PERKS, pilotStep, RANKS, rollCard, Run } from '@/sim/run';
 import { ACT_HEAL_STEP, BOSS_HEAL, price, REST_HEAL, REST_HEAL_BOOSTED } from '@/sim/run/scaling';
 import { enemyCtx, holdStill, killAll, runTicks, spawnTestEnemy, spawnTestFlock, testSpec } from '@/sim/testkit';
 import { DT } from '@/sim/types';
-import type { CombatSpec, MapNode, MetaUpgradeDef, Offer, RunConfig, StatMod } from '@/sim/types';
+import type { CombatSpec, MapNode, MetaUpgradeDef, Offer, RunConfig, RunMods, StatMod } from '@/sim/types';
 import { contentSources, gateEnv } from './_gate';
 
 const sim = (e: unknown): SimEnemy => e as SimEnemy;
@@ -1015,5 +1016,183 @@ describe('살림 32 · 판을 걸어 닿는 곳', () => {
     expect(bossHeal(pre)).toBeCloseTo(BOSS_HEAL, 2);
     expect(bossHeal(cfg({ ...before('yaktanggi'), yaktanggi: 1 }))).toBeCloseTo(BOSS_HEAL + ACT_HEAL_STEP, 2);
     expect(bossHeal(two)).toBeCloseTo(BOSS_HEAL + 2 * ACT_HEAL_STEP, 2);
+  });
+});
+
+describe('살림 32 · 진짜 싸움: 연장을 쏘고, 재주가 돌고, 닭이 전조 뒤에 친다', () => {
+  /** 서 있는 과녁 하나(대장닭이면 혼자인 무리의 대장)에게 연장을 3초 동안 쏜다. 깎은 체력과 가장 센 화상 */
+  function volley(c: RunConfig, leader: boolean, cards: string[] = []): { dealt: number; burn: number } {
+    const { world, player } = arena(c);
+    noCrit(player);
+    for (const id of cards) expect(giveCard(player, id), id).toBe(true);
+    const e = sim(leader ? spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }], 220, 0)[0] : spawnTestEnemy(world, 'amtak', 220, 0));
+    expect(e.leader).toBe(leader);
+    e.maxHp = e.hp = 1e9;
+    holdStill(e);
+    let burn = 0;
+    runTicks(world, ticks(3), { fire: true, aim: 0 }, () => {
+      burn = Math.max(burn, e.statuses.burn?.power ?? 0);
+      return false;
+    });
+    return { dealt: 1e9 - e.hp, burn };
+  }
+
+  it('숫돌 · 코뚜레: 새총으로 쏘아 맞힌 피해가 숫돌만큼 크고, 대장닭에게는 코뚜레만큼 더 크다', () => {
+    // 코뚜레의 앞 칸(숫돌 2 · 먹줄 1)을 든 판과, 숫돌 12 · 코뚜레 5 를 더 든 판
+    const base = cfg({ sutdol: 2, meokjul: 1 });
+    const owned = cfg({ sutdol: 12, meokjul: 1, kotturae: 5 });
+    const tail = [volley(base, false).dealt, volley(owned, false).dealt];
+    const lead = [volley(base, true).dealt, volley(owned, true).dealt];
+    expect(tail[0]).toBeGreaterThan(50);
+    expect(lead[0]).toBeGreaterThan(50);
+    expect(tail[1]! / tail[0]!).toBeCloseTo(1.24 / 1.04, 3);
+    expect(lead[1]! / lead[0]!).toBeCloseTo((1.24 * 1.2) / 1.04, 3);
+  });
+
+  it('아궁이 · 불똥(패): 연장에 붙은 패가 거는 화상이 아궁이만큼 세다', () => {
+    const [pre, four] = pair('aguni', 4);
+    const fire = ['bulttong', 'bulttong', 'bulttong'];
+    const a = volley(pre, false, fire);
+    const b = volley(four, false, fire);
+    expect(a.burn).toBeGreaterThan(0);
+    expect(b.burn / a.burn).toBeCloseTo(1.2, 6);
+    expect(b.dealt).toBeGreaterThan(a.dealt);
+  });
+
+  it('소고: 쥐불놀이 깡통이 돌며 친 피해는 소고만큼 크다. 연장 피해는 그대로다', () => {
+    /** 둘레에 서 있는 닭 넷에게 쥐불놀이 한 바퀴(3초) */
+    const spin = (c: RunConfig): number => {
+      const { world, player } = arena(c);
+      noCrit(player);
+      expect(giveSkill(player, 'jwibulnori')).toBe(true);
+      const ring = [0, 1, 2, 3].map((i) => dummy(world, Math.cos((i * Math.PI) / 2) * 60, Math.sin((i * Math.PI) / 2) * 60));
+      // 깡통이 친 것만 잰다: 화상의 틱은 상태이상 위력(아궁이)을 따른다
+      runTicks(world, ticks(3.5), undefined, () => {
+        for (const e of ring) if (e.statuses.burn) e.statuses.burn.power = 0;
+        return false;
+      });
+      return ring.reduce((t, e) => t + (1e9 - e.hp), 0);
+    };
+    const [pre, five] = pair('sogo', 5);
+    const plain = spin(pre);
+    expect(plain).toBeGreaterThan(10);
+    expect(spin(five) / plain).toBeCloseTo(1.2, 3);
+    expect(volley(five, false).dealt / volley(pre, false).dealt).toBeCloseTo(1, 6);
+  });
+
+  /** 암탉 하나가 가만히 선 밤손님에게 와서 친다. 맞을 때마다 깎인 체력, 맞기 전에 전조(windup)를 본 시간 */
+  function brawl(c: RunConfig, secs: number): { hits: number[]; tell: number } {
+    const { world, player } = arena(c);
+    const e = sim(spawnTestEnemy(world, 'amtak', 150, 0));
+    e.maxHp = e.hp = 1e9;
+    const hits: number[] = [];
+    let tell = 0;
+    let seen = 0;
+    let last = player.hp;
+    runTicks(world, ticks(secs), undefined, () => {
+      if (e.state === ST_WINDUP) seen += DT;
+      const d = last - player.hp;
+      if (d > 0.5) {
+        hits.push(Math.round(d * 100) / 100);
+        if (hits.length === 1) tell = seen;
+      }
+      last = player.hp;
+      return false;
+    });
+    return { hits, tell };
+  }
+
+  it('솥뚜껑: 암탉이 전조 뒤에 쪼는 한 방 한 방이 단계만큼 덜 아프다', () => {
+    const [pre, three] = pair('sotttukkeong', 3);
+    const a = brawl(pre, 8);
+    const b = brawl(three, 8);
+    expect(a.hits.length).toBeGreaterThanOrEqual(2);
+    expect(a.tell).toBeGreaterThanOrEqual(0.35);
+    expect(b.hits.length).toBe(a.hits.length);
+    for (let i = 0; i < a.hits.length; i++) expect(b.hits[i]).toBeCloseTo(Math.max(1, a.hits[i]! - 3), 1);
+  });
+
+  it('삼신상: 암탉에게 쓰러질 한 방을 맞으면 50%로 일어서고, 단계를 다 쓰면 쓰러진다', () => {
+    const { world, player, log } = arena(cfg({ samsinsang: 1 }));
+    const flock = [0, 1, 2].map((i) => sim(spawnTestEnemy(world, 'amtak', 120, -40 + 40 * i)));
+    for (const e of flock) e.maxHp = e.hp = 1e9;
+    player.hp = 2;
+    runTicks(world, ticks(6), undefined, () => log.revives > 0);
+    expect(log.revives).toBe(1);
+    expect(player.downed).toBe(false);
+    expect(player.hp).toBeGreaterThan(player.maxHp * REVIVE_SHARE - 1);
+    expect(player.hp).toBeLessThanOrEqual(player.maxHp * REVIVE_SHARE + 0.1);
+    // 일어선 2초는 둘러싸여도 맞지 않는다
+    const hp = player.hp;
+    runTicks(world, ticks(1.9));
+    expect(player.hp).toBeGreaterThanOrEqual(hp);
+    player.hp = 2;
+    runTicks(world, ticks(10), undefined, () => player.downed);
+    expect(player.downed).toBe(true);
+    expect(log.revives).toBe(1);
+  });
+});
+
+describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
+  /** 그 변덕을 켠 판의 보정 */
+  const whim = (...ids: string[]): RunMods => {
+    const mods = baseRunMods();
+    for (const id of ids) Mutators.get(id).apply(mods);
+    return mods;
+  };
+
+  it('한 우물 · 사랑방: 재주 칸 1 이 2 가 된다', () => {
+    const slots = (c: RunConfig): number => skillSlots(arena(c, { mods: whim('hanumul') }).player);
+    const [pre, one] = pair('sarangbang', 1);
+    expect(slots(pre)).toBe(BASE_SKILL_SLOTS - 3);
+    expect(slots(one)).toBe(BASE_SKILL_SLOTS - 2);
+  });
+
+  it('묶인 발목 · 뒷문: 회피는 그래도 0 이다', () => {
+    const [pre, gate] = pair('dwitmun', 1);
+    expect(arena(gate, { mods: whim('mukkinbalmok') }).player.dashMax).toBe(0);
+    expect(arena(pre, { mods: whim('mukkinbalmok') }).player.dashMax).toBe(0);
+  });
+
+  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.2 → 1.04)', () => {
+    const recharge = (c: RunConfig, mods: RunMods): number => {
+      const { world, player } = arena(c, { mods });
+      const full = player.dashCharges;
+      runTicks(world, 1, { dash: true });
+      return runTicks(world, ticks(10), undefined, () => player.dashCharges === full);
+    };
+    const [pre, four] = pair('daenim', 4);
+    const slow = recharge(pre, whim('gipi11'));
+    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.2, 1);
+    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.04 / 1.2, 1);
+  });
+
+  it('굶는 밤 · 약수터 · 삼신상: 약수터는 차지 않고, 삼신상은 그대로 50%로 일으킨다', () => {
+    const { world, player, log } = arena(cfg({ yaksuteo: 6, samsinsang: 1 }), { mods: whim('gulmeunbam') });
+    player.hp = 50;
+    runTicks(world, ticks(5));
+    expect(player.hp).toBe(50);
+    blow(world, player, 1e4);
+    expect(log.revives).toBe(1);
+    expect(player.hp).toBeCloseTo(player.maxHp * REVIVE_SHARE, 6);
+  });
+
+  it('무거운 전대 · 곗돈: 갑절로 주운 엽전까지 셈해 장 이자가 붙는다', () => {
+    const purse = (c: RunConfig): RunConfig => ({ ...c, whims: ['mugeounjeondae'] });
+    const [plain, owned, node] = twin('shop', purse(cfg(before('gyetdon'))), purse(cfg({ ...before('gyetdon'), gyetdon: 2 })), 'u-sallim/purse');
+    expect(owned.mods.coins).toBe(2);
+    const held = owned.world.players[0]!.coins;
+    // 같은 씨앗 · 같은 길이라 지갑도 같다. 쌈짓돈 50 에 싸움에서 갑절로 주운 엽전이 얹혀 있다
+    expect(plain.world.players[0]!.coins).toBe(held);
+    expect(held).toBeGreaterThan(50);
+    for (const run of [plain, owned]) expect(run.pickNode(node.id)).toBe(true);
+    const a = plain.offer;
+    const b = owned.offer;
+    if (a?.kind !== 'shop' || b?.kind !== 'shop') throw new Error('장이 아니다');
+    const want = Math.min(Math.floor(held * 0.2), 30);
+    expect(want).toBeGreaterThan(0);
+    expect(a.gains).toBeUndefined();
+    expect(b.gains).toEqual([{ type: 'coins', n: want }]);
+    expect(owned.world.players[0]!.coins).toBe(held + want);
   });
 });

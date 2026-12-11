@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineProjectile } from '@/sim/registry';
 import type { PlayerCtx, StatusApply } from '@/sim/types';
-import { ar } from '../skills/_lib';
+import { ar, lead } from '../skills/_lib';
 
 const STONE: StatusApply = { id: 'poison', power: 1.5, duration: 4, stacks: 1 };
 const CLOUD: StatusApply = { id: 'poison', power: 1, duration: 3, stacks: 1 };
@@ -64,15 +64,16 @@ export default defineProjectile({
     // 4단계: 떨어진 돌을 다시 집어, 가까운 다른 닭에게 던진다
     const t = ctx.nearestEnemy(p.x, p.y, PICK_MAX, (e) => Math.hypot(e.x - p.x, e.y - p.y) > PICK_MIN);
     if (t === null) return;
+    const at = lead(t, 0.5);
     ctx.shoot({
       proj: 'p.gonggi',
       x: p.x,
       y: p.y,
-      angle: Math.atan2(t.y - p.y, t.x - p.x),
+      angle: Math.atan2(at.y - p.y, at.x - p.x),
       speed: 0,
       damage: 0,
-      tx: t.x,
-      ty: t.y,
+      tx: at.x,
+      ty: at.y,
       args: [0, 1],
     });
   },

@@ -17,7 +17,21 @@ const READY_MS = 380;
 function look(page) {
   return page.evaluate(() => {
     const q = (s) => document.querySelector(s);
-    const out = { what: 'none', guide: !!q('.rguide'), dialog: !!q('.dialog:not(.run-crash)'), title: null };
+    // 우두머리 쪽지는 1.8초 만에 저절로 닫힌다: 둘러보는 사이에 놓치지 않도록 뜨고 닫힌 때를 쪽 적어 둔다
+    if (!window.__rbossLog) {
+      const log = { shown: 0, closed: 0, ms: 0, at: 0 };
+      window.__rbossLog = log;
+      let up = false;
+      const seen = () => {
+        const now = !!document.querySelector('.rboss');
+        if (now && !up) { log.shown++; log.at = performance.now(); }
+        if (!now && up) { log.closed++; log.ms = Math.round(performance.now() - log.at); }
+        up = now;
+      };
+      new MutationObserver(seen).observe(document.body, { childList: true, subtree: true });
+      seen();
+    }
+    const out = { what: 'none', guide: !!q('.rguide'), dialog: !!q('.dialog:not(.run-crash)'), title: null, rboss: { ...window.__rbossLog } };
     const canvas = q('.stage__canvas');
     if (q('.run-crash')) out.what = 'crash';
     else if (q('.rpause')) out.what = 'pause';
@@ -100,6 +114,12 @@ async function play(page, opts) {
     while (Date.now() < deadline) {
       const v = await look(page);
       if (v.what !== 'fight' && held) await release();
+      // 둘러보는 사이에 떴다가 저절로 닫힌 우두머리 쪽지도 거친 것으로 센다(찍지는 못했다)
+      if (v.what !== 'bossintro' && v.rboss.closed > 0 && !ctx.seen.has('bossintro')) {
+        ctx.seen.add('bossintro');
+        bump('bossintro');
+        note(`우두머리 쪽지: 찍기 전에 ${v.rboss.ms}ms 만에 저절로 닫혔다`);
+      }
 
       // 첫 판 안내는 싸움 위에 뜬다: 한 번 찍고 "알았다"
       if (v.guide && v.what !== 'pause' && v.what !== 'results') {

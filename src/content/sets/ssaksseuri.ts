@@ -37,7 +37,7 @@ function show(ctx: PlayerCtx): void {
 /**
  * 싹쓸이 (cards.md §13). 바람 6장이면 선다. 내가 쓰러뜨린 닭이 스무 마리 찰 때마다 둘레 420 에 돌풍이 분다:
  * 바람 피해 40 과 멀리 밀기, 그리고 1초 동안 줍는 범위 +2000 으로 떨어진 낟알 · 엽전이 한꺼번에 날아온다.
- * 마릿수는 판 내내 이어 센다(ctx.counter). 찬 몫은 눈금으로 보인다.
+ * 마릿수는 판 내내 이어 센다(ctx.counter). 깨진 알은 세지 않는다. 찬 몫은 눈금으로 보인다.
  * 돌풍에 쓰러진 닭은 이 훅이 도는 동안이라 다음 스무 마리에 들지 않는다(훅은 저 자신을 다시 부르지 않는다).
  */
 export default defineSet({
@@ -57,7 +57,9 @@ export default defineSet({
     onTick(ctx) {
       stood(ctx);
     },
-    onKill(ctx) {
+    onKill(ctx, ev) {
+      // 깨진 알은 닭이 아니다(판 통계도 kill:<id> 로 세지 않는다)
+      if (ev.egg === true) return;
       const n = ctx.counter('k', 1);
       if (n % EVERY !== 0) {
         show(ctx);

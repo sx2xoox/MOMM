@@ -766,12 +766,15 @@ describe('C3 벼락 패: 본보기 콘텐츠와 함께', () => {
       const aim = t === null ? 0 : Math.atan2(t.y - player.y, t.x - player.x);
       runTicks(world, 1, { fire: true, aim });
       for (const f of world.fx) {
+        // 벼락 넷이면 족보 따닥도 서서 치명타에 보라 불꽃(n 없음)을 낸다. 장구의 불꽃은 n = 8 이다
+        if (f.kind === 'spark' && f.n !== 8) continue;
         if (f.c === P.violet && (f.kind === 'spark' || f.kind === 'ring' || f.kind === 'chain')) seen[f.kind]++;
       }
       world.fx.length = 0;
       maxQ = Math.max(maxQ, queue.q?.length ?? 0);
     }
     const hits = probe.weaponHits - h0;
+    expect(player.sets).toContain('ttadak');
     expect(hits).toBeGreaterThanOrEqual(12);
     // 넷째 연장 타격마다 한 번. 쥐불놀이(재주) · 천둥 · 건너뛰는 벼락 · 감전 걸기는 세지 않는다
     expect(seen.spark).toBe(Math.floor(hits / 4));

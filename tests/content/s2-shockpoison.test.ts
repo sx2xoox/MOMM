@@ -7,12 +7,16 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
-import { Allies, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
+import type { InputFrame } from '@/input/types';
+import { Allies, defineCard, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
+import { awakenSkill, giveCard } from '@/sim/build';
+import { worldHash } from '@/sim/hash';
 import type { SimPlayer } from '@/sim/internal';
 import { enemyCtx, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, upgradeSkill } from '@/sim/testkit';
 import type { Ally, Enemy, Player, SkillInstance } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
+import { botInputs } from '../../tools/bot/bot';
 
 // ── 시험용 밤손님 · 연장 · 닭 ─────────────────────────────────────────────
 const T = (ko: string): { ko: string } => ({ ko });
@@ -966,5 +970,189 @@ describe('말뚝박기', () => {
       expect(stunT(e), String(e.id)).toBeGreaterThan(1);
       expect(lost(e)).toBeGreaterThanOrEqual(8 - 1e-6);
     }
+  });
+});
+
+// ── 실제 싸움: 봇이 초경 연출가가 내보내는 닭 무리와 싸운다 ───────────────────
+// 밤손님 · 연장 · 닭 · 다른 재주와 패는 진짜 콘텐츠다. 재사용도 겨눌 닭도 손대지 않는다.
+// 피해는 시험용 패 하나가 출처별로 적는다(onHit). 밤손님은 맞되 쓰러지지 않게 틱마다 체력만 채운다.
+const ledger = new Map<string, number>();
+defineCard({
+  id: 's2t.ledger',
+  name: T('장부'),
+  desc: T('피해를 출처별로 적는다.'),
+  suit: 'wind',
+  rank: 'pi',
+  icon: ICON,
+  hooks: {
+    onHit(_ctx, ev) {
+      ledger.set(ev.source.id, (ledger.get(ev.source.id) ?? 0) + ev.damage);
+    },
+  },
+});
+const dealt = (id: string): number => ledger.get(id) ?? 0;
+
+/**
+ * 조작: 봇이 겨누고 쏘고 피한다. steer 를 주면 걸음만 그것으로 바꾼다
+ * (봇은 닭에게서 물러나며 싸우는데, 굴렁쇠는 닭 쪽으로 달려 들어가고 서는 사람의 재주다).
+ */
+type Steer = (w: World, p: Player, t: number) => { mx: number; my: number } | null;
+
+/** 봇이 seconds 동안 버티기 싸움을 한다. watch 는 틱마다 불린다 */
+function botFight(
+  charId: string,
+  seed: number,
+  setup: (w: World, p: Player) => void,
+  seconds: number,
+  watch: (w: World, p: Player) => void,
+  steer?: Steer,
+): { world: World; player: Player; hash: number } {
+  const { world, player } = makeTestWorld({ charId, seed, idle: false, spec: { objective: 'survive', budget: 14 } });
+  ledger.clear();
+  giveCard(player, 's2t.ledger');
+  setup(world, player);
+  const out: Array<InputFrame | null> = [];
+  for (let i = 0; i < ticks(seconds); i++) {
+    sim(player).hp = player.maxHp;
+    const frames = botInputs(world, out, 1);
+    const walk = steer?.(world, player, i * DT) ?? null;
+    if (walk !== null && frames[player.slot]) frames[player.slot] = { ...frames[player.slot]!, ...walk };
+    world.step(frames);
+    watch(world, player);
+  }
+  return { world, player, hash: worldHash(world) };
+}
+
+/** 가까운 닭 쪽으로 3초 달려 들어갔다가 0.5초 선다 */
+const charge: Steer = (w, p, t) => {
+  if (t % 3.5 >= 3) return { mx: 0, my: 0 };
+  const e = w.nearestEnemy(p.x, p.y, 700);
+  if (e === null) return null;
+  const d = Math.hypot(e.x - p.x, e.y - p.y) || 1;
+  return { mx: (e.x - p.x) / d, my: (e.y - p.y) / d };
+};
+
+describe('실제 싸움 (봇 · 초경 닭 무리 · 진짜 밤손님과 연장)', () => {
+  it('벼락: 도깨비(북)가 딱지치기 · 널뛰기 · 굴렁쇠에 쥐불놀이 · 벼락 대추나무를 들고 닭 쪽으로 달려 든다', () => {
+    const flipped = new Set<number>();
+    const tossed = new Set<number>();
+    const modes = new Set<number>();
+    let jumps = 0;
+    let lastIfr = 0;
+    const f = botFight(
+      'dokkaebi',
+      5,
+      (_w, p) => {
+        upgradeSkill(p, 'ttakjichigi');
+        upgradeSkill(p, 'ttakjichigi');
+        for (const id of ['neolttwigi', 'gulleongsoe', 'jwibulnori']) expect(giveSkill(p, id), id).toBe(true);
+        upgradeSkill(p, 'neolttwigi');
+        upgradeSkill(p, 'gulleongsoe');
+        giveCard(p, 'byeokjomok');
+      },
+      40,
+      (w, p) => {
+        // 딱지에 뒤집힌 닭: 기절과 저주가 함께 걸려 있다
+        for (const e of w.enemies) if (!e.dead && has(e, 'stun') && has(e, 'curse')) flipped.add(e.id);
+        for (const q of live(w, 'p.ttakji')) tossed.add(q.id);
+        const ifr = memOf<{ ifr?: number }>(p, 'neolttwigi').ifr ?? 0;
+        if (ifr !== lastIfr) jumps++;
+        lastIfr = ifr;
+        for (const a of allies(w, 'gulleongsoe')) modes.add(a.data.mode ?? 0);
+      },
+      charge,
+    );
+    // 셋 다 실제로 닭을 쳤고, 곁의 진짜 콘텐츠(북 · 쥐불놀이)도 그대로 돈다
+    for (const id of ['ttakjichigi', 'neolttwigi', 'gulleongsoe', 'jwibulnori', 'buk']) expect(dealt(id), id).toBeGreaterThan(0);
+    // 딱지치기: 5초에 한 장꼴, 뒤집힌 닭 여럿, 뒤집힌 채 쓰러진 닭을 딴다
+    expect(tossed.size).toBeGreaterThanOrEqual(6);
+    expect(flipped.size).toBeGreaterThanOrEqual(5);
+    expect(sim(f.player).counters['skill:ttakjichigi']?.won ?? 0).toBeGreaterThan(0);
+    // 널뛰기: 무적을 붙인 뜀이 여러 번
+    expect(jumps).toBeGreaterThanOrEqual(3);
+    // 굴렁쇠: 달리고 서는 대로 구르고(1) 놓이고(2) 눕는다(3)
+    expect([...modes].sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('굴렁쇠는 앞서 구른다: 닭에게서 물러나기만 하면(봇의 걸음) 닿지 않고, 닭 쪽으로 달려 들면 친다', () => {
+    const hoop = (steer?: Steer): number => {
+      botFight('dokkaebi', 5, (_w, p) => expect(giveSkill(p, 'gulleongsoe')).toBe(true), 30, () => {}, steer);
+      return dealt('gulleongsoe');
+    };
+    const kited = hoop();
+    const charged = hoop(charge);
+    expect(kited).toBe(0);
+    // 피해 4 를 여섯 번 넘게
+    expect(charged).toBeGreaterThan(24);
+  });
+
+  it('독: 두꺼비(먹물)가 공기놀이 · 투호 · 말뚝박기에 썩은 달걀을 들고, 정예가 섞인 무리와 싸운다', () => {
+    let kkeok = 0;
+    let rps = 0;
+    let inPot = 0;
+    let maxStacks = 0;
+    let longStun = 0;
+    let elite: Enemy | null = null;
+    let potElite = false;
+    const clouds = new Set<number>();
+    const rode = new Set<number>();
+    const run = (): { hash: number } => {
+      kkeok = rps = inPot = maxStacks = longStun = 0;
+      potElite = false;
+      clouds.clear();
+      rode.clear();
+      let lastN = 0;
+      return botFight(
+        'dukkeobi',
+        9,
+        (w, p) => {
+          for (const id of ['tuho', 'malttukbakgi']) expect(giveSkill(p, id), id).toBe(true);
+          for (const id of ['gonggi', 'tuho', 'malttukbakgi']) {
+            upgradeSkill(p, id);
+            upgradeSkill(p, id);
+          }
+          giveCard(p, 'sseogeundalgyal');
+          // 진짜 정예 하나(체력은 뒤쪽 경만큼). 걷고 친다
+          elite = spawnTestEnemy(w, 'gambyeolsa', 260, 0, { hpMul: 4 });
+        },
+        40,
+        (w, p) => {
+          for (const z of w.zones) if (!z.dead && z.team === 0 && z.visual === 'poison') clouds.add(z.id);
+          const m = memOf<{ n?: number; pot?: number }>(p, 'tuho');
+          if ((m.n ?? 0) > lastN) inPot += (m.n ?? 0) - lastN;
+          lastN = m.n ?? 0;
+          if (m.pot === elite!.id) potElite = true;
+          for (const e of w.enemies) {
+            if (e.dead) continue;
+            maxStacks = Math.max(maxStacks, stacks(e));
+            if (stunT(e) > 1.1) longStun++;
+          }
+          for (const a of allies(w, 'deungdukkeobi')) if (a.data.s === 1) rode.add(a.id);
+          for (const fx of w.fx) {
+            if (fx.kind !== 'text') continue;
+            if (fx.str === '꺾기.') kkeok++;
+            if (fx.str === '이겼다.' || fx.str === '비겼다.' || fx.str === '졌다.') rps++;
+          }
+          w.fx.length = 0;
+        },
+      );
+    };
+    const f = run();
+    for (const id of ['gonggi', 'tuho', 'malttukbakgi', 'meokmul']) expect(dealt(id), id).toBeGreaterThan(0);
+    // 공기놀이: 다섯째마다 꺾기, 떨어진 자리마다 독한 공기
+    expect(kkeok).toBeGreaterThanOrEqual(1);
+    expect(clouds.size).toBeGreaterThanOrEqual(8);
+    // 투호: 가장 큰 닭(정예)을 독 삼아 살을 넣고, 독 겹이 쌓인다
+    expect(potElite).toBe(true);
+    expect(inPot).toBeGreaterThanOrEqual(8);
+    expect(maxStacks).toBeGreaterThanOrEqual(6);
+    // 말뚝박기: 두꺼비가 올라타고, 무너지면 가위바위보를 하고 오래 눕는다
+    expect(rode.size).toBeGreaterThanOrEqual(4);
+    expect(rps).toBeGreaterThanOrEqual(1);
+    expect(longStun).toBeGreaterThan(0);
+    // 같은 씨앗이면 같은 싸움이다(재주가 난수를 Rng 로만 쓴다)
+    const first = new Map(ledger);
+    expect(run().hash).toBe(f.hash);
+    expect([...ledger.entries()].sort()).toEqual([...first.entries()].sort());
   });
 });

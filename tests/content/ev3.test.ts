@@ -13,12 +13,13 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
 import { P } from '@/render/palette';
 import { hurtPlayer } from '@/sim/damage';
-import { Cards, Enemies, Events, Lores } from '@/sim/registry';
+import { baseRunMods } from '@/sim/mods';
+import { Biomes, Cards, Enemies, Events, Lores } from '@/sim/registry';
 import type { Stats } from '@/sim/stats';
-import { eventPool, pilotStep, rollOutcomes, Run } from '@/sim/run';
+import { eventPool, ODDS_HUNT, pilotStep, rollCard, rollOutcomes, Run } from '@/sim/run';
 import type { PlainOutcome } from '@/sim/run';
-import { input, openEvent } from '@/sim/testkit';
-import type { EventOutcome, Player, RunConfig, RunGain, StatId } from '@/sim/types';
+import { giveCard, holdStill, input, killAll, openEvent, playerCtx, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import type { Enemy, EventOutcome, Offer, Player, RunConfig, RunGain, StatId } from '@/sim/types';
 
 // ── 설계서의 표 (story.md §3) ───────────────────────────────────────────────
 

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { createMeta } from '@/meta';
 import { P } from '@/render/palette';
 import type { SimPlayer } from '@/sim/internal';
+import { layEgg } from '@/sim/enemies';
 import { Achievements, Cards, Sets, defineBoss, defineCharacter, defineSkill, defineWeapon } from '@/sim/registry';
 import { isOpen, pilotStep, Run } from '@/sim/run';
 import { giveCard, giveSkill, holdStill, killAll, makeTestWorld, playerCtx, removeCard, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
@@ -752,5 +753,285 @@ describe('SET2 족보: 판과 굴', () => {
     expect(Achievements.get('ach.baramjabi').goal).toEqual({ counter: 'set:baramjabi', gte: 1 });
     expect(rewards.achievements).toContain('ach.baramjabi');
     expect(rewards.unlocks).toEqual(expect.arrayContaining(['saeudeung', 'jachigi']));
+  });
+});
+
+// ── 진짜 싸움: 본보기 콘텐츠(족제비 · 새총 · 쥐불놀이 · 구린내) 위에서 ─────────────────
+
+describe('SET2 족보: 족제비의 진짜 싸움', () => {
+  /** 족제비로 세운 작은 싸움. idle 이 false 면 연출가가 닭을 내보내고 길목 시간이 흐른다 */
+  const refWorld = (opts: TestWorldOpts = {}): { world: World; player: Player; log: TestLog } => {
+    const t = makeTestWorld(opts);
+    expect(t.player.weapon.defId).toBe('saechong');
+    expect(t.player.skills.map((s) => s.defId)).toEqual(['jwibulnori']);
+    sim(t.player).iframes = 1e9;
+    return t;
+  };
+  const give = (player: Player, ids: string[]): void => {
+    for (const id of ids) giveCard(player, id);
+  };
+  /** 새로 나온 쥐불놀이 깡통의 길목 시간 */
+  const canWatch = (world: World): { seen: Set<number>; at: number[]; look: () => void } => {
+    const seen = new Set<number>();
+    const at: number[] = [];
+    return {
+      seen,
+      at,
+      look() {
+        for (const p of world.projectiles) {
+          if (p.team !== 0 || p.defId !== 'p.firecan' || seen.has(p.id)) continue;
+          seen.add(p.id);
+          at.push(world.combat.time);
+        }
+      },
+    };
+  };
+
+  it('밑장 빼기 + 개구멍(§18 그림자 춤): 족제비의 회피 둘이 셋이 되고, 재사용도 짧아진다', () => {
+    const count = (ids: string[]): number => {
+      const { world, player } = refWorld();
+      give(player, ids);
+      runTicks(world, ticks(3));
+      expect(player.dashCharges).toBe(player.dashMax);
+      let n = 0;
+      runTicks(world, ticks(0.9), { dash: true, mx: 1 }, () => {
+        n += world.fx.filter((f) => f.kind === 'dash').length;
+        world.fx.length = 0;
+        return false;
+      });
+      return n;
+    };
+    expect(count(['gaegumeong', 'gaegumeong'])).toBe(2);
+    expect(count(['gaegumeong', 'gaegumeong', 'kkamagwi'])).toBe(3);
+    const { player } = refWorld();
+    give(player, ['gaegumeong', 'gaegumeong', 'kkamagwi']);
+    expect(player.sets).toContain('mitjangppaegi');
+    expect(stat(player, 'dashCooldown')).toBeCloseTo(0.88, 9);
+  });
+
+  it('낙장불입: 새총 조약돌 한 알이 체력 12% 아래로 떨어뜨린 닭을 그 자리에서 거둔다', () => {
+    const shoot = (cards: number, start: number): { dead: boolean; frac: number; slashes: number } => {
+      const { world, player } = refWorld();
+      player.stats.setMods('test', [{ stat: 'critChance', mult: 0 }]);
+      fill(player, 'shadow', cards);
+      // 조약돌(7)이 최대 체력의 2.3% 쯤 되는 암탉
+      const e = dummy(world, 'amtak', 220, 0, 10);
+      playerCtx(player).hit(e, { damage: e.maxHp * (1 - start), raw: true });
+      const hp0 = e.hp;
+      world.fx.length = 0;
+      runTicks(world, ticks(3), { fire: true, aim: 0 }, () => e.dead || e.hp < hp0);
+      return { dead: e.dead, frac: e.hp / e.maxHp, slashes: fxOf(world, 'slash', P.shade) };
+    };
+    const hit = shoot(6, 0.135);
+    expect(hit.dead).toBe(true);
+    expect(hit.slashes).toBe(1);
+    // 5장: 같은 한 알을 맞고 12% 아래로 살아 있다
+    const bare = shoot(5, 0.135);
+    expect(bare.dead).toBe(false);
+    expect(bare.frac).toBeLessThan(0.12);
+    // 6장이라도 맞고 나서 12% 위면 그대로다
+    const high = shoot(6, 0.2);
+    expect(high.dead).toBe(false);
+    expect(high.frac).toBeGreaterThan(0.12);
+    expect(high.slashes).toBe(0);
+  });
+
+  it('팔땡: 쥐불놀이가 6초 → 6 ÷ 1.1 초마다 돌고, 깡통이 굵어진다(범위 +10%)', () => {
+    const spin = (moon: number): { gaps: number[]; r: number } => {
+      const { world, player } = refWorld();
+      fill(player, 'moon', moon);
+      dummy(world, 'amtak', 420, 0, 100);
+      const cans = canWatch(world);
+      let r = 0;
+      for (let i = 0; i < ticks(20); i++) {
+        world.combat.time += DT;
+        runTicks(world, 1);
+        cans.look();
+        const can = world.projectiles.find((p) => p.defId === 'p.firecan');
+        if (can) r = can.radius;
+      }
+      const gaps = cans.at.slice(1).map((t, i) => t - cans.at[i]!);
+      return { gaps, r };
+    };
+    const bare = spin(2);
+    const set = spin(3);
+    expect(bare.gaps.length).toBeGreaterThanOrEqual(2);
+    for (const g of bare.gaps) expect(g).toBeCloseTo(6, 1);
+    expect(set.gaps.length).toBeGreaterThanOrEqual(2);
+    for (const g of set.gaps) expect(g).toBeCloseTo(6 / 1.1, 1);
+    expect(set.r / bare.r).toBeCloseTo(Math.sqrt(1.1), 3);
+  });
+
+  it('삼팔광땡 + 달맞이(§18 보름 굿): 닭이 나오는 진짜 싸움에서 보름에 깡통이 두 번 돌고 구린내가 돌아온다', () => {
+    const night = (moon: number): { cans: number; active: number; voices: number; casts: number } => {
+      const { world, player } = refWorld({ idle: false, spec: { objective: 'survive' } });
+      giveCard(player, 'dalmaji');
+      fill(player, 'moon', moon - 1);
+      const cans = canWatch(world);
+      const step = (until: number, inp?: Partial<InputFrame>): void => {
+        runTicks(world, ticks(until + 1), inp, () => {
+          cans.look();
+          return world.combat.time >= until;
+        });
+      };
+      step(2);
+      // 구린내(재사용 14초, 팔땡이 함께 서서 14 ÷ 1.1)를 쓴다: 그냥 두면 14.7초쯤 돌아온다
+      runTicks(world, 2, { skill: true });
+      expect(player.activeCd).toBeGreaterThan(12.5);
+      step(11.5);
+      // 쥐불놀이가 제 박자로 보름에 맞춰 돌지 않게, 남은 재사용을 5초로 둔다(그냥 두면 16.5초에 돈다)
+      player.skills[0]!.cd = 5;
+      world.fx.length = 0;
+      const before = cans.at.length;
+      step(12.6);
+      const at = cans.at.slice(before);
+      return {
+        cans: at.filter((t) => t >= 12 && t < 12.6).length,
+        active: player.activeCd,
+        voices: said(world, '보름.'),
+        casts: at.length,
+      };
+    };
+    const set = night(6);
+    // 보름에 재주가 끝나 나가고, 달이 밝을 때라 달맞이가 한 번 더 돌린다
+    expect(set.cans).toBe(2);
+    expect(set.active).toBe(0);
+    expect(set.voices).toBe(1);
+    // 5장(달맞이 혼자): 보름은 와도 쥐불놀이와 구린내는 제 재사용을 기다린다
+    const bare = night(5);
+    expect(bare.casts).toBe(0);
+    expect(bare.active).toBeGreaterThan(2);
+    expect(bare.voices).toBe(1);
+  });
+
+  it('바람잡이: 족제비가 걸으며 쏘면 새총이 12% 더 빨리 나간다. 바람 2장이면 그대로다', () => {
+    const shots = (wind: number, walk: boolean): number => {
+      const { world, player } = refWorld();
+      fill(player, 'wind', wind);
+      runTicks(world, 30);
+      const n0 = player.weapon.shots;
+      runTicks(world, ticks(4), { fire: true, aim: 0, mx: walk ? 1 : 0 });
+      runTicks(world, ticks(4), { fire: true, aim: 0, mx: walk ? -1 : 0 });
+      return player.weapon.shots - n0;
+    };
+    const still = shots(3, false);
+    const walking = shots(3, true);
+    expect(still).toBeGreaterThanOrEqual(24);
+    expect(walking / still).toBeGreaterThan(1.08);
+    expect(walking / still).toBeLessThan(1.16);
+    expect(shots(2, true)).toBe(shots(2, false));
+  });
+
+  it('싹쓸이 + 바람잡이: 새총으로 병아리 스무 마리를 잡으면 돌풍이 등 뒤의 암탉을 치고 떨어진 낟알을 끌어온다', () => {
+    const { world, player, log } = refWorld();
+    player.stats.setMods('test', [{ stat: 'critChance', mult: 0 }]);
+    fill(player, 'wind', 6);
+    expect(player.sets).toEqual(expect.arrayContaining(['baramjabi', 'ssaksseuri']));
+    const behind = dummy(world, 'amtak', -300, 0, 100);
+    // 앞으로 줄지어 선 병아리 스물: 새총 두 알에 하나씩 쓰러진다
+    const row: Enemy[] = [];
+    for (let i = 0; i < 20; i++) row.push(dummy(world, 'byeongari', 180 + i * 16, 0));
+    let gustAt = -1;
+    runTicks(world, ticks(30), { fire: true, aim: 0 }, () => {
+      if (gustAt < 0 && fxOf(world, 'ring', P.jade) > 0) gustAt = world.tick;
+      world.fx.length = 0;
+      return row.every((e) => e.dead) && gustAt >= 0;
+    });
+    expect(row.every((e) => e.dead)).toBe(true);
+    expect(log.kills.filter((k) => k.defId === 'byeongari').length).toBe(20);
+    expect(gustAt).toBeGreaterThan(0);
+    // 등 뒤 300 의 암탉: 연장은 닿지 않았고 돌풍만 쳤다
+    expect(behind.maxHp - behind.hp).toBeCloseTo(40 * stat(player, 'damage') * stat(player, 'dmgWind'), 6);
+    // 병아리가 떨어뜨린 낟알은 180~500 에 흩어져 있었다. 돌풍 뒤 1초 안에 전부 날아와 붙는다
+    const xp0 = log.xp;
+    runTicks(world, ticks(1.5));
+    // 암탉은 바깥으로 밀려났다
+    expect(behind.x).toBeLessThan(-360);
+    expect(log.xp).toBeGreaterThan(xp0);
+    expect(world.pickups.filter((p) => !p.dead && p.kind === 'xp').length).toBe(0);
+    expect(player.gauges['set:ssaksseuri#k']!.value).toBe(0);
+  });
+
+  it('싹쓸이: 깨진 알은 닭이 아니라 스무 마리에 들지 않는다', () => {
+    const { world, player } = setWorld();
+    fill(player, 'wind', 6);
+    const w = playerCtx(player);
+    const eggs = [0, 1, 2, 3, 4].map((i) => layEgg(world, null, 'byeongari', 300, i * 30, 5)!);
+    // 알이 바닥에 내려앉을 때까지는 맞지 않는다
+    runTicks(world, ticks(0.6));
+    for (const egg of eggs) {
+      w.hit(egg, { damage: 1e6, raw: true });
+      expect(egg.dead).toBe(true);
+    }
+    expect(eggs.length).toBe(5);
+    expect(player.gauges['set:ssaksseuri#k']!.value).toBe(0);
+    const far = dummy(world, 'amtak', 300, 0, 100);
+    for (let i = 0; i < 19; i++) w.hit(dummy(world, 'byeongari', 0, 600 + i), { damage: 1e6, raw: true });
+    expect(player.gauges['set:ssaksseuri#k']!.value).toBe(19);
+    expect(far.hp).toBe(far.maxHp);
+    w.hit(dummy(world, 'byeongari', 0, 640), { damage: 1e6, raw: true });
+    expect(far.hp).toBeLessThan(far.maxHp);
+  });
+
+  it('끗발 + 까치 · 쌍륙(§18 노름꾼): 새총의 치명타가 운을 따라 늘고, 쌍륙이 그것을 두 번 굴린다', () => {
+    const crits = (cards: string[], luck: number): number => {
+      const { world, player } = refWorld();
+      give(player, cards);
+      player.stats.setMods('test-luck', [{ stat: 'luck', add: luck }]);
+      runTicks(world, ticks(1.1));
+      expect(stat(player, 'luck')).toBeCloseTo(1, 9);
+      const e = dummy(world, 'amtak', 200, 0, 1e5);
+      let n = 0;
+      let hits = 0;
+      runTicks(world, ticks(60), { fire: true, aim: 0 }, () => {
+        // 조약돌이 미는 만큼 제자리로 돌려놓는다(사거리 520 밖으로 밀려나지 않게)
+        e.x = 200;
+        e.y = 0;
+        n += world.fx.filter((f) => f.kind === 'crit' && f.id === e.id).length;
+        hits += world.fx.filter((f) => (f.kind === 'crit' || f.kind === 'hit') && f.id === e.id).length;
+        world.fx.length = 0;
+        return false;
+      });
+      expect(hits).toBeGreaterThan(180);
+      return n / hits;
+    };
+    // 모두 운 1: 까치 2장 + 0.6 (족보 없음) · 까치 5장(끗발) · 까치 4장 + 쌍륙 + 0.2 (복 5장: 끗발만, 장땡은 아직)
+    const plain = crits(['kkachi', 'kkachi'], 0.6);
+    const kb = crits(['kkachi', 'kkachi', 'kkachi', 'kkachi', 'kkachi'], 0);
+    const both = crits(['kkachi', 'kkachi', 'kkachi', 'kkachi', 'ssangnyuk'], 0.2);
+    expect(plain).toBeLessThan(0.09);
+    expect(kb).toBeGreaterThan(0.09);
+    expect(kb).toBeLessThan(0.18);
+    expect(both).toBeGreaterThan(0.18);
+    expect(both).toBeLessThan(0.31);
+  });
+
+  it('장땡 + 끗발: 장땡의 운 +0.5 가 끗발에 1초 안에 닿아 치명타 확률이 +6% 가 된다', () => {
+    const { world, player } = refWorld();
+    player.stats.setMods('test', []);
+    const c0 = stat(player, 'critChance');
+    fill(player, 'luck', 5);
+    expect(player.sets).toEqual(['kkeutbal']);
+    expect(stat(player, 'critChance')).toBeCloseTo(c0 + 0.04, 9);
+    fill(player, 'luck', 1);
+    expect(player.sets).toEqual(expect.arrayContaining(['kkeutbal', 'jangttaeng']));
+    runTicks(world, ticks(1.1));
+    expect(stat(player, 'critChance')).toBeCloseTo(c0 + 0.04 + 0.04 * 0.5, 9);
+  });
+
+  it('여덟 족보를 한 판에 다 세우면 굴의 족보 가짓수(족보 박사)가 여덟 오른다', () => {
+    const meta = createMeta({ storage: null, page: null, host: () => null, now: () => 0 });
+    const cfg = meta.buildRunConfig({ charId: 'jokjebi', depth: 0, whims: [], mode: 'story' });
+    const run = Run.create(cfg, { seenStory: () => true });
+    run.pickNode(run.choices()[0]!.id);
+    const p = run.world.players[0]!;
+    for (const suit of ['shadow', 'moon', 'wind', 'luck'] as const) fill(p, suit, 6);
+    expect([...p.sets].sort()).toEqual([...MINE].sort());
+    for (const id of MINE) expect(run.counter(`set:${id}`)).toBe(1);
+    run.abandon();
+    meta.applyRunResult(run.result!, { mode: 'story', depth: 0 });
+    const c = meta.save.value.counters;
+    for (const id of MINE) expect(c[`set:${id}`]).toBe(1);
+    expect(c['max:setKinds']).toBe(8);
   });
 });

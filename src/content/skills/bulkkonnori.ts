@@ -52,7 +52,7 @@ function drop(ctx: PlayerCtx): void {
   const was = hasStatus(e, 'burn');
   ctx.hit(e, { damage: 6, element: 'fire', status: RAIN_BURN });
   // 위에서 흘러내리는 불티
-  ctx.fx('snow', x, y, { n: 3, s: 0.35, c: P.wisp });
+  ctx.fx('snow', x, y, { n: 5, s: 0.3, c: P.wisp });
   if (!was) return;
   const r = ar(ctx, 40);
   ctx.hitCircle(x, y, r, { damage: 6, element: 'fire' });

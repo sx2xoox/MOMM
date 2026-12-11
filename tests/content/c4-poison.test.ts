@@ -16,6 +16,7 @@ import {
   input,
   makeTestWorld,
   playerCtx,
+  removeCard,
   removeSkill,
   runTicks,
   spawnTestEnemy,
@@ -165,6 +166,9 @@ describe('C4 독 패: 피', () => {
     expect(five).toBeGreaterThan(0.44);
     expect(five).toBeLessThan(0.56);
     // 세기와 겹: 약한 타격이든 센 타격이든 lv(1.2), 맞힐 때마다 한 겹씩 쌓이고 시간이 돌아온다
+    // 독 3장이면 족보 쌍피(중독 +1겹)가 서므로 옻의 한 겹만 보려고 두 장으로 줄인다(세기와 겹은 장수와 상관없다)
+    for (let i = 0; i < 3; i++) removeCard(player, 'ot');
+    expect(player.sets).not.toContain('ssangpi');
     cure(e);
     player.stats.setMods('sure', [{ stat: 'statusChance', add: 1 }]);
     w.hit(e, { damage: 1 });
@@ -307,12 +311,13 @@ describe('C4 독 패: 띠', () => {
     expect(world.time - at).toBeLessThanOrEqual(2 + 2 * DT);
     expect(power(chief)).toBeCloseTo(L(player, 1.5), 6);
     expect(stacks(lone)).toBe(0);
-    // 3장이면 한 번에 6겹
+    // 3장이면 한 번에 6겹. 독 3장이라 족보 쌍피가 서서 한 겹이 더 붙는다
     giveCard(player, 'dokbuljanggun');
     giveCard(player, 'dokbuljanggun');
+    expect(player.sets).toContain('ssangpi');
     const before = stacks(chief);
     runTicks(world, ticks(1.05));
-    expect(stacks(chief)).toBe(Math.min(20, before + 6));
+    expect(stacks(chief)).toBe(Math.min(20, before + 6 + 1));
   });
 
   it('독불장군: 우두머리는 혼자 선 대장이어도 걸리지 않는다', () => {
@@ -506,8 +511,10 @@ describe('C4 독 패: 열끗과 광', () => {
     for (const e of flock) holdStill(e);
     player.hp = 30;
     kill(player, flock[0]!);
-    expect(stacks(near)).toBe(1);
-    expect(stacks(flock[1]!)).toBe(1);
+    // 독 9장이라 족보 쌍피가 서 있다: 병 주고 약 주고의 한 겹에 한 겹이 더 붙는다
+    expect(player.sets).toContain('ssangpi');
+    expect(stacks(near)).toBe(1 + 1);
+    expect(stacks(flock[1]!)).toBe(1 + 1);
   });
 
   it('손님마마: 3겹 이상 앓는 닭이 1초마다 70 안에서 겹이 적은 가까운 닭에 같은 세기 한 겹을 옮긴다', () => {
@@ -642,8 +649,11 @@ describe('C4 독 패: 진짜 싸움', () => {
     expect(cold.hits).toBeGreaterThanOrEqual(10);
     expect(stacks(cold.e)).toBe(0);
     const hot = shoot(5);
-    expect(stacks(hot.e)).toBeGreaterThanOrEqual(Math.floor(hot.hits * 0.25));
-    expect(stacks(hot.e)).toBeLessThanOrEqual(Math.ceil(hot.hits * 0.75));
+    // 독 5장이면 족보 쌍피가 서서 옻이 걸 때마다 두 겹이 든다. 걸린 횟수는 겹의 절반이다
+    expect(hot.player.sets).toContain('ssangpi');
+    expect(stacks(hot.e) % 2).toBe(0);
+    expect(stacks(hot.e) / 2).toBeGreaterThanOrEqual(Math.floor(hot.hits * 0.25));
+    expect(stacks(hot.e) / 2).toBeLessThanOrEqual(Math.ceil(hot.hits * 0.75));
     expect(power(hot.e)).toBeCloseTo(L(hot.player, 1.2), 6);
     expect(hot.e.statuses.poison!.by).toBe(0);
   });
@@ -717,8 +727,10 @@ describe('C4 독 패: 진짜 싸움', () => {
     expect(player.hp).toBeCloseTo(46, 6);
     const rest = f.filter((e) => !e.dead);
     expect(rest.length).toBeGreaterThanOrEqual(3);
+    // 독 4장이라 족보 쌍피가 서서 한 겹이 더 붙는다
+    expect(player.sets).toContain('ssangpi');
     for (const e of rest) {
-      expect(stacks(e)).toBe(1);
+      expect(stacks(e)).toBe(1 + 1);
       expect(power(e)).toBeCloseTo(L(player, 1.5), 6);
     }
     expect(world.fx.some((x) => x.kind === 'ring' && x.c === P.venom)).toBe(true);

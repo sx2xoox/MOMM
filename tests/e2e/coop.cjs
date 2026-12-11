@@ -255,6 +255,7 @@ function gap(a, b) {
     let pairN = 0;
     let waitShot = false;
     let reviveShot = false;
+    let downTried = false;
     const gaps = [];
     while (Date.now() - t0 < SECONDS * 1000) {
       const [hs, gs] = await Promise.all([state(host), state(guest)]);
@@ -277,10 +278,44 @@ function gap(a, b) {
         await shot(host, 'waiting');
         await shot(guest, 'choosing');
       }
-      // 부축 알림
+      // 부축 알림: 저절로 쓰러진 적이 없으면 45초쯤 손님을 한 번 쓰러뜨려 본다
+      //  (밤손님의 몸은 저마다 제 기기가 맡는다: 손님 세계에서 쓰러뜨리면 방장 세계에도 건너간다)
       if (!reviveShot && (await host.page.locator('.crev').count()) + (await guest.page.locator('.crev').count()) > 0) {
         reviveShot = true;
         await Promise.all([shot(host, 'revive'), shot(guest, 'revive')]);
+      }
+      if (!reviveShot && !downTried && Date.now() - t0 > 45000 && hs && gs && hs.phase === 'combat' && gs.phase === 'combat') {
+        downTried = true;
+        const downed = await guest.page.evaluate(() => {
+          const run = window.__cheotdak.run;
+          const p = run && run.world.players.find((x) => x.local && x.alive && !x.downed);
+          if (!p) return false;
+          p.hp = 0;
+          p.downed = true;
+          p.revive = 0;
+          return true;
+        });
+        if (downed) {
+          const seenOn = async (side, text) => {
+            const loc = side.page.locator('.crev', { hasText: text });
+            return loc.waitFor({ timeout: 3000 }).then(() => true, () => false);
+          };
+          const [hOk, gOk] = await Promise.all([seenOn(host, '쓰러졌다'), seenOn(guest, '동무가 곁에 서면')]);
+          reviveShot = true;
+          await Promise.all([shot(host, 'revive'), shot(guest, 'revive')]);
+          note(`부축 알림: 방장 ${hOk ? '봤다' : '못 봤다'} · 손님 ${gOk ? '봤다' : '못 봤다'}`);
+          if (!hOk) fail('방장 화면에 쓰러진 동무 알림이 뜨지 않았다');
+          if (!gOk) fail('손님 화면에 쓰러졌다는 알림이 뜨지 않았다');
+          // 일으켜 두고 계속 논다
+          await guest.page.evaluate(() => {
+            const run = window.__cheotdak.run;
+            const p = run && run.world.players.find((x) => x.local && x.downed);
+            if (p) {
+              p.downed = false;
+              p.hp = p.maxHp;
+            }
+          });
+        }
       }
 
       // 같은 순간의 두 화면 · 두 세계

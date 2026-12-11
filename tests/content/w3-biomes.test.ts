@@ -16,6 +16,7 @@ import { FINAL_BOSS, HIDDEN_BOSS } from '@/sim/run';
 import { chickenHpMul, flockBudget } from '@/sim/run/scaling';
 import { killAll, makeTestWorld, playerCtx, runTicks } from '@/sim/testkit';
 import type { BiomeDef, CombatSpec, Enemy, ObjectiveKind, SpawnEntry } from '@/sim/types';
+import type { Flock } from '@/sim/internal';
 import type { World } from '@/sim/world';
 
 /** 표의 "끝까지" (설계서의 6 = 그 경의 마지막 길목. 정의는 우두머리 길목까지 덮으려고 99 를 쓴다) */
@@ -509,6 +510,126 @@ describe('W3 경: 다섯 경 어디서도 목표가 끝까지 돈다 (비거나 
         if (o.objective === 'hunt') expect([...kinds].some((k) => plan.elites.includes(k)), `${id} 사냥감`).toBe(true);
         if (o.objective === 'silence') expect(kinds.has(plan.crier)).toBe(true);
       }
+    });
+  }
+});
+
+/** 연출가를 돌리는 싸움 하나 (밤손님은 맞지 않는다) */
+function live(id: string, node: number, seed: number, over: Partial<CombatSpec> = {}) {
+  const plan = PLAN[id];
+  const mods = over.mods ?? baseRunMods();
+  const made = makeTestWorld({
+    seed,
+    idle: false,
+    spec: { biomeId: id, act: plan.act, nodeIndex: node, objective: 'purge', budget: flockBudget(plan.act, node, mods, 1), ...over, mods },
+  });
+  made.player.iframes = 1e9;
+  return made;
+}
+
+const ready = (f: Flock): boolean => f.members.length > 0 && f.members.every((m) => m.spawnT <= 0);
+
+describe('W3 경: 실제 싸움에서', () => {
+  it('초경 첫 길목: 연출가가 낸 무리는 암탉이 이끌고, 그 암탉을 쓰러뜨리면 병아리가 흩어진다', () => {
+    const { world, player } = live('chogyeong', 0, 4);
+    const chicksOf = (f: Flock) => f.members.filter((m) => !m.dead && m.defId === 'byeongari');
+    runTicks(world, 60 * 30, {}, () => world.flocks.some((f) => ready(f) && chicksOf(f).length >= 3));
+    for (const f of world.flocks) {
+      expect(f.members[0].defId).toBe('amtak');
+      expect(f.members[0].leader).toBe(true);
+      for (const m of f.members) expect(['amtak', 'byeongari']).toContain(m.defId);
+    }
+    const flock = world.flocks.find((f) => ready(f) && chicksOf(f).length >= 3)!;
+    const chicks = chicksOf(flock);
+    const gap = (): number => chicks.reduce((s, c) => s + Math.hypot(c.x - player.x, c.y - player.y), 0) / chicks.length;
+    // 대장이 서 있는 동안 병아리는 몰려온다
+    const far = gap();
+    runTicks(world, 60);
+    expect(gap()).toBeLessThan(far);
+    // 대장을 쏘면 무리가 흩어진다 (기절 0.8초 뒤 달아난다)
+    playerCtx(player).hit(flock.members[0], { damage: flock.members[0].hp + 1, raw: true });
+    runTicks(world, 55);
+    const near = gap();
+    runTicks(world, 90);
+    expect(gap() - near).toBeGreaterThan(60);
+  });
+
+  const HEIRS: Array<[string, string]> = [
+    ['samgyeong', 'hugyeran'],
+    ['sagyeong', 'seoja'],
+    ['ogyeong', 'seoja'],
+  ];
+  for (const [id, who] of HEIRS) {
+    it(`${id}: 연출가가 낸 무리에서 ${who} 는 대장 바로 아래(서열 1)에 서고, 선소리는 대장으로만 선다`, () => {
+      let heirs = 0;
+      let leads = 0;
+      for (let seed = 1; seed <= 16 && heirs < 3; seed++) {
+        const { world } = live(id, 3 + (seed % 4), seed);
+        const seen = new Set<Flock>();
+        for (let s = 0; s < 40 && !world.combat.cleared; s++) {
+          runTicks(world, 45);
+          for (const f of world.flocks) {
+            if (seen.has(f) || !ready(f)) continue;
+            seen.add(f);
+            const k = f.members.findIndex((m) => m.defId === who);
+            if (k > 0) {
+              heirs++;
+              expect(k, f.members.map((m) => m.defId).join(' ')).toBe(1);
+              expect(f.members[1].rank).toBe(1);
+            }
+            for (const [i, m] of f.members.entries()) {
+              if (m.defId !== 'seonsori') continue;
+              leads++;
+              expect(i).toBe(0);
+              expect(m.leader).toBe(true);
+            }
+          }
+          killAll(world, 0);
+        }
+      }
+      expect(heirs, `${id}: ${who} 이(가) 든 무리`).toBeGreaterThan(0);
+      if (id === 'ogyeong') expect(leads).toBeGreaterThan(3);
+    });
+  }
+
+  for (const id of IDS) {
+    it(`${id}: 우두머리 호위(깊이 10)는 우두머리 길목에서도 이 경의 표로 대장 있는 무리를 짠다`, () => {
+      const plan = PLAN[id];
+      const mods = baseRunMods();
+      mods.flags.bossEscort = true;
+      const { world } = live(id, 7, 2, { kind: 'boss', objective: 'boss', bossId: plan.bosses[0], mods });
+      const d = world.director!;
+      runTicks(world, 60 * 45, {}, () => d.escorts.size > 0);
+      expect(d.escorts.size, id).toBe(1);
+      const f = [...d.escorts][0];
+      const ok = allowed(id, 7);
+      expect(f.members.length).toBeGreaterThan(1);
+      expect(f.members[0].leader).toBe(true);
+      expect(ok.lead.has(f.members[0].defId), f.members[0].defId).toBe(true);
+      for (const m of f.members.slice(1)) expect(ok.follow.has(m.defId), m.defId).toBe(true);
+      // 길목 1 부터 나오는 닭(설계서의 [1, 6] 줄)도 우두머리 길목의 호위에 든다: nodes 의 끝이 6 이면 빠진다
+      const late = new Set(plan.rows.filter(([, , , from]) => from >= 1).map(([e]) => e));
+      let lateSeen = 0;
+      for (let i = 0; i < 60; i++) for (const m of composeFlock(world, flockBudget(plan.act, 3, mods, 1))) if (late.has(m.enemy)) lateSeen++;
+      expect(lateSeen).toBeGreaterThan(5);
+    });
+  }
+
+  for (const id of IDS) {
+    it(`${id}: 정예 마실(깊이 13)은 이 경의 정예가 대장으로 무리를 끌고 온다`, () => {
+      const plan = PLAN[id];
+      const mods = baseRunMods();
+      mods.flags.eliteRaid = true;
+      const { world } = live(id, 3, 5, { mods });
+      let raid: Enemy | null = null;
+      for (let s = 0; s < 80 && raid === null && !world.combat.cleared; s++) {
+        runTicks(world, 30);
+        raid = world.enemies.find((e) => !e.dead && e.elite && e.spawnT <= 0) ?? null;
+        if (raid === null) killAll(world, 0);
+      }
+      expect(raid, id).not.toBeNull();
+      expect(plan.elites).toContain(raid!.defId);
+      expect(raid!.leader).toBe(true);
     });
   }
 });

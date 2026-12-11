@@ -782,7 +782,9 @@ describe('C1 불 패: 진짜 싸움', () => {
       return Math.max(0, ...world.fx.filter((f) => f.kind === 'hit' && f.id === hen.id).map((f) => f.n ?? 0));
     };
     expect(top(0)).toBeCloseTo(5, 6);
-    expect(top(5)).toBeCloseTo(7.5, 6);
+    expect(top(2)).toBeCloseTo(6, 6);
+    // 불 3장부터 족보 흔들기(화상 걸린 닭에게 피해 +12%)가 선다. 깡통이 붙인 불에 탄 암탉을 치는 타격이라 그 몫이 곱해진다
+    expect(top(5)).toBeCloseTo(7.5 * 1.12, 6);
   });
 
   it('들불 · 화약 주머니 · 쥐불놀이: 들불이 쥐불놀이를 각성시키고, 몰려드는 병아리 떼에서 불이 옮고 터진다', () => {
