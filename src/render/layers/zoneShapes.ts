@@ -43,7 +43,11 @@ export function traceZone(g: PathG, shape: ZoneShape, k = 1): void {
       break;
     }
     case 'rect':
-      g.rect((-shape.w / 2) * k, (-shape.h / 2) * k, shape.w * k, shape.h * k);
+      // 긴 띠는 짧은 쪽으로만 차오른다: 띠의 가운데가 화면 밖이어도 화면을 가로지르는 자리에서 차는 것이 보인다
+      if (longRect(shape)) {
+        if (shape.w >= shape.h) g.rect(-shape.w / 2, (-shape.h / 2) * k, shape.w, shape.h * k);
+        else g.rect((-shape.w / 2) * k, -shape.h / 2, shape.w * k, shape.h);
+      } else g.rect((-shape.w / 2) * k, (-shape.h / 2) * k, shape.w * k, shape.h * k);
       break;
     case 'cone': {
       const r = shape.r * k;
@@ -64,6 +68,17 @@ export function traceZone(g: PathG, shape: ZoneShape, k = 1): void {
       break;
     }
   }
+}
+
+/** 긴 변이 이 길이를 넘고 짧은 변의 이 배를 넘는 네모는 "띠"다 (차오르는 방향이 다르다) */
+export const LONG_RECT_MIN = 500;
+export const LONG_RECT_RATIO = 2;
+
+/** 싸움터를 가로지르는 긴 네모인가 */
+export function longRect(shape: ZoneShape): boolean {
+  if (shape.kind !== 'rect') return false;
+  const L = Math.max(shape.w, shape.h);
+  return L >= LONG_RECT_MIN && L >= LONG_RECT_RATIO * Math.min(shape.w, shape.h);
 }
 
 /** 원점에서 가장 먼 곳까지의 거리 */

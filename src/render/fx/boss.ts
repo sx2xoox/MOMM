@@ -7,7 +7,7 @@ import { TAU } from '@/core/math';
 import type { Color } from '../look';
 import { P } from '../palette';
 import type { BurstSpec } from '../particles';
-import { clamp, DUST, embers, feathers, splat } from './_kit';
+import { clamp, DUST, embers, feathers } from './_kit';
 import { defineFx, type FxApi } from './registry';
 
 const PLUMES: readonly Color[] = [P.henBlack, P.henRust, P.comb, P.henCream];
@@ -16,11 +16,8 @@ const STAR: BurstSpec = { size: [18, 26], z: [20, 20], life: [0.16, 0.22] };
 
 const RAIN: BurstSpec = { speed: [6, 50], up: [-60, -10], z: [50, 170], size: [10, 16], life: [1.5, 2.4], color: PLUMES };
 const SLAM_DUST: BurstSpec = { speed: [120, 300], size: [9, 16], life: [0.4, 0.7], squash: 0.55 };
-const BOSS_SMOKE: BurstSpec = { speed: [40, 220], size: [12, 24], life: [0.7, 1.3], z: [6, 30] };
-const ASH_RAIN: BurstSpec = { speed: [4, 30], up: [-30, 0], z: [60, 200], life: [1.6, 2.6], color: [P.ash, P.ashDark, P.paperShade] };
 /** 알 몸(무정란 같은)은 깃이 없다: 깃 대신 껍데기 조각이 튄다 */
 const SHELL_BITS: BurstSpec = { speed: [60, 200], up: [100, 250], z: [10, 40], scatter: 10 };
-const SHELL_BIG: BurstSpec = { speed: [90, 320], up: [140, 320], z: [20, 70], size: [6, 12] };
 
 /** 쓰러지는 연출이 아무리 길어도 이 안에 끝난다(엔진의 DEATH_MAX 8초 + 여유) */
 const REMAINS_WATCH = 10;
@@ -145,18 +142,23 @@ defineFx(
 );
 
 // ── 쓰러진다 ──
+// 마지막 한 방의 한 박자만 누구에게나 같다: 종이 고리, 흰 번쩍임, 짧은 멈춤, 맞은 자리에서 한 줌의 깃(알 몸이면 껍데기).
+// 그 뒤의 2–3초는 우두머리마다의 쓰러지는 연출(콘텐츠의 death)이 맡는다 — 여기서 깃 · 먹을 더 터뜨리면 열두 죽음이 다 같아 보인다.
+// 몸이 걷히는 순간 그 자리에 바닥 자국(remains)을 남겨 조용한 마지막 장면이 된다
 defineFx(
   'bossDeath',
   (ev, fx) => {
     const s = clamp(ev.s ?? 3.5, 2, 7);
     const R = 30 * s;
     const id = ev.id ?? -1;
-    let x = ev.x;
-    let y = ev.y;
+    const x = ev.x;
+    const y = ev.y;
     const egg = eggBody(fx, id);
-    // 어미는 쓰러지지 않고 해알 위에 도로 앉는다: 깃이 터지고 먹이 튀는 마무리 대신 솜털이 내려앉는 조용한 끝
+    const e = id >= 0 ? fx.world.getEnemy(id) : null;
+    const plume: Color = e ? e.def.look.palette.body : P.henBrown;
+    const wingC: Color = e ? (e.def.look.palette.wing ?? plume) : P.henBlack;
+    // 어미는 쓰러지지 않고 해알 위에 도로 앉는다: 고리와 멈춤 없이 솜털 몇 올만
     const calm = ev.str === 'eomi';
-    fx.ring(x, y, R * 3, P.paper, { hard: true, life: 0.4, width: 8 });
 
     // 몸이 걷히는 순간을 지켜보다가 그 자리에 자국을 남긴다
     {
@@ -164,109 +166,44 @@ defineFx(
       let lx = x;
       let ly = y;
       let facing = 1;
-      let body: Color = P.henBrown;
-      let wing: Color = P.henBlack;
+      let body: Color = plume;
+      let wing: Color = wingC;
       fx.run(REMAINS_WATCH, (_t, _dt, f) => {
-        const e = f.world.getEnemy(id);
-        if (e && !e.dead) {
-          lx = e.x;
-          ly = e.y;
-          facing = e.facing;
-          body = e.def.look.palette.body;
-          wing = e.def.look.palette.wing ?? body;
+        const o = f.world.getEnemy(id);
+        if (o && !o.dead) {
+          lx = o.x;
+          ly = o.y;
+          facing = o.facing;
+          body = o.def.look.palette.body;
+          wing = o.def.look.palette.wing ?? body;
           return true;
         }
         remains(f, bossId, lx, ly, R, facing, body, wing, egg !== null);
         return false;
       });
     }
-    fx.flash(P.white, 0.3, 0.22);
-    if (!calm) {
-      fx.freeze(0.1);
-      fx.shake(0.6);
+
+    if (calm) {
+      feathers(fx, x, y - R * 0.6, fx.count(5, 3), P.henCream, 1.1, 0.8);
+      fx.light(x, y, R * 6, P.paperLit, 0.5, 0.6);
+      return;
     }
-
-    // 버티다 무너진다: 몸 여기저기서 깃과 먹이 터져 나온다. 갈수록 잦아진다
-    let wait = 0;
-    let beat = 0;
-    fx.run(1.3, (t, dt, f) => {
-      const e = f.world.getEnemy(id);
-      if (e) {
-        x = e.x;
-        y = e.y;
-      }
-      wait -= dt;
-      if (wait > 0) return;
-      wait = 0.12 - 0.06 * (t / 1.3);
-      beat++;
-      const a = f.rng.angle();
-      const d = R * f.rng.range(0.2, 0.9);
-      const px = x + Math.cos(a) * d;
-      const py = y + Math.sin(a) * d * 0.7;
-      if (calm) {
-        if (beat % 2 === 0) feathers(f, px, py - R * 0.3, f.count(2, 1), P.henCream, 1.1, 0.9);
-        return;
-      }
-      if (egg !== null) {
-        f.burst('shell', px, py - R * 0.4, f.count(4, 2), SHELL_BITS, f.rng.next() < 0.6 ? egg : P.paperShade);
-      } else {
-        feathers(f, px, py, f.count(4, 2), f.rng.pick(PLUMES), 2, 1.3);
-      }
-      f.burst('star', px, py - 14, 1, STAR, P.white);
-      if (beat % 2 === 0) splat(f, px, py, 16 + f.rng.range(0, 10), 3);
-      if (beat % 3 === 0) {
-        f.ring(px, py, R * 0.9, P.vermilion, { life: 0.24, width: 3 });
-        f.shake(0.16 + 0.3 * (t / 1.3));
-      }
-    });
-
-    fx.after(1.32, (f) => {
-      if (calm) {
-        f.ring(x, y, R * 6, P.paper, { dry: true, life: 0.85, width: 5 });
-        feathers(f, x, y - R * 0.4, f.count(8, 4), P.henCream, 1.4, 1.2);
-        f.light(x, y, R * 7, P.paperLit, 0.7, 0.8);
-        return;
-      }
-      f.ring(x, y, R * 6, P.vermilion, { hard: true, life: 0.55, width: 14, from: R * 0.5 });
-      f.ring(x, y, R * 8.6, P.paper, { dry: true, life: 0.85, width: 5, delay: 0.08 });
-      f.ring(x, y, R * 3.4, P.white, { life: 0.3, width: 6 });
-      impactLines(f, x, y, 14, R * 2.6, R * 4.6);
-      if (egg !== null) {
-        SHELL_BIG.scatter = R * 0.6;
-        f.burst('shell', x, y - R * 0.3, f.count(30, 10), SHELL_BIG, egg);
-        f.burst('shell', x, y - R * 0.3, f.count(14, 6), SHELL_BIG, P.paperShade);
-        for (let i = 0; i < 4; i++) {
-          const a = f.rng.angle();
-          const d = R * f.rng.range(0.5, 1.4);
-          f.decal(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, 'shell', { size: f.rng.range(14, 22), color: egg });
-        }
-      } else {
-        for (let i = 0; i < PLUMES.length; i++) feathers(f, x, y, f.count(13, 5), PLUMES[i]!, 2.6, 2.2);
-      }
-      splat(f, x, y, 26, 10);
-      for (let i = 0; i < 5; i++) {
-        const a = f.rng.angle();
-        const d = R * f.rng.range(1.1, 2.4);
-        f.decal(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 'ink', { size: f.rng.range(16, 30) });
-      }
-      BOSS_SMOKE.scatter = R * 0.8;
-      f.burst('smoke', x, y, f.count(14, 6), BOSS_SMOKE, P.inkSoft);
-      embers(f, x, y, f.count(26, 8), WARM, 3, R);
-      f.flash(P.white, 0.5, 0.5);
-      f.light(x, y, R * 9, P.paperLit, 1, 0.6);
-      f.freeze(0.08);
-      f.shake(1);
-      // 뒤끝: 재가 한동안 내린다
-      ASH_RAIN.scatter = R * 3;
-      let acc = 0;
-      f.run(2.2, (_t, dt, g) => {
-        acc += dt * 18 * (g.load > 0.7 ? 0.4 : 1);
-        while (acc >= 1) {
-          acc -= 1;
-          g.burst('ash', x, y, 1, ASH_RAIN);
-        }
-      });
-    });
+    fx.ring(x, y, R * 3, P.paper, { hard: true, life: 0.4, width: 8 });
+    fx.ring(x, y, R * 4.6, P.vermilion, { dry: true, life: 0.55, width: 4, from: R * 1.2, delay: 0.05 });
+    impactLines(fx, x, y - R * 0.4, 8, R * 1.6, R * 2.6);
+    fx.flash(P.white, 0.3, 0.22);
+    fx.light(x, y, R * 6, P.paperLit, 0.8, 0.45);
+    fx.freeze(0.1);
+    fx.shake(0.55);
+    // 맞은 자리에서 한 줌. 제 몸빛이라 누가 쓰러졌는지 읽힌다
+    if (egg !== null) {
+      SHELL_BITS.scatter = R * 0.4;
+      fx.burst('shell', x, y - R * 0.6, fx.count(12, 6), SHELL_BITS, egg);
+    } else {
+      feathers(fx, x, y - R * 0.5, fx.count(8, 4), plume, 1.8, 1.4);
+      feathers(fx, x, y - R * 0.5, fx.count(4, 2), wingC, 1.6, 1.2);
+    }
+    fx.burst('star', x, y - R * 0.6, 1, STAR, P.white);
   },
   { always: true, max: 2 },
 );

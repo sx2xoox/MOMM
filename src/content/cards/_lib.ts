@@ -11,16 +11,13 @@ import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, mark,
 export { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, mark, markAt, marks, massOf };
 export type { Spot } from '../_lib/common';
 
-/** 경마다 닭 체력 배율의 기본값(깊이 0 · 혼자). lv 가 이것으로 나눠 깊이와 인원 몫만 남긴다 */
-export const ACT_HP: readonly number[] = [1, 1.7, 2.7, 4.2, 6.4];
-
 /**
  * 패의 고정 수치를 밤손님 레벨과 깊이 · 인원에 맞춰 키운다(피해 · 보호막 · 회복 같은 "양").
- * x × (1 + 0.08 × (레벨 − 1)) × (ctx.hpMul / ACT_HP[경 − 1]). 레벨 1 · 초경 · 깊이 0 · 혼자면 x 그대로다.
+ * x × (1 + 0.08 × (레벨 − 1)) × (ctx.hpMul ÷ ctx.baseHpMul). 경마다 닭이 얼마나 질긴지는 빼고
+ * 깊이 · 변덕 · 인원 · 길목 몫만 따라 큰다. 레벨 1 · 깊이 0 · 혼자 · 길목 0 이면 x 그대로다.
  */
 export function lv(ctx: PlayerCtx, x: number): number {
-  const act = Math.max(1, Math.min(ACT_HP.length, Math.floor(ctx.act)));
-  const base = ACT_HP[act - 1] ?? 1;
+  const base = ctx.baseHpMul > 0 ? ctx.baseHpMul : 1;
   return x * (1 + 0.08 * (ctx.player.level - 1)) * (ctx.hpMul / base);
 }
 

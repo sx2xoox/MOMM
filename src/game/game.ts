@@ -24,6 +24,7 @@ import { DT, type WorldView } from '@/sim/types';
 import { keyName } from '@/ui/components/KeyCap';
 import { toast as showToast } from '@/ui/components/Toast';
 import { installHandlers, screen } from './bridge';
+import { LeanDirector } from './lean';
 import { FixedLoop, MAX_STEPS } from './loop';
 import { closeRun, configureSessions, currentSession, openRun, provideKeyLabel, resumeRun, session, type RunSession, type SessionView } from './session';
 import * as S from './state';
@@ -95,9 +96,9 @@ export function startGame(env: GameEnv): Game {
   // 싸움과 그 직후의 보상 고르기 동안은 싸움터를 그린다(고르는 동안은 멈춘 장면). 지도·장터·쉼터·사건·이야기에서는
   // 싸움터를 지우고 밤빛으로 덮어 둔다. 판이 끝났을 때는 마지막 장면을 남긴다(결과 덧판이 그 위에 덮인다)
   let blankedAt = '';
-  /** 우두머리 등장 때 담는 자리와, 거기서 밤손님에게 돌아오는 정도 (1 = 그 자리, 0 = 밤손님) */
-  let introSpot: { x: number; y: number } | null = null;
-  let introMix = 0;
+  /** 우두머리 싸움의 시선: 우두머리 쪽으로 기울기 · 등장과 쓰러짐 담기 (lean.ts) */
+  const lean = new LeanDirector();
+  let leanWorld: WorldView | null = null;
   const loop = new FixedLoop({
     tick: () => currentSession()?.tick(),
     draw: (alpha, dt) => {
@@ -105,16 +106,21 @@ export function startGame(env: GameEnv): Game {
       if (!s) return;
       const w = s.run.world;
       if (s.arenaVisible()) {
-        // 우두머리 등장 쪽지 동안은 우두머리와 밤손님을 한 화면에 담는다. 쪽지가 닫히면 천천히 밤손님에게 돌아온다
+        // 우두머리 싸움: 우두머리 쪽으로 시선을 기울이고, 등장 쪽지 동안과 쓰러지는 동안은 우두머리와 밤손님을 한 화면에 담는다
         const cam0 = renderer.renderer.camera;
-        const spot = S.bossIntro.peek() !== null ? introFrame(w, cam0.viewW, cam0.viewH, introPads(renderer.hud.layout(), cam0.screenH, cam0.zoom)) : null;
-        if (spot) {
-          introSpot = spot;
-          introMix = 1;
-        } else if (introMix > 0) {
-          introMix = Math.max(0, introMix - dt / INTRO_EASE_BACK);
+        if (leanWorld !== w) {
+          lean.reset();
+          leanWorld = w;
         }
-        renderer.renderer.setFocus(introMix > 0 ? introSpot : null, introMix * introMix * (3 - 2 * introMix));
+        const focus = lean.update({
+          world: w,
+          alpha,
+          dt,
+          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(renderer.hud.layout(), cam0.screenH, cam0.zoom) },
+          intro: S.bossIntro.peek() !== null,
+          calm: settings().shake <= 0 || reducedMotion(),
+        });
+        renderer.renderer.setFocus(focus, 1);
         renderer.renderer.draw(w, alpha, dt);
         const cam = renderer.renderer.camera;
         audio.setListener(cam.x, cam.y);
@@ -348,12 +354,9 @@ export function startGame(env: GameEnv): Game {
 const HIDDEN_CATCHUP = 2;
 /** 함께하기의 방장이 탭을 이만큼(ms) 넘게 가렸다가 돌아오면 쪽지로 알린다 */
 const HOST_HIDDEN_NOTE_MS = 3000;
-/** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
-const INTRO_EASE_BACK = 0.7;
 /** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위)의 가장 작은 값: 위는 우두머리 체력바, 아래는 HUD 줄, 옆은 조금 */
 const INTRO_PAD_TOP = 80;
 const INTRO_PAD_BOTTOM = 95;
-const INTRO_PAD_X = 60;
 
 /**
  * 위·아래 가장자리 (월드 단위): HUD 가 실제로 덮는 높이(우두머리 체력바와 그 아래 인장·대사, 좁은 화면의 위 띠 전체)에
@@ -366,47 +369,10 @@ function introPads(lay: HudLayout, screenH: number, zoom: number): [number, numb
   return [Math.max(INTRO_PAD_TOP, (Math.max(top, barFoot) + 10 * lay.u) / z), Math.max(INTRO_PAD_BOTTOM, (bottom + 10 * lay.u) / z)];
 }
 
-/**
- * 우두머리 등장 때 볼 자리: 우두머리의 몸(발에서 머리까지)과 밤손님이 한 화면에 들면 둘을 함께 담는 가운데.
- * 너무 멀면(넓은 싸움터에서는 둘이 한 화면 넘게 떨어져 선다) 쪽지가 소개하는 우두머리를 온몸이 보이게 두고,
- * 거기서 밤손님 쪽으로 최대한 당겨 본다. 쪽지 동안은 싸움이 서 있어 밤손님이 다치지 않고, 닫히면 천천히 돌아온다.
- */
-function introFrame(w: WorldView, viewW: number, viewH: number, pads: [number, number] = [INTRO_PAD_TOP, INTRO_PAD_BOTTOM]): { x: number; y: number } | null {
-  const b = bossSpot(w);
-  if (!b) return null;
-  const p = w.localPlayer();
-  if (!p) return b;
-  // 화면에 담을 상자: 우두머리는 발 자리 위로 몸이 선다(볏·관·뿔 끝까지 둘레의 세 배 남짓), 밤손님은 작다
-  const r = b.r;
-  const bx0 = b.x - r * 1.2;
-  const bx1 = b.x + r * 1.2;
-  const by0 = b.y - r * 3.4;
-  const by1 = b.y + r * 0.5;
-  const px0 = p.x - 40;
-  const px1 = p.x + 40;
-  const py0 = p.y - 50;
-  const py1 = p.y + 25;
-  /**
-   * 한 축: 둘을 담은 범위가 쓸 수 있는 띠(화면 - 가장자리)에 들면 띠 가운데에. 아니면 우두머리 상자 [b0, b1] 을
-   * 밤손님 쪽 띠 끝에 붙인다(우두머리는 온몸이 보이고, 화면은 밤손님 쪽으로 가장 많이 당겨진다)
-   */
-  const fit = (b0: number, b1: number, m0: number, m1: number, view: number, pad0: number, pad1: number): number => {
-    const lo = Math.min(b0, m0);
-    const hi = Math.max(b1, m1);
-    const room = view - pad0 - pad1;
-    if (hi - lo <= room) return (lo + hi) / 2 - (pad0 - pad1) / 2;
-    // 밤손님이 뒤(아래·오른쪽)에 있으면 우두머리 앞끝을 띠 앞끝에, 앞에 있으면 우두머리 뒤끝을 띠 뒤끝에
-    return m0 >= b0 ? b0 - pad0 + view / 2 : b1 + pad1 - view / 2;
-  };
-  const x = fit(bx0, bx1, px0, px1, viewW, INTRO_PAD_X, INTRO_PAD_X);
-  const y = fit(by0, by1, py0, py1, viewH, pads[0], pads[1]);
-  return { x, y };
-}
-
-/** 살아 있는 우두머리의 자리와 둘레 (없으면 null) */
-function bossSpot(w: WorldView): { x: number; y: number; r: number } | null {
-  for (const e of w.enemies) if (e.boss !== null && !e.dead) return { x: e.x, y: e.y, r: e.radius };
-  return null;
+/** 기기의 "움직임 줄이기" (prefers-reduced-motion). 한 번 만든 질의를 프레임마다 읽는다 */
+const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+function reducedMotion(): boolean {
+  return motionQuery?.matches === true;
 }
 
 /** 온 화면을 켜고 끈다. 사람의 몸짓(키·누름) 안에서만 부른다. 막힌 곳이면 알린다 */

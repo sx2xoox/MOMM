@@ -32,7 +32,7 @@ export const ASH_BLAST = Object.freeze({ r: 200, at: 1.0, damage: 20 });
 /** 단계 3 의 몸에 붙은 불 */
 export const BODY_FIRE = Object.freeze({ r: 110, tick: 0.5, damage: 6 });
 /** 진짜 울음 */
-export const CROW = Object.freeze({ charge: 5.0, chargeLate: 4.2, damage: 26, radius: 700, cut: 0.04, heal: 0.08 });
+export const CROW = Object.freeze({ charge: 5.0, chargeLate: 4.2, damage: 26, radius: 700, cut: 0.03, heal: 0.08 });
 /** 꽁지 불 */
 const RUN = Object.freeze({ r: 260, mul: 2.4, every: 40, arc: (5 / 6) * Math.PI * 2 });
 

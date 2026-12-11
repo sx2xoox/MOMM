@@ -138,6 +138,10 @@ export class PlayerCtxImpl implements PlayerCtx {
     return this.world.hpMul;
   }
 
+  get baseHpMul(): number {
+    return this.world.baseHpMul;
+  }
+
   /** 길목이 바뀔 때: mem 과 주기 시계를 비운다 */
   reset(): void {
     this.mem = {};

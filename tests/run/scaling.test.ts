@@ -12,6 +12,7 @@ import {
   actSpeedMul,
   BOSS_DAMAGE,
   BOSS_HP,
+  bossActHp,
   bossHpMul,
   CARD_PRICE,
   CHICKEN_HP,
@@ -99,13 +100,14 @@ describe('경마다 세진다', () => {
     expect(flockBudget(1, 0, mods, 3)).toBeCloseTo(18);
     expect(chickenHpMul(2, 4, mods, 1)).toBeCloseTo(CHICKEN_HP[1] * 1.2);
     expect(chickenHpMul(1, 0, mods, 2)).toBeCloseTo(CHICKEN_HP[0] * 1.55);
-    expect(bossHpMul(3, mods, 2)).toBeCloseTo(2.7 * BOSS_HP * 1.7);
+    expect(bossHpMul(3, mods, 2)).toBeCloseTo(2.7 * BOSS_HP[2] * 1.7);
   });
 
   it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
-    expect(CHICKEN_HP).toEqual([4, 13, 34, 95, 340]);
+    expect(CHICKEN_HP).toEqual([4, 13, 34, 80, 260]);
     expect(ACT_DAMAGE).toEqual([1, 1.4, 1.9, 2.7, 3.6]);
-    expect(BOSS_HP).toBe(2);
+    expect(BOSS_HP).toEqual([2, 2, 2, 1.6, 1.6]);
+    expect(bossActHp(7)).toBe(1.6);
     expect(BOSS_DAMAGE).toBe(1.3);
     // 길목 닭은 경마다 가파르게, 끝없는 밤은 오경 뒤로 ×1.5
     for (let act = 1; act < 5; act++) expect(chickenActHp(act + 1)).toBeGreaterThan(chickenActHp(act));
@@ -144,11 +146,24 @@ describe('싸움 주문서', () => {
     expect(spec.damageMul).toBe(plain.damageMul);
     expect(spec.mods).toBe(hard);
     const boss = combatSpec(order({ act: 2, nodeIndex: 7, kind: 'boss', objective: 'boss', bossId: 'b', mods: hard }));
-    expect(boss.hpMul).toBeCloseTo(actHpMul(2) * BOSS_HP * 2);
+    expect(boss.hpMul).toBeCloseTo(actHpMul(2) * BOSS_HP[1] * 2);
     expect(boss.bossId).toBe('b');
     expect(combatSpec(order({ kind: 'hunt', objective: 'hunt', eliteId: 'e' })).eliteId).toBe('e');
     expect('bossId' in plain).toBe(false);
     expect(combatSpec(order({ depth: 17 })).depth).toBe(17);
+  });
+
+  it('기본 체력 배율(baseHpMul)은 경 몫만 담는다: 패의 lv 는 깊이 · 인원 · 길목 몫만 따라 큰다', () => {
+    for (let act = 1; act <= 5; act++) {
+      // 깊이 0 · 혼자 · 길목 0: 닭이든 우두머리든 hpMul ÷ baseHpMul = 1 (경이 올라도 패가 부풀지 않는다)
+      const fight = combatSpec(order({ act }));
+      expect(fight.hpMul / (fight.baseHpMul ?? NaN)).toBeCloseTo(1);
+      const boss = combatSpec(order({ act, kind: 'boss', objective: 'boss', bossId: 'b' }));
+      expect(boss.hpMul / (boss.baseHpMul ?? NaN)).toBeCloseTo(1);
+      // 깊이·변덕과 인원은 그대로 남는다
+      const hard = combatSpec(order({ act, players: 2, mods: { ...baseRunMods(), enemyHp: 1.5 } }));
+      expect(hard.hpMul / (hard.baseHpMul ?? NaN)).toBeGreaterThan(1.5);
+    }
   });
 });
 

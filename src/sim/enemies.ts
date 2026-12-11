@@ -17,7 +17,7 @@ import { Affixes } from './registry';
 import { patternTime, startPattern } from './patterns';
 import { hitProp } from './projectiles';
 import { createEnemyZone, CROW_RING_MIN } from './zones';
-import { updateBoss } from './boss';
+import { syncTruceLook, truceMarked, updateBoss } from './boss';
 import { directorOnCrow } from './director';
 import { devWarn } from './dev';
 import { hasFlag } from './mods';
@@ -1138,8 +1138,13 @@ export function updateEnemies(w: World): void {
       }
       continue;
     }
-    e.wantX = 0;
-    e.wantY = 0;
+    // 이 싸움의 우두머리가 쓰러지는 중(휴전): 남은 닭은 제 생각대로 움직이지 않는다. 걸음은 쓰러지는 연출(death)이
+    // 정해 준 것만 받는다 — 우두머리의 틱이 이 닭보다 먼저 돌든 나중에 돌든 한 번씩 걷도록 다 쓴 뒤에 비운다
+    const truce = w.truce && e.bossRun === null && e.boss === null;
+    if (!truce) {
+      e.wantX = 0;
+      e.wantY = 0;
+    }
     if (e.fleeT > 0) {
       e.fleeT -= DT;
       if (e.fleeT <= 0) {
@@ -1170,7 +1175,8 @@ export function updateEnemies(w: World): void {
       // 굳어 있는 동안에는 공격의 시계가 멈춘다. 전조도 함께 멈춰야 한다 —
       // 안 그러면 전조만 먼저 끝나고, 풀린 뒤에 표시 없이 터진다(자폭의 도화선)
       else if (e.state === ST_EXEC && e.teleZone !== null && !e.teleZone.dead) e.teleZone.age -= DT;
-      if (!e.crowing) setAnim(e, 'stun');
+      // 휴전 동안의 동작은 휴전이 시작될 때 한 번 정했다(settleForTruce). 그 뒤로는 쓰러지는 연출이 바꾼 동작을 덮지 않는다
+      if (!e.crowing && !truce) setAnim(e, 'stun');
     } else {
       think(w, e);
       if (e.dead) continue;
@@ -1185,7 +1191,12 @@ export function updateEnemies(w: World): void {
       }
       if (e.dead) continue;
     }
-    integrate(w, e, held);
+    integrate(w, e, held && !truce);
+    if (truce) {
+      e.wantX = 0;
+      e.wantY = 0;
+      syncTruceLook(w, e);
+    } else if (truceMarked(e.def)) syncTruceLook(w, e);
   }
 }
 
@@ -1200,6 +1211,8 @@ export function updateReplicaEnemies(w: World): void {
     if (e.dotT > 0) e.dotT -= DT;
     if (e.touchCd > 0) e.touchCd -= DT;
     if (e.spawnT > 0) e.spawnT = Math.max(0, e.spawnT - DT);
+    // 휴전 동안 곁닭의 몸 그림(눕기 · 가라앉기 · 절): 방장과 같은 규칙으로 이 기기에서 맞춘다 (휴전은 우두머리 상태로 안다)
+    if (e.boss === null && (w.truce || truceMarked(e.def))) syncTruceLook(w, e);
   }
 }
 

@@ -25,16 +25,17 @@ const CROWD_FLOCK = 0.4;
 const CROWD_HP = 0.55;
 const CROWD_BOSS = 0.7;
 /**
- * 우두머리 체력에 다 같이 곱하는 몫. 콘텐츠의 체력(bosses.md 의 수)은 그대로 두고 싸움 길이를 여기서 맞춘다.
- * 저울(tools/balance bosses)에서 공정한 구성이 정확히 겨눠 60–110초에 잡게 잡았다.
+ * 우두머리 체력에 더 곱하는 몫 (경마다. 끝없는 밤은 오경 값). 콘텐츠의 체력(bosses.md 의 수)은 그대로 두고 싸움 길이를 여기서 맞춘다.
+ * 저울(tools/balance bosses)에서 공정한 구성이 정확히 겨눠 60–110초(첫닭 110–150초)에 잡게 잡았다.
+ * 사경 · 오경은 2 에서 흰닭 · 오골 · 계룡이 130초를 넘고 첫닭이 170초를 넘었다.
  */
-export const BOSS_HP = 2;
+export const BOSS_HP: readonly number[] = [2, 2, 2, 1.6, 1.6];
 /**
  * 길목의 닭 체력 배율 (경마다. 우두머리와 그 곁닭은 ACT_HP · BOSS_HP 를 따른다).
  * 콘텐츠의 체력(enemies.md 의 단계 기준)은 그대로 두고, 길목 하나의 길이를 여기서 맞춘다:
  * 그 경에 맞는 구성(저울의 공정한 구성)이 여느 섬멸 길목을 60–100초에 걷게. 밤손님이 경마다 크는 만큼 가파르다.
  */
-export const CHICKEN_HP: readonly number[] = [4, 13, 34, 80, 290];
+export const CHICKEN_HP: readonly number[] = [4, 13, 34, 80, 260];
 /**
  * 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위).
  * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다.
@@ -75,7 +76,13 @@ export function chickenActHp(act: number): number {
  * 패의 lv 처럼 ctx.hpMul 에서 깊이 · 인원 몫만 남길 때 이것으로 나눈다(cards.md §1).
  */
 export function actBaseHp(act: number, boss: boolean): number {
-  return boss ? actHpMul(act) * BOSS_HP : chickenActHp(act);
+  return boss ? actHpMul(act) * bossActHp(act) : chickenActHp(act);
+}
+
+/** 그 경의 우두머리 몫 (BOSS_HP) */
+export function bossActHp(act: number): number {
+  const a = Math.max(1, Math.min(LAST_ACT, Math.floor(act)));
+  return BOSS_HP[a - 1];
 }
 
 /** 닭의 체력 배율: 경 × 길목 × 깊이·변덕 × 인원 */
@@ -85,7 +92,7 @@ export function chickenHpMul(act: number, nodeIndex: number, mods: RunMods, play
 
 /** 우두머리의 체력 배율: 경 × 깊이·변덕 × 인원 (길목 번호는 타지 않는다) */
 export function bossHpMul(act: number, mods: RunMods, players: number): number {
-  return actHpMul(act) * BOSS_HP * mods.bossHp * (1 + CROWD_BOSS * (Math.max(1, players) - 1));
+  return actHpMul(act) * bossActHp(act) * mods.bossHp * (1 + CROWD_BOSS * (Math.max(1, players) - 1));
 }
 
 export interface FightOrder {
@@ -119,6 +126,7 @@ export function combatSpec(o: FightOrder): CombatSpec {
     kind: o.kind,
     objective: o.objective,
     hpMul: boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players),
+    baseHpMul: actBaseHp(o.act, boss),
     damageMul: actDamageMul(o.act) * (boss ? BOSS_DAMAGE : 1),
     speedMul: actSpeedMul(o.act),
     budget: flockBudget(o.act, o.nodeIndex, o.mods, o.players),

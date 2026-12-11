@@ -870,6 +870,11 @@ export interface PlayerCtx {
   /** 지금 길목의 닭 체력 배율 (경·깊이·인원). 고정 피해를 닭의 체력에 맞춰 키울 때 읽는다 */
   readonly hpMul: number;
   /**
+   * 그 경의 기본 체력 배율 (깊이 0 · 혼자 · 길목 번호 없이). hpMul ÷ baseHpMul 이 깊이 · 변덕 · 인원 몫이다.
+   * 패의 lv 처럼 "경은 빼고 깊이만 따라 크는" 수치가 이것으로 나눈다
+   */
+  readonly baseHpMul: number;
+  /**
    * 한 우물(skillEcho)의 메아리로 다시 나간 cast 안에서만 true.
    * 메아리 안에서는 refund · refundSelf · addCoins · count 가 아무 일도 하지 않는다(두 번 셈하지 않는다).
    * 그 밖에 한 번만 일어나야 할 것(mem 의 셈 따위)은 이 값을 보고 건너뛴다
@@ -1864,6 +1869,11 @@ export interface CombatSpec {
   bossId?: string;
   eliteId?: string;
   hpMul: number;
+  /**
+   * 그 경의 기본 체력 배율 (깊이 0 · 혼자 · 길목 번호 없이; scaling.ts actBaseHp). PlayerCtx.baseHpMul 로 보인다.
+   * 생략하면 옛 경 배율(actHpMul)을 쓴다 — 시험용 싸움터가 그렇다
+   */
+  baseHpMul?: number;
   damageMul: number;
   speedMul: number;
   /** 무리 하나에 쓰는 위협 예산 (SpawnEntry.cost 단위) */

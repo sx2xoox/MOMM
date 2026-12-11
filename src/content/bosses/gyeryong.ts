@@ -51,7 +51,7 @@ export const RAIN = Object.freeze({ even: 0.5, odd: 1.2 });
 /** 꼬리 채찍 */
 export const WHIP = Object.freeze({ reach: 800, len: 650, width: 56, delay: 0.8, damage: 16, rest: 0.6, instead: 1000 });
 /** 용울음 */
-export const CROW = Object.freeze({ charge: 6.5, damage: 28, radius: 900, cut: 0.04, whipAt: 3.0, gap: 1.2 });
+export const CROW = Object.freeze({ charge: 6.5, damage: 28, radius: 900, cut: 0.03, whipAt: 3.0, gap: 1.2 });
 /** 옭아매기 */
 export const WRAP = Object.freeze({
   need: 14,

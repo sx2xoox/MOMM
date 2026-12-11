@@ -18,7 +18,8 @@ import { createProjectileLayer } from './layers/projectiles';
 import { Kind, propRigName, Scene, type RenderSettings, type RigSet, type Shared } from './layers/shared';
 import { setMuzzleRigs } from './muzzle';
 import { FlipCache, idPhase, RotCache, ShadowCache } from './layers/util';
-import { drawZone, zoneGlow } from './layers/zones';
+import { createZoneCueLayer } from './layers/zoneCues';
+import { drawZones, zoneGlow } from './layers/zones';
 import { traceZone, zoneReach } from './layers/zoneShapes';
 import { bakeDawnEdge, LightBuffer, lightOf } from './light';
 import type { Color } from './look';
@@ -191,18 +192,8 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     order: LAYER.ZONES,
     space: 'world',
     draw(c, world, cam) {
-      const zs = world.zones;
-      const reduce = sh.settings().reduceFlash;
-      // 밤손님의 장판을 먼저, 닭의 장판을 그 위에
-      for (let team = 0; team <= 1; team++) {
-        for (let i = 0; i < zs.length; i++) {
-          const z = zs[i]!;
-          if (z.dead || z.team !== team) continue;
-          if (!cam.sees(z.x, z.y, zoneReach(z.shape) + 16)) continue;
-          drawZone(c, z, sh.time, reduce);
-        }
-      }
-      c.globalAlpha = 1;
+      // 밤손님의 장판을 먼저, 닭의 장판을 그 위에 (이어 까는 전조도 여기서 고른다: 빛 층과 가장자리 표시가 읽는다)
+      drawZones(c, world.zones, cam, sh.time, sh.settings().reduceFlash);
     },
   };
 
@@ -401,6 +392,8 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   addLayer(projectiles);
   addLayer(markers);
   addLayer(washLayer);
+  // 화면 밖에서 시작하는 전조의 가장자리 표시 (밤과 번쩍임 위, HUD 아래)
+  addLayer(createZoneCueLayer({ reduceFlash: () => sh.settings().reduceFlash }));
 
   function clearScaleCaches(): void {
     sh.rots.clear();

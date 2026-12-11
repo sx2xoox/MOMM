@@ -388,6 +388,52 @@ function markedDefOf(d: EnemyDef, mark: BossLookMark): EnemyDef {
   return c;
 }
 
+// ── 휴전 동안의 곁닭 ─────────────────────────────────────────────────────────
+
+/** 'down' 표시를 단 곁닭 정의 → 밑 정의 */
+const truceBase = new WeakMap<EnemyDef, EnemyDef>();
+
+/**
+ * 곁닭(우두머리가 데리고 나온 닭, xp 0)인가. 이 싸움의 우두머리가 쓰러지는 동안 곁닭은 넋을 놓지 않고 선다.
+ * 물러나는 법(눕기 · 가라앉기 · 절하기 · 부스러지기)은 그 우두머리의 death 스크립트가 정한다
+ */
+export function isCompanion(def: EnemyDef): boolean {
+  return def.xp === 0;
+}
+
+/** 이 정의가 휴전 동안의 곁닭 그림(표시 'down')인가 */
+export function truceMarked(def: EnemyDef): boolean {
+  return truceBase.has(def);
+}
+
+/**
+ * 휴전 동안 곁닭의 몸 그림: 우두머리처럼 'down' 표시를 단 생김새를 쓴다. 리그가 stun 을 눕기(알은 주저앉기),
+ * burrow 를 땅에 가라앉기, windup 을 고개 숙여 절하기로 그린다. 휴전이 끝나면(또는 달아나는 중이면) 밑 정의로 돌린다.
+ * 방장은 닭 한 틱 끝에, 손님은 복제본의 시계를 돌릴 때 부른다(휴전은 우두머리 상태로 안다)
+ */
+export function syncTruceLook(w: World, e: SimEnemy): void {
+  if (e.boss !== null) return;
+  const base = truceBase.get(e.def) ?? e.def;
+  let want = base;
+  if (w.truce && isCompanion(base) && e.fleeT <= 0) {
+    want = markedDefOf(base, 'down');
+    if (!truceBase.has(want)) truceBase.set(want, base);
+  }
+  if (e.def !== want) e.def = want;
+}
+
+/**
+ * 휴전이 시작될 때 남은 닭 하나를 세운다: 걸음을 멈추고, 보통 닭은 넋을 놓고(stun), 곁닭은 제자리에 가만히 선다(idle).
+ * 그 뒤의 동작은 쓰러지는 연출이 바꾸는 대로 둔다(enemies.ts 는 휴전 동안 동작을 덮지 않는다)
+ */
+function settleForTruce(o: SimEnemy): void {
+  if (o.dead || o.bossRun !== null || o.fleeT > 0 || o.hatchId !== null) return;
+  o.wantX = 0;
+  o.wantY = 0;
+  if (o.crowing) return;
+  setAnim(o, isCompanion(o.def) ? 'idle' : 'stun');
+}
+
 /** 덧그림이 읽는다: 이 생김새에 붙은 표시(돌진 전조 · 쓰러지는 중). 없으면 null */
 export function bossLookMark(look: ChickenLook): BossLookMark | null {
   return marked.get(look) ?? null;
@@ -557,6 +603,7 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
     cancelAllPatterns(w);
     for (const o of w.enemies) if (o !== e && !o.dead && o.crowing) endCrow(o);
     scatterEscorts(w);
+    for (const o of w.enemies) if (o !== e) settleForTruce(o);
   }
   clearEnemyShots(w);
   clearEnemyZones(w);

@@ -58,6 +58,7 @@ import type { PendingKill } from './damage';
 import { enemyDefOf, syncBossLook } from './boss';
 import { eggDefOf, makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
 import { updateFlocks } from './flocks';
+import { actHpMul } from './run/scaling';
 import { updatePatterns } from './patterns';
 import type { PatternRun } from './patterns';
 import { clearEnemyShots, hitProp, markMuzzle, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
@@ -159,6 +160,8 @@ export class World implements WorldView {
   /** 닭이 주는 피해 배율 = spec.damageMul × mods.enemyDamage */
   threat = 1;
   hpMul = 1;
+  /** 그 경의 기본 체력 배율 (CombatSpec.baseHpMul). hpMul ÷ 이것 = 깊이 · 변덕 · 인원 몫 */
+  baseHpMul = 1;
   /** 닭의 걸음 배율 = spec.speedMul × mods.enemySpeed */
   speedMul = 1;
   /** 거짓 새벽에 닭이 내달리는 배율 */
@@ -255,6 +258,7 @@ export class World implements WorldView {
     this.mods = spec.mods;
     this.threat = spec.damageMul * spec.mods.enemyDamage;
     this.hpMul = spec.hpMul;
+    this.baseHpMul = spec.baseHpMul ?? actHpMul(spec.act);
     this.speedMul = spec.speedMul * spec.mods.enemySpeed;
     this.rushMul = 1;
     this.act = spec.act;
