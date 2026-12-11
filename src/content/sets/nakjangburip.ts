@@ -1,10 +1,28 @@
-import { P } from '@/render/palette';
+import { P, SUIT_COLOR } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
+import type { PlayerCtx } from '@/sim/types';
 
+const NAME = { ko: '낙장불입' };
 /** 이 아래로 체력이 남은 닭은 맞으면 끝난다 */
 const LOW = 0.12;
 /** 정예와 대장닭의 문턱 */
 const LOW_BIG = 0.06;
+
+/**
+ * 족보가 선 것을 알린다. onAcquire 는 고르기 창이 떠 있을 때 불리므로 알림은 싸움이 다시 도는 첫 틱에 낸다
+ * (길목 사이에 서도 ctx.counter 라 다음 싸움까지 남는다). 기운 색 고리가 두 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
+ */
+function stood(ctx: PlayerCtx): void {
+  const n = ctx.counter('stood');
+  if (n <= 0) return;
+  ctx.counter('stood', -n);
+  const pl = ctx.player;
+  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.shadow });
+  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.shadow });
+  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
+  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
+  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
+}
 
 /**
  * 낙장불입 (cards.md §13). 그림자 6장이면 선다. 맞힌 닭의 체력이 12%(정예 · 대장닭 6%) 아래면 그 자리에서 거둔다.
@@ -13,17 +31,16 @@ const LOW_BIG = 0.06;
  */
 export default defineSet({
   id: 'nakjangburip',
-  name: { ko: '낙장불입' },
+  name: NAME,
   desc: { ko: '숨이 넘어가는 닭은 맞으면 바로 쓰러진다.' },
   detail: [{ ko: '체력 12% 아래의 닭이 그렇다' }, { ko: '정예와 대장닭은 6%. 우두머리는 안 된다' }],
   need: { suit: 'shadow', count: 6 },
   hooks: {
     onAcquire(ctx) {
-      const { x, y } = ctx.player;
-      ctx.fx('ring', x, y, { s: 110, c: P.shade });
-      ctx.fx('ring', x, y, { s: 220, c: P.shade });
-      ctx.fx('ink', x, y, { n: 12, s: 1.6, c: P.shade });
-      ctx.fx('sfx', x, y, { str: 'ui_stamp' });
+      ctx.counter('stood', 1);
+    },
+    onTick(ctx) {
+      stood(ctx);
     },
     onHit(ctx, ev) {
       const t = ev.target;

@@ -63,12 +63,12 @@ export default defineAlly({
     const pl = ctx.player;
     const lv = ctx.level;
     if (d.sp === undefined) {
-      // 처음: 밤손님이 겨눈 쪽으로 손을 떠난다
+      // 처음: 밤손님이 겨눈 쪽으로 손을 떠난다. 손 곁(40)에서 나오니 채찍은 한 번 쉬었다가 든다
       head(ally, pl.aim);
       d.sp = BASE_SPEED;
       d.t = 0.6;
       d.g = 0;
-      d.w = 0;
+      d.w = WHIP_GAP;
       d.f = 0;
       d.b = 0;
     }

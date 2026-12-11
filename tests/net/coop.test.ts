@@ -3,6 +3,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CoopGuest } from '@/net/coop';
+import { hurtPlayer } from '@/sim/damage';
+import type { SimPlayer } from '@/sim/internal';
 import { makeRig, TICK_MS } from './rig';
 
 describe('둘이서 (지연 80ms)', () => {
@@ -110,6 +112,70 @@ describe('둘이서 (지연 80ms)', () => {
     const depth = hr.depth;
     expect(rig.until(() => hr.depth > depth && hr.phase === 'combat', 60 * 240)).toBe(true);
     expect(hr.waitingOn).toEqual([]);
+  });
+});
+
+describe('쓰러짐 (지연 80ms)', () => {
+  it('손님이 쓰러지면 방장이 곁에 서서 부축하고, 모두 쓰러지면 방장이 판을 접고 기기마다 제 결과를 받는다', () => {
+    const rig = makeRig({ players: 2, latencyMs: 80, jitterMs: 10, seed: 'coop-down' });
+    const [host, guest] = rig.machines;
+    const hr = host.coop.run;
+    const gr = guest.coop.run;
+    expect(rig.until(() => hr.phase === 'combat' && gr.phase === 'combat', 60 * 10)).toBe(true);
+    rig.bots = false;
+    const me = hr.world.bySlot[0] as SimPlayer;
+    const you = gr.world.bySlot[1] as SimPlayer;
+    /** 방장의 밤손님은 다치지 않게 하고, at 이 있으면 그 자리에 세운다 */
+    const step = (n: number, at?: () => { x: number; y: number } | null): void => {
+      for (let i = 0; i < n; i++) {
+        me.iframes = 1;
+        const p = at?.();
+        if (p) {
+          me.x = me.px = p.x;
+          me.y = me.py = p.y;
+        }
+        rig.tick();
+      }
+    };
+    // 싸움 첫 숨(휴전)이 지나기를 기다려 손님을 쓰러뜨린다 (손님 기기가 제 밤손님의 주인이다)
+    let downed = false;
+    for (let i = 0; i < 60 * 5 && !downed; i++) {
+      step(1);
+      downed = hurtPlayer(gr.world, you, 1e9, -1, null, you.x, you.y, null, true, 'strike') && you.downed;
+    }
+    expect(downed).toBe(true);
+    // 방장은 멀리 서 있다: 방장 쪽에도 쓰러짐이 보이고, 판은 이어진다
+    step(30, () => ({ x: you.x + 400, y: you.y }));
+    expect(hr.world.bySlot[1]!.downed).toBe(true);
+    expect(hr.phase).toBe('combat');
+    expect(you.revive).toBe(0);
+    // 방장이 곁에 선다 → 손님 기기에서 부축이 차오르고(3초), 일어선 것이 방장에게 간다
+    step(60 * 4, () => (you.downed ? { x: you.x + 10, y: you.y } : null));
+    expect(you.downed).toBe(false);
+    expect(you.hp).toBeGreaterThan(0);
+    step(30);
+    expect(hr.world.bySlot[1]!.downed).toBe(false);
+    // 이제 둘 다 쓰러뜨린다: 손님 것은 손님 기기에서, 방장 것은 방장 기기에서
+    step(60 * 3);
+    expect(hurtPlayer(gr.world, you, 1e9, -1, null, you.x, you.y, null, true, 'strike')).toBe(true);
+    expect(hurtPlayer(hr.world, me, 1e9, -1, null, me.x, me.y, null, true, 'strike')).toBe(true);
+    // 손님은 스스로 판을 접지 않는다: 방장이 접고, 그 소식이 지연만큼 늦게 닿는다
+    let hostEnd = -1;
+    let guestEnd = -1;
+    for (let i = 0; i < 60 * 3 && guestEnd < 0; i++) {
+      rig.tick();
+      if (hostEnd < 0 && hr.result !== null) hostEnd = rig.ticks;
+      if (guestEnd < 0 && gr.result !== null) guestEnd = rig.ticks;
+    }
+    expect(hostEnd).toBeGreaterThan(0);
+    expect(guestEnd - hostEnd).toBeGreaterThanOrEqual(Math.floor(80 / TICK_MS));
+    expect(hr.result!.won).toBe(false);
+    expect(gr.result!.won).toBe(false);
+    // 기기마다 제 밤손님의 결과
+    expect(hr.result!.build.charId).toBe(hr.config.players[0].charId);
+    expect(gr.result!.build.charId).toBe(gr.config.players[1].charId);
+    expect(gr.result!.level).toBe(hr.result!.level);
+    expect(host.ended && guest.ended).toBe(true);
   });
 });
 

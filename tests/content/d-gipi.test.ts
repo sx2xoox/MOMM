@@ -9,7 +9,7 @@ import { EMPTY_INPUT } from '@/input/types';
 import { P } from '@/render/palette';
 import { BOSS_CROW, BOSS_CROW_EVERY } from '@/sim/boss';
 import { CROW_SHAVE, CROW_SHAVE_STUBBORN } from '@/sim/damage';
-import { ESCORT_FIRST, RAID_AT } from '@/sim/director';
+import { ESCORT_EVERY, ESCORT_FIRST, RAID_AT } from '@/sim/director';
 import { DAWN_LINGER } from '@/sim/enemies';
 import { PROMOTE_DELAY, QUICK_PROMOTE_DELAY } from '@/sim/flocks';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
@@ -346,6 +346,20 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(healed(6)).toBeCloseTo(24);
   });
 
+  it('깊이 6 · 덜 익은 홍시: 싸움터에서 주운 홍시도 덜 채운다', () => {
+    const ate = (depth: number): number => {
+      const { world, player } = fight(depth);
+      simP(player).hp = 40;
+      spawnPickup(world, 'heal', player.x + 10, player.y, 0, 0);
+      runTicks(world, 120, undefined, () => world.pickups.length === 0);
+      expect(world.pickups.length).toBe(0);
+      return player.hp - 40;
+    };
+    const ripe = ate(5);
+    expect(ripe).toBeGreaterThan(10);
+    expect(ate(6) / ripe).toBeCloseTo(0.8, 2);
+  });
+
   it('깊이 7 · 날 선 부리: 닭이 주는 피해가 12% 는다', () => {
     const bite = (depth: number): number => {
       const { world, player } = fight(depth);
@@ -407,6 +421,36 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     }
   });
 
+  it('깊이 10 · 우두머리 호위: 그 뒤 30초마다 하나씩 오고, 우두머리가 쓰러지면 낟알 없이 흩어진다', () => {
+    const { world, player, boss, log } = bossFight(10);
+    const d = world.director!;
+    const sent = new Set<number>();
+    const watch = (): void => {
+      for (const f of d.escorts) sent.add(f.id);
+    };
+    runTicks(world, ticks(ESCORT_FIRST + 1), undefined, () => (watch(), false));
+    expect(sent.size).toBe(1);
+    runTicks(world, ticks(ESCORT_EVERY - 2), undefined, () => (watch(), false));
+    expect(sent.size).toBe(1);
+    runTicks(world, ticks(3), undefined, () => (watch(), false));
+    expect(sent.size).toBe(2);
+    const escorts = world.enemies.filter((e) => !e.dead && e.flock !== null && sent.has(e.flock.id)).map((e) => e.id);
+    expect(escorts.length).toBeGreaterThan(2);
+    // 우두머리를 쓰러뜨린다 (단계를 넘기며 무적인 동안은 기다린다)
+    for (let i = 0; i < 40 && !sim(boss).dead; i++) {
+      if (boss.boss !== null && !boss.boss.invuln) playerCtx(player).hit(boss, { damage: boss.maxHp, raw: true });
+      runTicks(world, ticks(0.5));
+    }
+    expect(d.escortT).toBe(-1);
+    runTicks(world, ticks(10), undefined, () => log.cleared);
+    runTicks(world, ticks(3));
+    const killed = new Set(log.kills.map((k) => k.enemyId));
+    for (const id of escorts) {
+      expect(killed.has(id), `호위 ${id} 는 잡힌 것으로 세지 않는다`).toBe(false);
+      expect(world.getEnemy(id)).toBeNull();
+    }
+  });
+
   it('깊이 11 · 무거운 발: 회피가 20% 더디게 찬다', () => {
     const recharge = (depth: number): number => {
       const { world, player } = fight(depth);
@@ -437,12 +481,44 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
       expect(lingers.length).toBe(1);
       const z = lingers[0];
       expect(z.shape).toEqual({ kind: 'circle', r: 110 });
-      expect(DAWN_LINGER).toMatchObject({ radius: 110, duration: 4, damage: 8, delay: 0.4 });
+      // 전조는 설계서의 0.4초 이상 (닭의 장판 하한 0.45 로 올라가도 이 시험은 그대로 선다)
+      expect(DAWN_LINGER).toMatchObject({ radius: 110, duration: 4, damage: 8 });
+      expect(z.delay).toBeGreaterThanOrEqual(0.4);
       expect(z.x).toBe(c.x);
       expect(z.y).toBe(c.y);
       runTicks(world, ticks(4.5));
       expect(world.zones.includes(z)).toBe(false);
     }
+  });
+
+  it('깊이 12 · 새벽 그을음: 불길은 전조 동안 아프지 않고, 그 뒤 4초 동안 1초에 8씩(피해 배율을 곱해) 태운다', () => {
+    const { world, player } = crier(12);
+    untouchable(world);
+    runTicks(world, ticks(10), undefined, () => countFx(world, 'crowRelease') > 0);
+    const z = world.zones.find((o) => o.team === 1 && o.color === P.dawn && o.shape.kind === 'circle')!;
+    expect(z).toBeDefined();
+    expect(z.delay).toBeGreaterThanOrEqual(DAWN_LINGER.delay);
+    // 퍼지는 새벽 고리는 이미 지나간 것으로 치고, 울음닭은 치운다. 밤손님을 불길 가운데에 세운다
+    for (const o of world.zones) if (o.sweep) o.swept = 0xff;
+    killAll(world);
+    const p = simP(player);
+    p.iframes = 0;
+    p.hp = p.maxHp;
+    p.x = p.px = z.x + 20;
+    p.y = p.py = z.y;
+    const hits: Array<{ age: number; lost: number }> = [];
+    let hp = p.hp;
+    runTicks(world, ticks(6), undefined, () => {
+      if (p.hp < hp) hits.push({ age: z.age, lost: hp - p.hp });
+      hp = p.hp;
+      return false;
+    });
+    expect(hits.length).toBe(4);
+    expect(hits[0].age).toBeGreaterThanOrEqual(z.delay);
+    for (let i = 1; i < hits.length; i++) expect(hits[i].age - hits[i - 1].age).toBeCloseTo(DAWN_LINGER.tick, 1);
+    // 깊이 12 는 날 선 부리(×1.12)를 품는다
+    for (const h of hits) expect(h.lost).toBeCloseTo(DAWN_LINGER.damage * world.threat, 6);
+    expect(world.threat).toBeCloseTo(1.12, 9);
   });
 
   it('깊이 13 · 정예 마실: 셋째 길목부터 여느 싸움의 40% 에 경의 정예가 무리를 끌고 온다', () => {
@@ -514,6 +590,10 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     runTicks(world, 2);
     expect(boss.crowing).toBe(false);
     expect(log.counters.bossCrowCuts).toBe(1);
+    // 비틀거림: 1.4초 동안 굳어 다음 무늬를 꺼내지 않는다
+    const reeled = runTicks(world, ticks(3), undefined, () => boss.anim !== 'stun');
+    expect(reeled * DT).toBeGreaterThan(1.3);
+    expect(reeled * DT).toBeLessThan(1.6);
   });
 
   it('깊이 16 · 금세 추스름: 대장을 잃은 무리가 0.4초 굳고 0.9초에 물려받는다', () => {
@@ -608,5 +688,53 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     };
     expect(firstLevelUp(19)).toBe(3);
     expect(firstLevelUp(20)).toBe(2);
+  });
+});
+
+// ── 함께 켜진 걸음 ──────────────────────────────────────────────────────────
+
+describe('깊이 20 · 걸음이 함께 켜졌을 때', () => {
+  it('우두머리 싸움: 호위(10)가 붙고, 우두머리의 울음이 1.15배로 차며(2 · 15), 다 운 자리에 둘레 160 의 그을음(12)이 남는다', () => {
+    const { world, boss } = bossFight(20);
+    const d = world.director!;
+    let rate = 0;
+    let charge = 0;
+    runTicks(world, ticks(BOSS_CROW_EVERY + 30), undefined, () => {
+      if (boss.crowing && rate === 0) {
+        rate = boss.crowRate;
+        charge = boss.crowRadius === BOSS_CROW.radius ? BOSS_CROW.charge : 6;
+      }
+      return countFx(world, 'crowRelease') > 0;
+    });
+    expect(countFx(world, 'crowRelease')).toBe(1);
+    expect(world.time).toBeGreaterThan(ESCORT_FIRST);
+    expect(d.escorts.size).toBeGreaterThan(0);
+    expect(rate).toBeCloseTo(1.15 / charge, 6);
+    const lingers = world.zones.filter((z) => z.team === 1 && z.color === P.dawn && z.shape.kind === 'circle');
+    expect(lingers.length).toBe(1);
+    expect(lingers[0].shape).toEqual({ kind: 'circle', r: DAWN_LINGER.bossRadius });
+    expect(lingers[0].x).toBeCloseTo(boss.x, 6);
+    expect(lingers[0].y).toBeCloseTo(boss.y, 6);
+  });
+
+  it('여느 싸움: 정예 마실(13)의 정예를 잡으면 무리가 0.4초 굳고(16) 0.9초에 물려받은 닭이 수식어 둘(5)을 단다', () => {
+    const { world, player, log } = fight(16, { idle: false, spec: { objective: 'survive', kind: 'fight', nodeIndex: 2, depth: 12 } });
+    untouchable(world);
+    const due = world.director!.surviveT * RAID_AT;
+    runTicks(world, ticks(due) + 3);
+    const head = world.enemies.find((e) => e.elite && !e.dead) as SimEnemy;
+    expect(head).toBeDefined();
+    expect(head.leader).toBe(true);
+    runTicks(world, ticks(3), undefined, () => head.spawnT <= 0 && head.flock!.members.every((m) => m.spawnT <= 0));
+    const mates = head.flock!.members.filter((m) => m !== head && !m.dead);
+    expect(mates.length).toBeGreaterThan(0);
+    playerCtx(player).hit(head, { damage: 1e5, raw: true });
+    runTicks(world, 1);
+    expect(log.kills.some((k) => k.enemyId === head.id && k.elite && k.leader)).toBe(true);
+    expect(mates[0].statuses.stun?.t ?? 0).toBeCloseTo(0.4 - DT, 6);
+    const n = runTicks(world, ticks(3), undefined, () => mates.some((m) => m.leader));
+    expect((n + 1) * DT).toBeCloseTo(QUICK_PROMOTE_DELAY, 1);
+    const heir = mates.find((m) => m.leader)!;
+    expect(heir.affixes.length).toBe(2);
   });
 });

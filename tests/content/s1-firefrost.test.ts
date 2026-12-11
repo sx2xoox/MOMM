@@ -25,6 +25,7 @@ import {
 import type { Ally, Enemy, Player, Projectile, StatusId, Zone } from '@/sim/types';
 import type { World } from '@/sim/world';
 import type { InputFrame } from '@/input/types';
+import { botInputs } from '../../tools/bot/bot';
 
 const MINE = ['jwibulnori', 'bulkkonnori', 'gossaum', 'paengichigi', 'sseolmae', 'gonu'];
 const SHOTS = ['p.firecan', 'p.firetoss', 'p.bulkkot', 'p.bulti', 'p.go', 'p.iceshard'];
@@ -63,6 +64,9 @@ const has = (e: Enemy, id: StatusId): boolean => {
   const s = e.statuses[id];
   return s !== undefined && s.t > 0;
 };
+/** 그동안 쌓인 fx 가운데 그 닭이 피해 n(기운 내성을 곱한 값)으로 맞은 수 */
+const hitsOf = (world: World, e: Enemy, n: number, el: 'fire' | 'frost' = 'fire'): number =>
+  world.fx.filter((f) => (f.kind === 'hit' || f.kind === 'crit') && f.id === e.id && Math.abs((f.n ?? 0) - n * (e.def.resist?.[el] ?? 1)) < 1e-6).length;
 const live = (world: World, id: string): Projectile[] => world.projectiles.filter((p) => !p.dead && p.defId === id);
 const zonesOf = (world: World, visual: string): Zone[] => world.zones.filter((z) => !z.dead && z.visual === visual);
 const radius = (z: Zone): number => (z.shape.kind === 'circle' ? z.shape.r : 0);
@@ -201,6 +205,10 @@ describe('쥐불놀이', () => {
     expect(fire).toBeDefined();
     expect(radius(fire!)).toBeCloseTo(84, 6);
     expect(fire!.duration).toBeCloseTo(4, 6);
+    // 달집은 0.5초마다 피해 5
+    world.fx.length = 0;
+    runTicks(world, sec(1.6));
+    expect(hitsOf(world, e, 5)).toBeGreaterThanOrEqual(3);
     // 던질 닭이 없을 때: 깡통이 다 돈 자리(밤손님 둘레 62)
     const far = setup('jwibulnori', 5, 'deulbul');
     hen(far.world, 600, 0);
@@ -256,8 +264,10 @@ describe('불꽃놀이', () => {
       playerCtx(player).applyStatus(e, { id: 'burn', power: 0.01, duration: 60 });
       world.fx.length = 0;
       runTicks(world, sec(2.4));
-      // 두 번째 터짐은 0.8 배 크기로 보인다
-      return world.fx.filter((f) => f.kind === 'explode' && f.c === P.wisp && f.s !== undefined && Math.abs(f.s - 48) < 1e-6).length;
+      // 두 번째 터짐은 0.8 배 크기로 보이고 피해 8 을 준다
+      const shown = world.fx.filter((f) => f.kind === 'explode' && f.c === P.wisp && f.s !== undefined && Math.abs(f.s - 48) < 1e-6).length;
+      expect(hitsOf(world, e, 8)).toBe(shown);
+      return shown;
     };
     expect(again(2)).toBe(0);
     expect(again(3)).toBe(3);
@@ -292,7 +302,9 @@ describe('불꽃놀이', () => {
     runTicks(world, sec(7));
     const drops = world.fx.filter((f) => f.kind === 'snow' && f.c === P.wisp);
     expect(drops.length).toBe(20);
-    expect(es.every((e) => e.hp < e.maxHp)).toBe(true);
+    // 불티마다 피해 6. 이미 불타던 닭 위에서는 톡 터져(둘레 40, 피해 6) 곁의 닭까지 맞는다
+    const sixes = es.reduce((n, e) => n + hitsOf(world, e, 6), 0);
+    expect(sixes).toBeGreaterThan(20);
   });
 });
 
@@ -345,8 +357,12 @@ describe('고싸움', () => {
     expect(stunned).toBe(true);
 
     const three = setup('gossaum', 3);
-    field(three.world);
+    const hot = field(three.world).mid;
+    // 이미 불타던 닭은 불똥에 11 을 더 맞는다
+    for (const e of hot) playerCtx(three.player).applyStatus(e, { id: 'burn', power: 0.01, duration: 60 });
+    three.world.fx.length = 0;
     expect(collect(three.world, 'p.bulti', sec(2)).length).toBe(6);
+    for (const e of hot) expect(hitsOf(three.world, e, 11)).toBe(1);
 
     const four = setup('gossaum', 4);
     field(four.world);
@@ -430,10 +446,15 @@ describe('팽이치기', () => {
     const { world, player } = setup('paengichigi', 2);
     hen(world, 300, 200);
     firstCast(world, player, 'paengichigi');
-    runTicks(world, sec(2.5));
     const top = allies(world, 'paengi')[0]!;
-    const before = top.life;
-    expect(before).toBeLessThan(4);
+    // 손 곁에서 나온 팽이는 곧바로 채찍을 맞지 않는다(나올 때의 빠르기 110)
+    runTicks(world, sec(0.5));
+    expect(Math.hypot(top.x - player.x, top.y - player.y)).toBeLessThan(40 + 110 * 0.5 + 2);
+    // 팽이에서 떨어져 기다리면 수명이 준다
+    player.x = -420;
+    player.y = -220;
+    runTicks(world, sec(2));
+    expect(top.life).toBeLessThan(4);
     // 팽이 곁으로 간다(겨눈 쪽은 위)
     player.x = top.x;
     player.y = top.y + 20;
@@ -730,5 +751,109 @@ describe('고누', () => {
     expect(weak.dead).toBe(true);
     expect(log.kills.some((k) => k.enemyId === weak.id && k.source.kind === 'skill' && k.source.id === 'gonu')).toBe(true);
     expect(world.fx.some((f) => f.kind === 'text' && f.str === '꼰.')).toBe(true);
+  });
+});
+
+/** 진짜 싸움 한 판: 연출가가 무리를 내고, 봇이 기준 연장(족제비의 새총)으로 싸운다. 재주는 다 5단계, 열쇠를 주면 그 패를 쥐어 비기를 연다 */
+interface Brawl {
+  kills: Record<string, number>;
+  seen: Set<string>;
+  /** 낙화놀이의 불티 수, 그 가운데 같은 틱 같은 자리에서 닭이 맞은 수 */
+  rain: number;
+  rainHits: number;
+  frozen: number;
+  says: string[];
+  digest: string;
+}
+
+function brawl(skills: Array<[string, string | null]>, cards: string[], seconds: number, seed = 11): Brawl {
+  const { world, player, log } = makeTestWorld({ seed, idle: false, props: true, spec: { objective: 'survive', budget: 40, hpMul: 1.5 } });
+  for (const s of [...player.skills]) removeSkill(player, s.defId);
+  // 오래 싸우게 맞지 않는다. 회피 · 걸음 · 겨눔은 봇이 한다
+  player.iframes = 1e9;
+  for (const [id, key] of skills) {
+    expect(giveSkill(player, id)).toBe(true);
+    for (let i = 1; i < 5; i++) upgradeSkill(player, id);
+    if (key === null) continue;
+    giveCard(player, key);
+    expect(awakenSkill(player, id)).toBe(true);
+  }
+  for (const c of cards) giveCard(player, c);
+  const out: Brawl = { kills: {}, seen: new Set(), rain: 0, rainHits: 0, frozen: 0, says: [], digest: '' };
+  const frames: Array<InputFrame | null> = [];
+  const wasFrozen = new Set<number>();
+  for (let i = 0; i < sec(seconds); i++) {
+    botInputs(world, frames, 1);
+    world.step(frames);
+    for (const p of world.projectiles) if (!p.dead && p.team === 0) out.seen.add(p.defId);
+    for (const z of world.zones) if (!z.dead && z.team === 0) out.seen.add(`zone:${z.visual}`);
+    for (const a of world.allies) if (!a.dead) out.seen.add(`ally:${a.defId}`);
+    for (const e of world.enemies) {
+      expect(Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.hp)).toBe(true);
+      if (e.dead || !has(e, 'freeze') || wasFrozen.has(e.id)) continue;
+      wasFrozen.add(e.id);
+      out.frozen++;
+    }
+    for (const f of world.fx) {
+      if (f.kind === 'text' && f.str !== undefined) out.says.push(f.str);
+      if (f.kind !== 'snow' || f.c !== P.wisp) continue;
+      out.rain++;
+      if (world.fx.some((h) => (h.kind === 'hit' || h.kind === 'crit') && (h.n ?? 0) > 0 && Math.hypot(h.x - f.x, h.y - f.y) < 1)) out.rainHits++;
+    }
+    world.fx.length = 0;
+  }
+  for (const k of log.kills) {
+    const id = k.source.kind === 'skill' ? k.source.id : k.source.kind;
+    out.kills[id] = (out.kills[id] ?? 0) + 1;
+  }
+  expect(Number.isFinite(player.x) && Number.isFinite(player.y)).toBe(true);
+  out.digest = [world.tick, log.kills.length, Math.round(player.x), Math.round(player.y), world.enemies.filter((e) => !e.dead).length].join('/');
+  return out;
+}
+
+describe('함께 들기: 진짜 싸움에서', () => {
+  const FIRE: Array<[string, string]> = [
+    ['jwibulnori', 'deulbul'],
+    ['bulkkonnori', 'hwayak'],
+    ['gossaum', 'bonghwa'],
+  ];
+
+  it('불 셋(쥐불놀이 · 불꽃놀이 · 고싸움, 비기)이 기준 연장 · 불 패와 함께 닭을 잡는다. 같은 씨앗이면 같은 판이다', () => {
+    const a = brawl(FIRE, ['bulttong'], 40);
+    for (const id of ['jwibulnori', 'bulkkonnori', 'gossaum']) expect(a.kills[id] ?? 0, id).toBeGreaterThan(0);
+    for (const id of ['p.firecan', 'p.firetoss', 'p.bulkkot', 'p.bulti', 'p.go', 'zone:fire']) expect(a.seen.has(id), id).toBe(true);
+    // 낙화놀이: 불티가 떨어진 자리마다 닭이 맞는다(밤손님 둘레 300 안의 닭에만 내려서, 물러나며 싸우면 드물다)
+    expect(a.rain).toBeGreaterThan(2);
+    expect(a.rainHits).toBe(a.rain);
+    expect(brawl(FIRE, ['bulttong'], 40).digest).toBe(a.digest);
+  });
+
+  it('서리 셋(팽이치기 · 썰매타기 · 고누, 5단계)이면 서리 패 없이도 닭이 얼고, 언 닭을 팽이가 갈아 조각을 낸다', () => {
+    const bare = brawl(
+      [
+        ['paengichigi', null],
+        ['sseolmae', null],
+        ['gonu', null],
+      ],
+      [],
+      40,
+      5,
+    );
+    for (const id of ['paengichigi', 'sseolmae', 'gonu']) expect(bare.kills[id] ?? 0, id).toBeGreaterThan(0);
+    for (const id of ['ally:paengi', 'p.iceshard', 'zone:frost', 'zone:gonu']) expect(bare.seen.has(id), id).toBe(true);
+    expect(bare.frozen).toBeGreaterThan(5);
+    // 비기와 서리 패를 더하면 고누판이 닭을 뺀다
+    const keyed = brawl(
+      [
+        ['paengichigi', 'doenseori'],
+        ['sseolmae', 'seoritbal'],
+        ['gonu', 'eoreumkkeul'],
+      ],
+      ['gwansol'],
+      40,
+      5,
+    );
+    expect(keyed.says).toContain('꼰.');
+    expect(keyed.kills.gonu ?? 0).toBeGreaterThan(0);
   });
 });

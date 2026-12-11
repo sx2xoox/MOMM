@@ -753,7 +753,7 @@ describe('진짜 콘텐츠와 함께: 족제비 · 새총 · 초경 닭', () => 
     }
   });
 
-  it('초경 싸움터에 깔린 장독 · 짚더미 · 울타리 기둥: 30초 싸움 내내 아무도 소품 속에 들어가지 않고, 빗나간 탄이 부순다', () => {
+  it('초경 싸움터에 깔린 소품: 30초 싸움 내내 아무도 소품 속에 들어가지 않고, 빗나간 탄이 부순다', () => {
     const inside = (p: SimProp, x: number, y: number, r: number): boolean => {
       if (p.rect) {
         const dx = Math.max(0, Math.abs(x - p.x) - p.w / 2);
@@ -766,7 +766,9 @@ describe('진짜 콘텐츠와 함께: 족제비 · 새총 · 초경 닭', () => 
     for (const seed of [1, 3]) {
       const { world: w, player, log } = makeTestWorld({ seed, props: true, idle: false });
       const props = w.props as SimProp[];
-      expect(new Set(props.map((p) => p.defId))).toEqual(new Set(['jangdok', 'jipdeomi', 'ultari']));
+      // 초경은 장독 · 짚더미 · 울타리 기둥을 늘 깐다(설계서는 모이통 · 수레 · 그루터기 · 횃대도 깐다)
+      const kinds = new Set(props.map((p) => p.defId));
+      for (const id of ['jangdok', 'jipdeomi', 'ultari']) expect(kinds.has(id), id).toBe(true);
       let overlaps = 0;
       runTicks(
         w,

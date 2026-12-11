@@ -434,6 +434,8 @@ async function onEvent(page, ctx, { once, bump, button, fail }) {
 async function giveUp(page, { shot, fail }, name = 'pause') {
   let v = await look(page);
   for (let i = 0; i < 40 && v.what !== 'fight' && v.what !== 'map'; i++) {
+    // 새 경의 첫머리 이야기가 떠 있으면 읽어 넘긴다 (Esc 는 이야기를 닫을 뿐 멈춤을 열지 않는다)
+    if (v.what === 'story') await page.keyboard.press('Space');
     await page.waitForTimeout(150);
     v = await look(page);
   }

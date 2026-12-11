@@ -13,7 +13,7 @@ import type { SettingsGroup } from '../../state';
 
 const GROUPS: readonly SettingsGroup[] = ['sound', 'screen', 'keys', 'name', 'save'];
 
-type BoolKey = { [K in keyof SettingsData]: SettingsData[K] extends boolean ? K : never }[keyof SettingsData];
+type BoolKey = { [K in keyof SettingsData]-?: SettingsData[K] extends boolean ? K : never }[keyof SettingsData];
 
 const set = (patch: Partial<SettingsData>): void => meta.setSettings(patch);
 

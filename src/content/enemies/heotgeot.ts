@@ -267,10 +267,12 @@ export default defineEnemy({
   xp: 0,
   move: { kind: 'static' },
   resist: GWISIN_RESIST,
-  // 나오자마자 한 번 하고 끝나는 공격. 그 뒤로는 굳는 시간에 머물러 onTick 이 걸음과 동작을 쥔다
+  // 나오자마자 한 번 하고 끝나는 공격. 그 뒤로는 굳는 시간에 머물러 onTick 이 걸음과 동작을 쥔다.
+  // 기다림 없이(warmup 0) 바로 잡아야 모이기(1.4초)가 끝나기 전에 새 헛것도 흙무덤이 된다
   attacks: [
     {
       kind: 'script',
+      warmup: 0,
       windup: 0.35,
       cooldown: 0.5,
       recover: 1e6,

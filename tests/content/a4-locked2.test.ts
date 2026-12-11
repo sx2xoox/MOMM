@@ -1,19 +1,34 @@
 /**
  * 묶음 A4 잠긴 연장 ㄴ 8 + 탄 6 (docs/plan/arsenal.md §5 · §6).
- * 이 묶음의 연장 · 탄과 그 각성 열쇠 패 · 잠금 업적, 그리고 시험용 밤손님 · 무대(_guide)만 싣는다.
- * 연장마다 엔진 위에서 쏘아 보고, 단계와 각성이 설계서가 적은 일을 실제로 하는지 본다.
+ * 연장마다 엔진 위에서 쏘아 보고, 단계와 각성이 설계서가 적은 일을 실제로 하는지 본다(시험용 밤손님 · 무대는 _guide).
+ * 끝의 두 묶음은 콘텐츠 전부(@/content)를 싣고 진짜 닭 떼와 싸우거나, 열쇠 패 · 다른 밤손님의 연장과 함께 돌려 본다.
  */
+import '@/content';
 import { describe, expect, it } from 'vitest';
 import { allProblems, checkContent } from '@/content/_lib/gate';
+import type { InputFrame } from '@/input/types';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import { defineEnemy, Projectiles, Weapons } from '@/sim/registry';
-import { countFx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
-import type { TestWorldOpts } from '@/sim/testkit';
+import {
+  awakenWeapon,
+  countFx,
+  giveCard,
+  holdStill,
+  makeTestWorld,
+  playerCtx,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+  swapWeapon,
+  upgradeWeapon,
+} from '@/sim/testkit';
+import type { TestLog, TestWorldOpts } from '@/sim/testkit';
 import type { Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { SimZone } from '@/sim/internal';
 import type { World } from '@/sim/world';
+import { botInputs } from '../../tools/bot/bot';
 import { gateEnv } from './_gate';
 
 const WEAPONS = ['horibyeong', 'busitdol', 'tteokme', 'nat', 'geomungo', 'dadeumi', 'malttuk', 'kkwaenggwari'] as const;
@@ -578,7 +593,7 @@ describe('낫', () => {
     expect(lost(near)).toBeCloseTo(11 + 11 * 1.6, 5);
   });
 
-  it('3단계: 낫이 끝에서 0.35초 머물며 돈다. 머무는 동안 한 번 더 벤다', () => {
+  it('3단계: 낫이 끝에서 0.25초 머물며 돈다. 머무는 동안 한 번 더 벤다', () => {
     const still = (level: number): { held: number; end: number } => {
       const { world, player } = arm('nat', level);
       const end = post(world, 340, 0);
@@ -593,9 +608,25 @@ describe('낫', () => {
     const l3 = still(3);
     expect(l2.end).toBeGreaterThan(0);
     expect(l2.held).toBe(0);
-    expect(l3.held * DT).toBeGreaterThan(0.3);
-    expect(l3.held * DT).toBeLessThan(0.4);
-    expect(l3.end).toBeGreaterThan(l2.end);
+    expect(l3.held * DT).toBeGreaterThan(0.2);
+    expect(l3.held * DT).toBeLessThan(0.3);
+    // 머무는 자리의 닭: 돌아오며 한 번(11 + 덤 6.6) 베이던 것이 머무는 동안 두 번(11 · 11)으로. 한 번 더다
+    expect(l2.end).toBeCloseTo(11 + 11 * 1.6, 5);
+    expect(l3.end).toBeCloseTo(11 * 3, 5);
+  });
+
+  it('3단계: 낫이 서는 자리에 닭을 두고 던지면 1초에 36 남짓(설계서 §8 의 36.1). 머무는 동안 거푸 베어 크게 넘지 않는다', () => {
+    const per = (level: number): number => {
+      const { world } = arm('nat', level);
+      const e = post(world, 320, 0, 'a4t.post', 100);
+      runTicks(world, ticks(1), IDLE);
+      const before = lost(e);
+      runTicks(world, ticks(10), FIRE);
+      return (lost(e) - before) / 10;
+    };
+    expect(per(3)).toBeGreaterThan(30);
+    expect(per(3)).toBeLessThan(42);
+    expect(per(5)).toBeLessThan(56);
   });
 
   it('4단계: 돌아오는 낫에 걸린 닭이 주인 쪽으로 끌려온다(피해 13)', () => {
@@ -1027,5 +1058,105 @@ describe('꽹과리', () => {
     // 둘째 채에서 표가 남은 b 가 a 에게 13 × 0.4
     expect(a1).toBeCloseTo(26 + 13 * 0.4, 5);
     expect(b1).toBeCloseTo(b0, 5);
+  });
+});
+
+// ── 진짜 싸움 ─────────────────────────────────────────────────────────────
+/** 연장과 그 각성 열쇠 */
+const KEYS: Array<[string, string]> = [
+  ['horibyeong', 'byeongjugo'],
+  ['busitdol', 'deulbul'],
+  ['tteokme', 'oktokki'],
+  ['nat', 'jeoseungmyeongbu'],
+  ['geomungo', 'byeorangnom'],
+  ['dadeumi', 'jwidosaedo'],
+  ['malttuk', 'yeonjul'],
+  ['kkwaenggwari', 'nalbyeorak'],
+];
+
+/** 연장마다 싸움 속에서 그 연장다운 일이 일어났는가를 센다(틱마다 부른다) */
+type Sign = { seen: Set<number>; n: number };
+const SIGN: Record<string, (world: World, s: Sign) => void> = {
+  // 회오리(밤손님의 바람 장판)가 열렸다
+  horibyeong: (w, s) => {
+    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'wind' && !s.seen.has(z.id)) (s.seen.add(z.id), s.n++);
+  },
+  // 불꽃이 붙인 화상
+  busitdol: (w, s) => {
+    for (const e of w.enemies) if (!e.dead && (e.statuses.burn?.t ?? 0) > 0 && !s.seen.has(e.id)) (s.seen.add(e.id), s.n++);
+  },
+  // 떡이 눌어붙었다(3단계부터)
+  tteokme: (w, s) => {
+    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'web' && !s.seen.has(z.id)) (s.seen.add(z.id), s.n++);
+  },
+  // 돌아오는 낫
+  nat: (w, s) => {
+    for (const p of w.projectiles) if (!p.dead && p.defId === 'p.sickle' && p.age > 0.9 && !s.seen.has(p.id)) (s.seen.add(p.id), s.n++);
+  },
+  // 줄이 지나간 자리의 벼락(4단계부터) · 줄
+  geomungo: (w, s) => {
+    for (const z of w.zones as SimZone[]) if (!z.dead && z.team === 0 && z.visual === 'shock' && !s.seen.has(z.id)) (s.seen.add(z.id), s.n++);
+  },
+  // 좌우를 잇달아 맞아 기절한 닭
+  dadeumi: (w, s) => {
+    for (const e of w.enemies) if (!e.dead && (e.statuses.stun?.t ?? 0) > 0 && !s.seen.has(e.id)) (s.seen.add(e.id), s.n++);
+  },
+  // 꿰인 닭이 말뚝과 함께 끌려가는 틱
+  malttuk: (w, s) => {
+    for (const p of w.projectiles) {
+      if (p.dead || p.defId !== 'p.stake') continue;
+      for (const e of w.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius + 6 && Math.hypot(e.kx, e.ky) > 150) s.n++;
+    }
+  },
+  // 건너뛰는 벼락
+  kkwaenggwari: (w, s) => {
+    s.n = Math.max(s.n, 0);
+    const k = w.fx.length;
+    if (k > 0 && w.fx[k - 1]!.kind === 'chain' && !s.seen.has(w.tick)) (s.seen.add(w.tick), s.n++);
+  },
+};
+
+/**
+ * 참고 밤손님 족제비(버릇 · 시작 재주 쥐불놀이 그대로)가 연출가가 내보내는 진짜 닭 떼와 싸운다. 조작은 봇(tools/bot)이 한다.
+ * 매 틱 탄 · 장판 · 닭의 자리가 수인지 본다.
+ */
+function brawl(
+  weaponId: string,
+  opts: { level?: number; cards?: string[]; awake?: boolean; seconds?: number; seed?: number; each?: (world: World) => void } = {},
+): { world: World; player: Player; log: TestLog; sign: number } {
+  const { world, player, log } = makeTestWorld({ charId: 'jokjebi', weaponId, idle: false, seed: opts.seed ?? 11 });
+  for (let i = 1; i < (opts.level ?? 1); i++) upgradeWeapon(player);
+  for (const c of opts.cards ?? []) expect(giveCard(player, c)).toBe(true);
+  if (opts.awake === true) expect(awakenWeapon(player)).toBe(true);
+  const frames: Array<InputFrame | null> = [];
+  const sign: Sign = { seen: new Set(), n: 0 };
+  let bad = 0;
+  runTicks(
+    world,
+    ticks(opts.seconds ?? 30),
+    () => botInputs(world, frames, 1),
+    () => {
+      for (const p of world.projectiles) if (!p.dead && !(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.radius))) bad++;
+      for (const e of world.enemies) if (!e.dead && !(Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.hp))) bad++;
+      SIGN[weaponId]?.(world, sign);
+      opts.each?.(world);
+      return log.wiped || world.combat.cleared;
+    },
+  );
+  expect(bad).toBe(0);
+  return { world, player, log, sign: sign.n };
+}
+
+const killsBy = (log: TestLog, id: string): number => log.kills.filter((k) => k.source.kind === 'weapon' && k.source.id === id).length;
+
+describe('A4 잠긴 연장 ㄴ: 진짜 싸움', () => {
+  it.each(KEYS.map(([w]) => w))('%s 3단계: 족제비 손에서 몰려오는 닭 떼를 잡는다', (weaponId) => {
+    const { log, sign } = brawl(weaponId, { level: 3 });
+    console.log('L3', weaponId, killsBy(log, weaponId), log.kills.length, sign, log.wiped);
+  });
+
+  it.each(KEYS)('%s 5단계 각성(열쇠 %s 를 쥔 채)', (weaponId, key) => {
+    const { log, player, sign } = brawl(weaponId, { level: 5, cards: [key], awake: true });
+    console.log('L5A', weaponId, killsBy(log, weaponId), log.kills.length, sign, log.wiped, player.hp);
   });
 });

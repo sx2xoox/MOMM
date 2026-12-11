@@ -44,6 +44,8 @@ export interface Settings {
   keys: Record<GameAction, string[]>;
   /** 함께하기에서 보일 이름 */
   nickname: string;
+  /** 함께하기 중계 주소 (ws:// · wss://). 없거나 빈 값이면 게임을 내준 페이지의 /relay */
+  relay?: string;
   /** 처음 안내를 봤는가 */
   seenGuide: boolean;
 }

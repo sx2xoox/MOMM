@@ -1,6 +1,24 @@
-import { P } from '@/render/palette';
+import { P, SUIT_COLOR } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
+
+const NAME = { ko: '장땡' };
+
+/**
+ * 족보가 선 것을 알린다. onAcquire 는 고르기 창이 떠 있을 때 불리므로 알림은 싸움이 다시 도는 첫 틱에 낸다
+ * (길목 사이에 서도 ctx.counter 라 다음 싸움까지 남는다). 기운 색 고리가 두 겹 퍼지고 박과 징이 울고 머리 위에 족보 이름이 뜬다.
+ */
+function stood(ctx: PlayerCtx): void {
+  const n = ctx.counter('stood');
+  if (n <= 0) return;
+  ctx.counter('stood', -n);
+  const pl = ctx.player;
+  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.luck });
+  ctx.fx('ring', pl.x, pl.y, { s: 240, c: SUIT_COLOR.luck });
+  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
+  ctx.fx('sfx', pl.x, pl.y, { str: 'jing_soft' });
+  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
+}
 
 /** 지나온 싸움 길목 수만큼 다시 뽑기를 더한다. 0 이면 걷는다 */
 function apply(ctx: PlayerCtx, n: number): void {
@@ -15,19 +33,18 @@ function apply(ctx: PlayerCtx, n: number): void {
  */
 export default defineSet({
   id: 'jangttaeng',
-  name: { ko: '장땡' },
+  name: NAME,
   desc: { ko: '길목을 지날 때마다 다시 뽑기가 하나 는다.' },
   detail: [{ ko: '싸움이 있는 길목만 센다' }, { ko: '운 +0.5' }],
   need: { suit: 'luck', count: 6 },
   mods: [{ stat: 'luck', add: 0.5 }],
   hooks: {
     onAcquire(ctx) {
-      const { x, y } = ctx.player;
-      ctx.fx('ring', x, y, { s: 110, c: P.gardenia });
-      ctx.fx('ring', x, y, { s: 220, c: P.gardenia });
-      ctx.fx('spark', x, y, { n: 16, s: 1.5, c: P.gardenia });
-      ctx.fx('sfx', x, y, { str: 'ui_stamp' });
+      ctx.counter('stood', 1);
       apply(ctx, ctx.counter('n'));
+    },
+    onTick(ctx) {
+      stood(ctx);
     },
     onNodeClear(ctx) {
       apply(ctx, ctx.counter('n', 1));

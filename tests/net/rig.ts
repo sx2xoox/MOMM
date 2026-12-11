@@ -42,6 +42,8 @@ export interface Rig {
   room: LoopbackRoom;
   machines: Machine[];
   ticks: number;
+  /** 봇이 조작한다 (false 면 모두 가만히 선다) */
+  bots: boolean;
   /** 한 틱 (모든 기기) */
   tick(): void;
   /** cond 가 참이 될 때까지 (최대 limit 틱). 참이 됐으면 true */
@@ -116,6 +118,7 @@ export function makeRig(o: RigOptions): Rig {
     room,
     machines,
     ticks: 0,
+    bots: true,
     run: (m) => m.solo ?? m.coop.run,
     tick() {
       for (const m of machines) {
@@ -129,7 +132,8 @@ export function makeRig(o: RigOptions): Rig {
         const run = coop.run;
         if (run.phase === 'combat') {
           coop.beforeTick();
-          botInputs(run.world, m.frames, care);
+          if (rig.bots) botInputs(run.world, m.frames, care);
+          else m.frames.length = 0;
           run.step(m.frames);
           coop.afterTick();
           run.world.fx.length = 0;

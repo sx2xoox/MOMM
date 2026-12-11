@@ -1,13 +1,28 @@
-import { P } from '@/render/palette';
+import { SUIT_COLOR } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
 import type { PlayerCtx } from '@/sim/types';
 
+const NAME = { ko: '끗발' };
 const BASE = 0.04;
 /** 운 1마다 더하는 치명타 확률 */
 const PER_LUCK = 0.04;
 
 interface Mem {
   v?: number;
+}
+
+/**
+ * 족보가 선 것을 알린다. onAcquire 는 고르기 창이 떠 있을 때 불리므로 알림은 싸움이 다시 도는 첫 틱에 낸다
+ * (길목 사이에 서도 ctx.counter 라 다음 싸움까지 남는다). 기운 색 고리가 퍼지고 박이 울고 머리 위에 족보 이름이 뜬다.
+ */
+function stood(ctx: PlayerCtx): void {
+  const n = ctx.counter('stood');
+  if (n <= 0) return;
+  ctx.counter('stood', -n);
+  const pl = ctx.player;
+  ctx.fx('ring', pl.x, pl.y, { s: 140, c: SUIT_COLOR.luck });
+  ctx.fx('sfx', pl.x, pl.y, { str: 'bak' });
+  ctx.fx('text', pl.x, pl.y - 34, { str: NAME.ko, id: pl.slot });
 }
 
 /** 지금 운으로 치명타 보정을 다시 건다. 값이 같으면 건드리지 않는다 */
@@ -25,19 +40,17 @@ function apply(ctx: PlayerCtx): void {
  */
 export default defineSet({
   id: 'kkeutbal',
-  name: { ko: '끗발' },
+  name: NAME,
   desc: { ko: '운이 좋을수록 치명타가 자주 난다.' },
   detail: [{ ko: '치명타 확률 +4%' }, { ko: '운 1마다 +4% 더' }],
   need: { suit: 'luck', count: 3 },
   hooks: {
     onAcquire(ctx) {
-      const { x, y } = ctx.player;
-      ctx.fx('ring', x, y, { s: 120, c: P.gardenia });
-      ctx.fx('spark', x, y, { n: 10, s: 1.2, c: P.gardenia });
-      ctx.fx('sfx', x, y, { str: 'ui_stamp' });
+      ctx.counter('stood', 1);
       apply(ctx);
     },
     onTick(ctx) {
+      stood(ctx);
       if (ctx.every('l', 1)) apply(ctx);
     },
   },

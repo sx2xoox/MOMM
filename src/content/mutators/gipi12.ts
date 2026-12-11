@@ -1,6 +1,6 @@
 import { defineMutator } from '@/sim/registry';
 
-/** 깊이 12 · 새벽 그을음. 다 운 자리에 닭의 장판(DAWN_LINGER: 우두머리는 둘레 160, 0.4초 전조)이 4초 남는다. */
+/** 깊이 12 · 새벽 그을음. 다 운 자리에 닭의 장판(DAWN_LINGER: 우두머리는 둘레 160, 피해 없는 전조 뒤)이 4초 남는다. */
 export default defineMutator({
   id: 'gipi12',
   kind: 'depth',

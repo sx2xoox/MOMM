@@ -64,9 +64,11 @@ export default defineProjectile({
       });
     }
     if (hot) {
+      // 한 번 더 터지는 불은 큰 것이든 작은 것이든 둘레 60 이다
       later(ctx, 0.3, (c) => {
-        c.hitCircle(x, y, r, { damage: 8, element: 'fire' });
-        c.fx('explode', x, y, { s: r * 0.8, c: P.wisp });
+        const r2 = ar(c, 60);
+        c.hitCircle(x, y, r2, { damage: 8, element: 'fire' });
+        c.fx('explode', x, y, { s: r2 * 0.8, c: P.wisp });
       });
     }
     if (big && lv >= 5) bulti(ctx, x, y);

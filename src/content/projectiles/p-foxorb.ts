@@ -12,13 +12,15 @@ const FAR = 360;
 const OUT_TIME = 2.6;
 const BACK = 620;
 /** 주인에게서 이 안에 들면 받는다 */
-export const CATCH = 20;
+const CATCH = 20;
 
 /**
  * 여우구슬. 누르는 동안 겨눈 곳을 따라다니고, 놓거나 2.6초가 지나면 주인에게 돌아온다.
  * args = [0 나가 있음 · 1 돌아옴, 쓰지 않음, 여우구슬 단계, 각성이면 1]. 자리는 update 가 정한다(움직임 꼴을 적지 않는다).
  * 0.25초마다 같은 닭을 다시 친다. 돌아오는 동안에는 두 배로 아프다. 닳지 않는다.
  * 벽과 소품 위를 떠서 지나간다. 싸움터 밖으로는 나가지 않는다.
+ * 함께하기: 다른 기기의 복제본(auth 아님)은 주인의 누름과 겨눈 거리를 받지 못한다(주인 상태에 없다).
+ * 그래서 복제본은 누르고 있다고 보고 2.6초를 채우며, 거리는 그 기기에 남은 처음 값(200)을 쓴다. 피해는 주인 기기만 본다.
  */
 export default defineProjectile({
   id: 'p.foxorb',
@@ -32,7 +34,8 @@ export default defineProjectile({
       p.life = 0;
       return;
     }
-    if (p.args[0] !== 1 && (!o.input.fire || p.age >= OUT_TIME || !o.alive || o.downed)) p.args[0] = 1;
+    const held = p.auth ? o.input.fire : true;
+    if (p.args[0] !== 1 && (!held || p.age >= OUT_TIME || !o.alive || o.downed)) p.args[0] = 1;
     const out = p.args[0] !== 1;
     let tx = o.x;
     let ty = o.y;

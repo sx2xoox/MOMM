@@ -15,6 +15,7 @@ import { signal, type ReadonlySignal } from '@preact/signals';
 import type { StartOptions } from '@/game/bridge';
 import { activeSession, adoptSession, linkRunHooks, RunSession, sessionPorts } from '@/game/session';
 import { notify } from '@/game/state';
+import { Characters } from '@/sim/registry';
 import type { LText, RunConfig } from '@/sim/types';
 import { CoopGuest, CoopHost, continueSolo, type Handoff } from './coop';
 import { decodeControl, encodeControl, type Control, type LobbySeat, type LobbySettings, type SeatKit } from './protocol';
@@ -168,19 +169,21 @@ export function createLobby(transport: Transport, opts: LobbyOptions): Lobby {
           send({ t: 'bye' }, from);
           return;
         }
-        seats.push({ slot, peer: from, name: cleanName(c.name), charId: c.charId, weaponId: c.weaponId, ready: false });
+        const charId = Characters.has(c.charId) ? c.charId : mine.charId;
+        seats.push({ slot, peer: from, name: cleanName(c.name), charId, weaponId: typeof c.weaponId === 'string' ? c.weaponId : null, ready: false });
         broadcast();
         return;
       }
       case 'pick':
-        if (seat === undefined || phase !== 'lobby') return;
+        // 이 판에 없는 밤손님은 받지 않는다 (판을 열 때 모든 기기가 무너진다)
+        if (seat === undefined || phase !== 'lobby' || !Characters.has(c.charId)) return;
         seat.charId = c.charId;
-        seat.weaponId = c.weaponId;
+        seat.weaponId = typeof c.weaponId === 'string' ? c.weaponId : null;
         broadcast();
         return;
       case 'ready':
         if (seat === undefined || phase !== 'lobby') return;
-        seat.ready = c.ready;
+        seat.ready = c.ready === true;
         broadcast();
         return;
       case 'kit':

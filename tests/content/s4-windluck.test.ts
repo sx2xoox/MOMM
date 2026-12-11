@@ -4,13 +4,14 @@
  * 재사용이 있는 재주는 재사용을 0 으로 두고 한 틱 돌려 그 자리에서 내보낸다(cast). 늘 켜진 재주는 걷고 구르며 본다.
  */
 import '@/content';
+import type { InputFrame } from '@/input/types';
 import { describe, expect, it } from 'vitest';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import type { SimPlayer } from '@/sim/internal';
 import { Allies, defineCharacter, defineEnemy, defineWeapon, Projectiles, Skills } from '@/sim/registry';
 import { enemyCtx, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, upgradeSkill } from '@/sim/testkit';
-import type { Ally, Enemy, InputFrame, Player, PlayerCtx, SkillInstance } from '@/sim/types';
+import type { Ally, Enemy, Player, PlayerCtx, SkillInstance } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
 
@@ -225,6 +226,8 @@ describe('연날리기', () => {
   it('4단계: 연이 둘 뜬다. 짧은 줄(130)의 연이 하나 더 벤다', () => {
     const { world, player } = skillWorld();
     learn(player, 'yeonnalligi', 4);
+    // 단계가 오를 때는 훅이 없으니, 둘째 연은 재주가 0.25초마다 연을 세어 볼 때 뜬다
+    runTicks(world, ticks(0.3));
     expect(kites(world).length).toBe(2);
     runTicks(world, ticks(2), RUN);
     const short = kites(world).find((a) => a.data.short === 1)!;
@@ -245,12 +248,17 @@ describe('연날리기', () => {
     const kite = longKite(world);
     // 줄 밖, 연 둘레 120 에 닭 하나
     const e = foe(world, 's4t.grunt', kite.x, kite.y + 120);
+    const ex = e.x;
+    const ey = e.y;
     const rings = (): number => world.fx.filter((f) => f.kind === 'ring' && f.c === P.jade).length;
     const r0 = rings();
     dashRight(world);
     expect(kite.data.dv).toBeGreaterThan(0);
-    runTicks(world, ticks(0.15));
-    expect(Math.hypot(kite.x - e.x, kite.y - e.y)).toBeLessThan(2);
+    // 0.12초 만에 닭 자리에 내리꽂힌다(그 뒤로는 줄이 다시 손 쪽으로 당긴다)
+    const t0 = world.time;
+    runTicks(world, ticks(0.3), {}, () => rings() > r0);
+    expect(world.time - t0).toBeLessThan(0.15);
+    expect(Math.hypot(kite.x - ex, kite.y - ey)).toBeLessThan(2);
     expect(lost(e)).toBeGreaterThanOrEqual(18 - 1e-6);
     expect(lost(e)).toBeLessThan(18 + 3 * 2 + 1e-6);
     expect(rings()).toBe(r0 + 1);
@@ -345,12 +353,14 @@ describe('그네뛰기', () => {
   it('4단계: 되돌아오는 그네가 닭을 처음 자리 쪽으로 끌고 가며 느리게 한다', () => {
     const { world, player } = skillWorld();
     learn(player, 'geune', 4);
-    const e = foe(world, 's4t.grunt', 70, 0);
+    // 3단계 방울(가던 쪽 끝 150 둘레 70)에 닿지 않는 자리
+    const e = foe(world, 's4t.grunt', 40, 0);
     dashRight(world);
     runTicks(world, ticks(0.2), {}, () => player.dashT <= 0);
     runTicks(world, ticks(0.45));
     const x0 = e.x;
-    expect(x0).toBeGreaterThan(70);
+    expect(x0).toBeGreaterThan(40);
+    expect(e.statuses.slow?.t ?? 0).toBe(0);
     runTicks(world, ticks(0.6));
     // 넉백 320: 무게 1 이면 40 쯤 끌려온다
     expect(x0 - e.x).toBeGreaterThan(30);
@@ -429,7 +439,8 @@ describe('자치기', () => {
     const ja = Math.round((t.x - 80) / 20) * 2;
     expect(t.x - 80).toBeGreaterThan(260);
     expect(line).toBe(`${ja}자.`);
-    expect(lost(t)).toBeCloseTo(10 + 6 + Math.min(30, ja), 6);
+    // 길(10) + 떨어짐(6 + 자 수, 30 까지) + 2단계 둘레 60(10, 떨어진 닭도 그 안에 있다)
+    expect(lost(t)).toBeCloseTo(10 + 6 + Math.min(30, ja) + 10, 6);
   });
 
   it('4단계: 벽에 박힌 닭은 피해 15 에 1.5초 기절한다', () => {
@@ -528,27 +539,41 @@ describe('윷놀이', () => {
     runTicks(world, 2);
     expect(live(world, 'p.yut').length).toBe(4);
     expect(memOf<{ chain?: number }>(player, 'yutnori').chain).toBe(2);
-    // 내리 세 번째였으면 더 던지지 않는다
-    const m = memOf<{ chain?: number; pend?: boolean }>(player, 'yutnori');
-    land(world, 'p.yut');
-    runTicks(world, 2);
-    m.chain = 3;
-    m.pend = false;
-    s.cd = 5;
-    throwFace(player, 4, e.x, e.y);
-    land(world, 'p.yut');
-    expect(s.cd).toBeGreaterThan(4);
+
+    // 내리 두 번째의 모는 한 번 더, 내리 세 번째의 모는 거기서 끝
+    const { world: w2, player: p2 } = skillWorld();
+    const s2 = learn(p2, 'yutnori');
+    const e2 = foe(w2, 's4t.grunt', 150, 0);
+    const m2 = memOf<{ chain?: number; pend?: boolean }>(p2, 'yutnori');
+    m2.chain = 2;
+    s2.cd = 5;
+    throwFace(p2, 4, e2.x, e2.y);
+    land(w2, 'p.yut');
+    expect(s2.cd).toBeLessThan(0.1);
+    expect(m2.pend).toBe(true);
+    const { world: w3, player: p3 } = skillWorld();
+    const s3 = learn(p3, 'yutnori');
+    const e3 = foe(w3, 's4t.grunt', 150, 0);
+    memOf<{ chain?: number }>(p3, 'yutnori').chain = 3;
+    s3.cd = 5;
+    throwFace(p3, 4, e3.x, e3.y);
+    land(w3, 'p.yut');
+    expect(s3.cd).toBeGreaterThan(4);
+
     // 빽도: 피해 1, 한 걸음 물러난다. 재사용의 절반(4초)을 돌려받고 다음은 모
-    s.cd = 8;
-    const hp = e.hp;
-    const x0 = e.x;
-    throwFace(player, 5, e.x, e.y);
-    land(world, 'p.yut');
-    expect(hp - e.hp).toBeCloseTo(1, 6);
-    expect(s.cd).toBeCloseTo(8 - 0.5 - 4, 1);
-    expect(memOf<{ force?: boolean }>(player, 'yutnori').force).toBe(true);
-    runTicks(world, ticks(0.3));
-    expect(Math.abs(e.x - x0)).toBeGreaterThan(15);
+    const { world: w4, player: p4 } = skillWorld();
+    const s4 = learn(p4, 'yutnori');
+    const e4 = foe(w4, 's4t.grunt', 150, 0);
+    s4.cd = 8;
+    const x0 = e4.x;
+    throwFace(p4, 5, e4.x, e4.y);
+    land(w4, 'p.yut');
+    expect(lost(e4)).toBeCloseTo(1, 6);
+    expect(s4.cd).toBeCloseTo(8 - 0.5 - 4, 1);
+    expect(said(w4, '빽도.')).toBe(1);
+    expect(memOf<{ force?: boolean }>(p4, 'yutnori').force).toBe(true);
+    runTicks(w4, ticks(0.3));
+    expect(Math.abs(e4.x - x0)).toBeGreaterThan(15);
   });
 
   it('2단계: 닭을 잡으면 다음 윷이 3초 빨리 온다', () => {
@@ -570,7 +595,8 @@ describe('윷놀이', () => {
 
   it('3단계: 스무 칸을 가면 한 동 난다(엽전 3). 넘은 동은 다시 세지 않는다', () => {
     const { world, player } = skillWorld();
-    learn(player, 'yutnori', 3);
+    // 손으로만 던진다(재주가 제 차례에 던지지 않게)
+    learn(player, 'yutnori', 3).cd = 99;
     const e = foe(world, 's4t.grunt', 150, 0);
     const ctx = skillCtx(player, 'yutnori');
     ctx.counter('kan', 18);
@@ -623,7 +649,7 @@ describe('윷놀이', () => {
 
   it('5단계: 걸 위로는 맞은 닭이 넘어진다(0.8초)', () => {
     const { world, player } = skillWorld();
-    learn(player, 'yutnori', 5);
+    learn(player, 'yutnori', 5).cd = 99;
     const e = foe(world, 's4t.grunt', 150, 0);
     throwFace(player, 1, e.x, e.y);
     land(world, 'p.yut');
@@ -753,7 +779,11 @@ describe('제기차기', () => {
     const a = foe(world, 's4t.grunt', 150, 0, 100);
     cast(world, s);
     expect(live(world, 'p.jegi')[0]!.args).toEqual([1, 25]);
+    // 이제부터는 손으로만 찬다(재주가 제 차례에 새 제기를 내지 않게)
+    s.cd = 99;
     land(world, 'p.jegi', 15);
+    expect(said(world, '25')).toBe(1);
+    expect(said(world, '26')).toBe(0);
     const ctx = skillCtx(player, 'jegichagi');
     const kick = (k: number): void => {
       ctx.shoot({ proj: 'p.jegi', x: player.x, y: player.y, angle: 0, speed: 0, damage: 0, tx: a.x, ty: a.y, args: [k, 25] });
@@ -790,8 +820,9 @@ describe('씨름', () => {
     cast(world, s);
     expect(s.cd).toBeCloseTo(0.5, 6);
     kill(player, far);
+    // 크기는 최대 체력으로 잰다: 큰 닭 300, 작은 닭 100
     const big = foe(world, 's4t.heavy', 100, 0, 1);
-    const small = foe(world, 's4t.grunt', 60, -60);
+    const small = foe(world, 's4t.grunt', 60, -60, 1);
     const crowd = [foe(world, 's4t.grunt', 100, 220), foe(world, 's4t.grunt', 130, 230), foe(world, 's4t.grunt', 75, 235)];
     cast(world, s);
     expect(stunT(big)).toBeCloseTo(0.9, 1);
@@ -823,7 +854,7 @@ describe('씨름', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'ssireum', 2);
     foe(world, 's4t.heavy', 100, 0, 1);
-    const mid = foe(world, 's4t.grunt', 100, 110);
+    const mid = foe(world, 's4t.grunt', 100, 110, 1);
     foe(world, 's4t.grunt', 100, 220);
     foe(world, 's4t.grunt', 130, 230);
     cast(world, s);
@@ -885,7 +916,9 @@ describe('씨름', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'ssireum', 5);
     const big = foe(world, 's4t.heavy', 100, 0, 1);
-    const next = foe(world, 's4t.grunt', -90, 40);
+    const next = foe(world, 's4t.grunt', -90, 40, 1);
+    // 둘 다 메쳐 보낼 무리(잡을 거리 150 밖)
+    for (const [x, y] of [[0, 280], [30, 290], [-30, 290]] as const) foe(world, 's4t.grunt', x, y);
     cast(world, s);
     expect(stunT(big)).toBeGreaterThan(0.8);
     expect(stunT(next)).toBe(0);
@@ -893,8 +926,9 @@ describe('씨름', () => {
     expect(stunT(next)).toBeCloseTo(0.9, 1);
     const x0 = next.x;
     const y0 = next.y;
-    runTicks(world, ticks(0.6));
-    expect(Math.hypot(next.x - x0, next.y - y0)).toBeGreaterThan(100);
+    runTicks(world, ticks(0.9));
+    expect(Math.hypot(next.x - x0, next.y - y0)).toBeGreaterThan(150);
+    expect(Math.hypot(next.x, next.y - 285)).toBeLessThan(60);
   });
 
   it('비기 「되치기」: 맞으면 때린 닭을 그 자리에서 메친다(무적 0.3초). 3초에 한 번', () => {
@@ -905,11 +939,13 @@ describe('씨름', () => {
     world.targets = 0;
     const s = player.skills.find((k) => k.defId === 'ssireum')!;
     s.cd = 99;
+    // 길목 첫 무적이 지났다고 친다
+    player.iframes = 0;
     const x0 = hitter.x;
     enemyCtx(world).hurtPlayersIn(hitter, player.x, player.y, 40, 3);
     expect(stunT(hitter)).toBeCloseTo(0.9, 1);
     expect(stunT(other)).toBe(0);
-    expect(player.iframes).toBeGreaterThan(0.25);
+    expect(player.iframes).toBeGreaterThanOrEqual(0.3);
     runTicks(world, ticks(0.3));
     expect(Math.abs(hitter.x - x0)).toBeGreaterThan(60);
     // 3초 안에 또 맞으면 되치지 않는다

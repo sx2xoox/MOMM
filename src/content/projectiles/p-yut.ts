@@ -80,8 +80,15 @@ function land(ctx: PlayerCtx, g: number, x: number, y: number): void {
   const inside = lv >= 2 ? ctx.enemiesIn(x, y, r).slice() : [];
   const leaders = inside.filter((e) => e.leader).map((e) => e.id);
   if (back) {
-    // 빽도: 한 걸음 물리고, 다음 윷이 일찍 오며 반드시 모다
-    ctx.hitCircle(x, y, r, { damage: 1, element: 'phys', knockback: 200 });
+    // 빽도: 한 걸음 물리고, 다음 윷이 일찍 오며 반드시 모다. 가락이 닭 바로 위에 떨어져도 물러나게 밤손님 반대쪽으로 민다
+    const pl = ctx.player;
+    let dx = x - pl.x;
+    let dy = y - pl.y;
+    if (Math.hypot(dx, dy) < 1) {
+      dx = Math.cos(pl.aim);
+      dy = Math.sin(pl.aim);
+    }
+    ctx.hitCircle(x, y, r, { damage: 1, element: 'phys', knockback: 200, dirX: dx, dirY: dy });
     m.force = true;
     ctx.refundSelf(YUT_COOLDOWN / (1 + ctx.stat('skillHaste')) / 2);
     ctx.fx('ring', x, y, { s: r, c: P.white });

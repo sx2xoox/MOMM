@@ -237,6 +237,11 @@ function volley(ctx: BossCtx, slots: readonly number[], share: number): void {
   if (any) ctx.fx('sfx', b.x, b.y, { str: 'hit_soft' });
 }
 
+/** 틈(비틀거림). 그동안에도 껍질을 센다: 비틀거리는 사이에 깬 칸도 곧바로 열린다 */
+function* reel(ctx: BossCtx, sec: number): Script {
+  yield* step(daze(ctx, sec), () => shellTick(ctx));
+}
+
 /** 무늬 끝의 쉼 */
 function* rest(ctx: BossCtx): Script {
   const r = REST[Math.min(ctx.phase, REST.length - 1)]!;
@@ -358,7 +363,7 @@ function* binullim(ctx: BossCtx): Script {
     }
   });
   if (!done) {
-    yield* daze(ctx, 2.2);
+    yield* reel(ctx, 2.2);
     yield* rest(ctx);
     return;
   }
@@ -418,7 +423,7 @@ function* ssodajigi(ctx: BossCtx): Script {
     }
     yield* wait(ctx, 0.12);
   }
-  yield* daze(ctx, 1.6);
+  yield* reel(ctx, 1.6);
   yield* rest(ctx);
 }
 

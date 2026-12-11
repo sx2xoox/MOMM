@@ -84,6 +84,12 @@ export function cleanNickname(v: unknown): string {
   return cut || DEFAULT_NICKNAME;
 }
 
+/** 중계 주소: 빈칸과 보이지 않는 글자를 빼고 200자까지. 꼴은 쓰는 쪽(함께하기)이 본다 */
+export function cleanRelay(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\s\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\ufeff]/g, '').slice(0, 200);
+}
+
 function keyList(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;
   const out: string[] = [];
@@ -122,6 +128,12 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   }
   if (isNum(patch.uiScale)) out.uiScale = Math.round(clamp(patch.uiScale, UI_SCALE_MIN, UI_SCALE_MAX) * 100) / 100;
   if (typeof patch.nickname === 'string') out.nickname = cleanNickname(patch.nickname);
+  if (typeof patch.relay === 'string') {
+    // 함께하기 중계 주소: 빈 값은 "이 페이지의 주소"로 되돌린다
+    const relay = cleanRelay(patch.relay);
+    if (relay) out.relay = relay;
+    else delete out.relay;
+  }
   if (isBag(patch.keys)) {
     for (const action of GAME_ACTIONS) {
       const list = keyList(patch.keys[action]);
