@@ -184,8 +184,13 @@ export const suspectsSection: Section = {
     {
       const s = skill('chajeon');
       const v = s?.three[2]?.dps ?? null;
+      const v5 = s?.three[1]?.dps ?? null;
       const plan = SKILL_PLAN.chajeon !== undefined ? SKILL_PLAN.chajeon.three * SKILL_LV5_MUL * SKILL_AWAKEN_MUL : null;
-      rows.push(['차전놀이 5단계 비기가 34쯤 (설계 30)', tf(v !== null && v >= 30 && v <= 38), `비기 셋 ${num(v)} · 5단계 셋 ${num(s?.three[1]?.dps ?? null)} (설계 비기 ${num(plan)}). 과녁은 대장닭이 아니다`]);
+      // 비기는 대장닭이 떨어질 때 켜진다. 과녁은 대장닭도 아니고 쓰러지지도 않으니, 5단계와 같게 나오면 잰 것이 아니다
+      const off = v !== null && v5 !== null && v <= v5 * 1.02;
+      const verdict = off ? '잴 수 없음' : tf(v !== null && v >= 30 && v <= 38);
+      const why = off ? '비기가 켜지지 않았다(대장닭이 떨어져야 켜진다. 과녁은 대장닭이 아니고 쓰러지지 않는다)' : '과녁은 대장닭이 아니다';
+      rows.push(['차전놀이 5단계 비기가 34쯤 (설계 30)', verdict, `비기 셋 ${num(v)} · 5단계 셋 ${num(v5)} (설계 비기 ${num(plan)}). ${why}`]);
     }
     // 5. 받아 우는 소리
     {
