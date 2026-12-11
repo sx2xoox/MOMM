@@ -8,6 +8,7 @@
  * 발 높이 순으로 그려서 앞에 선 것이 뒤에 선 것을 가린다.
  */
 import { clamp01, TAU } from '@/core/math';
+import { isCompanion } from '@/sim/boss';
 import { Affixes, Bosses, Characters } from '@/sim/registry';
 import type { Ally, Enemy, Player, Prop, WorldView } from '@/sim/types';
 import type { Camera } from '../camera';
@@ -382,9 +383,10 @@ export function createEntityLayers(sh: Shared): EntityLayers {
   function drawEnemy(g: G, e: Enemy, x: number, fy: number, cam: Camera): void {
     const s = cam.scale;
     let look = e.def.look;
-    // 남은 배율: 크기를 바꿔 구운 생김새를 쓰면 1 이 된다. 우두머리는 배율이 흐르듯 바뀔 수 있어 그대로 둔다
+    // 남은 배율: 크기를 바꿔 구운 생김새를 쓰면 1 이 된다. 우두머리는 배율이 흐르듯 바뀔 수 있어 그대로 둔다.
+    // 곁닭도 그대로 둔다: 크기만 바꾼 생김새는 곁닭으로 알아보지 못해 맞을 때 흰 오림이 된다
     let es = e.scale;
-    if (es !== 1 && e.boss === null) {
+    if (es !== 1 && e.boss === null && !isCompanion(e.def)) {
       const l = sizedLook(look, es);
       if (l) {
         look = l;

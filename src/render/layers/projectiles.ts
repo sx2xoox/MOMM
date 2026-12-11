@@ -1,5 +1,6 @@
 /**
  * 탄. 어둠 위에 그대로 찍는다(스스로 빛난다) — 어디서든 또렷해야 하니까.
+ * 밤손님의 탄은 LAYER.PROJECTILES 에, 닭의 탄은 그보다 위(LAYER.ENEMY_PROJECTILES: 밤손님 연출의 빛 위)에 그린다.
  * 그림은 각도별로 돌려 둔 것을 정수 자리에 찍고, 꼬리는 지나온 자리 몇 점으로 값싸게 그린다.
  */
 import { TAU } from '@/core/math';
@@ -45,6 +46,11 @@ interface FrameSlot {
 }
 
 export interface ProjectileLayer extends RenderLayer {
+  /**
+   * 닭의 탄. 밤손님의 탄(이 층)과 밤손님 연출의 빛(LAYER.PROJECTILES + 20: 강강술래 · 쥐불 · 썰매의 고리) 위에 그린다:
+   * 내 재주의 찬 빛이 내 둘레에 날아드는 닭의 탄을 덮지 않게
+   */
+  readonly enemy: RenderLayer;
   /** 그림 창고가 바뀌었거나 싸움터가 바뀌었을 때 */
   reset(): void;
 }
@@ -285,16 +291,22 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     list.length = 0;
   }
 
-  function draw(g: G, world: WorldView, cam: Camera, alpha: number): void {
+  function drawTeam(g: G, world: WorldView, cam: Camera, alpha: number, team: 0 | 1): void {
     const ps = world.projectiles;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i]!;
-      if (!p.dead) bucketOf(p.def, p.team).push(p);
+      if (!p.dead && p.team === team) bucketOf(p.def, p.team).push(p);
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    // 밤손님의 탄 먼저, 닭의 탄을 그 위에
-    for (const list of mine.values()) drawBucket(g, list, world, cam, alpha);
-    for (const list of theirs.values()) drawBucket(g, list, world, cam, alpha);
+    for (const list of (team === 0 ? mine : theirs).values()) drawBucket(g, list, world, cam, alpha);
+  }
+
+  function draw(g: G, world: WorldView, cam: Camera, alpha: number): void {
+    drawTeam(g, world, cam, alpha, 0);
+  }
+
+  function drawEnemy(g: G, world: WorldView, cam: Camera, alpha: number): void {
+    drawTeam(g, world, cam, alpha, 1);
 
     // 사라진 탄의 꼬리를 거둔다
     if (sh.frame % 30 === 0) {
@@ -317,6 +329,7 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     order: LAYER.PROJECTILES,
     space: 'screen',
     draw,
+    enemy: { order: LAYER.ENEMY_PROJECTILES, space: 'screen', draw: drawEnemy },
     reset() {
       trails.clear();
       nudges.clear();

@@ -22,6 +22,8 @@ export const LAYER = {
   ENTITIES: 300,
   LIGHT: 600,
   PROJECTILES: 650,
+  /** 닭의 탄: 밤손님의 탄과 밤손님 연출의 빛(PROJECTILES + 20) 위 */
+  ENEMY_PROJECTILES: 680,
   MARKERS: 700,
   WASH: 800,
   GRAIN: 900,

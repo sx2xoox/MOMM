@@ -36,11 +36,18 @@ const PURGE_WAVES: readonly number[] = [4, 5, 6, 8, 10];
  * 조율 2차: 초경 · 이경은 더 덜고(초심 손이 이장 사냥을 다섯에 하나 이겼다), 삼경부터는 덜 던다(사람 손이 사경 · 오경 사냥을
  * 12초에 끝냈다). 오경을 0.5 넘게 두면 끈질긴 수식어를 단 파루가 오래 돌리기 시험의 480초를 넘겼다.
  */
-export const MARK_HP: readonly number[] = [0.4, 0.45, 0.6, 0.6, 0.5];
+export const MARK_HP: readonly number[] = [0.4, 0.45, 0.6, 0.55, 0.4];
 
-/** 그 경 정예의 체력 몫 (MARK_HP) */
-export function markHp(act: number): number {
-  return MARK_HP[Math.max(1, Math.min(MARK_HP.length, Math.floor(act))) - 1];
+/**
+ * 정예 마실의 정예 체력에 더 곱하는 몫 (경마다). 초경 · 이경은 사냥 표적과 같이 던다(마실 정예가 사냥 표적의 두 배로 서서
+ * 깊은 판이 초경에서 졌다). 사경 · 오경은 올린다: 늦은 깊이(13+)가 늦은 경에서 물게(130시간의 살림이면 늦은 경을 그냥 걸었다).
+ */
+export const RAID_HP: readonly number[] = [0.4, 0.45, 1, 1.5, 2];
+
+/** 그 경 정예의 체력 몫 (MARK_HP, 마실이면 RAID_HP) */
+export function markHp(act: number, raid = false): number {
+  const t = raid ? RAID_HP : MARK_HP;
+  return t[Math.max(1, Math.min(t.length, Math.floor(act))) - 1];
 }
 const DAWN_STEP = 1 / 3;
 /** 이른 새벽(dawnQuick, 깊이 18): 울음 끊기 길목의 새벽이 다 운 울음 둘에 온다 */
@@ -59,7 +66,7 @@ const NO_ESCORT: readonly string[] = ['eomi'];
 /**
  * 정예 마실(eliteRaid, 깊이 13): 여느 싸움(kind 'fight')에서 길목 번호가 이만큼 이상이면,
  * 목표 진행도가 처음 RAID_AT 을 넘는 때(버티기는 남은 시간 60%) 그 경의 정예 하나가 수식어 하나를 달고 무리를 끌고 온다.
- * 체력은 사냥 표적처럼 MARK_HP 를 곱한다.
+ * 체력에는 RAID_HP 를 곱한다.
  */
 export const RAID_FROM_NODE = 2;
 export const RAID_AT = 0.4;
@@ -437,8 +444,8 @@ function sendRaid(w: World, spec: CombatSpec): void {
   const head = f.members[0];
   head.elite = true;
   head.leader = true;
-  head.maxHp *= markHp(spec.act);
-  head.hp *= markHp(spec.act);
+  head.maxHp *= markHp(spec.act, true);
+  head.hp *= markHp(spec.act, true);
   addRandomAffixes(w, head, 1);
   announceSpawn(w, head);
 }

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { BossBarState } from '@/render/hud/bossSlot';
-import { emptyGeo, GLYPH, layoutGeo } from '@/render/hud/bossbar/geo';
+import { emptyGeo, GLYPH, layoutGeo, TITLE_ROOM } from '@/render/hud/bossbar/geo';
 import { C, COLOR_SLOTS, materialOf } from '@/render/hud/bossbar/material';
 import {
   BarModel,
@@ -297,8 +297,10 @@ describe('bossbar geo · material', () => {
         // 호칭의 받침과 그 테두리가 이름 글자에 닿지 않는다 (이름 테두리의 바깥 8할까지만 걸친다)
         const titleBottom = G.titleY + GLYPH.readDown * G.titleSize + G.titleOut;
         expect(titleBottom).toBeLessThanOrEqual(G.nameY - GLYPH.displayUp * G.nameSize - 0.2 * G.nameOut + 1e-6);
-        // 호칭 윗선(테두리까지)은 칸 위로 4.5u 안
-        expect(G.titleY - GLYPH.readUp * G.titleSize - G.titleOut).toBeGreaterThanOrEqual(r.y - 4.5 * G.u - 1e-6);
+        // 호칭 윗선(테두리까지)은 칸 위로 TITLE_ROOM 안, 화면 위 끝 아래
+        const titleTop = G.titleY - GLYPH.readUp * G.titleSize - G.titleOut;
+        expect(titleTop).toBeGreaterThanOrEqual(r.y - TITLE_ROOM * G.u - 1e-6);
+        expect(titleTop).toBeGreaterThanOrEqual(-1e-6);
       }
       expect(G.barkY + G.barkSize * 0.6).toBeLessThanOrEqual(r.y + r.h + 18 * u);
       expect(G.sx1 - G.sx0).toBeGreaterThan(r.w * 0.7);

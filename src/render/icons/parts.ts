@@ -5,6 +5,15 @@
 import type { IconG } from './api';
 import type { MotifKit, Part, Pts } from './kit';
 
+/**
+ * 놋쇠: 방울 · 꽹과리 · 엽전 · 쇠테 같은 연장의 쇠붙이. 치자(금빛)는 주울 것의 색이라 연장에 쓰지 않는다:
+ * 황토를 누런 종이 쪽으로 밝히고 재를 조금 섞어, 나무(황토)와는 갈리고 주울 것과는 헷갈리지 않게. lit = 밝힌 면
+ */
+export function brass(k: MotifKit, lit = 0): string {
+  const c = k.mix(k.mix(k.P.ochre, k.P.paperAged, 0.3), k.P.ash, 0.08);
+  return lit > 0 ? k.lighten(c, lit) : c;
+}
+
 /** 불길: 겉불 + 속불. (x, y) = 밑동 가운데 */
 export function fire(g: IconG, k: MotifKit, x: number, y: number, w: number, h: number, c: string, lean = 0): void {
   k.put(g, fireParts(k, x, y, w, h, c, lean));

@@ -40,6 +40,11 @@ const SPIN1 = Object.freeze({ w: 0.22, ramp: 0.8 });
 const SPIN2 = Object.freeze({ w: 0.4, run: 8, pause: 0.8 });
 /** 쏟아지기의 나선: 열여덟 번, 0.12초마다, 한 번에 0.3 rad */
 const SPIRAL = Object.freeze({ shots: 18, every: 0.12, turn: 0.3 });
+/**
+ * 쏟아지기의 바닥 전조: 한 칸을 잇달아 지나는 탄 묶음마다 부채꼴 하나(반지름 r, 탄 각에서 edge 만큼 넉넉히).
+ * 묶음 사이가 gap 초보다 벌면 다른 묶음. 쏟는 동안 새로 열린 칸은 lead 초 전조를 깐 뒤에야 쏟는다
+ */
+const POUR_MARK = Object.freeze({ r: 440, edge: 0.1, gap: 0.3, lead: 0.45 });
 /** 탄이 나오는 자리: 알 가운데에서 */
 const RIM = 84;
 /** 칸 가장자리에서 이만큼 안쪽까지 겨눈다 */
@@ -90,12 +95,6 @@ function shut(b: Enemy, world: WorldView): boolean {
     if (Math.hypot(e.x - b.x, e.y - b.y) <= reach) n++;
   }
   return n >= SLOTS;
-}
-
-/** 각 a 가 어느 칸에 드는가 */
-function slotAt(ctx: BossCtx, a: number): number {
-  const k = Math.round(wrap(a - phiOf(ctx.boss.data, RING, ctx.time)) / SLOT_ARC);
-  return ((k % SLOTS) + SLOTS) % SLOTS;
 }
 
 /** 단계마다의 고리 빠르기. 단계 1 은 빨라지는 동안, 단계 2 는 8초 돌고 0.8초 멈춘 뒤 거꾸로 */
@@ -418,31 +417,155 @@ function* huinja(ctx: BossCtx): Script {
   yield* rest(ctx);
 }
 
+/** 한 발: 나선의 s 번째, 갈래 k, 나갈 칸과 각, 쏟아지기를 시작한 틱부터 센 틱 */
+interface Pour {
+  s: number;
+  k: number;
+  slot: number;
+  a: number;
+  tick: number;
+}
+
+/** hold(ctx, sec) 가 도는 틱 수 */
+function ticksOf(ctx: BossCtx, sec: number): number {
+  let n = 0;
+  while (sec - n * ctx.dt > 1e-6) n++;
+  return n;
+}
+
+/**
+ * 고리 각을 틱마다 앞질러 센다: out[i] = 지금부터 i 틱 뒤의 각. 단계 2 의 spinTick 과 같은 셈이다(next 를 넘은 틱에
+ * 멈추거나 거꾸로 돈다). 쏟아지기의 전조가 고리가 돌다 멈추고 거꾸로 돌아도 탄이 실제로 나갈 자리를 짚게
+ */
+function ringAhead(ctx: BossCtx, ticks: number): number[] {
+  const d = ctx.boss.data;
+  let phi0 = d[GA.phi0(RING)] ?? 0;
+  let w = d[GA.w(RING)] ?? 0;
+  let t0 = d[GA.t0(RING)];
+  let next = d.mj_next;
+  let pause = d.mj_pause;
+  let dir = d.mj_dir ?? 1;
+  const at = (t: number): number => phi0 + (t0 === undefined ? 0 : w * (t - t0));
+  const out: number[] = [];
+  for (let i = 0; i <= ticks; i++) {
+    const t = ctx.time + i * ctx.dt;
+    if (ctx.phase >= 2 && next !== undefined && t >= next) {
+      phi0 = at(t);
+      t0 = t;
+      if (pause === 1) {
+        dir = -dir;
+        pause = 0;
+        next = t + SPIN2.run;
+        w = SPIN2.w * dir;
+      } else {
+        pause = 1;
+        next = t + SPIN2.pause;
+        w = 0;
+      }
+    }
+    out.push(at(t));
+  }
+  return out;
+}
+
+/** slots 로 나갈 나선의 탄(from 틱부터). wind = 떨기의 틱 수, phis = ringAhead */
+function pourShots(ctx: BossCtx, base: number, phis: readonly number[], wind: number, slots: ReadonlySet<number>, from: number): Pour[] {
+  const out: Pour[] = [];
+  let n = 0;
+  for (let s = 0; s < SPIRAL.shots; s++) {
+    while (n * ctx.dt < s * SPIRAL.every - 1e-6) n++;
+    const tick = wind + n;
+    if (tick < from) continue;
+    const phi = phis[Math.min(tick, phis.length - 1)]!;
+    for (let k = 0; k < 3; k++) {
+      const a = base + (k * Math.PI * 2) / 3 + s * SPIRAL.turn;
+      const slot = ((Math.round(wrap(a - phi) / SLOT_ARC) % SLOTS) + SLOTS) % SLOTS;
+      if (slots.has(slot)) out.push({ s, k, slot, a, tick });
+    }
+  }
+  return out;
+}
+
+/** 칸마다, 잇달아 지나는 탄 묶음마다 바닥에 부채꼴 전조 하나. 묶음의 첫 탄이 나가는 틱에 다 찬다(now = 지금 틱) */
+function markPour(ctx: BossCtx, shots: readonly Pour[], now: number): void {
+  const b = ctx.boss;
+  const bySlot = new Map<number, Pour[]>();
+  for (const p of shots) {
+    const list = bySlot.get(p.slot);
+    if (list) list.push(p);
+    else bySlot.set(p.slot, [p]);
+  }
+  for (const list of bySlot.values()) {
+    list.sort((x, y) => x.tick - y.tick);
+    for (let i = 0; i < list.length; ) {
+      let j = i + 1;
+      while (j < list.length && (list[j]!.tick - list[j - 1]!.tick) * ctx.dt <= POUR_MARK.gap + 1e-6) j++;
+      const ref = list[i]!.a;
+      let lo = 0;
+      let hi = 0;
+      for (let q = i; q < j; q++) {
+        const da = wrap(list[q]!.a - ref);
+        lo = Math.min(lo, da);
+        hi = Math.max(hi, da);
+      }
+      ctx.zone(b, {
+        x: b.x,
+        y: b.y,
+        angle: ref + (lo + hi) / 2,
+        shape: { kind: 'cone', r: POUR_MARK.r, arc: hi - lo + POUR_MARK.edge * 2 },
+        visual: 'telegraph',
+        delay: (list[i]!.tick - now) * ctx.dt,
+        duration: 0,
+        damage: 0,
+      });
+      i = j;
+    }
+  }
+}
+
 /**
  * 쏟아지기(단계 2): 알이 떤다(1.0초) → 2.2초 동안 세 갈래 나선(0.12초마다 갈래마다 한 발, 한 번에 0.3 rad 씩 돈다).
  * 갈래의 각이 열린 칸 안일 때만 나간다. 닫힌 칸 뒤는 그늘이다 → 틈 1.6초(알이 기운다).
+ * 떨기 첫 틱에 나선의 시작 각을 정하고, 고리가 돌고 멈추고 거꾸로 도는 것까지 앞질러 세어 탄이 지나갈 칸마다 바닥에 전조를 깐다.
+ * 쏟는 동안 새로 열린 칸은 그때 전조를 깔고 lead 초 뒤부터 쏟는다(전조 없는 탄은 없다)
  */
 function* ssodajigi(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'windup');
   ctx.fx('shake', b.x, b.y, { s: 0.3 });
   ctx.fx('dust', b.x, b.y + 20, { s: 2, c: P.paperShade });
+  const base = ctx.rng.angle();
+  const wind = ticksOf(ctx, 1.0);
+  const pour = ticksOf(ctx, SPIRAL.shots * SPIRAL.every);
+  const phis = ringAhead(ctx, wind + pour);
+  const seen = new Set(openSlots(ctx));
+  const plan = pourShots(ctx, base, phis, wind, seen, 0);
+  markPour(ctx, plan, 0);
   yield* wait(ctx, 1.0);
   ctx.setAnim(b, 'attack');
-  const base = ctx.rng.angle();
+  const lead = ticksOf(ctx, POUR_MARK.lead);
   // 0.12초마다 한 번, 열여덟 번(2.2초). 틱으로 쪼개 기다리면 자투리가 쌓이므로 한 번의 hold 안에서 때를 센다
   let s = 0;
+  let n = 0;
   yield* hold(ctx, SPIRAL.shots * SPIRAL.every, (t) => {
     shellTick(ctx);
+    const open = new Set(openSlots(ctx));
+    const fresh = new Set<number>();
+    for (const i of open) if (!seen.has(i)) fresh.add(i);
+    if (fresh.size > 0) {
+      for (const i of fresh) seen.add(i);
+      const more = pourShots(ctx, base, phis, wind, fresh, wind + n + lead);
+      markPour(ctx, more, wind + n);
+      plan.push(...more);
+    }
     while (s < SPIRAL.shots && t >= s * SPIRAL.every - 1e-6) {
-      const open = new Set(openSlots(ctx));
-      for (let k = 0; k < 3; k++) {
-        const a = base + (k * Math.PI * 2) / 3 + s * SPIRAL.turn;
-        if (!open.has(slotAt(ctx, a))) continue;
-        ctx.shoot(b, { proj: 'eb.shard', x: b.x + Math.cos(a) * RIM, y: b.y + Math.sin(a) * RIM, angle: a, speed: 210, damage: 7 });
+      for (const p of plan) {
+        if (p.s !== s || !open.has(p.slot)) continue;
+        ctx.shoot(b, { proj: 'eb.shard', x: b.x + Math.cos(p.a) * RIM, y: b.y + Math.sin(p.a) * RIM, angle: p.a, speed: 210, damage: 7 });
       }
       s++;
     }
+    n++;
   });
   yield* reel(ctx, 1.6);
   yield* rest(ctx);

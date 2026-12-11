@@ -13,6 +13,7 @@ import {
   BOSS_DAMAGE,
   BOSS_HP,
   bossActHp,
+  bossDamageMul,
   bossHpMul,
   CARD_PRICE,
   CHICKEN_HP,
@@ -107,12 +108,14 @@ describe('경마다 세진다', () => {
   });
 
   it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
-    expect(CHICKEN_HP).toEqual([4, 12, 38, 95, 380]);
+    expect(CHICKEN_HP).toEqual([4, 12, 38, 110, 480]);
     expect(CROWER_HP).toEqual([2, 2.5, 5, 12, 24]);
     expect(ACT_DAMAGE).toEqual([1, 1.4, 2.1, 3.3, 4.4]);
     expect(BOSS_HP).toEqual([2, 2, 2, 1.6, 1.8]);
     expect(bossActHp(7)).toBe(1.8);
-    expect(BOSS_DAMAGE).toBe(1.3);
+    expect(BOSS_DAMAGE).toEqual([1.3, 1.3, 1.2, 1.1, 1.05]);
+    // 우두머리 싸움의 피해는 삼경부터 오른 ACT_DAMAGE 를 덜어, 처음의 1.9 · 2.7 · 3.6 × 1.3 에서 5% 안쪽이다
+    for (const [act, was] of [[3, 1.9], [4, 2.7], [5, 3.6]] as const) expect(Math.abs((ACT_DAMAGE[act - 1] * bossDamageMul(act)) / (was * 1.3) - 1)).toBeLessThan(0.05);
     // 길목 닭은 경마다 가파르게, 끝없는 밤은 오경 뒤로 ×1.5
     for (let act = 1; act < 5; act++) expect(chickenActHp(act + 1)).toBeGreaterThan(chickenActHp(act));
     expect(chickenActHp(6)).toBeCloseTo(CHICKEN_HP[4] * 1.5);
@@ -126,7 +129,7 @@ describe('경마다 세진다', () => {
       expect(actBaseHp(act, true)).toBeCloseTo(bossHpMul(act, mods, 1));
     }
     // 우두머리 싸움만 피해 몫이 더 붙는다
-    expect(combatSpec(order({ kind: 'boss', objective: 'boss', act: 3 })).damageMul).toBeCloseTo(ACT_DAMAGE[2] * BOSS_DAMAGE);
+    expect(combatSpec(order({ kind: 'boss', objective: 'boss', act: 3 })).damageMul).toBeCloseTo(ACT_DAMAGE[2] * BOSS_DAMAGE[2]);
     expect(combatSpec(order({ act: 3 })).damageMul).toBeCloseTo(ACT_DAMAGE[2]);
   });
 });

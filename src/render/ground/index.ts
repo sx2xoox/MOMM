@@ -9,7 +9,7 @@ import type { Camera } from '../camera';
 import type { DecalKind, DecalOpts } from '../fx/api';
 import { P } from '../palette';
 import { paintAlley } from './alley';
-import { GROUND_BORDER, type Ambient, type GroundPainter, type GroundPlan, type Rect } from './common';
+import { GROUND_BORDER, type Ambient, type GroundPainter, type GroundPlan, type Rect, type StampList } from './common';
 import { decalReach, drawDecal } from './decals';
 import { paintGrove } from './grove';
 import { paintHatchery } from './hatchery';
@@ -17,6 +17,7 @@ import { paintSunroot } from './sunroot';
 import { paintYard } from './yard';
 
 export type { Ambient, GroundPainter, GroundPlan, StaticLight } from './common';
+export { BOSS_DRESS, DRESS_MAX_ALPHA, dressOf, type DressPainter } from './dress';
 
 export const GROUNDS: Record<string, GroundPainter> = {
   yard: paintYard,
@@ -75,6 +76,8 @@ export class GroundCache {
   private arenaW = 0;
   private arenaH = 0;
   plan: GroundPlan | null = null;
+  /** 우두머리 싸움터의 차림(ground/dress). 다시 구울 때도 바닥 위에 그대로 찍는다 */
+  private dressing: StampList | null = null;
   /** 마지막으로 굽는 데 걸린 시간(ms) */
   bakeMs = 0;
 
@@ -116,7 +119,9 @@ export class GroundCache {
         g.fillRect(0, 0, w, h);
         g.setTransform(this.bs, 0, 0, this.bs, -px - this.ox * this.bs, -py - this.oy * this.bs);
         plan.paint(g, rect);
-        this.chunks.push({ canvas, g, px, py, w, h });
+        const ch: Chunk = { canvas, g, px, py, w, h };
+        if (this.dressing) this.paintDress(ch, this.dressing);
+        this.chunks.push(ch);
       }
     }
     this.bakeMs = performance.now() - t0;
@@ -192,6 +197,35 @@ export class GroundCache {
         g.restore();
       }
     }
+  }
+
+  /**
+   * 우두머리 싸움터의 차림을 깐다(null 이면 다음 굽기부터 뺀다). 이미 구운 타일 위에 바로 찍고, 다시 구울 때도 찍는다.
+   * 싸움터 안쪽에만 남는다
+   */
+  dress(list: StampList | null): void {
+    this.dressing = list;
+    if (!list) return;
+    for (const ch of this.chunks) this.paintDress(ch, list);
+  }
+
+  private paintDress(ch: Chunk, list: StampList): void {
+    const hw = this.arenaW / 2;
+    const hh = this.arenaH / 2;
+    const rect: Rect = {
+      x0: this.ox + ch.px / this.bs,
+      y0: this.oy + ch.py / this.bs,
+      x1: this.ox + (ch.px + ch.w) / this.bs,
+      y1: this.oy + (ch.py + ch.h) / this.bs,
+    };
+    if (rect.x1 < -hw || rect.x0 > hw || rect.y1 < -hh || rect.y0 > hh) return;
+    const g = ch.g;
+    g.save();
+    g.beginPath();
+    g.rect(-hw, -hh, this.arenaW, this.arenaH);
+    g.clip();
+    list.paint(g, rect);
+    g.restore();
   }
 
   /** 구운 바닥의 배율과 타일 수 (진단용) */

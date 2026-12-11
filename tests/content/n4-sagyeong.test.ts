@@ -110,7 +110,7 @@ describe('N4 사경 닭: 등록과 문지기', () => {
     expect(Enemies.get('hwaechigi').flying).toBe(true);
     const q = Projectiles.get('eb.quill');
     expect(q.motion).toEqual({ kind: 'hang', hold: 0.8, then: 560 });
-    expect(q.look).toEqual({ shape: 'feather', scale: 1.3, color: P.dawnHot, core: P.white, trail: 'line', glow: 0.2 });
+    expect(q.look).toEqual({ shape: 'feather', scale: 1.75, color: P.persimmon, core: P.dawnHot, trail: 'line', glow: 0.25 });
     expect(q.radius).toBe(6);
   });
 

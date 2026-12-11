@@ -11,7 +11,7 @@ import type { AttackSpec, EnemyDef, MoveSpec, SpawnOpts, StatusApply } from './t
 import { SB_FREEZE, SB_STUN, ST_CROW, ST_EXEC, ST_MOVE, ST_RECOVER, ST_WINDUP } from './internal';
 import type { SimEnemy } from './internal';
 import { clampToArena, pushOutOfProps } from './arena';
-import { applyStatus, BY_SELF, hurtPlayer, killEnemy, SRC_ENV, strikePlayers, tickStatuses, vanishEnemy } from './damage';
+import { applyStatus, BY_SELF, calm, hurtPlayer, killEnemy, SRC_ENV, strikePlayers, tickStatuses, vanishEnemy } from './damage';
 import { applyAffix, joinFlock } from './flocks';
 import { Affixes } from './registry';
 import { patternTime, startPattern } from './patterns';
@@ -1245,7 +1245,7 @@ export function touchPlayers(w: World): void {
     const n = w.grid.query(p.x, p.y, p.hurtRadius, list);
     for (let k = 0; k < n; k++) {
       const e = list[k];
-      if (e.spawnT > 0 || e.fleeT > 0 || e.touchCd > 0 || e.airborne) continue;
+      if (e.spawnT > 0 || e.fleeT > 0 || e.touchCd > 0 || e.airborne || calm(w, e)) continue;
       if ((e.afflicted & (SB_STUN | SB_FREEZE)) !== 0) continue;
       const touch = e.def.touch;
       if (touch <= 0) continue;
@@ -1271,7 +1271,8 @@ export function sweepEnemies(w: World): void {
       e.script = null;
       continue;
     }
-    if (e.spawnT <= 0 && e.fleeT <= 0) targets++;
+    // 쓰러지는 중(휴전 · 체력이 다한 우두머리)인 닭은 겨눌 것이 아니다: 남은 것이 그뿐이면 재주가 나가지 않는다
+    if (e.spawnT <= 0 && e.fleeT <= 0 && !calm(w, e)) targets++;
     arr[k++] = e;
   }
   arr.length = k;

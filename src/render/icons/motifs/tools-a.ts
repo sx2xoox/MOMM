@@ -4,7 +4,7 @@
  */
 import type { IconG } from '../api';
 import type { MotifKit, Part } from '../kit';
-import { coinAt, fire, glints } from '../parts';
+import { brass, coinAt, fire, glints } from '../parts';
 import { motifGroup } from '../registry';
 
 const def = motifGroup('tools');
@@ -69,7 +69,7 @@ def('hwaseung', '심지가 타는 화승총', ['심지에 불', '쏜다'], (g, v
     const P = k.P;
     k.put(g, [k.part(k.bar(-6, -3.5, 27, -3.5, 2.6), P.ash, 0.4)]);
     k.put(g, [k.part(k.blob([-27, -1, -24, -7.5, -10, -7, 10, -1.5, 10, 3, -8, 4.5, -16, 9, -25, 10, -29, 5], 0.4), P.henBrown, 0.8)]);
-    k.put(g, [k.part(k.box(12, -3.5, 3.4, 7.6, 0, 1), P.gardenia, 0), k.part(k.box(22, -3.5, 3.4, 7.6, 0, 1), P.gardenia, 0)], k.w * 0.8);
+    k.put(g, [k.part(k.box(12, -3.5, 3.4, 7.6, 0, 1), brass(k), 0), k.part(k.box(22, -3.5, 3.4, 7.6, 0, 1), brass(k), 0)], k.w * 0.8);
     // 화승: 타들어 가는 심지
     k.cord(g, [-13, -5, -12, -13, -6, -14, -3, -9], 1.5, P.paperAged);
     k.put(g, [k.part(k.disc(-3, -8.5, 2.6), c, 0)], k.w * 0.7);
@@ -83,7 +83,7 @@ def('buchae', '살을 편 쥘부채', ['폈다', '칼바람', '접었다'], (g, 
   const c = tint ?? P.jade;
   if (v === 2) {
     k.at(g, 0, 0, 0.6, 1, (q) => {
-      q.put(g, [q.part(q.box(0, -2, 8.5, 44, 0, 2), P.ochre, 0.8), q.part(q.box(0, -17, 8.5, 9, 0, 1), c, 0), q.part(q.disc(0, 17, 2.6), P.gardenia, 0)]);
+      q.put(g, [q.part(q.box(0, -2, 8.5, 44, 0, 2), P.ochre, 0.8), q.part(q.box(0, -17, 8.5, 9, 0, 1), c, 0), q.part(q.disc(0, 17, 2.6), brass(q, 0.2), 0)]);
       q.cord(g, [0, 20, -3, 26], 1.5, P.indigoLit, false);
     });
     return;
@@ -104,7 +104,7 @@ def('buchae', '살을 편 쥘부채', ['폈다', '칼바람', '접었다'], (g, 
       k.hair(g, [0, py, Math.cos(a) * R, py + Math.sin(a) * R], 1.1, 0.9, { profile: 'even', smooth: false });
     }
   });
-  k.put(g, [k.part(k.disc(0, py, 3.2), P.gardenia, 0)], k.w * 0.85);
+  k.put(g, [k.part(k.disc(0, py, 3.2), brass(k, 0.2), 0)], k.w * 0.85);
   if (v === 1) {
     k.put(g, [k.part(k.crescent(-21, 3, 9, 0.5, PI * 0.1), c, 0), k.part(k.crescent(21, 3, 9, 0.5, PI * 0.9), c, 0)], k.w * 0.85);
   }
@@ -114,7 +114,7 @@ def('bangul', '자루에 달린 방울 다발', ['방울 다발', '울린다', '
   const P = k.P;
   const c = tint ?? P.moon;
   const bell = (x: number, y: number, r: number): void => {
-    k.put(g, [k.part(k.disc(x, y, r, x + y), P.gardenia, r > 8 ? 1 : 0.5)]);
+    k.put(g, [k.part(k.disc(x, y, r, x + y), brass(k), r > 8 ? 1 : 0.5)]);
     // 방울의 터진 자리: 구멍 하나와 아래로 난 틈
     k.dot(g, x, y + r * 0.1, r * 0.22);
     k.stroke(g, [x, y + r * 0.1, x, y + r * 0.86], Math.max(1.2, r * 0.17), Math.max(1.2, r * 0.17), { profile: 'even', smooth: false });
@@ -133,7 +133,7 @@ def('bangul', '자루에 달린 방울 다발', ['방울 다발', '울린다', '
 
 def('yeopjeon', '끈에 꿴 엽전 꾸러미', ['한 줄', '흩어진다', '한 꾸러미'], (g, v, tint, k) => {
   const P = k.P;
-  const c = tint ?? P.gardenia;
+  const c = tint ?? brass(k);
   if (v === 2) {
     k.cord(g, [0, -15, 0, -27], 2, P.indigoLit, false);
     for (let i = 6; i >= 0; i--) {

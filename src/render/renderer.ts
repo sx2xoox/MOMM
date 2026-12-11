@@ -10,7 +10,7 @@ import { Biomes } from '@/sim/registry';
 import type { Arena, WorldView } from '@/sim/types';
 import { Camera } from './camera';
 import { LAYER, type DecalKind, type DecalOpts, type FxHost, type RenderLayer } from './fx/api';
-import { GROUND_AMBIENT, GroundCache, type Ambient } from './ground/index';
+import { GROUND_AMBIENT, GroundCache, dressOf, type Ambient } from './ground/index';
 import { createEntityLayers } from './layers/entities';
 import { createMarkerLayer } from './layers/markers';
 import { PickupSprites } from './layers/pickups';
@@ -166,6 +166,22 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   const markers = createMarkerLayer(sh);
 
   const keyOf = (a: Arena): string => `${a.ground}|${a.seed}|${a.w}|${a.h}`;
+  /** 차림(ground/dress)을 살핀 싸움터. 첫 우두머리가 보이면 그 우두머리의 차림을 한 번 깐다 */
+  let dressedKey = '';
+
+  function dressGround(world: WorldView): void {
+    const id = world.combat.bossId;
+    if (dressedKey === arenaKey || !arena || id < 0) return;
+    const es = world.enemies;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i]!;
+      if (e.id !== id) continue;
+      dressedKey = arenaKey;
+      const paint = dressOf(e.defId);
+      if (paint) ground.dress(paint(arena));
+      return;
+    }
+  }
 
   function rebuildGround(): void {
     if (!biome || !arena) return;
@@ -390,6 +406,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
   addLayer(ent.entities);
   addLayer(lightLayer);
   addLayer(projectiles);
+  addLayer(projectiles.enemy);
   addLayer(markers);
   addLayer(washLayer);
   // 화면 밖에서 시작하는 전조의 가장자리 표시 (밤과 번쩍임 위, HUD 아래)
@@ -435,6 +452,8 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
     biome = b;
     arena = a;
     arenaKey = keyOf(a);
+    dressedKey = '';
+    ground.dress(null);
     ent.reset();
     projectiles.reset();
     light.clearPulses();
@@ -457,6 +476,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: RendererOptions)
       const def = Biomes.find(a.biomeId);
       setBiome({ ground: a.ground, ambient: def?.ambient ?? GROUND_AMBIENT[a.ground] ?? GROUND_AMBIENT.yard! }, a);
     }
+    dressGround(world);
 
     sh.time += dt;
     sh.frame++;

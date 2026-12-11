@@ -45,6 +45,8 @@ export interface Geo {
   titleOut: number;
   /** 칸이 낮아 호칭을 이름 위에 둘 수 없으면 이름 오른쪽에 붙여 쓴다 */
   titleInline: boolean;
+  /** 이름 쪽지의 위 끝 (쪽지는 여기서 종이띠 윗변 py 까지 보이고, 그 아래는 종이띠 밑으로 든다) */
+  tabY0: number;
   sealX: number;
   sealY: number;
   sealSize: number;
@@ -57,7 +59,7 @@ export interface Geo {
 export function emptyGeo(): Geo {
   return {
     s: 1, u: 1, x: 0, y: 0, w: 0, h: 0, px: 0, py: 0, pw: 0, ph: 0, sx0: 0, sx1: 0, L: 1, sy: 0, sh: 1,
-    nameX: 0, nameY: 0, nameSize: 12, nameOut: 2, titleY: 0, titleSize: 10, titleOut: 1, titleInline: false, sealX: 0, sealY: 0, sealSize: 20,
+    nameX: 0, nameY: 0, nameSize: 12, nameOut: 2, titleY: 0, titleSize: 10, titleOut: 1, titleInline: false, tabY0: 0, sealX: 0, sealY: 0, sealSize: 20,
     tickY: 0, tickSize: 8, barkY: 0, barkSize: 12,
   };
 }
@@ -68,6 +70,39 @@ export function emptyGeo(): Geo {
  * 표제 글꼴(이름, 900) 위 0.47~0.49 · 아래 0.47~0.48, 읽는 글꼴(호칭, 700) 위 0.53~0.57 · 아래 0.50~0.53
  */
 export const GLYPH = { displayUp: 0.49, displayDown: 0.48, readUp: 0.57, readDown: 0.53 } as const;
+
+/**
+ * 이름 글자의 아래 끝과 종이띠 윗변 사이 (u). 이름은 부적의 먹(획과 같은 붉은 먹이 많다)으로 쓰므로, 받침이 종이띠의
+ * 테두리나 획의 머리에 닿으면 받침이 잘려 보인다(새벽잡이 · 가마솥 · 반반 · 흰닭). 이름 쪽지 안에서 이만큼 띄운다
+ */
+export const NAME_CLEAR = 1.6;
+/** 이름 쪽지의 위 끝이 이름 글자 위로 남기는 여백 (u) */
+export const TAB_HEAD = 2.6;
+/** 호칭 윗선이 칸 위로 나가도 되는 만큼 (u). 칸 위의 여백(r.y)을 넘지는 않는다(화면 밖으로 나가지 않는다) */
+export const TITLE_ROOM = 8.5;
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * 이름 쪽지의 보이는 네모(종이띠 윗변까지)와 그 안에 쓰는 이름 글자의 네모. textW = 이름 글의 너비(CSS px),
+ * extraW = 낮은 칸에서 이름 오른쪽에 붙여 쓰는 호칭까지의 너비(없으면 0). drawTab 과 시험이 같은 셈을 쓴다
+ */
+export function nameTab(G: Readonly<Geo>, textW: number, extraW: number, tab: Box, glyph: Box): void {
+  const u = G.u;
+  glyph.x0 = G.nameX;
+  glyph.x1 = G.nameX + textW;
+  glyph.y0 = G.nameY - GLYPH.displayUp * G.nameSize;
+  glyph.y1 = G.nameY + GLYPH.displayDown * G.nameSize;
+  tab.x0 = G.nameX - 5 * u;
+  tab.x1 = glyph.x1 + extraW + 5.5 * u;
+  tab.y0 = G.tabY0;
+  tab.y1 = G.py;
+}
 
 /** 칸이 바뀌었을 때만 다시 셈한다. 바뀌었으면 true */
 export function layoutGeo(G: Geo, r: Rect): boolean {
@@ -104,21 +139,18 @@ export function layoutGeo(G: Geo, r: Rect): boolean {
   // 호칭의 받침(과 그 테두리)이 이름의 글자 위에 닿지 않게 띄운다. 이름 테두리의 바깥 8할까지는 걸쳐도 된다
   // (호칭을 이름 뒤에 그리므로 받침이 이름 테두리 위에 그대로 보인다)
   const gapT = GLYPH.displayUp * G.nameSize + 0.2 * G.nameOut + G.titleOut + GLYPH.readDown * G.titleSize;
-  let nameY = G.py - 0.5 * G.nameSize;
+  // 이름은 쪽지 안에, 받침까지 종이띠 윗변 위로 (NAME_CLEAR 만큼 띄운다)
+  const nameY = G.py - NAME_CLEAR * u - GLYPH.displayDown * G.nameSize;
   let titleY = nameY - gapT;
-  // 호칭 윗선은 칸 위로 4.5u 까지 나가도 된다. 그래도 모자라면 이름을 내려 종이 윗자락에 걸쳐 쓴다
+  // 호칭 윗선은 칸 위로 TITLE_ROOM 까지 나가도 된다(화면 위 끝은 넘지 않는다). 모자라면 이름을 내리지 않고
+  // (내리면 받침이 종이띠에 묻힌다) 호칭을 이름 오른쪽에 붙여 쓴다 (낮은 칸)
   const top = titleY - GLYPH.readUp * G.titleSize - G.titleOut;
-  const drop = Math.max(0, r.y - 4.5 * u - top);
-  // 이름을 3.2u 넘게 내리면 획 머리를 덮는다: 그때는 호칭을 이름 오른쪽에 붙여 쓴다 (낮은 칸)
-  G.titleInline = drop > 3.2 * u;
-  if (G.titleInline) {
-    titleY = nameY + 0.12 * G.nameSize;
-  } else {
-    nameY += drop;
-    titleY += drop;
-  }
+  const room = Math.max(0, Math.min(TITLE_ROOM * u, r.y));
+  G.titleInline = top < r.y - room - 1e-6;
+  if (G.titleInline) titleY = nameY + 0.12 * G.nameSize;
   G.nameY = nameY;
   G.titleY = titleY;
+  G.tabY0 = nameY - GLYPH.displayUp * G.nameSize - TAB_HEAD * u;
   // 단계 인장은 종이 아랫자락에 걸쳐 찍는다 (두 장에 걸쳐 찍는 騎縫印처럼: 4할은 종이 위, 6할은 종이 밖).
   // 1280 화면(u = 1)에서 24px: 숫자 획(一 二 三, bake.numeralShape)이 16px 남짓 — 싸우면서 곁눈으로 읽힌다.
   // 칸이 아주 작아도 13px 아래로는 내리지 않는다 (그보다 작으면 숫자가 읽히지 않는다)

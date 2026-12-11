@@ -38,7 +38,7 @@ import {
   type Tex,
 } from './bossbar/bake';
 import { dressOf, type Dress } from './bossbar/dress';
-import { emptyGeo, GLYPH, layoutGeo, SEAL_FULL, SEAL_GONE, SEAL_PIP, sealSlots, type Geo } from './bossbar/geo';
+import { emptyGeo, layoutGeo, nameTab, SEAL_FULL, SEAL_GONE, SEAL_PIP, sealSlots, type Box, type Geo } from './bossbar/geo';
 import { C, materialOf, type Material } from './bossbar/material';
 import {
   BarModel,
@@ -2020,7 +2020,8 @@ export function createBossBar(): BossBarView {
   const snap = (v: number, dpr: number): number => Math.round(v * dpr) / dpr;
 
   /** 이름을 쓴 쪽지의 자리 (drawTab 이 채운다: 종이보다 먼저 그려 아랫자락이 부적 종이에 이어진다) */
-  const tab = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  const tab: Box = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  const tabGlyph: Box = { x0: 0, x1: 0, y0: 0, y1: 0 };
 
   function nameSprites(s: Readonly<BossBarState>, env: Readonly<BossBarEnv>): { sp: TextSprite; tp: TextSprite | null } {
     const dpr = env.dpr;
@@ -2055,11 +2056,8 @@ export function createBossBar(): BossBarView {
     const { sp, tp } = nameSprites(s, env);
     const m = M!;
     const u = G.u;
-    let right = G.nameX + sp.w / dpr;
-    if (tp !== null && G.titleInline) right += 0.6 * G.titleSize + tp.w / dpr;
-    tab.x0 = G.nameX - 5 * u;
-    tab.x1 = right + 5.5 * u;
-    tab.y0 = G.nameY - GLYPH.displayUp * G.nameSize - 2.6 * u;
+    nameTab(G, sp.w / dpr, tp !== null && G.titleInline ? 0.6 * G.titleSize + tp.w / dpr : 0, tab, tabGlyph);
+    // 보이는 쪽지는 종이띠 윗변까지다. 아랫자락은 종이띠 밑으로 조금 더 들어가 한 장으로 이어진다
     tab.y1 = G.py + 2 * G.s;
     const x1 = tab.x0 + (tab.x1 - tab.x0) * p;
     const cut = 2.2 * u;

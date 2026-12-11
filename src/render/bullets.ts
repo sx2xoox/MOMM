@@ -2,8 +2,8 @@
  * 탄 그림. 원점 = 중심, +x = 진행 방향, 단위 = 월드 단위.
  *
  * 읽히는 것이 먼저다:
- *  - 닭의 탄(team 1): 더운 색 몸 + 검붉은 테 + 허옇게 달아오른 심. 밤 바탕에서 가장 먼저 눈에 들어와야 한다.
- *    "굵은 탄" 설정이 켜지면 바깥에 흰 테를 한 겹 더 두른다.
+ *  - 닭의 탄(team 1): 더운 색 몸 + 검붉은 테 + 얇은 먹선 + 허옇게 달아오른 심. 밤 바탕에서 가장 먼저 눈에 들어와야 한다.
+ *    "굵은 탄" 설정이 켜지면 먹선 바깥에 흰 테를 한 겹 더 두른다.
  *  - 밤손님의 탄(team 0): 찬 색 몸 + 쪽빛 테 + 흰 심. 닭의 탄보다 테가 가늘어 조용하다.
  * 꼬리(trail)는 렌더러가 그린다. 여기서는 굽지 않는다.
  */
@@ -267,11 +267,17 @@ function rimWidth(team: 0 | 1, r: number): number {
 
 const boldWidth = (r: number): number => Math.max(1.0, r * 0.22);
 
+/**
+ * 닭의 탄의 바깥 먹선 굵기(월드 단위). 검붉은 테는 붉은 흙 · 그을린 바닥 위에서 바닥에 묻히고, 더운 몸은 흰 땅 위에서
+ * 묻힌다. 얇은 먹선 하나를 바깥에 두르면 어느 바닥에서나 탄의 꼴이 갈린다
+ */
+export const inkWidth = (r: number): number => Math.max(0.9, r * 0.12);
+
 /** 그림이 중심에서 뻗는 최대 거리(월드 단위) */
 export function bulletReach(look: BulletLook, team: 0 | 1, radius: number, bold = false): number {
   const r = radius * (look.scale ?? 1);
   const glow = look.glow ?? 0.3;
-  const body = r * REACH[look.shape] + rimWidth(team, r) + (bold && team === 1 ? boldWidth(r) : 0);
+  const body = r * REACH[look.shape] + rimWidth(team, r) + (team === 1 ? inkWidth(r) + (bold ? boldWidth(r) : 0) : 0);
   return Math.max(body, glow > 0 ? r * (1.55 + 0.7 * glow) : 0) + 1;
 }
 
@@ -308,9 +314,15 @@ export function drawBullet(g: G, look: BulletLook, team: 0 | 1, radius: number, 
   }
 
   const all = shape.bits ? [shape.body, ...shape.bits] : [shape.body];
-  if (bold && team === 1) {
-    g.strokeStyle = P.white;
-    g.lineWidth = (rimW + boldWidth(r) / r) * 2;
+  if (team === 1) {
+    const inkW = inkWidth(r) / r;
+    if (bold) {
+      g.strokeStyle = P.white;
+      g.lineWidth = (rimW + inkW + boldWidth(r) / r) * 2;
+      for (const p of all) g.stroke(p);
+    }
+    g.strokeStyle = P.ink;
+    g.lineWidth = (rimW + inkW) * 2;
     for (const p of all) g.stroke(p);
   }
   g.strokeStyle = rim;

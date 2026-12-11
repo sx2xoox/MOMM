@@ -15,6 +15,7 @@ import type { Anim, BulletLook, ChickenLook } from './look';
 import { P } from './palette';
 import type { G, SpriteBank, SpriteFrame } from './rigs/api';
 import { ANIMS, ANIM_FRAMES, animFrame, chickenBounds, drawChicken, frameTime, lookKey } from './rigs/chicken';
+import { hitFlash } from './rigs/chicken/rc';
 
 /** 이보다 큰 닭은 굽지 않는다 */
 export const BAKE_MAX_SIZE = 96;
@@ -102,6 +103,11 @@ const PREWARM_ANIMS: readonly Anim[] = ['walk', 'idle', 'windup', 'attack', 'hur
 const PAD = 2;
 /** 피격 번쩍임의 흰색 */
 const FLASH_WHITE = P.white;
+
+/** 번쩍임 장을 구운 장의 흰 실루엣으로 만들어도 되는가: 기운 없는 보통 닭(번쩍임을 다 섞는 닭)만 */
+function whiteOut(look: ChickenLook, anim: Anim, flash: boolean): boolean {
+  return flash && !look.aura && hitFlash(look, anim, 1) >= 1;
+}
 /** 우두머리 캔버스에 두르는 여유(size 의 몇 배). 굽지 않으니 잘려도 알아챌 길이 없어 넉넉히 둔다 */
 const LIVE_MARGIN = 0.2;
 
@@ -185,8 +191,9 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
 
   function bake(look: ChickenLook, anim: Anim, frame: number, flash: boolean, slot: number, set: Map<number, Baked>): Baked {
     const b = chickenBounds(look, anim);
-    // 기운 없는 닭의 흰 실루엣은 이미 구운 장을 하얗게 덮어 만든다(리그를 다시 돌리지 않는다)
-    const plain = flash && !look.aura ? set.get(slot - 1) : undefined;
+    // 기운 없는 보통 닭의 흰 실루엣은 이미 구운 장을 하얗게 덮어 만든다(리그를 다시 돌리지 않는다).
+    // 우두머리 · 곁닭은 옅게만 밝아지고 먹선이 남으니 리그로 다시 그린다
+    const plain = whiteOut(look, anim, flash) ? set.get(slot - 1) : undefined;
     let grow = 0;
     for (;;) {
       const extra = Math.ceil(grow * look.size * ratio);
@@ -273,7 +280,7 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
       f.used = ++clock;
       return f;
     }
-    if (flash && !look.aura && !set.has(slot - 1)) baked(look, anim, frame, false);
+    if (whiteOut(look, anim, flash) && !set.has(slot - 1)) baked(look, anim, frame, false);
     f = bake(look, anim, frame, flash, slot, set);
     set.set(slot, f);
     // 버려진 뒤 다시 찾아온 생김새가 빈 묶음을 들고 있을 수 있다
@@ -338,6 +345,8 @@ export function createSpriteBank(pixelRatio: number, opts: SpriteBankOptions = {
 
   function chicken(look: ChickenLook, anim: Anim, t: number, flash = false, facing: 1 | -1 = 1): SpriteFrame {
     const frame = animFrame(look, anim, t);
+    // 번쩍임을 섞지 않는 때(우두머리 · 곁닭의 전조와 울음)는 맞지 않은 장 그대로다: 같은 그림을 두 번 굽지 않는다
+    if (flash && hitFlash(look, anim, 1) <= 0) flash = false;
     if (look.size > BAKE_MAX_SIZE) return liveFrame(look, anim, frame, flash, facing < 0);
     return baked(look, anim, frame, flash);
   }

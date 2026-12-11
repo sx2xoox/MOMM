@@ -1,7 +1,7 @@
 /** 연장 (뒤 열둘). 도안 이름 = 연장 id. */
 import type { IconG } from '../api';
 import type { MotifKit, Part } from '../kit';
-import { fire, fireParts, glints, swirl } from '../parts';
+import { brass, fire, fireParts, glints, swirl } from '../parts';
 import { motifGroup } from '../registry';
 
 const def = motifGroup('tools');
@@ -59,8 +59,8 @@ def('dambaetdae', '연기 오르는 긴 담뱃대', ['연기 한 줄', '연기 �
     k.hair(g, [19, -17, 15, -21, 11, -17, 14.5, -14], 1.8, 0.8, { color: k.darken(c, 0.3) });
   }
   // 물부리 · 설대 · 대통
-  k.put(g, [k.part(k.bar(-26, 21, -17, 16, 2.1), P.gardenia, 0), k.part(k.bar(-17, 16, 12, 0, 1.9), P.henBrown, 0), k.part(k.bar(12, 0, 17, -2, 2.1), P.gardenia, 0)]);
-  k.put(g, [k.part(k.trap(18.5, -4.5, 10.5, 7, 8.5, 0.12), P.gardenia, 0.6)]);
+  k.put(g, [k.part(k.bar(-26, 21, -17, 16, 2.1), brass(k), 0), k.part(k.bar(-17, 16, 12, 0, 1.9), P.henBrown, 0), k.part(k.bar(12, 0, 17, -2, 2.1), brass(k), 0)]);
+  k.put(g, [k.part(k.trap(18.5, -4.5, 10.5, 7, 8.5, 0.12), brass(k), 0.6)]);
   k.flat(g, k.oval(18, -8.6, 3.6, 1.5, 0.12), c);
 });
 
@@ -175,8 +175,8 @@ def('kkwaenggwari', '끈 달린 꽹과리와 채', ['채와 함께', '울린다'
   const c = tint ?? P.violet;
   const x = v === 0 ? -3 : 3;
   k.cord(g, [x - 8, -11, x, -22, x + 8, -11], 1.8, c);
-  k.put(g, [k.part(k.disc(x, 5, 18.5, 2, 0.012), P.gardenia, 1.1)]);
-  k.put(g, [k.part(k.disc(x, 5, 12.5, 3, 0.012), k.lighten(P.gardenia, 0.35), 0)], k.w * 0.5);
+  k.put(g, [k.part(k.disc(x, 5, 18.5, 2, 0.012), brass(k), 1.1)]);
+  k.put(g, [k.part(k.disc(x, 5, 12.5, 3, 0.012), brass(k, 0.3), 0)], k.w * 0.5);
   k.put(g, [k.part(k.bar(x + 25, -22, x + 12, -6, 1.7), P.ochre, 0), k.part(k.disc(x + 11, -5, 4.8, 2), P.henBrown, 0.4)]);
   if (v === 1) {
     k.put(g, [k.part(k.poly([-17, -12, -24, -15, -21, -11, -27, -11, -20, -7]), c, 0), k.part(k.poly([-19, 5, -27, 4, -23, 7.5, -28, 10, -20, 10]), c, 0), k.part(k.poly([-13, 21, -20, 24, -15, 25, -18, 29, -11, 26]), c, 0)], k.w * 0.8);

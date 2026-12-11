@@ -35,7 +35,7 @@ export const BOSS_HP: readonly number[] = [2, 2, 2, 1.6, 1.8];
  * 콘텐츠의 체력(enemies.md 의 단계 기준)은 그대로 두고, 길목 하나의 길이를 여기서 맞춘다:
  * 그 경에 맞는 구성(저울의 공정한 구성)이 여느 섬멸 길목을 60–100초에 걷게. 밤손님이 경마다 크는 만큼 가파르다.
  */
-export const CHICKEN_HP: readonly number[] = [4, 12, 38, 95, 380];
+export const CHICKEN_HP: readonly number[] = [4, 12, 38, 110, 480];
 /**
  * 우는 닭(울음을 가진 닭. 정예는 빼고)의 경 체력 배율 상한. 울음 규칙(DESIGN.md 「울음」)을 지키는 곡선이다:
  * 그 경의 공정한 구성이 우는 닭 하나에 몰아 쏘면 울음이 다 차는 시간의 절반쯤에 잡혀 끊겨야 한다.
@@ -44,10 +44,11 @@ export const CHICKEN_HP: readonly number[] = [4, 12, 38, 95, 380];
  */
 export const CROWER_HP: readonly number[] = [2, 2.5, 5, 12, 24];
 /**
- * 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위).
- * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다.
+ * 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (경마다. 우두머리 · 그 곁닭 · 호위. 끝없는 밤은 오경 값).
+ * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다(처음에는 경마다 1.3).
+ * 조율 2차에서 삼경부터 ACT_DAMAGE 를 올리면서 그만큼 덜었다: 우두머리 싸움의 피해(ACT_DAMAGE × 이 값)는 1.3 일 때와 거의 같다.
  */
-export const BOSS_DAMAGE = 1.3;
+export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.2, 1.1, 1.05];
 
 export function actHpMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
@@ -59,6 +60,11 @@ export function actDamageMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
   if (a <= LAST_ACT) return ACT_DAMAGE[a - 1];
   return ACT_DAMAGE[LAST_ACT - 1] + ENDLESS_DAMAGE_STEP * (a - LAST_ACT);
+}
+
+/** 우두머리 싸움의 피해 몫 (BOSS_DAMAGE) */
+export function bossDamageMul(act: number): number {
+  return BOSS_DAMAGE[Math.max(1, Math.min(LAST_ACT, Math.floor(act))) - 1];
 }
 
 export function actSpeedMul(act: number): number {
@@ -156,7 +162,7 @@ export function combatSpec(o: FightOrder): CombatSpec {
     objective: o.objective,
     hpMul: boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players),
     baseHpMul: flatBaseHp(o.act, boss),
-    damageMul: actDamageMul(o.act) * (boss ? BOSS_DAMAGE : 1),
+    damageMul: actDamageMul(o.act) * (boss ? bossDamageMul(o.act) : 1),
     speedMul: actSpeedMul(o.act),
     budget: flockBudget(o.act, o.nodeIndex, o.mods, o.players),
     mods: o.mods,
