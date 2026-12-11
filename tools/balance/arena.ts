@@ -12,7 +12,7 @@
  */
 import { holdStill, makeTestWorld, spawnTestEnemy } from '@/sim/testkit';
 import { awakenSkill, awakenWeapon, giveCard, giveSkill, removeCard, swapWeapon, upgradeSkill, upgradeWeapon } from '@/sim';
-import { Skills, Weapons } from '@/sim/registry';
+import { Enemies, Skills, Weapons } from '@/sim/registry';
 import type { World } from '@/sim/world';
 import type { InputFrame } from '@/input/types';
 import type { Enemy, Player, StatMod } from '@/sim/types';
@@ -42,6 +42,8 @@ export interface DummySetup {
   fire: FireStyle;
   move?: MoveStyle;
   active?: boolean;
+  /** 회피를 쓸 수 있을 때마다 쓴다 (회피에 붙은 재주·버릇을 잴 때) */
+  dash?: boolean;
   /** 잴 시간(초)과 그 앞에 흘려보낼 시간 */
   seconds: number;
   warmup?: number;
@@ -60,7 +62,14 @@ export interface DummyResult {
   ledger: Ledger;
   /** 재는 동안 과녁마다 받은 피해 가운데 가장 큰 몫(한 마리에 몰렸는가) */
   focus: number;
+  /** 싸움 처음 EARLY 초(흘려보내는 시간 없이 0초부터)의 1초 피해. 쌓이는 독·장판이 차오르기 전의 값 */
+  early: number;
+  /** 피해 말고 건 것 (과녁 한 마리 평균): 기절·빙결로 묶인 몫, 둔화·서리의 평균 세기, 저주가 걸려 있던 몫 */
+  control: { locked: number; slow: number; curse: number };
 }
+
+/** 처음 몇 초를 따로 재는가 */
+export const EARLY = 6;
 
 /** 과녁 자리. 1 = 한 마리 · 3 = 어깨를 붙인 셋(사이 32) · 8 = 가운데 하나와 둘레 55 에 일곱 */
 export function dummyLayout(n: number): Array<[number, number]> {
@@ -150,7 +159,7 @@ export function scriptedInput(rig: Rig, s: DummySetup, out: InputFrame): InputFr
   cy /= rig.home.length;
   out.mx = 0;
   out.my = 0;
-  out.dash = false;
+  out.dash = s.dash === true && p.dashCharges > 0 && p.dashT <= 0;
   out.interact = false;
   out.skill = s.active === true && p.activeCd <= 0;
   const move = s.move ?? { kind: 'still' };
@@ -231,8 +240,22 @@ export function dummyFight(s: DummySetup): DummyResult {
   const warm = Math.round((s.warmup ?? 1.5) / DT);
   const ticks = Math.round(s.seconds / DT);
   const { world } = rig;
+  let locked = 0;
+  let slow = 0;
+  let curse = 0;
+  const earlyAt = Math.round(EARLY / DT);
+  let early = 0;
+  // 흘려보낸 시간에 든 몫(처음 EARLY 초를 셀 때 더한다)
+  let before = 0;
+  const mine = (): number => {
+    let v = 0;
+    for (const [k, x] of rig.ledger.dealt) if (!k.startsWith('env:')) v += x;
+    return v;
+  };
   for (let i = 0; i < warm + ticks; i++) {
+    if (i === earlyAt) early = before + mine();
     if (i === warm) {
+      before = mine();
       rig.ledger.dealt.clear();
       rig.ledger.perTarget.clear();
       rig.ledger.total = 0;
@@ -241,12 +264,27 @@ export function dummyFight(s: DummySetup): DummyResult {
     world.step(frames);
     world.fx.length = 0;
     pin(rig, s);
+    if (i >= warm) {
+      for (const e of rig.dummies) {
+        const st = e.statuses;
+        if ((st.stun?.t ?? 0) > 0 || (st.freeze?.t ?? 0) > 0) locked++;
+        slow += Math.max((st.slow?.t ?? 0) > 0 ? (st.slow?.power ?? 0) : 0, (st.chill?.t ?? 0) > 0 ? (st.chill?.power ?? 0) : 0);
+        if ((st.curse?.t ?? 0) > 0) curse++;
+      }
+    }
   }
+  const n = ticks * rig.dummies.length;
   let focus = 0;
   for (const v of rig.ledger.perTarget.values()) focus = Math.max(focus, v);
   let dealt = 0;
   for (const [k, v] of rig.ledger.dealt) if (!k.startsWith('env:')) dealt += v;
-  return { dps: dealt / s.seconds, ledger: rig.ledger, focus: rig.ledger.total > 0 ? focus / rig.ledger.total : 0 };
+  return {
+    dps: dealt / s.seconds,
+    early: early / EARLY,
+    ledger: rig.ledger,
+    focus: rig.ledger.total > 0 ? focus / rig.ledger.total : 0,
+    control: { locked: locked / n, slow: slow / n, curse: curse / n },
+  };
 }
 
 /** 여러 대본 가운데 가장 센 것. 대본이 바뀌어도 같은 차례로 돌고, 같으면 앞의 것을 고른다 */
@@ -276,4 +314,71 @@ export function styleName(f: FireStyle): string {
 export function moveName(m: MoveStyle | undefined): string {
   if (m === undefined || m.kind === 'still') return '제자리';
   return m.kind === 'orbit' ? `둘레 ${m.r} 돌기` : `${m.len} 오가기`;
+}
+
+export interface GuardSetup {
+  charId?: string;
+  skills?: Piece[];
+  active?: boolean;
+  seconds: number;
+  seed?: number;
+}
+
+/** 지키기 싸움터의 닭: 쏘는 닭 셋(제자리)과 달려드는 닭 둘. 콘텐츠가 바뀌면 같은 갈래의 첫 닭으로 갈음한다 */
+function guardCast(): { shooter: string; melee: string } {
+  const all = Enemies.all().filter((e) => !e.id.startsWith('balance.'));
+  const shoots = (e: (typeof all)[number]): boolean => (e.attacks ?? []).some((a) => a.kind === 'shoot');
+  const shooter = Enemies.has('dakdaegari') ? 'dakdaegari' : (all.find((e) => e.tier === 'grunt' && shoots(e))?.id ?? all[0].id);
+  const melee = Enemies.has('tojongdak') ? 'tojongdak' : (all.find((e) => e.tier === 'grunt' && !shoots(e))?.id ?? all[0].id);
+  return { shooter, melee };
+}
+
+/**
+ * 지키기: 밤손님이 제자리에 서서(쏘지 않고) 닭 다섯에게 seconds 동안 받은 1초 피해. 닭은 쓰러지지 않는다(체력을 채운다).
+ * 재주가 있을 때와 없을 때를 견주면 막기 · 무적 · 기절 · 딴 데 보기가 덜어 준 몫이 나온다.
+ */
+export function guardFight(s: GuardSetup): { taken: number } {
+  const { world, player } = makeTestWorld({ seed: s.seed ?? 5, charId: s.charId ?? NEUTRAL_GUEST, spec: { act: 1, budget: 0 } });
+  equip(player, { skills: s.skills });
+  player.stats.setMods('meta', [{ stat: 'maxHp', add: 100000 }]);
+  const cast = guardCast();
+  const foes: Array<{ e: Enemy; x: number; y: number; pinned: boolean }> = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const x = Math.cos(a) * 220;
+    const y = Math.sin(a) * 220;
+    foes.push({ e: spawnTestEnemy(world, cast.shooter, x, y, { hpMul: 50 }), x, y, pinned: true });
+  }
+  for (let i = 0; i < 2; i++) {
+    const a = Math.PI / 3 + i * Math.PI;
+    foes.push({ e: spawnTestEnemy(world, cast.melee, Math.cos(a) * 150, Math.sin(a) * 150, { hpMul: 50 }), x: 0, y: 0, pinned: false });
+  }
+  const frame: InputFrame = { mx: 0, my: 0, aim: 0, aimDist: 200, fire: false, dash: false, skill: false, interact: false };
+  const frames: Array<InputFrame | null> = [frame];
+  const warm = Math.round(1.5 / DT);
+  const ticks = Math.round(s.seconds / DT);
+  let start = 0;
+  for (let i = 0; i < warm + ticks; i++) {
+    if (i === warm) start = player.damageTaken;
+    frame.skill = s.active === true && player.activeCd <= 0;
+    const t = world.nearestEnemy(player.x, player.y);
+    if (t !== null) frame.aim = Math.atan2(t.y - player.y, t.x - player.x);
+    world.step(frames);
+    world.fx.length = 0;
+    player.x = 0;
+    player.y = 0;
+    player.vx = 0;
+    player.vy = 0;
+    player.hp = player.maxHp;
+    for (const f of foes) {
+      f.e.hp = f.e.maxHp;
+      if (f.pinned) {
+        f.e.x = f.x;
+        f.e.y = f.y;
+        f.e.kx = 0;
+        f.e.ky = 0;
+      }
+    }
+  }
+  return { taken: (player.damageTaken - start) / s.seconds };
 }

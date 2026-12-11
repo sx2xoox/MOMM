@@ -1,0 +1,128 @@
+/**
+ * 설계서의 목표값. 저울이 잰 값을 여기 적힌 값과 견준다.
+ *
+ * 새 콘텐츠에 목표를 더하는 법: 그 종류의 표에 id 로 한 줄을 더한다(설계서의 어느 표에서 왔는지 주석으로 남긴다).
+ * 표에 없는 콘텐츠도 재기는 한다. 견줄 값이 없으니 표시가 '—' 로 나온다.
+ */
+import type { Target } from './table';
+
+/** docs/plan/arsenal.md §8: 혼자 있는 닭에게 1초에 주는 피해(치명타 없이, 다 맞았을 때). [1단계, 5단계] */
+export const WEAPON_PLAN: Record<string, { lv1: Target; lv5: Target; ratio?: Target; note?: string }> = {
+  saechong: { lv1: { value: 22.4 }, lv5: { value: 49.9 } },
+  hwal: { lv1: { value: 25.0 }, lv5: { value: 54.2 } },
+  ttakchong: { lv1: { value: 28.8 }, lv5: { value: 62.4 }, note: '설계 값은 붙을 때 덤(+25%) 없이' },
+  hwaseung: { lv1: { value: 26.9 }, lv5: { value: 50.0 } },
+  buchae: { lv1: { value: 19.2 }, lv5: { value: 43.5 } },
+  bangul: { lv1: { value: 19.8 }, lv5: { value: 43.1 }, note: '설계 값은 서서 울리기 덤(+25%) 없이' },
+  yeopjeon: { lv1: { value: 25.2 }, lv5: { value: 57.3 } },
+  solip: { lv1: { value: 26 }, lv5: { value: 53 } },
+  dokkaebibul: { lv1: { value: 22.8 }, lv5: { value: 43.0 } },
+  buk: { lv1: { value: 30.0 }, lv5: { value: 67.0 } },
+  meokmul: { lv1: { value: 20 }, lv5: { value: 49 }, note: '과녁이 장판을 떠나지 않는다' },
+  godeureum: { lv1: { value: 21 }, lv5: { value: 50 } },
+  banditbul: { lv1: { value: 24 }, lv5: { value: 52 } },
+  horibyeong: { lv1: { value: 19.5 }, lv5: { value: 44 }, note: '과녁이 장판을 떠나지 않는다' },
+  dambaetdae: { lv1: { value: 20 }, lv5: { value: 45 }, note: '과녁이 장판을 떠나지 않는다' },
+  busitdol: { lv1: { value: 23 }, lv5: { value: 56 } },
+  tteokme: { lv1: { value: 22.5 }, lv5: { range: [41, 53] }, ratio: { range: [1.8, 2.4] } },
+  nat: { lv1: { value: 22.0 }, lv5: { value: 49.2 } },
+  geomungo: { lv1: { value: 22.0 }, lv5: { value: 53.5 } },
+  dadeumi: { lv1: { value: 21.6 }, lv5: { value: 45.4 } },
+  // 말뚝은 벽에 박을 때 값이 난다. 저울의 싸움터에는 벽이 멀어 아래쪽 끝(16 · 22)에 가깝게 나온다
+  malttuk: { lv1: { range: [16, 35] }, lv5: { range: [22, 51] }, ratio: { range: [1.4, 1.5] }, note: '벽 없는 값' },
+  kkwaenggwari: { lv1: { value: 20.8 }, lv5: { value: 46.1 } },
+  yeouguseul: { lv1: { value: 21.7 }, lv5: { value: 47 } },
+  deungjan: { lv1: { value: 20 }, lv5: { value: 41 }, note: '과녁이 장판을 떠나지 않는다' },
+};
+
+/** 5단계 ÷ 1단계의 허용 범위 (brief: 1.8–2.6) */
+export const WEAPON_RATIO: Target = { range: [1.8, 2.6] };
+/** 각성은 5단계에 +70% 어치 (arsenal §0) */
+export const WEAPON_AWAKEN_MUL = 1.7;
+
+/**
+ * docs/plan/skills.md §16: 1단계 [닭 셋, 한 마리]. 5단계는 그 세 배, 비기는 거기에 일곱 할 더.
+ * 투호의 한 마리 값은 독이 쌓이기 전(5)이다. 피해 말고 주는 것은 note.
+ */
+export const SKILL_PLAN: Record<string, { three: number; one: number; note: string }> = {
+  jwibulnori: { three: 10, one: 4, note: '화상' },
+  bulkkonnori: { three: 10, one: 5, note: '화상, 멀리 닿음' },
+  gossaum: { three: 9, one: 2.5, note: '닭을 한데 모음' },
+  paengichigi: { three: 9, one: 8, note: '서리' },
+  sseolmae: { three: 3, one: 3, note: '둔화 30%, 빨라짐 20%' },
+  gonu: { three: 9, one: 3.5, note: '붙들기, 서리' },
+  ttakjichigi: { three: 4, one: 1.2, note: '기절 1.1초, 받는 피해 +25%' },
+  neolttwigi: { three: 6, one: 3, note: '무적 0.4초, 기절 0.9초' },
+  gulleongsoe: { three: 8, one: 8, note: '감전, 길 열기' },
+  gonggi: { three: 8, one: 3, note: '독 구름' },
+  tuho: { three: 5, one: 5, note: '한 마리에 독 스무 겹' },
+  malttukbakgi: { three: 9, one: 5, note: '둔화 45%, 기절 1.2초' },
+  sumbakkokjil: { three: 1, one: 0, note: '닭이 딴 데 본다, 치명타 +20%' },
+  talchum: { three: 4, one: 1.5, note: '저주 25%, 보호막 8' },
+  biseokchigi: { three: 6, one: 4, note: '체력 20% 건너뛰기' },
+  ganggangsullae: { three: 10, one: 4, note: '탄 다섯에 하나를 막음' },
+  juldarigi: { three: 6, one: 1, note: '무리를 끌어와 2초 눕힘' },
+  chajeon: { three: 6, one: 4, note: '대장닭 기절 1초' },
+  yeonnalligi: { three: 8, one: 5, note: '달리면 나는 피해' },
+  geune: { three: 8, one: 4, note: '회피 뒤 빨라짐' },
+  jachigi: { three: 5, one: 2.5, note: '붙은 닭 떼어 내기' },
+  yutnori: { three: 8.5, one: 3.5, note: '가끔 크게' },
+  jegichagi: { three: 8, one: 8, note: '엽전' },
+  ssireum: { three: 6, one: 2, note: '닭 체력을 따라 크는 피해' },
+};
+export const SKILL_LV5_MUL = 3;
+export const SKILL_AWAKEN_MUL = 1.7;
+
+/** docs/plan/bosses.md §0: 한 싸움의 길이(초) */
+export const BOSS_TIME: Record<string, [number, number]> = {
+  cheotdak: [110, 150],
+  eomi: [150, 180],
+};
+export const BOSS_TIME_DEFAULT: [number, number] = [60, 110];
+
+/** docs/plan/meta.md §0: 꾸준히 하는 사람. 시간 → [깃털 누계(업적 더함), 황금알 누계] (사이는 곧게 잇는다) */
+export const META_CURVE: Array<{ hours: number; feathers: number; eggs: number }> = [
+  { hours: 0, feathers: 0, eggs: 0 },
+  { hours: 10, feathers: 5000, eggs: 25 },
+  { hours: 30, feathers: 17000, eggs: 140 },
+  { hours: 70, feathers: 47000, eggs: 400 },
+  { hours: 130, feathers: 106000, eggs: 750 },
+  { hours: 200, feathers: 195000, eggs: 1150 },
+];
+
+/** docs/plan/meta.md §0 의 "한 시간에" 카운터 (업적 풀림을 어림하는 데 쓴다) */
+export const COUNTERS_PER_HOUR: Record<string, number> = {
+  kills: 2500,
+  usurps: 300,
+  crowCuts: 40,
+  events: 8,
+  eliteKills: 3,
+  cards: 25,
+  runs: 1.6,
+};
+
+/**
+ * 진행 곡선의 줄: 놀이 시간과 그 사람이 주로 노는 깊이 (meta.md §0 의 표, brief 의 점).
+ * expect 는 brief 가 바라는 모습이다: 그 깊이에서 이기는 몫의 범위와, 지는 자리.
+ */
+export interface CurvePoint {
+  hours: number;
+  depth: number;
+  /** 주로 노는 깊이에서 이기는 몫 [최소, 최대] */
+  win: [number, number];
+  /** 깊이 +2 에서 이기는 몫 [최소, 최대] */
+  winPlus2: [number, number];
+  /** 진 판이 주로 멈추는 경 [최소, 최대] (없으면 보지 않는다) */
+  stopAct?: [number, number];
+  note: string;
+}
+
+export const CURVE: CurvePoint[] = [
+  { hours: 0, depth: 0, win: [0, 0.05], winPlus2: [0, 0.05], stopAct: [2, 3], note: '이경이나 삼경에서 진다' },
+  { hours: 2, depth: 0, win: [0, 0.2], winPlus2: [0, 0.1], note: '' },
+  { hours: 10, depth: 0, win: [0.1, 0.6], winPlus2: [0, 0.25], note: '깊이 0 을 가끔 이긴다' },
+  { hours: 30, depth: 5, win: [0.1, 0.6], winPlus2: [0, 0.25], note: '제 깊이를 가끔, +2 는 드물게' },
+  { hours: 70, depth: 10, win: [0.1, 0.6], winPlus2: [0, 0.25], note: '제 깊이를 가끔, +2 는 드물게' },
+  { hours: 130, depth: 15, win: [0.1, 0.6], winPlus2: [0, 0.25], note: '제 깊이를 가끔, +2 는 드물게' },
+  { hours: 200, depth: 20, win: [0.03, 0.4], winPlus2: [0.03, 0.4], note: '깊이 20 은 어렵지만 된다' },
+];

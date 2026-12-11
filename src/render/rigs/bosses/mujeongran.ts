@@ -151,12 +151,14 @@ function dust(g: G, k: DrawKit, f: BodyFrame, e: EggFrame, amount: number): void
 /** 울림: 알 둘레의 겹고리. 게이지만큼 는다 */
 function rings(g: G, k: DrawKit, f: BodyFrame, e: EggFrame): void {
   const c = f.charge;
+  // 알이 땅에 앉아 있으니 고리는 알 가운데보다 조금 위에 세운다(아랫단이 땅 밑으로 깊이 파고들지 않게)
+  const cy = e.cy - 0.06;
   for (let i = 0; i < 2; i++) {
     const on = smooth((c - i * 0.45) / 0.3);
     if (on <= 0.01) continue;
     const pulse = (f.t * 2.2 + i * 0.5) % 1;
     const rx = e.rx + 0.12 + i * 0.1 + 0.04 * pulse;
-    const ry = 0.48 + 0.12 + i * 0.1 + 0.04 * pulse;
+    const ry = 0.44 + 0.12 + i * 0.1 + 0.04 * pulse;
     g.save();
     g.globalAlpha = on * (0.9 - 0.5 * pulse);
     g.lineCap = 'round';
@@ -167,12 +169,12 @@ function rings(g: G, k: DrawKit, f: BodyFrame, e: EggFrame): void {
       g.strokeStyle = f.tone(P.cinnabar);
       g.lineWidth = f.w * 2.6 + 0.014;
       g.beginPath();
-      g.ellipse(e.cx, e.cy, rx, ry, e.rot, a0, a1);
+      g.ellipse(e.cx, cy, rx, ry, e.rot, a0, a1);
       g.stroke();
       g.strokeStyle = f.tone(P.dawn);
       g.lineWidth = 0.014;
       g.beginPath();
-      g.ellipse(e.cx, e.cy, rx, ry, e.rot, a0, a1);
+      g.ellipse(e.cx, cy, rx, ry, e.rot, a0, a1);
       g.stroke();
     }
     g.restore();
