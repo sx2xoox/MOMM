@@ -147,15 +147,15 @@ export function gaugeRects(lay: Pick<HudLayout, 'mode' | 'u' | 'weapon'>, rows: 
   return out;
 }
 
-/** 칸 번호(0 = 연장, 1..4 = 재주)마다 자물쇠를 걸까. 다 키웠고, 깨지 않았고, 열쇠 패가 잠긴 것만 */
+/** 칸 번호(0 = 연장, 1.. = 든 재주 차례대로)마다 자물쇠를 걸까. 다 키웠고, 깨지 않았고, 열쇠 패가 잠긴 것만 */
 export function lockedSlots(p: Pick<Player, 'weapon' | 'skills'>, locked: LockedQuery | undefined, out: boolean[] = []): boolean[] {
-  out.length = 5;
+  out.length = 1 + p.skills.length;
   out.fill(false);
   if (!locked) return out;
   const w = p.weapon;
   const wd = Weapons.find(w.defId);
   if (wd?.awaken && !w.awakened && w.level >= TOP_LEVEL && locked('card', wd.awaken.requires)) out[0] = true;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < p.skills.length; i++) {
     const s = p.skills[i];
     if (!s || s.awakened || s.level < TOP_LEVEL) continue;
     const sd = Skills.find(s.defId);
@@ -637,8 +637,9 @@ export function createHudMarks(opts: HudMarksOpts = {}): HudMarks {
   function lockMarks(g: G, p: Player, lay: HudLayout): void {
     if (!opts.locked) return;
     lockedSlots(p, opts.locked, locks);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < locks.length; i++) {
       if (!locks[i]) continue;
+      // 그려진 칸이 없는 재주(칸 수 상한 너머)는 건너뛴다
       const R = i === 0 ? lay.weapon : lay.skills[i - 1];
       if (!R) continue;
       lockSpot(R, spot);

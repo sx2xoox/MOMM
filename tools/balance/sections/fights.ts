@@ -4,12 +4,13 @@
  *  - 사건: 고르면 싸움이 나는 사건(결과 나무 어디에든 { type: 'fight' } 가 있는 것)을 그 사건이 나오는 경마다.
  *    사건이 여는 싸움과 같은 길(이름 붙은 닭 → 그 닭 사냥, 정예 → 그 경의 정예 사냥, 나머지 → 쓸어내기 싸움)로 길목을 바꿔 끼운다.
  *    사건의 다른 결과(엽전 · 회복 · 연장 강화)는 넣지 않는다.
- *  - 공정한 구성(fair.ts)의 그 경 들머리 구성, 10시간의 굴, 봇 눈썰미 0.5. 씨앗 여럿.
+ *  - 공정한 구성(fair.ts)의 그 경 들머리 구성, 10시간의 굴, 첫째 손(기본 사람). 씨앗 여럿.
  * 서당: 단계 1 · 빈 굴로 사경 훈장 사냥에 들면 몇 초 만에 쓰러지는가(설계서가 걱정한 "5초 안팎").
  */
 import { Biomes, Enemies, Events } from '@/sim/registry';
 import type { EventOutcome } from '@/sim/types';
-import { fairBuilds, fairSeeds, FAIR_CARE, FAIR_HOURS, snapFor } from '../fair';
+import { fairBuilds, fairSeeds, FAIR_HOURS, snapFor } from '../fair';
+import { pilotLabel } from '../profile';
 import type { FightKind, FightOpts, FightOut } from '../play';
 import type { Section, SectionCtx, SectionOut } from '../section';
 import { WHO } from './bosses';
@@ -98,7 +99,7 @@ export const fightsSection: Section = {
           kind: c.kind,
           build: fresh ? null : snapFor(builds, s, c.act, 'start'),
           hours: fresh ? null : FAIR_HOURS,
-          care: FAIR_CARE,
+          pilot: ctx.pilots[0],
           mode: 'bot',
           maxSeconds: MAX_SECONDS,
         });
@@ -136,7 +137,7 @@ export const fightsSection: Section = {
     });
     const flags: FlagRow[] = [];
     const md = [
-      `공정한 구성(그 경 들머리, 봇 눈썰미 ${FAIR_CARE}, ${FAIR_HOURS}시간의 굴, 씨앗 ${seeds}개)으로 싸움 하나에 든다. ${MAX_SECONDS}초에서 끊는다.`,
+      `공정한 구성(그 경 들머리, ${pilotLabel(ctx.pilots[0])} 손, ${FAIR_HOURS}시간의 굴, 씨앗 ${seeds}개)으로 싸움 하나에 든다. ${MAX_SECONDS}초에서 끊는다.`,
       '',
       table(['싸움', '경', '이김', '이긴 싸움 초', '쓰러짐 (초)', '잃은 체력', '닭이 가장 많을 때', '가장 아프게 한 닭'], rows),
       '',

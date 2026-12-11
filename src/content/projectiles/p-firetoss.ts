@@ -16,10 +16,10 @@ export default defineProjectile({
   onExpire(p, ctx) {
     const r = ar(ctx, 56);
     ctx.hitCircle(p.x, p.y, r, {
-      damage: 10,
+      damage: 5,
       element: 'fire',
       knockback: 160,
-      status: [{ id: 'burn', power: 4, duration: 3 }],
+      status: [{ id: 'burn', power: 3, duration: 2 }],
     });
     ctx.fx('explode', p.x, p.y, { s: r, c: P.wisp, n: 0 });
     if (ctx.awakened) daljip(ctx, p.x, p.y);

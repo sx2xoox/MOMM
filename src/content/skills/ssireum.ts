@@ -34,7 +34,7 @@ const DAZE: StatusApply = { id: 'stun', power: 1, duration: 1 };
 const heavy = (e: Enemy): boolean => e.boss !== null || e.elite || e.def.tier === 'elite';
 
 /**
- * 떨어졌다: 그 자리 둘레 70 에 피해 8 + 던진 닭 최대 체력의 12%(50 까지), 던진 닭은 0.8초 넘어진다.
+ * 떨어졌다: 그 자리 둘레 70 에 피해 8 + 던진 닭 최대 체력의 10%(50 까지), 던진 닭은 0.8초 넘어진다.
  * 3단계: 떨어짐으로 하나라도 쓰러지면 이긴 판. 세 판을 내리 이기면 엽전 4(황소).
  */
 function fall(ctx: PlayerCtx, id: number, ex: number, ey: number, maxHp: number): void {
@@ -43,7 +43,7 @@ function fall(ctx: PlayerCtx, id: number, ex: number, ey: number, maxHp: number)
   const y = t !== null ? t.y : ey;
   const r = ar(ctx, 70);
   const inside = ctx.level >= 3 ? ctx.enemiesIn(x, y, r).slice() : [];
-  ctx.hitCircle(x, y, r, { damage: 8 + Math.min(50, 0.12 * maxHp), element: 'phys', knockback: 160 });
+  ctx.hitCircle(x, y, r, { damage: 8 + Math.min(50, 0.1 * maxHp), element: 'phys', knockback: 160 });
   if (t !== null && !t.dead) ctx.applyStatus(t, DOWN);
   ctx.fx('dust', x, y, { s: r / 40 });
   ctx.fx('ring', x, y, { s: r, c: P.celadon });
@@ -122,7 +122,7 @@ export default defineSkill({
   desc: { ko: '곁의 가장 큰 닭을 잡아 닭 떼에 메친다.' },
   detail: [
     { ko: '떨어진 자리 둘레 70에 피해 8' },
-    { ko: '던진 닭 체력의 12%만큼 더 아프다' },
+    { ko: '던진 닭 체력의 10%만큼 더 아프다' },
     { ko: '우두머리는 못 든다 · 재사용 8초' },
   ],
   element: 'phys',

@@ -7,6 +7,7 @@
  *
  * 어느 쪽이든 화면 한가운데(밤손님이 서는 곳)는 비워 둔다.
  */
+import { emptyGeo, layoutGeo } from './bossbar/geo';
 
 export interface Rect {
   x: number;
@@ -25,14 +26,14 @@ export interface HudLayout {
   /** 회피 깃들이 놓이는 줄 */
   dash: Rect;
   weapon: Rect;
-  /** 재주 네 칸 */
+  /** 재주 칸 (밤손님의 칸 수만큼: LayoutOpts.skillSlots) */
   skills: Rect[];
   /** 고유 재주 */
   active: Rect;
   coins: Rect;
   /** 낟알 줄 (맨 아래 가장자리, 화면 너비 전체) */
   xp: Rect;
-  /** 단계 숫자표 */
+  /** 단계 숫자표 (종이 쪽지의 안쪽. 먹 테두리는 둘레 LEVEL_EDGE 바깥에 둘러지고, 아래 테두리까지 낟알 줄 위에 얹힌다) */
   level: Rect;
   objective: Rect;
   /** 길목에서 흐른 시간 (설정에서 켰을 때) */
@@ -59,9 +60,23 @@ export interface LayoutOpts {
   /** 울음 끊기 목표: 목표표가 새벽 게이지만큼 커진다 */
   tall?: boolean;
   coop?: number;
+  /** 재주 칸 수 (skillSlots(player), 든 재주가 더 많으면 그 수). 기본 4 */
+  skillSlots?: number;
 }
 
 export const SAFE_MARGIN = 16;
+/** 재주 칸의 최대 수 (그보다 많으면 칸 줄이 화면을 넘는다) */
+export const MAX_SKILL_TILES = 8;
+/**
+ * 재주 칸을 몇 개 그릴지: 밤손님의 칸 수(skillSlots). 칸이 줄어도 든 재주는 남으므로(build.ts) 든 것이 더 많으면 그 수.
+ */
+export function skillTileCount(slots: number, held: number): number {
+  return clamp(Math.max(Math.round(slots), held), 0, MAX_SKILL_TILES);
+}
+/** 단계 숫자표의 먹 테두리 두께 */
+export const LEVEL_EDGE = 1.5;
+/** 단계 숫자표 종이 아래 끝과 낟알 줄 사이 (아래 테두리가 드는 자리, 화소에 맞춘 정수) */
+export const LEVEL_FOOT = 2;
 export const BOSS_BAR_WIDTH = 0.46;
 export const BOSS_BAR_MIN = 420;
 export const BOSS_BAR_MAX = 860;
@@ -94,6 +109,7 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
   const scale = clamp(opts.uiScale ?? 1, 0.7, 1.5);
   const narrow = w < 720 || w < h * 0.9;
   const coopN = clamp(opts.coop ?? 0, 0, 3);
+  const slots = clamp(Math.round(opts.skillSlots ?? 4), 0, MAX_SKILL_TILES);
   const m = SAFE_MARGIN;
 
   if (!narrow) {
@@ -112,29 +128,31 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     const healthH = Math.round(30 * u);
     const health = rect(m, baseY - healthH, healthW, healthH);
     const dash = rect(m, health.y - Math.round(22 * u), Math.round(120 * u), Math.round(18 * u));
-    const level = rect(m, h - xpH - (foot - 3), Math.round(36 * u), foot - 3);
+    // 단계 숫자표: 체력 칸의 테두리와 낟알 줄 사이. 먹 테두리(위 · 양옆 · 아래)까지 그 틈에 든다
+    const levelH = Math.max(8, foot - 2 - 2 * LEVEL_EDGE);
+    const level = rect(m, h - xpH - LEVEL_FOOT - levelH, Math.round(36 * u), levelH);
 
     const tile = Math.round(44 * u);
     const big = Math.round(52 * u);
     const gap = Math.round(6 * u);
     const sep = Math.round(14 * u);
-    const rowW = big + gap + 4 * tile + 3 * gap + sep + tile;
+    const coinW = Math.round(96 * u);
+    const coinH = Math.round(26 * u);
+    const coins = rect(w - m - coinW, baseY - coinH, coinW, coinH);
+
+    // 연장 · 재주 칸 수만큼 · 고유 재주를 한 줄로, 화면 가운데에. 칸이 많아 체력 칸에 닿으면 오른쪽으로 민다
+    const rowW = big + gap + slots * (tile + gap) + sep - gap + tile;
     let x = Math.round((w - rowW) / 2);
-    // 체력 칸과 겹치지 않게 오른쪽으로 민다
     x = Math.max(x, health.x + health.w + Math.round(18 * u));
     const weapon = rect(x, baseY - big, big, big);
     x += big + gap;
     const skills: Rect[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < slots; i++) {
       skills.push(rect(x, baseY - tile, tile, tile));
       x += tile + gap;
     }
     x += sep - gap;
     const active = rect(x, baseY - tile, tile, tile);
-
-    const coinW = Math.round(96 * u);
-    const coinH = Math.round(26 * u);
-    const coins = rect(w - m - coinW, baseY - coinH, coinW, coinH);
 
     const bossW = Math.round(Math.min(w - m * 2, clamp(w * BOSS_BAR_WIDTH, BOSS_BAR_MIN, BOSS_BAR_MAX * scale)));
     const bossBar = rect(Math.round((w - bossW) / 2), m, bossW, Math.round(BOSS_BAR_H * u));
@@ -183,14 +201,15 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
 
     const gap = Math.round(5 * u);
     const sep = Math.round(10 * u);
-    // 여섯 칸이 한 줄에 들어가게 칸을 줄인다
-    const tile = Math.floor(Math.min(40 * u, (inner - 5 * gap - sep) / 6.15));
+    // 연장 · 재주 칸 수만큼 · 고유 재주가 한 줄에 들어가게 칸을 줄인다 (재주 넷이면 여섯 칸)
+    const cells = Math.max(6, slots + 2);
+    const tile = Math.floor(Math.min(40 * u, (inner - (cells - 1) * gap - sep) / (cells + 0.15)));
     const big = Math.round(tile * 1.15);
     let x = m;
     const weapon = rect(x, y, big, big);
     x += big + gap;
     const skills: Rect[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < slots; i++) {
       skills.push(rect(x, y + big - tile, tile, tile));
       x += tile + gap;
     }
@@ -204,7 +223,8 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
     for (let i = 0; i < coopN; i++) coop.push(rect(m + i * (tagW + Math.round(6 * u)), y, tagW, tagH));
     if (coopN > 0) y += tagH + Math.round(8 * u);
 
-    const level = rect(m, h - xpH - Math.round(18 * u), Math.round(36 * u), Math.round(18 * u));
+    const levelH = Math.round(18 * u) - 2 * LEVEL_EDGE;
+    const level = rect(m, h - xpH - LEVEL_FOOT - levelH, Math.round(36 * u), levelH);
     const inset = Math.round(26 * u);
     const top = y + Math.round(8 * u);
     const arrows = rect(inset, top, w - inset * 2, Math.max(40, h - xpH - Math.round(36 * u) - top));
@@ -217,4 +237,16 @@ export function layoutHud(w: number, h: number, opts: LayoutOpts = {}): HudLayou
   const limit = h * 0.34;
   if (first.bottom <= limit) return first.lay;
   return narrowAt(Math.max(u0 * 0.6, (u0 * (limit - m)) / (first.bottom - m))).lay;
+}
+
+const barkGeo = emptyGeo();
+
+/**
+ * 우두머리 체력바 칸 아래로 내려쓰는 한 줄 대사(받침과 테두리까지)의 아래 끝, CSS 픽셀.
+ * 머리 위 표식(숫자 도장, 까마귀 노끈)은 이보다 아래에만 그려야 대사 글자에 닿지 않는다.
+ */
+export function bossClearBottom(bar: Rect): number {
+  layoutGeo(barkGeo, bar);
+  // 대사 받침은 barkY 아래로 글자 크기의 0.7 (bossbar 의 받침 1.45 × 0.48, 글자 아랫선 + 테두리도 그 안)
+  return Math.ceil(barkGeo.barkY + 0.7 * barkGeo.barkSize + 1);
 }

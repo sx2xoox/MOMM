@@ -20,6 +20,8 @@ const NEAR_END = 100;
 const NEAR_BONUS = 0.4;
 /** 각성: 메아리는 북 피해의 40%, 한 번에 여섯까지, 대장닭은 700 안 */
 const ECHO = 0.4;
+/** 무리가 없는 닭과 우두머리가 제 몸에 받는 메아리. 대장닭처럼 여럿에게서 모이지 않으니 크게 받는다 */
+const ECHO_SELF = 0.8;
 const ECHO_MAX = 6;
 const ECHO_REACH = 700;
 
@@ -112,7 +114,7 @@ export default defineWeapon({
       sent++;
       if (e.boss !== null || e.flockId < 0) {
         // 무리가 없는 닭과 우두머리는 제 몸에 한 번 더 받는다
-        echo(ctx, e, e, echoDamage);
+        echo(ctx, e, e, base * ECHO_SELF);
       } else if (e.leader) {
         // 대장닭을 치면 거꾸로 그 무리가 운다
         const mates = flockmates(e, ctx.world, ECHO_REACH);

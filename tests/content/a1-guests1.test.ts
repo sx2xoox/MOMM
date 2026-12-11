@@ -382,7 +382,7 @@ describe('부엉이', () => {
     return hits(world, e)[0] ?? 0;
   }
 
-  it('숨죽이기: 1.5초 쏘지 않으면 숨이 차고(빛과 소리), 다음 한 발이 +70%. 대장닭에 맞으면 +170%', () => {
+  it('숨죽이기: 1.5초 쏘지 않으면 숨이 차고(빛과 소리), 다음 한 발이 +70%. 대장닭에 맞으면 +120%', () => {
     const { world, player } = guest('bueongi');
     const e = post(world, 260, 0);
     // 쏘고 곧바로 또 쏜다: 숨이 차지 않았다
@@ -395,12 +395,12 @@ describe('부엉이', () => {
     expect(world.fx.some((f) => f.kind === 'spark' && f.c === P.moon)).toBe(true);
     expect(world.fx.some((f) => f.kind === 'sfx' && f.str === 'bak')).toBe(true);
     expect(shoot(world, player, e)).toBeCloseTo(plain * 1.7);
-    // 대장닭: 같은 활, 숨찬 한 발이면 2.7배
+    // 대장닭: 같은 활, 숨찬 한 발이면 2.2배
     const [lead] = flockAt(world, 0, 260, 3);
     expect(lead!.leader).toBe(true);
     const leadPlain = shoot(world, player, lead!);
     idle(world, 1.6);
-    expect(shoot(world, player, lead!)).toBeCloseTo(leadPlain * 2.7);
+    expect(shoot(world, player, lead!)).toBeCloseTo(leadPlain * 2.2);
   });
 
   it('숨죽이기 · 연날리기: 연줄이 닭을 베는 동안에도 숨은 찬다. 연은 연장을 쏘지 않는다', () => {

@@ -58,7 +58,7 @@ function lay(ctx: PlayerCtx, trail: Spot[]): void {
     color: P.ice,
     duration: 2.5,
     tick: 0.5,
-    damage: 1.5,
+    damage: 0.7,
     element: 'frost',
     status: hard ? CHILL_HARD : CHILL,
     slow: 0.3,

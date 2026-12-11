@@ -14,7 +14,7 @@ const CATCH = 48;
 const TAKE = 0.15;
 const TAKE_ELITE = 0.08;
 
-/** 문다. 우두머리가 아니고 비실대는 닭이면 통째로 물어 가고, 아니면 피해 24 */
+/** 문다. 우두머리가 아니고 비실대는 닭이면 통째로 물어 가고, 아니면 피해 10 */
 function bite(ally: Ally, ctx: PlayerCtx, e: Enemy): void {
   ally.anim = 'attack';
   ally.animT = 0;
@@ -25,7 +25,7 @@ function bite(ally: Ally, ctx: PlayerCtx, e: Enemy): void {
     ctx.fx('ink', e.x, e.y, { s: 1.2, c: P.shade });
     ctx.fx('slash', e.x, e.y, { a: Math.atan2(e.y - ally.y, e.x - ally.x), s: 30, c: P.white });
   } else {
-    ctx.hit(e, { damage: 24, element: 'shadow' });
+    ctx.hit(e, { damage: 10, element: 'shadow' });
     ctx.fx('ink', e.x, e.y, { s: 0.7, c: P.shade });
   }
 }

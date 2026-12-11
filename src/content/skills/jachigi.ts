@@ -54,7 +54,8 @@ function land(ctx: PlayerCtx, id: number, sx: number, sy: number, dx: number, dy
   ctx.fx('dust', x, y, { s: 0.7 });
   if (lv >= 2) {
     const r = ar(ctx, 60);
-    ctx.hitCircle(x, y, r, { damage: 10, element: 'wind', knockback: 140 });
+    // 비기로 튀어 간 뒤의 떨어짐은 둘레를 덜 친다(한 번 쳐서 세 번 떨어진다)
+    ctx.hitCircle(x, y, r, { damage: hop > 0 ? 4 : 10, element: 'wind', knockback: 140 });
     ctx.fx('ring', x, y, { s: r, c: P.jade });
   }
   if (t.dead) return;
@@ -82,7 +83,7 @@ function land(ctx: PlayerCtx, id: number, sx: number, sy: number, dx: number, dy
   const hx0 = t.x;
   const hy0 = t.y;
   ctx.knock(t, hx, hy, HOP);
-  ctx.hitLine(hx0, hy0, Math.atan2(hy, hx), path(hopEst), 36, { damage: 8, element: 'wind', knockback: 80 });
+  ctx.hitLine(hx0, hy0, Math.atan2(hy, hx), path(hopEst), 36, { damage: 3, element: 'wind', knockback: 80 });
   ctx.fx('slash', hx0, hy0, { a: Math.atan2(hy, hx), s: 30, c: P.jade });
   later(ctx, HOP_FALL_T, (c) => land(c, id, hx0, hy0, hx, hy, hopEst, hop + 1));
 }

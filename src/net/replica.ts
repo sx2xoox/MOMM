@@ -29,6 +29,17 @@ export function hideTicksFor(rttMs: number | null | undefined): number {
 }
 /** 미리 깎은 체력을 지키는 시간 (틱). 그 안에 방장의 체력이 그만큼 내려오지 않으면 방장 값을 따른다 */
 export const PREDICT_TICKS = 40;
+/** 미리 깎은 체력을 지키는 시간의 상한 (틱, 1.5초) */
+export const PREDICT_TICKS_MAX = 90;
+
+/**
+ * 미리 깎은 체력을 지키는 시간 (틱): 타격이 방장에 닿아 깎이고, 그 체력이 스냅숏에 실려 늦은 시계로 보일 때까지.
+ * 왕복 + 흔들림 몫 + 보간 지연 + 스냅숏 간격. 이보다 짧으면 맞게 깎은 것이 확인 전에 되오른다
+ */
+export function predictTicksFor(rttMs: number | null | undefined): number {
+  if (rttMs === null || rttMs === undefined || !Number.isFinite(rttMs)) return PREDICT_TICKS;
+  return Math.max(PREDICT_TICKS, Math.min(PREDICT_TICKS_MAX, Math.ceil((rttMs * 1.25 + 80) / TICK_MS) + INTERP_DELAY_TICKS + 4));
+}
 /** 편지가 끊긴 뒤에도 시계를 미리 밀어 보는 한도 (틱) */
 const MAX_AHEAD = 10;
 /** 이만큼 어긋나면 고르게 따라가지 않고 곧장 맞춘다 (틱) */
@@ -168,7 +179,7 @@ export class RemoteActor {
   push(f: Frame): void {
     this.playout.heard(f.tick);
     if (f.players) for (const s of f.players) if (s.slot === this.slot) this.track.push(f.tick, s);
-    if (f.shots || f.zones || f.fx || f.allySpawns || f.allyStates || f.allyGone || f.allyData) {
+    if (f.shots || f.zones || f.zoneEnds || f.fx || f.allySpawns || f.allyStates || f.allyGone || f.allyData) {
       this.queue.push(f);
       if (this.queue.length > QUEUE_CAP) this.queue.shift();
     }
@@ -185,6 +196,8 @@ export class RemoteActor {
       const f = q[k++];
       if (f.shots) for (const n of f.shots) w.spawnRemoteProjectile(n, 0);
       if (f.zones) for (const n of f.zones) w.spawnRemoteZone(n);
+      // 그쪽이 일찍 걷은 장판 (같은 편지에 깔고 걷은 것도 있으니 깐 뒤에). 방장의 편지면 닭의 장판은 HostReplica 가 걷는다
+      if (f.zoneEnds) for (const id of f.zoneEnds) w.endZoneById(id);
       if (f.allySpawns)
         for (const n of f.allySpawns) {
           w.spawnReplicaAlly(n);
@@ -257,7 +270,12 @@ export class HostReplica {
   private readonly ownKillFx = new Set<number>();
   /** 미리 깎은 체력 */
   private readonly predicted = new Map<number, { hp: number; until: number }>();
-  /** 우두머리 막대: 보여 준 체력 · 그때 받은 방장의 체력 (막대는 진짜로 나을 때만 되오른다) */
+  /**
+   * 방장이 끝내 받지 않은 미리 깎기가 있었던 우두머리 → 이 틱까지는 미리 깎지 않고 방장의 체력만 따른다
+   * (막기가 기기마다 어긋나 방장이 계속 받지 않을 때 막대가 내려갔다 올랐다 하지 않게)
+   */
+  private readonly holdOff = new Map<number, number>();
+  /** 우두머리 막대: 보여 준 체력 · 그때 받은 방장의 체력 (미리 깎은 것이 남은 동안은 진짜로 나을 때만 되오른다) */
   private readonly bossBar = new Map<number, { shown: number; host: number }>();
   private readonly scratch: NetEnemyState = { id: 0, x: 0, y: 0, hp: 0, anim: 'idle', facing: 1, crow: 0, afflicted: 0, boss: null };
   private readonly bossScratch: NetBossState = { phase: 0, invuln: false, introT: 0, bark: null, barkT: 0 };
@@ -315,17 +333,24 @@ export class HostReplica {
   afterStep(): void {
     const w = this.world;
     const out = w.outbox;
+    const hold = predictTicksFor(this.hooks.rtt?.());
     for (const h of out.hits) {
       const e = w.enemyById.get(h.enemyId);
       if (e === undefined) continue;
-      // 우두머리는 단계의 문턱 아래로 깎이지 않는다 (방장이 문턱에서 멈추고 단계를 넘기는 동안 맞지 않는다)
       if (e.boss !== null) {
+        // 방장이 얼마 전 이 기기의 미리 깎기를 받지 않았다: 막대는 방장의 체력 그대로 둔다
+        if ((this.holdOff.get(e.id) ?? 0) > this.now) {
+          const bar = this.bossBar.get(e.id);
+          if (bar !== undefined) e.hp = bar.shown;
+          continue;
+        }
+        // 우두머리는 단계의 문턱 아래로 깎이지 않는다 (방장이 문턱에서 멈추고 단계를 넘기는 동안 맞지 않는다)
         const floor = bossFloor(e.boss.thresholds, e.boss.phase, e.maxHp);
         if (e.hp < floor) e.hp = floor;
       }
+      // 더 깎지 못한 타격(막혔다 · 문턱 · 이미 1)은 시한을 늘리지 않는다: 방장이 받지 않은 미리 깎기가 끝없이 남지 않게
       const cur = this.predicted.get(e.id);
-      if (cur === undefined || e.hp < cur.hp) this.predicted.set(e.id, { hp: e.hp, until: this.now + PREDICT_TICKS });
-      else cur.until = this.now + PREDICT_TICKS;
+      if (cur === undefined || e.hp < cur.hp - 1e-6) this.predicted.set(e.id, { hp: e.hp, until: this.now + hold });
     }
     for (const id of out.predictedKills) {
       const e = w.enemyById.get(id);
@@ -379,6 +404,7 @@ export class HostReplica {
     this.hidden.clear();
     this.ownKillFx.clear();
     this.predicted.clear();
+    this.holdOff.clear();
     this.bossBar.clear();
   }
 
@@ -401,6 +427,8 @@ export class HostReplica {
     if (f.flock) for (const ev of f.flock) w.applyFlockEvent(ev);
     if (f.enemyShots) for (const n of f.enemyShots) w.spawnRemoteProjectile(n, 1);
     if (f.enemyZones) for (const n of f.enemyZones) w.spawnRemoteZone(n);
+    // 방장이 일찍 걷은 닭의 장판 (깐 것과 한 편지에 올 수 있어 깐 뒤에)
+    if (f.zoneEnds) for (const id of f.zoneEnds) w.endZoneById(id);
     if (f.strikes && f.strikes.length > 0) w.applyEnemyStrikes(f.strikes);
     if (f.pickupSpawns)
       for (const n of f.pickupSpawns) {
@@ -496,13 +524,15 @@ export class HostReplica {
   }
 
   /**
-   * 우두머리 막대를 고르게: 미리 깎은 값이 방장의 값보다 낮았다가 시한이 지나도 되오르지 않는다.
-   * 방장의 체력이 (늦은 시계에서) 실제로 올랐을 때만 그만큼 오른다.
+   * 우두머리 막대. 방장의 체력(늦은 시계)보다 높게는 보이지 않는다.
+   *  - 미리 깎은 것이 남은 동안: 방장의 체력이 실제로 올랐을 때만 그만큼 오른다 (막대가 들쭉날쭉 차오르지 않게).
+   *  - 남은 것이 없으면 방장의 체력 그대로다. 방장이 받지 않은 타격(무적 · 등장 · 막기)으로 잘못 내려갔던 막대는
+   *    이때 방장의 체력까지 되돌아간다
    */
-  private steadyBar(id: number, hostHp: number, want: number): number {
+  private steadyBar(id: number, hostHp: number, want: number, predicting: boolean): number {
     const prev = this.bossBar.get(id);
     let shown = want;
-    if (prev !== undefined) {
+    if (prev !== undefined && predicting) {
       const healed = hostHp - prev.host;
       shown = Math.min(want, healed > 1e-6 ? prev.shown + healed : prev.shown);
     }
@@ -532,13 +562,19 @@ export class HostReplica {
       hp = a.hp <= 0 ? 0 : Math.max(1e-3, (lerp(a.hp, b.hp, t) / 255) * e.maxHp);
       s.boss = null;
     }
+    // 우두머리가 맞지 않는 동안(무적 · 등장): 방장은 이 기기의 타격을 받지 않았다. 그 전에 받은 것은 이 체력에 이미 들었다
+    if (a.boss !== undefined && (a.boss.invuln || a.boss.introT > 0)) this.predicted.delete(a.id);
     const pred = this.predicted.get(a.id);
     const hostHp = hp;
     if (pred !== undefined) {
-      if (pred.until <= this.now || hp <= pred.hp + 1e-6) this.predicted.delete(a.id);
-      else hp = pred.hp;
+      if (hp <= pred.hp + 1e-6) this.predicted.delete(a.id);
+      else if (pred.until <= this.now) {
+        // 시한까지 방장이 그만큼 깎지 않았다: 받지 않은 것이다. 우두머리는 한동안 미리 깎지 않는다
+        this.predicted.delete(a.id);
+        if (a.boss !== undefined) this.holdOff.set(a.id, this.now + predictTicksFor(this.hooks.rtt?.()));
+      } else hp = pred.hp;
     }
-    if (a.boss !== undefined) hp = this.steadyBar(a.id, hostHp, hp);
+    if (a.boss !== undefined) hp = this.steadyBar(a.id, hostHp, hp, this.predicted.has(a.id));
     s.hp = hp;
     s.anim = a.anim;
     s.facing = a.facing;

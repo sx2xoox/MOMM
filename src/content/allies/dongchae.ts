@@ -55,7 +55,7 @@ function ram(ally: Ally, ctx: PlayerCtx, t: Enemy, hx: number, hy: number): void
   const lv = ctx.level;
   const w = ally.data.w ?? 0;
   ctx.hit(t, {
-    damage: 42 * (w === 1 ? AGAIN_MUL : 1),
+    damage: 48 * (w === 1 ? AGAIN_MUL : 1),
     element: 'moon',
     knockback: 300,
     dirX: hx,

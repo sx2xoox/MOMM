@@ -18,13 +18,13 @@ const SWING_W = 50;
 /** 거푸 구르기: 지난 회피가 끝나고 이만큼 안에 다시 구르면 그네가 높아진다 */
 const HIGH_WINDOW = 3;
 const HIGH_MAX = 3;
-const HIGH_STEP = 0.35;
+const HIGH_STEP = 0.2;
 /** 이보다 짧게 구른 길(벽에 막혔다)은 그네가 훑지 않는다 */
 const MIN_LEN = 8;
 const BACK_DELAY = 0.5;
 /** 비기: 쌍그네가 같은 길을 구르기까지 · 피해 배율 */
 const TWIN_DELAY = 0.9;
-const TWIN_MUL = 0.8;
+const TWIN_MUL = 0.7;
 const BELL: StatusApply[] = [{ id: 'stun', power: 1, duration: 0.4 }];
 const DRAG: StatusApply[] = [{ id: 'slow', power: 0.3, duration: 1 }];
 /** 기본 줄기의 원호(slash 연출의 기본 호 2.1 rad)가 S 와 E 를 지나게 하는 셈 */
@@ -58,7 +58,7 @@ function sweep(ctx: PlayerCtx, x0: number, y0: number, x1: number, y1: number, m
   const dy = (y1 - y0) / len;
   const pull = back && ctx.level >= 4;
   ctx.hitLine(x0, y0, Math.atan2(dy, dx), len, ar(ctx, SWING_W) * hi, {
-    damage: 8 * hi * mul,
+    damage: 5 * hi * mul,
     element: 'wind',
     knockback: pull ? 320 : 150,
     dirX: dx,
@@ -76,7 +76,7 @@ function bell(ctx: PlayerCtx, x0: number, y0: number, x1: number, y1: number, mu
   const bx = x1 + dx * 30;
   const by = y1 + dy * 30;
   const r = ar(ctx, 70);
-  ctx.hitCircle(bx, by, r, { damage: 14 * mul, element: 'wind', knockback: 200, status: BELL });
+  ctx.hitCircle(bx, by, r, { damage: 6 * mul, element: 'wind', knockback: 200, status: BELL });
   ctx.fx('ring', bx, by, { s: r, c: P.jade });
   ctx.fx('sfx', bx, by, { str: 'bangul' });
 }
@@ -96,7 +96,7 @@ export default defineSkill({
   id: 'geune',
   name: { ko: '그네뛰기' },
   desc: { ko: '회피한 길을 그네가 훑고 되돌아온다.' },
-  detail: [{ ko: '간 길의 닭에 피해 8, 0.5초 뒤 한 번 더' }, { ko: '회피 뒤 1.5초 동안 15% 빨라진다' }],
+  detail: [{ ko: '간 길의 닭에 피해 5, 0.5초 뒤 한 번 더' }, { ko: '회피 뒤 1.5초 동안 15% 빨라진다' }],
   element: 'wind',
   suit: 'wind',
   icon: { motif: 'geune', tint: P.jade },

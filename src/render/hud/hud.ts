@@ -13,6 +13,7 @@
  * (그 자리를 BossBarLayer 에 이어 주는 것은 bossSlot.ts 다).
  */
 import { TAU } from '@/core/math';
+import { skillSlots } from '@/sim/build';
 import { Characters, Skills, Weapons } from '@/sim/registry';
 import type { Enemy, ObjectiveKind, Player, WorldView } from '@/sim/types';
 import type { Camera } from '../camera';
@@ -21,7 +22,7 @@ import type { IconApi } from '../icons/api';
 import type { Color, IconSpec } from '../look';
 import { alpha as rgba, mix, P } from '../palette';
 import { paintFeather } from '../particles';
-import { hudInsets, layoutHud, type HudLayout, type Rect } from './layout';
+import { bossClearBottom, hudInsets, layoutHud, LEVEL_EDGE, MAX_SKILL_TILES, skillTileCount, type HudLayout, type Rect } from './layout';
 import { createHudMarks, dashSlots, type MarkEnv } from './marks';
 import { clockText, intText, TextPainter, type FontRole, type FontSet, type TextStyle } from './text';
 
@@ -207,6 +208,9 @@ interface Arrow {
   d2: number;
 }
 
+/** 이 밤손님의 재주 칸 수 (한 우물은 하나, 사랑방 · 멍텅구리는 다섯) */
+const tileCount = (p: Player): number => skillTileCount(skillSlots(p), p.skills.length);
+
 export function createHud(host: FxHost, cfg: HudConfig): Hud {
   const cam: Camera = host.camera;
   const painter = cfg.painter ?? new TextPainter(cfg.fonts);
@@ -224,6 +228,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   // ── 자리와 구운 그림 (화면 크기가 바뀔 때만 다시 만든다) ──
   let lay: HudLayout = layoutHud(1280, 720);
   let layKey = '';
+  let bossClear = 0;
   let bakeKey = '';
   let D = 1;
   let clock = 0;
@@ -252,8 +257,10 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   let levelPop = 0;
   let coinPop = 0;
   let lastCoins = 0;
-  const tileCd = new Float32Array(6);
-  const tilePop = new Float32Array(6);
+  // 칸 번호: 0 연장, 1..MAX_SKILL_TILES 재주, 그 다음 고유 재주
+  const ACTIVE_TILE = MAX_SKILL_TILES + 1;
+  const tileCd = new Float32Array(ACTIVE_TILE + 1);
+  const tilePop = new Float32Array(ACTIVE_TILE + 1);
   const arrows: Arrow[] = [];
   for (let i = 0; i < 10; i++) arrows.push({ x: 0, y: 0, kind: 0, p: 0, d2: 0 });
   // 작은 표식들 (marks.ts)
@@ -532,14 +539,15 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   function drawTiles(g: G, p: Player, dt: number): void {
     const w = p.weapon;
     drawTile(g, lay.weapon, 0, Weapons.find(w.defId)?.icon ?? null, w.level, w.awakened, 0, 0, dt, w.charge);
-    for (let i = 0; i < 4; i++) {
+    // 칸은 밤손님의 재주 칸 수만큼 (layout 이 tileCount 로 받아 둔다)
+    for (let i = 0; i < lay.skills.length; i++) {
       const s = p.skills[i];
       const def = s ? Skills.find(s.defId) : undefined;
       if (s && def) drawTile(g, lay.skills[i]!, 1 + i, def.icon, s.level, s.awakened, s.cd, s.maxCd, dt);
       else drawTile(g, lay.skills[i]!, 1 + i, null, 0, false, 0, 0, dt);
     }
     const ch = Characters.find(p.charId);
-    drawTile(g, lay.active, 5, ch?.active.icon ?? null, 0, false, p.activeCd, p.activeMaxCd, dt);
+    drawTile(g, lay.active, ACTIVE_TILE, ch?.active.icon ?? null, 0, false, p.activeCd, p.activeMaxCd, dt);
     const key = ch ? cfg.activeKey?.() : undefined;
     if (key) {
       // 글쇠 이름표: 칸 왼쪽 위에 걸친 작은 종이
@@ -613,14 +621,16 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       g.fillRect(R.x, R.y - 1, R.w, R.h + 1);
       g.globalAlpha = 1;
     }
-    // 단계 숫자표: 줄 위에 얹힌 종이 쪽지
+    // 단계 숫자표: 줄 위에 얹힌 종이 쪽지. 먹 테두리를 네 변 모두 둘러 낟알 줄이 비어도 잘려 보이지 않고,
+    // 단계가 오를 때는 늘이지 않고 통째로 들어 올려 높이가 늘 같다
     const L = lay.level;
     const lift = levelPop > 0 ? Math.sin(levelPop * Math.PI) * 3 * u : 0;
+    const ly = L.y - lift;
     g.fillStyle = P.ink;
-    g.fillRect(L.x - 1.5, L.y - 1.5 - lift, L.w + 3, L.h + 1.5 + lift);
+    g.fillRect(L.x - LEVEL_EDGE, ly - LEVEL_EDGE, L.w + 2 * LEVEL_EDGE, L.h + 2 * LEVEL_EDGE);
     g.fillStyle = levelPop > 0.5 ? P.white : P.paperAged;
-    g.fillRect(L.x, L.y - lift, L.w, L.h + lift);
-    digits(g, intText(run.level), L.x + L.w / 2, L.y + L.h / 2 - lift + 0.5 * u, style('num', 13, 600, P.ink), 0.5);
+    g.fillRect(L.x, ly, L.w, L.h);
+    digits(g, intText(run.level), L.x + L.w / 2, ly + L.h / 2 + 0.5 * u, style('num', 13, 600, P.ink), 0.5);
   }
 
   // ── 목표 ──
@@ -929,10 +939,12 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       const tall = cs.objective === 'silence';
       let coop = 0;
       for (let i = 0; i < world.players.length; i++) if (!world.players[i]!.local) coop++;
-      const key = `${cam.screenW}|${cam.screenH}|${scale}|${boss ? 1 : 0}|${tall ? 1 : 0}|${coop}`;
+      const slots = tileCount(p);
+      const key = `${cam.screenW}|${cam.screenH}|${scale}|${boss ? 1 : 0}|${tall ? 1 : 0}|${coop}|${slots}`;
       if (key !== layKey) {
         layKey = key;
-        lay = layoutHud(cam.screenW, cam.screenH, { uiScale: scale, boss, tall, coop });
+        lay = layoutHud(cam.screenW, cam.screenH, { uiScale: scale, boss, tall, coop, skillSlots: slots });
+        bossClear = bossClearBottom(lay.bossBar);
         // 싸움터 끝에 선 것이 HUD 밑에 깔리지 않게 카메라가 시야를 그만큼 더 내준다
         const [top, bottom] = hudInsets(lay, cam.screenH);
         cam.setInsets(top, bottom);
@@ -948,7 +960,8 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       markEnv.D = D;
       markEnv.dt = dt;
       markEnv.clock = clock;
-      markEnv.clearTop = boss ? lay.bossBar.y + lay.bossBar.h : 0;
+      // 체력바 아래 한 줄 대사 자리까지 비운다 (머리 위 표식이 대사에 닿지 않게)
+      markEnv.clearTop = boss ? bossClear : 0;
       marks.world(g, world, cam, alpha, markEnv);
       drawArrows(g, world, alpha);
       const run = cfg.run?.() ?? null;

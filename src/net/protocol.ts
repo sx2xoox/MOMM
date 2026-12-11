@@ -380,7 +380,11 @@ const SHAPE: Codec<ZoneShape> = codec(
   },
 );
 
-export const ZONE: Codec<NetZone> = obj<NetZone>(
+/**
+ * 장판 하나. NetZone.outlive 는 여기에 싣지 않고 끝 토막(zoneMarks)으로 따로 보낸다:
+ * 이 꼴에 필드를 더하면 그것을 모르는 판이 뒤의 장판을 어긋나게 읽는다
+ */
+export const ZONE: Codec<NetZone> = obj<Omit<NetZone, 'outlive'>>(
   {
     id: VU,
     team: U8 as Codec<0 | 1>,
@@ -404,7 +408,7 @@ export const ZONE: Codec<NetZone> = obj<NetZone>(
     gauge: opt(F32),
   },
   ['gauge'],
-);
+) as Codec<NetZone>;
 
 export const SPAWN: Codec<NetEnemySpawn> = obj<NetEnemySpawn>(
   {
@@ -741,6 +745,8 @@ export interface FrameBody {
   team?: TeamState;
   /** 아군 그림의 data 몫 (설 때 · 바뀔 때). 끝 토막이라 이것을 모르는 판도 앞의 것은 읽는다 */
   allyData?: NetAllyData[];
+  /** 일찍 걷은 장판의 id (편지함의 zoneEnds). 끝 토막이다. 받는 쪽은 world.endZoneById */
+  zoneEnds?: number[];
 }
 
 export interface Frame extends FrameBody {
@@ -751,7 +757,11 @@ export interface Frame extends FrameBody {
   fight: number;
 }
 
-type SectionKey = keyof FrameBody;
+/**
+ * 토막의 이름. zoneMarks 는 편지 안에서만 쓰는 토막이다: 이 편지의 장판(enemyZones · zones) 가운데
+ * 제 수명대로 꺼지는 것(NetZone.outlive)의 id. encodeFrame 이 NetZone.outlive 에서 채우고, decodeFrame 이 장판에 되돌려 넣는다
+ */
+type SectionKey = keyof FrameBody | 'zoneMarks';
 
 /** 토막 번호 → 이름 · 꼴. 번호는 바꾸지 않는다 (새 것은 끝에 붙인다) */
 const SECTIONS: ReadonlyArray<[number, SectionKey, Codec<never>]> = (
@@ -779,6 +789,8 @@ const SECTIONS: ReadonlyArray<[number, SectionKey, Codec<never>]> = (
     [21, 'combat', COMBAT],
     [22, 'team', TEAM],
     [23, 'allyData', arr(ALLY_DATA)],
+    [24, 'zoneMarks', arr(VU)],
+    [25, 'zoneEnds', arr(VU)],
   ] as Array<[number, SectionKey, Codec<unknown>]>
 ).map(([n, k, c]) => [n, k, c as Codec<never>]);
 
@@ -790,14 +802,22 @@ function present(v: unknown): boolean {
 }
 
 export function frameIsEmpty(f: FrameBody): boolean {
-  for (const [, key] of SECTIONS) if (present(f[key])) return false;
+  for (const [, key] of SECTIONS) if (key !== 'zoneMarks' && present(f[key])) return false;
   return true;
+}
+
+/** 편지의 장판 가운데 제 수명대로 꺼지는 것의 id */
+function outliveIds(f: FrameBody): number[] {
+  const out: number[] = [];
+  for (const list of [f.enemyZones, f.zones]) if (list) for (const z of list) if (z.outlive === true) out.push(z.id);
+  return out;
 }
 
 export function encodeFrame(f: Frame): ArrayBuffer {
   const body = new Writer();
+  const marks = outliveIds(f);
   for (const [id, key, c] of SECTIONS) {
-    const v = f[key];
+    const v = key === 'zoneMarks' ? marks : f[key];
     if (!present(v)) continue;
     body.u8(id);
     c.w(body, v as never);
@@ -837,6 +857,12 @@ export function decodeFrame(data: ArrayBuffer): Frame {
     // 모르는 토막(새 판의 것): 그 뒤는 읽을 수 없으니 버린다
     if (sec === undefined) break;
     (f as unknown as Record<string, unknown>)[sec[1]] = (sec[2] as Codec<unknown>).r(r);
+  }
+  const raw = f as Frame & { zoneMarks?: number[] };
+  const marks = raw.zoneMarks;
+  if (marks !== undefined) {
+    delete raw.zoneMarks;
+    for (const list of [f.enemyZones, f.zones]) if (list) for (const z of list) if (marks.indexOf(z.id) >= 0) z.outlive = true;
   }
   return f;
 }

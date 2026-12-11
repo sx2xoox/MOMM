@@ -190,7 +190,9 @@ export function applyPickup(w: World, pl: SimPlayer, kind: PickupKind, value: nu
 
 /**
  * 방장의 장부: 낟알은 팀에게, 엽전은 주운 이에게, 보따리·황금알·깃털은 판 진행 층에.
- * 장 없는 밤(noShops)이면 엽전은 엽전 대신 낟알(값 × 2 × xpGain)로 팀에 든다. 엽전도 coins 알림도 오르지 않는다.
+ * 엽전의 양은 어디서 받든 같은 셈이다: 값 × coinGain × 판의 엽전 배율(mods.coins), 반올림해 적어도 1.
+ * 장 없는 밤(noShops)이면 그렇게 센 엽전이 하나에 낟알 2 로 바뀌어 팀에 든다(낟알이라 xpGain 이 붙는다).
+ * 엽전도 coins 알림도 오르지 않는다.
  */
 export function creditPickup(w: World, slot: number, kind: PickupKind, value: number, xpGain: number, coinGain: number): number {
   switch (kind) {
@@ -198,12 +200,12 @@ export function creditPickup(w: World, slot: number, kind: PickupKind, value: nu
       w.hooks.xp(value * xpGain);
       return value;
     case 'coin': {
+      const amount = Math.max(1, Math.round(value * coinGain * w.mods.coins));
       if (hasFlag(w.mods, 'noShops')) {
-        const grain = value * NO_SHOPS_XP_PER_COIN * xpGain;
+        const grain = amount * NO_SHOPS_XP_PER_COIN * xpGain;
         w.hooks.xp(grain);
         return grain;
       }
-      const amount = Math.max(1, Math.round(value * coinGain * w.mods.coins));
       const pl = w.bySlot[slot];
       if (pl) pl.coins += amount;
       w.hooks.coins(slot, amount);

@@ -55,14 +55,14 @@ import type { PlayerCtxImpl } from './ctx';
 import { clearBuffs, dispatch, enterNode } from './build';
 import { damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
 import type { PendingKill } from './damage';
-import { enemyDefOf } from './boss';
+import { enemyDefOf, syncBossLook } from './boss';
 import { eggDefOf, makeEnemy, sweepEnemies, touchPlayers, updateEnemies, updateReplicaEnemies } from './enemies';
 import { updateFlocks } from './flocks';
 import { updatePatterns } from './patterns';
 import type { PatternRun } from './patterns';
 import { clearEnemyShots, hitProp, markMuzzle, spawnProjectile, sweepProjectiles, updateProjectiles } from './projectiles';
 import { Projectiles } from './registry';
-import { clearEnemyZones, createReplicaZone, sweepZones, updateZones, zoneById } from './zones';
+import { createReplicaZone, sweepZones, updateZones, zoneById } from './zones';
 import { applyPickup, creditPickup, pullAllPickups, spawnPickup, sweepPickups, updatePickups } from './pickups';
 import { sweepAllies, updateAllies } from './allies';
 import { createPlayer, resetForCombat, updatePlayers } from './players';
@@ -216,6 +216,8 @@ export class World implements WorldView {
   private wipedSent = false;
   /** [손님] 방장이 닭의 탄 · 장판을 걷었다(우두머리 쓰러짐, 싸움 닫힘). 다음 틱 머리에 이 기기의 복제본도 걷는다 */
   private guestSweep = false;
+  /** [손님] 제 수명대로 꺼지는 닭의 장판의 복제본 (NetZone.outlive) */
+  private readonly outliveReplicas = new WeakSet<SimZone>();
 
   constructor(opts: { seed: number; isHost: boolean; hooks?: Partial<WorldHooks> }) {
     this.seed = opts.seed >>> 0;
@@ -312,7 +314,7 @@ export class World implements WorldView {
       // 편지 하나에 "쓰러지기 직전에 뿌린 탄"과 "쓰러짐"이 함께 올 수 있어, 받은 그 자리가 아니라 다음 틱 머리에 걷는다
       this.guestSweep = false;
       clearEnemyShots(this);
-      clearEnemyZones(this);
+      this.sweepReplicaZones();
     }
     if (host) {
       updateEnemies(this);
@@ -760,6 +762,8 @@ export class World implements WorldView {
       // 방장은 우두머리가 쓰러질 때(beginBossDeath) 닭의 탄 · 장판을 걷는다. 손님은 그 소식을 따로 받지 않는다
       if (!this.isHost && !wasDown && s.hp <= 0 && b.invuln) this.guestSweep = true;
     }
+    // 우두머리의 몸 그림(단계의 생김새 · 돌진 전조 · 쓰러지는 중): 방장은 우두머리 한 틱 끝에 맞춘다. 단계 · 동작 · 체력을 받은 뒤에 맞춘다
+    if (e.boss !== null) syncBossLook(this, e);
   }
 
   /** [손님] 닭이 쓰러졌거나 사라졌다. 이 기기의 밤손님이 잡았다면 onKill 훅이 돈다 */
@@ -808,7 +812,31 @@ export class World implements WorldView {
 
   /** 다른 기기가 깐 장판의 복제본. 닭의 장판이면 이 기기의 밤손님을 때린다 */
   spawnRemoteZone(n: NetZone): void {
-    createReplicaZone(this, n);
+    const z = createReplicaZone(this, n);
+    if (n.outlive === true && n.team === 1) this.outliveReplicas.add(z);
+  }
+
+  /**
+   * [손님] 방장이 닭의 장판을 한꺼번에 걷은 때(우두머리 쓰러짐 · 싸움 닫힘): 방장의 clearEnemyZones 와 같게 걷는다.
+   * 제 수명대로 꺼지는 장판(NetZone.outlive)은 이미 깔린 것만 남긴다: 그림은 그대로, 피해 · 둔화 · 밀기 · 당기기는 멎는다
+   */
+  private sweepReplicaZones(): void {
+    for (const z of this.zones) {
+      if (z.team !== 1 || z.dead) continue;
+      if (!this.outliveReplicas.has(z) || z.duration <= 0 || z.age < z.delay) {
+        z.dead = true;
+        continue;
+      }
+      z.damage = 0;
+      z.status = null;
+      z.knockback = 0;
+      z.pull = 0;
+      z.slow = 0;
+      z.envDamage = 0;
+      z.sweep = false;
+      z.follow = false;
+      z.anchor = null;
+    }
   }
 
   /** 다른 기기가 일찍 걷은 장판(편지함의 zoneEnds)을 이 기기에서도 걷는다 */

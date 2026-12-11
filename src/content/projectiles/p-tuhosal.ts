@@ -16,6 +16,8 @@ export interface TuhoMem {
 
 /** 살이 들어갔다고 보는 거리: 닭 반지름 + 이것 */
 const SLACK = 16;
+/** 독 한 겹의 세기. 스무 겹(엔진 한도)이면 살까지 쳐서 초당 19 남짓: 혼자 우두머리를 초당 20 넘게 녹이지 않는다 */
+export const POWER = 0.8;
 /** 비기: 넘친 독이 젖는 둘레 */
 const SPILL = 130;
 
@@ -42,7 +44,7 @@ export default defineProjectile({
     const dur = lv >= 5 ? 8 : 5;
     // 3단계: 다섯째 살마다 굵은 살
     const thick = lv >= 3 && n > 0 && n % 5 === 0;
-    const status: StatusApply[] = [{ id: 'poison', power: 1, duration: dur, stacks: thick ? 3 : 1 }];
+    const status: StatusApply[] = [{ id: 'poison', power: POWER, duration: dur, stacks: thick ? 3 : 1 }];
     if (thick) status.push({ id: 'stun', power: 1, duration: 0.4 });
     if (lv >= 5) status.push({ id: 'slow', power: 0.25, duration: 2 });
     ctx.hit(e, { damage: thick ? 20 : 5, element: 'poison', status });
@@ -52,7 +54,8 @@ export default defineProjectile({
     if (!ctx.awakened || n < 10 || n % 5 !== 0 || e.dead) return;
     const s = e.statuses.poison?.stacks ?? 0;
     const r = ar(ctx, SPILL);
-    const wet: StatusApply = { id: 'poison', power: 1, duration: 6, stacks: Math.max(2, Math.floor(s / 2)) };
+    // 젖은 독은 다음 넘침(살 다섯 개, 4초 남짓)보다 먼저 걷힌다: 옆 닭까지 스무 겹으로 불지 않는다
+    const wet: StatusApply = { id: 'poison', power: POWER, duration: 3, stacks: Math.max(2, Math.floor(s / 2)) };
     for (const o of ctx.enemiesIn(e.x, e.y, r).slice()) {
       if (o === e || o.dead) continue;
       ctx.applyStatus(o, wet);

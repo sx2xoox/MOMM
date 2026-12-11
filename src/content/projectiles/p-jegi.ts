@@ -11,6 +11,8 @@ export interface JegiMem {
 
 /** 떨어진 자리에서 다음 닭을 찾는 거리: 34 밖, 200(2단계 260) 안 */
 const SKIP = 34;
+/** 제기가 닿는 둘레 */
+const HEAD = 16;
 /** 3단계: 내 곁(110 안)에 떨어지면 받아서 320 안의 닭에게 다시 찬다 */
 const CATCH = 110;
 const RECATCH = 320;
@@ -65,7 +67,8 @@ export default defineProjectile({
     const k = p.args[0] ?? 1;
     const lim = p.args[1] ?? 5;
     const lv = ctx.level;
-    const r = ar(ctx, 26);
+    // 머리 하나만 찬다: 어깨를 붙인 옆 닭(사이 32)까지 닿지 않는 둘레
+    const r = ar(ctx, HEAD);
     // 맞은 닭을 떠 둔다: 건너갈 닭이 없으면 방금 맞은 닭에게 다시 찬다
     const struck = ctx.enemiesIn(p.x, p.y, r).slice();
     const n = ctx.hitCircle(p.x, p.y, r, { damage: 5 + 1.5 * (Math.min(k, RAMP_CAP) - 1), element: 'phys', knockback: 40 });

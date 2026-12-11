@@ -13,7 +13,7 @@ const BIG_AT = 0.6;
 const RAIN_EVERY = 0.2;
 const RAIN_DROPS = 20;
 const RAIN_REACH = 300;
-const RAIN_BURN: StatusApply[] = [{ id: 'burn', power: 4, duration: 2 }];
+const RAIN_BURN: StatusApply[] = [{ id: 'burn', power: 2.5, duration: 2 }];
 
 interface Mem {
   rainLeft?: number;
@@ -50,12 +50,12 @@ function drop(ctx: PlayerCtx): void {
   const x = e.x;
   const y = e.y;
   const was = hasStatus(e, 'burn');
-  ctx.hit(e, { damage: 6, element: 'fire', status: RAIN_BURN });
+  ctx.hit(e, { damage: 3, element: 'fire', status: RAIN_BURN });
   // 위에서 흘러내리는 불티
   ctx.fx('snow', x, y, { n: 5, s: 0.3, c: P.wisp });
   if (!was) return;
   const r = ar(ctx, 40);
-  ctx.hitCircle(x, y, r, { damage: 6, element: 'fire' });
+  ctx.hitCircle(x, y, r, { damage: 3, element: 'fire' });
   ctx.fx('ember', x, y, { n: 5, c: P.wisp });
 }
 
@@ -68,7 +68,7 @@ export default defineSkill({
   id: 'bulkkonnori',
   name: { ko: '불꽃놀이' },
   desc: { ko: '폭죽 세 발을 쏘아 올린다. 닭 위에서 터진다.' },
-  detail: [{ ko: '한 발에 둘레 60, 피해 12' }, { ko: '화상 초당 4, 3초' }, { ko: '아무 닭이나 고른다 · 재사용 7초' }],
+  detail: [{ ko: '한 발에 둘레 60, 피해 7' }, { ko: '화상 초당 2, 3초' }, { ko: '아무 닭이나 고른다 · 재사용 7초' }],
   element: 'fire',
   suit: 'fire',
   icon: { motif: 'bulkkot', variant: 1, tint: P.wisp },

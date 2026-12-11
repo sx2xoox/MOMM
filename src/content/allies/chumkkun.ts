@@ -20,6 +20,8 @@ export interface RingMem {
   full?: boolean;
   /** 비기: 꼬리 따기를 시작한 때 */
   tail?: number;
+  /** 서 있는 춤꾼들이 받은 단계의 체력. 단계가 올라 체력이 늘면 그 차이를 서 있는 춤꾼에게도 준다 */
+  hpAt?: number;
 }
 
 /** 늦은 소리의 원 */

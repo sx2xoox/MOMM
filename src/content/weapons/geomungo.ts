@@ -131,7 +131,8 @@ export default defineWeapon({
         color: P.violet,
         duration: 1.2,
         tick: 0.3,
-        damage: 4 * ms,
+        // 남는 벼락은 줄마다 겹친다: 줄을 건너는 닭이 한두 번 맞는 값으로 잡았다
+        damage: 2 * ms,
         element: 'shock',
       });
     }

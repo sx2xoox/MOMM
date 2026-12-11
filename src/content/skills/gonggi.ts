@@ -35,7 +35,7 @@ export default defineSkill({
   desc: { ko: '돌 다섯 알을 던진다. 떨어진 자리 공기가 독해진다.' },
   detail: [
     { ko: '한 알, 두 알, 세 알, 네 알, 꺾기 차례로' },
-    { ko: '돌 하나 피해 7 · 독 구름 2.5초' },
+    { ko: '돌 하나 피해 3 · 독 구름 2.5초' },
     { ko: '꺾기는 다섯 알이 한자리에 · 재사용 5초' },
   ],
   element: 'poison',
@@ -51,7 +51,7 @@ export default defineSkill({
   awaken: {
     requires: 'sseogeundalgyal',
     name: { ko: '탁한 공기' },
-    desc: { ko: '꺾기를 하면 독한 공기가 5초 동안 몸에 붙어 다닌다.' },
+    desc: { ko: '꺾기를 하면 독한 공기가 6초 동안 몸에 붙어 다닌다.' },
   },
   cast(ctx) {
     const m = ctx.mem as GonggiMem;
@@ -95,11 +95,11 @@ export default defineSkill({
           shape: { kind: 'circle', r: 90 },
           visual: 'poison',
           color: P.venom,
-          duration: 5,
+          duration: 6,
           tick: 0.5,
-          damage: 3,
+          damage: 9,
           element: 'poison',
-          status: [{ id: 'poison', power: 1, duration: 3, stacks: 1 }],
+          status: [{ id: 'poison', power: 0.2, duration: 1, stacks: 1 }],
           follow: true,
         });
       }

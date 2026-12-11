@@ -45,7 +45,7 @@ export default defineWeapon({
       y: ev.y + c * SIDE * side,
       angle: ev.angle + SPLAY * side,
       speed: 560,
-      damage: lv >= 5 ? 13 : lv >= 3 ? 10 : 9,
+      damage: lv >= 5 ? 16 : lv >= 3 ? 10 : 9,
       range: 380,
       pierce: lv >= 3 ? 1 : 0,
       knockback: 90,

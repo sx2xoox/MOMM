@@ -51,8 +51,13 @@ interface Watch {
   bossPhaseHost: number;
   bossPhaseGuest: number;
   bossBarkGuest: number;
+  /** 손님의 우두머리 막대가 방장의 체력(손님이 보여 주는 때의)보다 높게 오른 수. 잘못 내려갔다가 방장 체력까지 돌아오는 것은 세지 않는다 */
   bossUps: number;
+  /** 막대가 되돌아온 수 (방장 체력까지) */
+  bossBack: number;
   bossTicks: number;
+  /** 손님의 막대가 방장의 체력에서 3% 넘게 벗어난 채 이어진 가장 긴 틱 수 */
+  bossDrift: number;
   mismatched: number;
 }
 
@@ -68,9 +73,14 @@ function watcher(players: number): { wt: Watch; onStep: (m: Machine) => void; bi
     bossPhaseGuest: -1,
     bossBarkGuest: 0,
     bossUps: 0,
+    bossBack: 0,
     bossTicks: 0,
+    bossDrift: 0,
     mismatched: 0,
   };
+  /** 방장 틱 → 우두머리 체력 (손님이 보여 주는 때의 방장 체력을 찾는다) */
+  const bossHist = new Map<number, number>();
+  let driftRun = 0;
   const hist = new Map<number, Map<number, { x: number; y: number }>>();
   let rig: Rig | null = null;
   let lastBossHp = -1;
@@ -90,6 +100,8 @@ function watcher(players: number): { wt: Watch; onStep: (m: Machine) => void; bi
       hist.delete(w.tick - 120);
       const hb0 = w.combat.bossId >= 0 ? w.enemyById.get(w.combat.bossId) : undefined;
       if (hb0?.boss) wt.bossPhaseHost = Math.max(wt.bossPhaseHost, hb0.boss.phase);
+      if (hb0?.boss) bossHist.set(w.tick, hb0.hp);
+      bossHist.delete(w.tick - 240);
       // 손님의 우두머리 막대는 손님 틱이 다 끝난 뒤(그림을 그릴 때)의 값으로 본다: 방장 틱은 손님 틱 뒤에 온다
       watchGuestBoss();
       return;
@@ -107,17 +119,34 @@ function watcher(players: number): { wt: Watch; onStep: (m: Machine) => void; bi
       wt.bossTicks++;
       wt.bossPhaseGuest = Math.max(wt.bossPhaseGuest, b.boss.phase);
       if (b.boss.bark !== null && b.boss.barkT > 0) wt.bossBarkGuest++;
-      // 우두머리 막대가 거꾸로 차오르는가 (방장 쪽이 실제로 낫지 않았는데)
       const hb = hr.world.enemyById.get(b.id);
       const hostHp = hb ? hb.hp : -1;
-      if (lastBossHp >= 0 && b.hp > lastBossHp + 1e-6 && !(hostHp > lastHostBossHp + 1e-6)) {
-        wt.bossUps++;
-        console.log(`[verify] 막대 되오름 ${lastBossHp.toFixed(1)} → ${b.hp.toFixed(1)} (방장 ${hostHp.toFixed(1)}, 무적 ${b.boss.invuln}, 단계 ${b.boss.phase})`);
+      // 손님이 보여 주는 때(늦은 시계)의 방장 체력: 스냅숏 사이를 보간하므로 앞뒤 스냅숏 간격만큼 넉넉히 본다
+      const at = (guest.coop as CoopGuest).replica.playout.at;
+      let thenHi = -1;
+      let thenAt = -1;
+      for (let k = Math.floor(at) - 6; k <= Math.ceil(at) + 1; k++) {
+        const v = bossHist.get(k);
+        if (v !== undefined) thenHi = Math.max(thenHi, v);
       }
+      for (let k = Math.round(at); k >= Math.round(at) - 8 && thenAt < 0; k--) thenAt = bossHist.get(k) ?? -1;
+      // 막대가 오를 때: 방장의 체력(그때의)까지 되돌아오는 것만 된다. 그보다 높이 오르면 되오름이다
+      if (lastBossHp >= 0 && b.hp > lastBossHp + 1e-6 && !(hostHp > lastHostBossHp + 1e-6)) {
+        if (thenHi >= 0 && b.hp <= thenHi + 1e-6) wt.bossBack++;
+        else {
+          wt.bossUps++;
+          console.log(`[verify] 막대 되오름 ${lastBossHp.toFixed(1)} → ${b.hp.toFixed(1)} (그때의 방장 ${thenHi.toFixed(1)}, 지금 ${hostHp.toFixed(1)}, 무적 ${b.boss.invuln}, 단계 ${b.boss.phase})`);
+        }
+      }
+      // 막대와 방장의 체력(그때의)이 3% 넘게 벌어진 채 이어지는 틱
+      if (thenAt >= 0 && Math.abs(b.hp - thenAt) > 0.03 * b.maxHp) driftRun++;
+      else driftRun = 0;
+      wt.bossDrift = Math.max(wt.bossDrift, driftRun);
       lastBossHp = b.hp;
       lastHostBossHp = hostHp;
     } else {
       lastBossHp = -1;
+      driftRun = 0;
     }
   };
   const stepGuest = (): void => {
@@ -192,7 +221,7 @@ describe('net-verify: 한 경 (지연 150ms · 흔들림 40ms)', () => {
         `  복제본 오차: 방장의 지금 ${avg(wt.errNow, wt.samples).toFixed(1)} · 보여 주는 때 ${avg(wt.errAt, wt.samples).toFixed(2)} (표본 ${wt.samples})\n` +
         `  손님 처치: 방장 장부 ${hostKillsGuest} · 손님 훅 ${guestSawGuestKills} · 손님 onKill ${gp.kills} · 줍기: 방장 ${wt.goneTo[0]} · 손님 몫 ${wt.goneTo[1]} · 손님에게 닿음 ${credited}\n` +
         `  미리 본 쓰러짐: 감춤 ${(guest.coop as CoopGuest).replica.stats.hidden} · 되살림 ${(guest.coop as CoopGuest).replica.stats.restored}\n` +
-        `  우두머리: 단계 방장 ${wt.bossPhaseHost} 손님 ${wt.bossPhaseGuest} · 손님 외침 ${wt.bossBarkGuest}틱 · 막대 되오름 ${wt.bossUps}/${wt.bossTicks} · 소품 ${wt.propsHost} · 엽전 ${hr.world.bySlot[0]!.coins}/${gp.coins}`,
+        `  우두머리: 단계 방장 ${wt.bossPhaseHost} 손님 ${wt.bossPhaseGuest} · 손님 외침 ${wt.bossBarkGuest}틱 · 막대 되오름 ${wt.bossUps}/${wt.bossTicks} · 되돌아옴 ${wt.bossBack} · 3% 넘게 벌어짐 최장 ${wt.bossDrift}틱 · 소품 ${wt.propsHost} · 엽전 ${hr.world.bySlot[0]!.coins}/${gp.coins}`,
     );
     expect(kinds).toEqual(expect.arrayContaining(['shop', 'event', 'rest', 'boss']));
     expect(wt.samples).toBeGreaterThan(10_000);
@@ -211,7 +240,9 @@ describe('net-verify: 한 경 (지연 150ms · 흔들림 40ms)', () => {
     expect(wt.bossPhaseHost).toBeGreaterThan(0);
     expect(wt.bossPhaseGuest).toBe(wt.bossPhaseHost);
     expect(wt.bossBarkGuest).toBeGreaterThan(0);
+    // 막대는 방장 체력보다 높이 오르지 않고, 방장 체력에서 3% 넘게 벗어난 채 0.5초를 넘기지 않는다
     expect(wt.bossUps).toBe(0);
+    expect(wt.bossDrift).toBeLessThanOrEqual(30);
     expect(gr.level).toBe(hr.level);
     // 미리 본 쓰러짐은 방장의 확인을 기다린다: 지연 150ms 에서도 되살렸다가 다시 쓰러뜨리는 일이 드물다
     const rep = (guest.coop as CoopGuest).replica.stats;
@@ -230,7 +261,7 @@ describe('net-verify: 한 경 (지연 150ms · 흔들림 40ms)', () => {
       const onHost = rig.machines[0].kills.filter((k) => k.slot === m.slot).length;
       return `${m.slot}: ${run.phase} 경${run.act} 단계${run.level} 처치(제 훅 ${own} / 방장 장부 ${onHost} / onKill ${run.world.bySlot[m.slot]!.kills})`;
     });
-    console.log(`[verify] 넷이서 ${(rig.ticks / 3600).toFixed(1)}분 · 길목 ${kinds.join(',')} · 오차 ${avg(wt.errAt, wt.samples).toFixed(2)} · 막대 되오름 ${wt.bossUps}\n  ${per.join('\n  ')}`);
+    console.log(`[verify] 넷이서 ${(rig.ticks / 3600).toFixed(1)}분 · 길목 ${kinds.join(',')} · 오차 ${avg(wt.errAt, wt.samples).toFixed(2)} · 막대 되오름 ${wt.bossUps} · 되돌아옴 ${wt.bossBack} · 벌어짐 최장 ${wt.bossDrift}틱\n  ${per.join('\n  ')}`);
     expect(done).toBe(true);
     expect(kinds).toContain('boss');
     expect(wt.mismatched).toBe(0);
@@ -242,6 +273,7 @@ describe('net-verify: 한 경 (지연 150ms · 흔들림 40ms)', () => {
       expect(run.world.bySlot[m.slot]!.kills).toBe(onHost);
     }
     expect(wt.bossUps).toBe(0);
+    expect(wt.bossDrift).toBeLessThanOrEqual(30);
   });
 });
 

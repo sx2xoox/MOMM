@@ -83,6 +83,8 @@ export const BOSS_TIME: Record<string, [number, number]> = {
   eomi: [150, 180],
 };
 export const BOSS_TIME_DEFAULT: [number, number] = [60, 110];
+/** 사람 손이 이긴 우두머리 싸움에서 잃는 체력의 몫 (길기만 하고 이빨이 없는 싸움을 가린다) */
+export const BOSS_HP_LOST: [number, number] = [0.3, 0.7];
 
 /** docs/plan/meta.md §0: 꾸준히 하는 사람. 시간 → [깃털 누계(업적 더함), 황금알 누계] (사이는 곧게 잇는다) */
 export const META_CURVE: Array<{ hours: number; feathers: number; eggs: number }> = [
@@ -131,5 +133,9 @@ export const CURVE: CurvePoint[] = [
   { hours: 200, depth: 20, win: [0.03, 0.4], winPlus2: [0.03, 0.4], note: '깊이 20 은 어렵지만 된다' },
 ];
 
-/** docs/plan/meta.md §0: 이긴 판, 깊이 0 이 55분쯤 */
+/** docs/plan/meta.md §0: 이긴 판, 깊이 0 이 55분쯤 (지도 · 고르기 · 장터를 다 넣은 판 전체) */
 export const RUN_WIN_MINUTES = 55;
+/** 그 55분 가운데 싸움 시간(판의 시계 run.time 은 싸움 동안만 간다). 나머지는 지도 · 장 · 고르기 */
+export const RUN_COMBAT_MINUTES: [number, number] = [35, 45];
+/** 여느 길목(섬멸) 하나를 그 경에 맞는 구성으로 걷는 데 드는 초 */
+export const NODE_SECONDS: [number, number] = [60, 100];

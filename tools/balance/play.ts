@@ -95,6 +95,8 @@ export function playRun(o: RunOpts): RunOut {
   const snaps: Snap[] = [];
   const nodes: NodeTime[] = [];
   let open: NodeTime | null = null;
+  let openAct = -1;
+  let openNode = -1;
   let lastStart = 0;
   let lastBoss = 0;
   for (let guard = 0; guard < 50_000_000 && run.phase !== 'ended'; guard++) {
@@ -104,8 +106,12 @@ export function playRun(o: RunOpts): RunOut {
         lastBoss = run.act;
         snaps.push(snapOf(run, run.act, 'boss'));
       }
-      if (open === null) {
+      // 단계 고르기 따위로 싸움 국면을 잠깐 떠났다 와도 같은 싸움이다. 시계가 되돌거나 길목이 바뀌면 새 싸움
+      const nodeId = node?.id ?? -1;
+      if (open === null || openAct !== run.act || openNode !== nodeId || run.world.time < open.time) {
         open = { act: run.act, kind: node?.kind ?? 'fight', objective: run.world.combat.objective, time: 0, lost: false };
+        openAct = run.act;
+        openNode = nodeId;
         nodes.push(open);
       }
       hands(run.world, frames);
@@ -119,7 +125,7 @@ export function playRun(o: RunOpts): RunOut {
       if (run.time > o.maxSeconds) break;
       continue;
     }
-    open = null;
+    if (run.phase === 'map') open = null;
     if (run.phase === 'map' && lastStart < run.act) {
       lastStart = run.act;
       snaps.push(snapOf(run, run.act, 'start'));
@@ -153,6 +159,8 @@ export interface FightOpts {
   maxSeconds: number;
   /** 구성 위에 더 쥐여 줄 패 */
   extraCards?: string[];
+  /** 싸움이 열린 뒤 한 번 부른다(이 자리에서 돌 때만: 일꾼에게는 함수를 넘기지 못한다). 들여다보기용 */
+  onOpen?: (run: Run) => void;
 }
 
 export interface FightOut {
@@ -245,6 +253,7 @@ export function forcedFight(o: FightOpts): FightOut {
   for (let guard = 0; guard < 100 && phase() !== 'combat' && phase() !== 'ended'; guard++) if (!pilotStep(run)) break;
   if (phase() !== 'combat') throw new Error(`[balance] 싸움이 열리지 않았다 (${phase()})`);
   const ledger = attachLedger(run.world);
+  o.onOpen?.(run);
   const frames: Array<InputFrame | null> = [];
   const hands = handsFor(o.mode === 'aim' ? 1 : o.pilot, o.seed);
   const t0 = run.world.time;

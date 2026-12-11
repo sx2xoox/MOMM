@@ -9,8 +9,9 @@
  *  손님: predictedKills — 이 기기의 타격이 쓰러뜨렸으리라 미리 본 닭 (net 이 복제본을 잠시 감추고 방장의 확인을 기다린다)
  *  주인 → 모두(겉모습): shots · zones · fx
  *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
+ *  주인 → 모두: zoneEnds (일찍 걷은 장판)
  *  방장이 닭의 탄 · 장판을 한꺼번에 걷는 때(우두머리 쓰러짐, 싸움 닫힘)는 따로 싣지 않는다:
- *  손님이 applyEnemyState · applyCombatState 에서 그 때를 보고 다음 틱 머리에 스스로 걷는다
+ *  손님이 applyEnemyState · applyCombatState 에서 그 때를 보고 다음 틱 머리에 스스로 걷는다 (NetZone.outlive 인 것은 그림만 남긴다)
  */
 import type { Anim } from '@/render/look';
 import type { Element, FxEvent, HitFrom, KillEvent, LText, PickupKind, SourceRef, StatusId, ZoneShape } from './types';
@@ -87,6 +88,11 @@ export interface NetZone {
   attacker: string | null;
   /** 울음의 전조 고리: 다 찼을 때의 반지름. 있으면 받는 쪽이 따라다니는 닭(ownerId)의 crow 로 고리를 키운다 */
   gauge?: number;
+  /**
+   * 우두머리가 쓰러져도 제 수명대로 꺼지는 닭의 장판(ZoneSpec.outlive). 받는 쪽은 방장과 같게, 걷을 때 이미 깔린 것이면
+   * 그림만 남기고 힘을 뺀다. 없으면 false
+   */
+  outlive?: boolean;
 }
 
 export interface NetEnemySpawn {

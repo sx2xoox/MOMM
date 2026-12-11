@@ -29,10 +29,15 @@ const HIT_EVERY = 0.25;
 const LOOSE_EVERY = 0.2;
 /** 4단계: 이만큼 굴리면 벼락이 감긴다 */
 const WIND_AT = 2.5;
+/** 감긴 굴렁쇠의 피해 · 둘레 배율 */
+const WOUND_MUL = 1.25;
+const WOUND_R = 1.15;
 const SHOCK: StatusApply[] = [{ id: 'shock', power: 0.25, duration: 3, stacks: 2 }];
 /** 3단계: 지난 이 초 안에, 이 거리 안에서 맞힌 다른 닭과 벼락으로 잇는다 */
 const LINK_TIME = 1.5;
 const LINK_RANGE = 220;
+/** 벼락 피해(둘 다). 치기마다 건너뛰니 치기보다 작다 */
+const LINK_DMG = 2;
 /** 비기: 대장닭을 찾는 거리 · 꺾는 빠르기 · 닿는 거리 · 맴도는 빠르기와 시간 */
 const SEEK = 420;
 const TURN = 6;
@@ -96,13 +101,13 @@ function link(ctx: PlayerCtx, e: Enemy): void {
   if (partner === null) return;
   const d = Math.hypot(e.x - partner.x, e.y - partner.y);
   ctx.fx('chain', partner.x, partner.y, { a: Math.atan2(e.y - partner.y, e.x - partner.x), s: d, c: P.violet });
-  ctx.hit(e, { damage: 5, element: 'shock' });
-  if (!partner.dead) ctx.hit(partner, { damage: 5, element: 'shock' });
+  ctx.hit(e, { damage: LINK_DMG, element: 'shock' });
+  if (!partner.dead) ctx.hit(partner, { damage: LINK_DMG, element: 'shock' });
 }
 
 /** 구르며 친다: 닿은 닭을 달리는 방향의 옆(닭이 있는 쪽)으로 밀어낸다 */
 function strike(a: Ally, ctx: PlayerCtx, dx: number, dy: number, wound: boolean): void {
-  const r = ar(ctx, 24) * (wound ? 1.3 : 1);
+  const r = ar(ctx, 24) * (wound ? WOUND_R : 1);
   const px = -dy;
   const py = dx;
   const list = ctx.enemiesIn(a.x, a.y, r).slice();
@@ -110,7 +115,7 @@ function strike(a: Ally, ctx: PlayerCtx, dx: number, dy: number, wound: boolean)
   for (const e of list) {
     if (e.dead) continue;
     const s = (e.x - a.x) * px + (e.y - a.y) * py >= 0 ? 1 : -1;
-    ctx.hit(e, { damage: 4 * (wound ? 1.5 : 1), element: 'shock', knockback: 180, dirX: px * s, dirY: py * s, status: SHOCK });
+    ctx.hit(e, { damage: 4 * (wound ? WOUND_MUL : 1), element: 'shock', knockback: 180, dirX: px * s, dirY: py * s, status: SHOCK });
     hits++;
     if (ctx.level >= 3 && !e.dead) link(ctx, e);
   }
@@ -123,13 +128,13 @@ function strike(a: Ally, ctx: PlayerCtx, dx: number, dy: number, wound: boolean)
 /** 놓인 굴렁쇠가 지나가며 친다. 한 번 놓일 때 닭마다 한 번 */
 function sweep(a: Ally, ctx: PlayerCtx, wound: boolean): void {
   const d = a.data;
-  const r = ar(ctx, 24) * (wound ? 1.3 : 1);
+  const r = ar(ctx, 24) * (wound ? WOUND_R : 1);
   const key = `loose${a.id}`;
   const list = ctx.enemiesIn(a.x, a.y, r).slice();
   let hits = 0;
   for (const e of list) {
     if (e.dead || !gate(ctx, key, e.id, (d.t ?? 0) + 0.05)) continue;
-    ctx.hit(e, { damage: 9 * (wound ? 1.5 : 1), element: 'shock', status: SHOCK });
+    ctx.hit(e, { damage: 9 * (wound ? WOUND_MUL : 1), element: 'shock', status: SHOCK });
     hits++;
     if (ctx.level >= 3 && !e.dead) link(ctx, e);
   }

@@ -620,6 +620,25 @@ describe('강강술래', () => {
     expect(player.stats.get('skillHaste')).toBeCloseTo(haste0 + 0.15);
   });
 
+  it('단계가 올라 체력이 늘면 서 있던 춤꾼도 늘어난 만큼 받는다', () => {
+    const { world, player } = skillWorld();
+    learn(player, 'ganggangsullae');
+    runTicks(world, 2);
+    const ring = allies(world, 'chumkkun');
+    expect(ring).toHaveLength(4);
+    ring[0]!.hp = 10;
+    // 2단계는 체력이 그대로다
+    upgradeSkill(player, 'ganggangsullae');
+    runTicks(world, 2);
+    expect(ring[0]!.hp).toBe(10);
+    // 3단계: 24 → 36. 다친 춤꾼은 다친 채로 12 를 더 받는다
+    upgradeSkill(player, 'ganggangsullae');
+    runTicks(world, 2);
+    expect(ring[0]!.hp).toBe(22);
+    expect(ring.slice(1).every((a) => a.hp === 36)).toBe(true);
+    expect(allies(world, 'chumkkun').every((a) => a.hp >= 22)).toBe(true);
+  });
+
   it('4단계: 맞지 않으면 점점 빨리 돌고, 맞으면 처음 빠르기로 돌아간다', () => {
     const { world, player } = skillWorld();
     learn(player, 'ganggangsullae', 4);

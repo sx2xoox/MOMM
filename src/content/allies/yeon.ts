@@ -20,7 +20,7 @@ const PULL = 900;
 /** 우는 닭에게 가는 빠르기 · 쪼는 거리 */
 const FLY = 420;
 const PECK_REACH = 30;
-const EVERY = 0.3;
+const EVERY = 0.35;
 /** 줄의 폭과 피해. 이보다 짧은 줄은 손에 감겨 있는 것이라 베지 않는다 */
 const STRING_W = 10;
 const STRING_MIN = 16;
@@ -95,7 +95,7 @@ function cut(a: Ally, ctx: PlayerCtx): number {
   const len = Math.hypot(dx, dy);
   if (len < STRING_MIN) return 0;
   return ctx.hitLine(pl.x, pl.y, Math.atan2(dy, dx), len, STRING_W, {
-    damage: 3,
+    damage: 2,
     element: 'wind',
     status: ctx.level >= 2 ? SLOW : undefined,
   });
@@ -113,7 +113,7 @@ function dive(a: Ally, ctx: PlayerCtx): void {
   if (d.dv > 1e-6) return;
   d.dv = 0;
   const r = ar(ctx, 50);
-  ctx.hitCircle(a.x, a.y, r, { damage: 18, element: 'wind', knockback: 160 });
+  ctx.hitCircle(a.x, a.y, r, { damage: 10, element: 'wind', knockback: 160 });
   ctx.fx('ring', a.x, a.y, { s: r, c: P.jade });
   ctx.fx('dust', a.x, a.y, { s: 0.8 });
   ctx.fx('sfx', a.x, a.y, { str: 'swish' });

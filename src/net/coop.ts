@@ -559,6 +559,7 @@ export class CoopHost extends CoopPeer {
       props: o.propBreaks,
       fx: o.fx,
       eaten: o.eatenBullets,
+      zoneEnds: o.zoneEnds,
     };
     if (this.beat % SNAPSHOT_EVERY === 1 % SNAPSHOT_EVERY) {
       b.snap = this.snapshot();
@@ -771,6 +772,7 @@ export class CoopGuest extends CoopPeer {
       eaten: o.eatenBullets,
       hits: o.hits,
       takes: o.pickupTakes,
+      zoneEnds: o.zoneEnds,
     };
     this.playerBody(b);
     return b;

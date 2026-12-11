@@ -12,7 +12,8 @@ export interface MountMem {
 export const HOP = 0.35;
 /** 2단계: 탄 닭이 쓰러지면 이 둘레에서 옮겨 탈 닭을 찾는다 */
 const HOP_ON = 200;
-const POISON: StatusApply = { id: 'poison', power: 1.5, duration: 5, stacks: 2 };
+/** 독 두 겹. 다음 두꺼비(4초)보다 먼저 걷혀 겹이 스물까지 불지 않는다(독을 쌓는 것은 투호의 몫) */
+const POISON: StatusApply = { id: 'poison', power: 1.5, duration: 3, stacks: 2 };
 
 /** 몇이 타면 무너지는가: 보통 셋, 정예 넷, 우두머리 다섯 */
 export function breakAt(e: Enemy): number {
@@ -57,7 +58,7 @@ export function collapse(ctx: PlayerCtx, m: Enemy): void {
   ctx.hitCircle(x, y, r, { damage: 16 * mul, element: 'poison', status: [POISON] });
   if (lv >= 5 && !m.dead) {
     const s = m.statuses.poison?.stacks ?? 0;
-    if (s > 0) ctx.applyStatus(m, { id: 'poison', power: 1.5, duration: 5, stacks: s });
+    if (s > 0) ctx.applyStatus(m, { id: 'poison', power: 1.5, duration: 3, stacks: s });
   }
   if (ctx.awakened && leader) {
     // 와르르: 대장이 무너지면 무리도 무너진다

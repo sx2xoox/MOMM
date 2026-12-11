@@ -19,7 +19,7 @@ export default defineSkill({
   id: 'gossaum',
   name: { ko: '고싸움' },
   desc: { ko: '고 둘이 양쪽에서 달려와 닭을 끼고 부딪친다.' },
-  detail: [{ ko: '고가 닭을 가운데로 쓸어 온다' }, { ko: '부딪친 자리 둘레 80에 피해 22' }, { ko: '화상 초당 4, 3초 · 재사용 9초' }],
+  detail: [{ ko: '고가 닭을 가운데로 쓸어 온다' }, { ko: '부딪친 자리 둘레 80에 피해 15' }, { ko: '화상 초당 3, 3초 · 재사용 9초' }],
   element: 'fire',
   suit: 'fire',
   icon: { motif: 'gossaum', tint: P.wisp },

@@ -49,7 +49,7 @@ function land(ctx: PlayerCtx, ends: number[]): void {
     m.hurt = false;
   }
   m.h = h;
-  const k = 1 + 0.3 * h;
+  const k = 1 + 0.2 * h;
   const pl = ctx.player;
   const r0 = ar(ctx, 60) * k;
   ctx.hitCircle(pl.x, pl.y, r0, { damage: 8 * k, element: 'shock', knockback: 220 });
@@ -85,7 +85,7 @@ function land(ctx: PlayerCtx, ends: number[]): void {
         const e = alive(c, id);
         if (e === null) continue;
         const r = ar(c, 44);
-        c.hitCircle(e.x, e.y, r, { damage: 8, element: 'shock' });
+        c.hitCircle(e.x, e.y, r, { damage: 4, element: 'shock' });
         c.fx('dust', e.x, e.y, { s: r / 40 });
       }
     });

@@ -4,7 +4,7 @@ import type { Enemy, PlayerCtx, StatusApply } from '@/sim/types';
 import { alive, ar, hasStatus, later } from '../skills/_lib';
 import { bulti } from './p-bulkkot';
 
-const BURN: StatusApply[] = [{ id: 'burn', power: 4, duration: 3 }];
+const BURN: StatusApply[] = [{ id: 'burn', power: 3, duration: 3 }];
 const SLAM_STUN: StatusApply[] = [{ id: 'stun', power: 1, duration: 0.5 }];
 
 /** 맞부딪친 자리에서 터진다. 단계에 따라 내리찍기(2) · 불똥(3) · 밀고 나가기(4), 비기면 줄패장이 대장닭을 친다 */
@@ -14,7 +14,7 @@ function clash(ctx: PlayerCtx, cx: number, cy: number, chiefId: number): void {
   // 3단계: 이미 불붙어 있던 닭은 불똥에 더 다친다. 이번 불이 붙기 전에 골라 둔다
   const hot: Enemy[] = [];
   if (lv >= 3) for (const e of ctx.enemiesIn(cx, cy, r)) if (!e.dead && hasStatus(e, 'burn')) hot.push(e);
-  ctx.hitCircle(cx, cy, r, { damage: lv >= 5 ? 30 : 22, element: 'fire', knockback: 120, status: BURN });
+  ctx.hitCircle(cx, cy, r, { damage: lv >= 5 ? 21 : 15, element: 'fire', knockback: 120, status: BURN });
   ctx.fx('explode', cx, cy, { s: r, c: P.wisp });
   ctx.fx('shake', cx, cy, { s: 3 });
   if (lv >= 3) {

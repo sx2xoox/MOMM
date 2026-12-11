@@ -5,6 +5,7 @@
  *    봇은 마지막 순간에 피하는 규칙이라, 짧은 전조 · 가까이서 쏜 탄은 피하지 못하게 된다.
  *  - 겨눔: 봇이 고른 표적으로 REACT 초 늦게 옮겨 간다. 앞질러 겨누기는 LEAD 만큼만 하고,
  *    표적의 빠르기와 거리를 따라 커지는 흔들림(몇 도)을 더한다. 흔들림은 천천히 흐른다(한 발마다 따로 튀지 않는다).
+ *  - 회피: 봇은 닿기 직전에 정확히 피한다. 사람은 그 때를 0–dashJitter 초 사이로 늦게 누른다(때를 맞추는 손의 어긋남).
  *  - 고유 재주: 봇이 쓰려는 때보다 SKILL_LATE 초 늦게 누른다(그동안 사정이 풀리면 누르지 않는다).
  *  - 눈썰미(care): 봇의 care 를 그대로 받는다. 너무 북적일 때 몇몇 위협을 아예 못 보는 몫이다.
  * 난수는 씨앗으로 돈다. 같은 씨앗 · 같은 세계면 같은 조작이 나온다.
@@ -21,6 +22,8 @@ export interface HumanOpts {
   react: number;
   /** 고유 재주를 늦게 누르는 몫(초) */
   skillLate: number;
+  /** 회피를 누르는 때의 어긋남: 봇이 누르는 때에서 0..dashJitter 초 늦게 */
+  dashJitter: number;
   /** 앞질러 겨누기: 봇의 셈의 이만큼 */
   lead: number;
   /** 흔들림(도): 바탕 + 표적 빠르기 SPEED_REF 에서 더하는 몫 + 거리 DIST_REF 에서 더하는 몫 */
@@ -35,6 +38,7 @@ export const HUMAN: Readonly<HumanOpts> = Object.freeze({
   care: 0.8,
   react: 0.25,
   skillLate: 0.6,
+  dashJitter: 0.12,
   lead: 0.6,
   aimBase: 1.5,
   aimSpeed: 3,
@@ -172,6 +176,10 @@ export class HumanHand {
   /** 흐르는 흔들림 (단위 없는 정규값, 표준편차 1) */
   private wobble = 0;
   private skillAt = -1;
+  /** 누르기로 한 회피: 누를 때 · 방향 (-1 = 없음) */
+  private dashAt = -1;
+  private dashX = 0;
+  private dashY = 0;
   private lastTime = -1;
 
   constructor(seed: string, opts: Partial<HumanOpts> = {}) {
@@ -193,6 +201,7 @@ export class HumanHand {
       this.cur = -1;
       this.want = -1;
       this.skillAt = -1;
+      this.dashAt = -1;
       this.late.reset();
     }
     this.lastTime = world.time;
@@ -231,6 +240,22 @@ export class HumanHand {
     // 표적이 없거나 바꾸는 중이면 마지막 각도 그대로 (봇이 쏘려 하면 쏜다)
     out.aim = this.aim;
     out.aimDist = this.aimDist;
+
+    // ── 회피: 봇이 누른 때보다 조금 늦게, 그때 정한 방향으로 ──
+    if (out.dash && this.dashAt < 0) {
+      this.dashAt = now + this.rand() * this.o.dashJitter;
+      this.dashX = out.mx;
+      this.dashY = out.my;
+    }
+    out.dash = false;
+    if (this.dashAt >= 0 && now >= this.dashAt) {
+      this.dashAt = -1;
+      if (p.dashT <= 0 && p.dashCharges > 0) {
+        out.dash = true;
+        out.mx = this.dashX;
+        out.my = this.dashY;
+      }
+    }
 
     // ── 고유 재주: 늦게 ──
     if (out.skill) {

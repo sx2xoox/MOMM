@@ -402,7 +402,8 @@ describe('HUD 표식: 자료가 없으면 아무것도 그리지 않는다', () 
     const p = player({ weapon: { defId: W_ID, level: 5, awakened: false, cd: 0, charge: 0, shots: 0 } });
     marks.panel(f.g, p, worldOf([]), lay, env());
     expect(f.log).toEqual([]);
-    expect(lockedSlots(p, undefined)).toEqual([false, false, false, false, false]);
+    // 칸 번호는 연장 하나 + 든 재주 수만큼
+    expect(lockedSlots(p, undefined)).toEqual([false]);
   });
 
   it('머리 숫자 · 내성이 없는 닭', () => {
@@ -467,8 +468,8 @@ describe('HUD 표식: 있으면 그린다', () => {
         { defId: S_ID, level: 5, awakened: true, cd: 0, maxCd: 1 },
       ],
     });
-    expect(lockedSlots(p, locked)).toEqual([true, true, false, false, false]);
-    expect(lockedSlots(p, () => false)).toEqual([false, false, false, false, false]);
+    expect(lockedSlots(p, locked)).toEqual([true, true, false, false]);
+    expect(lockedSlots(p, () => false)).toEqual([false, false, false, false]);
     drawn('lock', (g) => createHudMarks({ locked }).panel(g, p, worldOf([]), layoutHud(1280, 720), env()));
   });
 

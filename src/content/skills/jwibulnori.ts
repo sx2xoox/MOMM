@@ -4,8 +4,8 @@ import { defineSkill } from '@/sim/registry';
 import type { StatusApply } from '@/sim/types';
 
 const SINGE: StatusApply[] = [{ id: 'burn', power: 4, duration: 2.5, chance: 0.35 }];
-// 3단계: 불이 잘 붙는다
-const SINGE_HOT: StatusApply[] = [{ id: 'burn', power: 4, duration: 2.5, chance: 0.6 }];
+// 3단계: 불이 잘 붙는다(깡통이 많아 불은 늘 붙어 있으니 세기는 조금 낮다)
+const SINGE_HOT: StatusApply[] = [{ id: 'burn', power: 3, duration: 2.5, chance: 0.5 }];
 
 /**
  * 쥐불놀이. 불 깡통이 밤손님 둘레를 돌며 닿는 닭을 태운다. 재주의 기본형이다.
@@ -44,7 +44,7 @@ export default defineSkill({
         speed: 0,
         damage: 5,
         element: 'fire',
-        life: lv >= 3 ? 4 : 3,
+        life: lv >= 3 ? 3.5 : 3,
         knockback: 50,
         status: lv >= 3 ? SINGE_HOT : SINGE,
         args: [start + (i / cans) * TAU],

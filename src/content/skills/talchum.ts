@@ -37,7 +37,7 @@ function throwMask(ctx: PlayerCtx): void {
   const x = t !== null ? t.x : pl.x;
   const y = t !== null ? t.y : pl.y;
   const r = ar(ctx, 110);
-  ctx.hitCircle(x, y, r, { damage: 20, element: 'shadow', status: [SPREAD] });
+  ctx.hitCircle(x, y, r, { damage: 12, element: 'shadow', status: [SPREAD] });
   ctx.fx('ring', x, y, { s: r, c: P.shade });
   ctx.fx('ink', x, y, { s: 1.6, c: P.shade });
   ctx.fx('sfx', x, y, { str: 'kk_gaet' });
@@ -52,7 +52,7 @@ export default defineSkill({
   id: 'talchum',
   name: { ko: '탈춤' },
   desc: { ko: '탈을 쓰고 춤춘다. 곁의 닭은 탈이 나 더 아프게 맞는다.' },
-  detail: [{ ko: '3초 동안 둘레 90의 닭에 저주 25%' }, { ko: '0.5초마다 피해 2 · 보호막 8' }, { ko: '재사용 8초' }],
+  detail: [{ ko: '3초 동안 둘레 90의 닭에 저주 25%' }, { ko: '0.5초마다 피해 1.5 · 보호막 8' }, { ko: '재사용 8초' }],
   element: 'shadow',
   suit: 'shadow',
   icon: { motif: 'talchum', tint: P.shade },
@@ -80,7 +80,7 @@ export default defineSkill({
       visual: 'shadow',
       duration: len,
       tick: BEAT,
-      damage: 2,
+      damage: 1.5,
       element: 'shadow',
       status: [CURSE],
       follow: true,

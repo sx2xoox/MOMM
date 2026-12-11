@@ -4,9 +4,9 @@ import { lead, soon } from './_lib';
 
 const REACH = 300;
 
-/** 한도: 1단계 5 · 2단계 7 · 5단계 9 · 비기 25 */
+/** 한도: 1단계 5 · 2단계 7 · 5단계 9 · 비기 12 */
 function limit(level: number, awakened: boolean): number {
-  if (awakened) return 25;
+  if (awakened) return 12;
   if (level >= 5) return 9;
   return level >= 2 ? 7 : 5;
 }
@@ -34,7 +34,7 @@ export default defineSkill({
   awaken: {
     requires: 'tikkeul',
     name: { ko: '헐랭이' },
-    desc: { ko: '땅에 닿기 전에는 스물다섯 번까지 찬다.' },
+    desc: { ko: '땅에 닿기 전에는 열두 번까지 찬다.' },
   },
   cast(ctx) {
     const pl = ctx.player;

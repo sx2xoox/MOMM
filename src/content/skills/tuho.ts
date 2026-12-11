@@ -2,6 +2,7 @@ import { P } from '@/render/palette';
 import { defineSkill } from '@/sim/registry';
 import type { Enemy, PlayerCtx } from '@/sim/types';
 import type { TuhoMem } from '../projectiles/p-tuhosal';
+import { POWER } from '../projectiles/p-tuhosal';
 import { alive, biggest, due, later, lead, soon } from './_lib';
 
 /** 독 삼은 닭을 놓지 않는 거리 · 새로 고르는 거리 */
@@ -35,7 +36,7 @@ export default defineSkill({
   name: { ko: '투호' },
   desc: { ko: '가장 큰 닭을 독 삼아 살을 던져 넣는다.' },
   detail: [
-    { ko: '살 하나 피해 5 · 독 한 겹(초당 1, 5초)' },
+    { ko: '살 하나 피해 5 · 독 한 겹(초당 0.8, 5초)' },
     { ko: '같은 닭에 꽂힐수록 독이 쌓인다' },
     { ko: '1.6초에 하나' },
   ],
@@ -102,7 +103,7 @@ export default defineSkill({
         tick: 0.5,
         damage: 2 + 0.4 * n,
         element: 'poison',
-        status: [{ id: 'poison', power: 1, duration: 3, stacks: 1 }],
+        status: [{ id: 'poison', power: POWER, duration: 3, stacks: 1 }],
       });
       ctx.fx('dust', m.px, m.py, { s: 1.2, c: P.venom });
     }

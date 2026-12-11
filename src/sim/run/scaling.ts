@@ -20,6 +20,19 @@ const SPEED_CAP = 1.25;
 const CROWD_FLOCK = 0.4;
 const CROWD_HP = 0.55;
 const CROWD_BOSS = 0.7;
+/**
+ * 우두머리 체력에 다 같이 곱하는 몫. 콘텐츠의 체력(bosses.md 의 수)은 그대로 두고 싸움 길이를 여기서 맞춘다.
+ * 저울(tools/balance bosses)에서 공정한 구성이 정확히 겨눠 60–110초에 잡게 잡았다.
+ */
+export const BOSS_HP = 2;
+/**
+ * 길목의 닭 체력 배율 (경마다. 우두머리와 그 곁닭은 ACT_HP · BOSS_HP 를 따른다).
+ * 콘텐츠의 체력(enemies.md 의 단계 기준)은 그대로 두고, 길목 하나의 길이를 여기서 맞춘다:
+ * 그 경에 맞는 구성(저울의 공정한 구성)이 여느 섬멸 길목을 60–100초에 걷게. 밤손님이 경마다 크는 만큼 가파르다.
+ */
+export const CHICKEN_HP: readonly number[] = [4.5, 13, 45, 100, 250];
+/** 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위) */
+export const BOSS_DAMAGE = 1;
 
 export function actHpMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
@@ -43,14 +56,29 @@ export function flockBudget(act: number, nodeIndex: number, mods: RunMods, playe
   return base * mods.spawnRate * (1 + CROWD_FLOCK * (Math.max(1, players) - 1));
 }
 
+/** 길목 닭의 경 배율. 끝없는 밤은 오경 뒤로 ENDLESS_HP_STEP 씩 */
+export function chickenActHp(act: number): number {
+  const a = Math.max(1, Math.floor(act));
+  if (a <= LAST_ACT) return CHICKEN_HP[a - 1];
+  return CHICKEN_HP[LAST_ACT - 1] * Math.pow(ENDLESS_HP_STEP, a - LAST_ACT);
+}
+
+/**
+ * 그 경 싸움의 기본 체력 배율 (깊이 0 · 혼자 · 길목 번호 없이). 우두머리 싸움이면 ACT_HP · BOSS_HP, 아니면 CHICKEN_HP.
+ * 패의 lv 처럼 ctx.hpMul 에서 깊이 · 인원 몫만 남길 때 이것으로 나눈다(cards.md §1).
+ */
+export function actBaseHp(act: number, boss: boolean): number {
+  return boss ? actHpMul(act) * BOSS_HP : chickenActHp(act);
+}
+
 /** 닭의 체력 배율: 경 × 길목 × 깊이·변덕 × 인원 */
 export function chickenHpMul(act: number, nodeIndex: number, mods: RunMods, players: number): number {
-  return actHpMul(act) * (1 + 0.05 * nodeIndex) * mods.enemyHp * (1 + CROWD_HP * (Math.max(1, players) - 1));
+  return chickenActHp(act) * (1 + 0.05 * nodeIndex) * mods.enemyHp * (1 + CROWD_HP * (Math.max(1, players) - 1));
 }
 
 /** 우두머리의 체력 배율: 경 × 깊이·변덕 × 인원 (길목 번호는 타지 않는다) */
 export function bossHpMul(act: number, mods: RunMods, players: number): number {
-  return actHpMul(act) * mods.bossHp * (1 + CROWD_BOSS * (Math.max(1, players) - 1));
+  return actHpMul(act) * BOSS_HP * mods.bossHp * (1 + CROWD_BOSS * (Math.max(1, players) - 1));
 }
 
 export interface FightOrder {
@@ -84,7 +112,7 @@ export function combatSpec(o: FightOrder): CombatSpec {
     kind: o.kind,
     objective: o.objective,
     hpMul: boss ? bossHpMul(o.act, o.mods, o.players) : chickenHpMul(o.act, o.nodeIndex, o.mods, o.players),
-    damageMul: actDamageMul(o.act),
+    damageMul: actDamageMul(o.act) * (boss ? BOSS_DAMAGE : 1),
     speedMul: actSpeedMul(o.act),
     budget: flockBudget(o.act, o.nodeIndex, o.mods, o.players),
     mods: o.mods,

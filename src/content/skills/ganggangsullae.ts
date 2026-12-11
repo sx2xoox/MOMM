@@ -28,6 +28,11 @@ function seat(ctx: PlayerCtx, m: RingMem): number {
   const filled = (m.filled ??= {});
   const down = (m.down ??= {});
   const pl = ctx.player;
+  // 단계가 올라 체력이 늘었다: 서 있던 춤꾼도 늘어난 만큼 받는다(새로 서는 춤꾼과 같아지게)
+  const hp = health(lv);
+  const gain = hp - (m.hpAt ?? hp);
+  if (gain > 0) for (const a of have) a.hp += gain;
+  m.hpAt = hp;
   let up = have.length;
   for (let i = 0; i < n; i++) {
     if (have.some((a) => a.data.i === i)) continue;
@@ -37,7 +42,7 @@ function seat(ctx: PlayerCtx, m: RingMem): number {
     const a = ctx.summon('chumkkun', pl.x, pl.y, Infinity);
     if (a === null) continue;
     a.data.i = i;
-    a.hp = health(lv);
+    a.hp = hp;
     filled[i] = 1;
     delete down[i];
     up++;

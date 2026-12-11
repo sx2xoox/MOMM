@@ -8,6 +8,8 @@ const BLAST_R = 70;
 const BLAST: StatusApply[] = [{ id: 'burn', power: 5, duration: 3 }];
 /** 각성: 불타는 닭을 맞히면 남은 화상을 한꺼번에 터뜨리는 반지름 */
 const POP_R = 90;
+/** 각성: 터지는 불은 남은 화상의 이만큼(남은 초 × 세기 × 배) */
+const POP_MUL = 2.5;
 
 /**
  * 화승총의 탄. 곧고 아주 빠르다. 도깨비불의 푸른빛으로 그린다.
@@ -28,7 +30,7 @@ export default defineProjectile({
     if (p.args[1] === 1) {
       if (lit !== null) {
         const r = ar(ctx, POP_R);
-        ctx.hitCircle(target.x, target.y, r, { damage: lit.power * lit.t * 1.5, element: 'fire', raw: true, noProc: true });
+        ctx.hitCircle(target.x, target.y, r, { damage: lit.power * lit.t * POP_MUL, element: 'fire', raw: true, noProc: true });
         ctx.fx('explode', target.x, target.y, { s: r, c: P.wisp, n: 0 });
       }
       ctx.applyStatus(target, { id: 'burn', power: lit !== null ? 10 : 5, duration: 3 });

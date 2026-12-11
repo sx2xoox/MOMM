@@ -75,9 +75,9 @@ export default defineWeapon({
     let dmg = (lv >= 5 ? 24 : lv >= 3 ? 21 : 18) * shotMul(ctx);
     const gut = ctx.awakened && n % 7 === 0;
     if (gut) {
-      // 굿이 나는 울림에는 세 번째 울림의 몫을 치지 않는다
+      // 굿이 나는 울림에는 세 번째 울림의 몫을 치지 않는다. 일곱에 한 번이라 일곱 곱으로 친다
       R *= 2.5;
-      dmg *= 3;
+      dmg *= 7;
     } else if (lv >= 3 && n % 3 === 0) {
       R *= 1.65;
       dmg *= 1.5;

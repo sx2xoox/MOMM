@@ -20,9 +20,9 @@ export function daljip(ctx: PlayerCtx, x: number, y: number): void {
     color: P.wisp,
     duration: 4,
     tick: 0.5,
-    damage: 5,
+    damage: 2,
     element: 'fire',
-    status: [{ id: 'burn', power: 5, duration: 2 }],
+    status: [{ id: 'burn', power: 4, duration: 2 }],
   });
   ctx.fx('ember', x, y, { n: 10, c: P.wisp });
 }

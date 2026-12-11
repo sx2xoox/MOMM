@@ -3,10 +3,10 @@ import { defineProjectile } from '@/sim/registry';
 import type { HitSpec, PlayerCtx, StatusApply } from '@/sim/types';
 import { ar, hasStatus, later } from '../skills/_lib';
 
-const SMALL: HitSpec = { damage: 12, element: 'fire', knockback: 90, status: [{ id: 'burn', power: 4, duration: 3 }] };
-const BIG: HitSpec = { damage: 28, element: 'fire', knockback: 200, status: [{ id: 'burn', power: 5, duration: 3 }] };
-const AFTERGLOW: StatusApply[] = [{ id: 'burn', power: 4, duration: 2 }];
-const SPARK: StatusApply[] = [{ id: 'burn', power: 4, duration: 2 }];
+const SMALL: HitSpec = { damage: 7, element: 'fire', knockback: 90, status: [{ id: 'burn', power: 2, duration: 3 }] };
+const BIG: HitSpec = { damage: 10, element: 'fire', knockback: 200, status: [{ id: 'burn', power: 3, duration: 3 }] };
+const AFTERGLOW: StatusApply[] = [{ id: 'burn', power: 2, duration: 2 }];
+const SPARK: StatusApply[] = [{ id: 'burn', power: 2, duration: 2 }];
 
 /** 불티 여섯 갈래를 (x, y) 에서 사방으로 튀긴다. 불꽃놀이 5단계 · 고싸움 3단계 */
 export function bulti(ctx: PlayerCtx, x: number, y: number): void {
@@ -18,7 +18,7 @@ export function bulti(ctx: PlayerCtx, x: number, y: number): void {
       angle: (k * Math.PI) / 3 + ctx.rng.range(-0.25, 0.25),
       speed: 260,
       range: 200,
-      damage: 8,
+      damage: 4,
       element: 'fire',
       pierce: 1,
       status: SPARK,
@@ -58,7 +58,7 @@ export default defineProjectile({
         color: P.wisp,
         duration: 2.5,
         tick: 0.5,
-        damage: 2,
+        damage: 0.5,
         element: 'fire',
         status: AFTERGLOW,
       });
@@ -67,7 +67,7 @@ export default defineProjectile({
       // 한 번 더 터지는 불은 큰 것이든 작은 것이든 둘레 60 이다
       later(ctx, 0.3, (c) => {
         const r2 = ar(c, 60);
-        c.hitCircle(x, y, r2, { damage: 8, element: 'fire' });
+        c.hitCircle(x, y, r2, { damage: 3, element: 'fire' });
         c.fx('explode', x, y, { s: r2 * 0.8, c: P.wisp, n: 0 });
       });
     }
