@@ -143,11 +143,13 @@ function assignKinds(d: Draft, rng: Rng, rules: MapRules): void {
   if (order.length > 1) order[1].kind = order.length > 2 || rng.chance(0.6) ? 'shop' : 'rest';
   if (order.length > 2) order[2].kind = rng.chance(0.5) ? 'shop' : 'rest';
 
-  // 사냥: 셋째 열부터, 같은 열에 둘이 서지 않고 서로 이어지지 않는다
+  // 사냥: 셋째 열부터, 같은 열에 둘이 서지 않고 서로 이어지지 않는다.
+  // 짧은 경은 셋째 열 하나뿐이라 둘째 열부터 세우고, 바탕을 하나로 둔다(길목 수에 맞춘 비율). 사냥철은 그 위에 하나 더
   if (rules.hunts) {
-    const want = rng.int(1, 2) + (rules.extraHunt === true ? 1 : 0);
+    const short = cols.length < MAP_COLS;
+    const want = (short ? 1 : rng.int(1, 2)) + (rules.extraHunt === true ? 1 : 0);
     for (let i = 0; i < want; i++) {
-      place(d, rng, 'hunt', 2, last - 1, (n) => !cols[n.col].some((o) => o.kind === 'hunt') && !nearKind(n, (k) => k === 'hunt'));
+      place(d, rng, 'hunt', short ? 1 : 2, last - 1, (n) => !cols[n.col].some((o) => o.kind === 'hunt') && !nearKind(n, (k) => k === 'hunt'));
     }
   }
 

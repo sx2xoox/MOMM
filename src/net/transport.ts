@@ -189,7 +189,7 @@ export class WsRelayTransport implements Transport {
   }
 
   private relayMessage(text: string): void {
-    let msg: { op?: string; id?: string; reason?: string };
+    let msg: { op?: string; id?: string; reason?: string; code?: string };
     try {
       msg = JSON.parse(text) as typeof msg;
     } catch {
@@ -220,7 +220,8 @@ export class WsRelayTransport implements Transport {
         this.end(this.closeReason);
         break;
       case 'error':
-        if (msg.reason === 'rate' || (msg as { code?: string }).code === 'rate') this.closeReason = 'rate';
+        // 너무 잦게 보냈다: 중계가 곧 끊는다
+        if (msg.code === 'rate') this.closeReason = 'rate';
         break;
     }
   }
@@ -297,9 +298,11 @@ export class LoopbackRoom {
   readonly scheduler: Scheduler;
   latencyMs: number;
   jitterMs: number;
-  /** 보낸 바이트 (보낸 이 → 합계). 대역폭 재기용 */
+  /** 보낸 바이트 (보낸 이 → 합계, 받는 이마다 따로 센다). 대역폭 재기용 */
   readonly bytes = new Map<string, number>();
   readonly messages = new Map<string, number>();
+  /** 받은 바이트 (받는 이 → 합계) */
+  readonly received = new Map<string, number>();
 
   private readonly members = new Map<string, LoopbackTransport>();
   private readonly lastAt = new Map<string, number>();
@@ -335,6 +338,7 @@ export class LoopbackRoom {
       if (id === from || (to !== undefined && to !== id)) continue;
       this.bytes.set(from, (this.bytes.get(from) ?? 0) + size);
       this.messages.set(from, (this.messages.get(from) ?? 0) + 1);
+      this.received.set(id, (this.received.get(id) ?? 0) + size);
       this.post(from, id, () => m.received(copy, from));
     }
   }

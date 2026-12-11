@@ -15,7 +15,7 @@ const ORBIT_MIN = 46;
 const ORBIT_SPREAD = 17;
 const ORBIT_SPIN = 2.2;
 const ORBIT_SPEED = 600;
-/** 각성: 다시 켜진 불빛이 닭을 쫓지 않고 곁으로 돌아와 맴도는 시간 */
+/** 각성: 문 불빛이 닭을 쫓지 않고 곁으로 돌아와 맴도는 시간. 같은 닭을 다시 무는 간격도 이만큼이다 */
 export const REST = 2.4;
 const STUN: StatusApply = { id: 'stun', power: 1, duration: 0.6 };
 
@@ -50,12 +50,13 @@ function look(world: WorldView, owner: Player): Seen {
   return seen;
 }
 
-/** 이 불빛에게 가장 가까운 닭(이미 맞힌 닭은 빼고) */
+/** 이 불빛에게 가장 가까운 닭. 꺼질 불빛은 이미 맞힌 닭을 빼고(꿰뚫고 간 닭을 다시 쫓아 맴돌지 않게), 각성한 불빛은 쉬고 나면 다시 문다 */
 function closest(p: Projectile, list: readonly Enemy[]): Enemy | null {
+  const fresh = p.args[2] !== 1;
   let best: Enemy | null = null;
   let bd = Infinity;
   for (const e of list) {
-    if (e.dead || p.hitIds.indexOf(e.id) >= 0) continue;
+    if (e.dead || (fresh && p.hitIds.indexOf(e.id) >= 0)) continue;
     const d = (e.x - p.x) * (e.x - p.x) + (e.y - p.y) * (e.y - p.y);
     if (d < bd) {
       bd = d;
@@ -80,6 +81,7 @@ function bite(ctx: PlayerCtx, e: Enemy): void {
 /**
  * 반딧불 호롱의 불빛. 주인 둘레 300 에 닭이 있으면 달려들고, 없으면 주인 곁을 맴돈다. 벽과 소품을 넘어 다닌다.
  * args = [맴도는 각, 단계, 각성(1/0), 쉬는 시간]. 쉬는 시간이 남은 동안은 닭이 있어도 맴돌기만 한다.
+ * 각성한 불빛은 물어도 꺼지지 않는다(onHit 이 false). 새 탄을 내지 않으니 떼의 한도(16)가 그대로 지켜진다.
  */
 export default defineProjectile({
   id: FIREFLY,
@@ -88,6 +90,8 @@ export default defineProjectile({
   motion: { kind: 'linear' },
   // 주인 곁을 맴도는 탄이라 담벼락 옆에 서 있어도 꺼지지 않게 넘어 다닌다
   ghost: true,
+  // 각성한 불빛이 쉬러 가는 길에 같은 닭을 틱마다 다시 물지 않게 한다
+  rehit: REST,
   update(p, world, dt) {
     const owner = world.getPlayer(p.ownerId);
     if (owner === null) return;
@@ -117,20 +121,12 @@ export default defineProjectile({
     if (lv >= 3 && crowing(target)) bonus(ctx, target, p.damage * 0.5, 'moon');
     if (lv >= 4) ctx.hitCircle(target.x, target.y, ar(ctx, 40), { damage: 3, element: 'moon', noProc: true });
     if (lv >= 5 && !target.dead) bite(ctx, target);
-    // 각성: 꺼지지 않고 같은 자리에서 다시 켜져 곁으로 돌아간다. 남은 수명은 이미 사거리 스탯을 탔으니 나눠서 넘긴다
+    // 각성: 꺼지지 않고 곁으로 돌아가 쉰다. 같은 닭은 쉬는 동안 다시 물지 않는다(rehit)
     if (p.args[2] === 1 && p.life > 0.3) {
-      ctx.shoot({
-        proj: FIREFLY,
-        x: p.x,
-        y: p.y,
-        angle: p.angle + Math.PI,
-        speed: 330,
-        damage: fireflyBase(lv),
-        element: 'moon',
-        life: p.life / Math.max(0.01, ctx.stat('range')),
-        knockback: 20,
-        args: [p.args[0] ?? 0, lv, 1, REST],
-      });
+      p.args[3] = REST;
+      p.angle += Math.PI;
+      p.speed = 330;
+      return false;
     }
   },
 });

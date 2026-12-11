@@ -8,7 +8,7 @@ import { allProblems, checkContent } from '@/content/_lib/gate';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import { defineEnemy, Projectiles, Weapons } from '@/sim/registry';
-import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { countFx, enemyCtx, giveCard, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
 import type { Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
@@ -53,6 +53,10 @@ import.meta.glob(
     '/src/content/achievements/ach-moksuin.ts',
     '/src/content/achievements/ach-sagyeong.ts',
     '/src/content/achievements/ach-sijin.ts',
+    // 함께 돌려 보는 본보기 재주(쥐불놀이)와 그 탄
+    '/src/content/skills/jwibulnori.ts',
+    '/src/content/projectiles/p-firecan.ts',
+    '/src/content/projectiles/p-firetoss.ts',
   ],
   { eager: true },
 );
@@ -979,23 +983,126 @@ describe('반딧불 호롱', () => {
     expect(stunned).toBe(true);
   });
 
-  it('각성: 문 불빛이 꺼지지 않고 같은 자리에서 다시 켜져 2.4초 동안 곁으로 돌아와 맴돈다', () => {
+  it('각성: 문 불빛이 꺼지지 않고 2.4초 동안 곁으로 돌아와 맴돈다. 같은 닭은 2.4초에 한 번만 문다', () => {
     const { world, player } = arm('banditbul', 5, true);
     runTicks(world, ticks(5), FIRE);
+    const flies = live(world, 'p.firefly');
+    expect(flies).toHaveLength(16);
+    const ids = new Set(flies.map((p) => p.id));
     const e = post(world, 200, 0);
-    const s = spy(world, 'p.firefly');
-    runTicks(world, ticks(0.5), IDLE, s.look);
+    runTicks(world, ticks(0.5), IDLE);
     expect(lost(e)).toBeGreaterThan(0);
-    const back = s.shots.filter((x) => x.args[3] > 2);
-    expect(back.length).toBeGreaterThanOrEqual(1);
-    for (const x of back) {
-      expect(x.args[2]).toBe(1);
-      expect(x.damage).toBe(10);
-    }
+    // 같은 불빛들이 그대로 살아 있다(꺼지지도, 새로 나오지도 않았다)
+    const now = live(world, 'p.firefly');
+    expect(now.map((p) => p.id).sort()).toEqual([...ids].sort());
+    const resting = now.filter((p) => (p.args[3] ?? 0) > 0);
+    expect(resting.length).toBeGreaterThanOrEqual(8);
     // 쉬는 동안은 닭을 두고 곁에서 맴돈다
     runTicks(world, ticks(0.6), IDLE);
-    const resting = live(world, 'p.firefly').filter((p) => (p.args[3] ?? 0) > 0);
-    expect(resting.length).toBeGreaterThanOrEqual(1);
-    for (const p of resting) expect(Math.hypot(p.x - player.x, p.y - player.y)).toBeLessThan(110);
+    for (const p of live(world, 'p.firefly').filter((q) => (q.args[3] ?? 0) > 0)) {
+      expect(Math.hypot(p.x - player.x, p.y - player.y)).toBeLessThan(110);
+    }
+    // 한 번 물 때 10 + 번쩍임 3. 쉬고 나면 다시 물지만, 3초 안에 불빛 하나가 같은 닭을 두 번 넘게 물지 않는다
+    const before = lost(e);
+    runTicks(world, ticks(3), IDLE);
+    const bites = (lost(e) - before) / 13;
+    expect(bites).toBeGreaterThanOrEqual(8);
+    expect(bites).toBeLessThanOrEqual(16 * 2 + 0.01);
+  });
+});
+
+// ── 함께 돌려 보기 ───────────────────────────────────────────────────────
+describe('A3 잠긴 연장 ㄱ: 다른 콘텐츠와 함께', () => {
+  it('반딧불 호롱 각성 + 꿰뚫기 · 다발 스탯: 떼는 열여섯을 넘지 않고, 같은 닭은 2.4초에 한 번만 물린다', () => {
+    const { world, player } = arm('banditbul', 5, true);
+    player.stats.setMods('a3t', [
+      { stat: 'critChance', mult: 0 },
+      { stat: 'pierce', add: 2 },
+      { stat: 'multishot', add: 2 },
+    ]);
+    runTicks(world, ticks(3), FIRE);
+    const pack = Array.from({ length: 12 }, (_, i) => post(world, 150 + (i % 4) * 30, -45 + Math.floor(i / 4) * 30, 'a3t.post', 1000));
+    let max = 0;
+    runTicks(world, ticks(7), FIRE, () => {
+      max = Math.max(max, live(world, 'p.firefly').length);
+      return false;
+    });
+    expect(max).toBe(16);
+    // 한 번 물면 10, 번쩍임은 둘레 40 의 닭에게 3씩. 불빛 하나가 7초 동안 한 닭을 세 번 넘게 물지 않는다
+    const direct = pack.reduce((n, e) => n + lost(e), 0);
+    expect(direct).toBeGreaterThan(0);
+    expect(direct).toBeLessThan(16 * 12 * 3 * 10);
+  });
+
+  it('도깨비불 등 각성 + 쥐불놀이: 재주의 불로 쓰러진 닭에서도 불덩이가 나온다(연장은 쏘지 않는다)', () => {
+    const { world, player } = arm('dokkaebibul', 5, true);
+    expect(giveSkill(player, 'jwibulnori')).toBe(true);
+    const ring = Array.from({ length: 10 }, (_, i) => post(world, Math.cos(i * 0.628) * 62, Math.sin(i * 0.628) * 62, 'a3t.chick', 1.5));
+    const s = spy(world, 'p.wisp');
+    runTicks(world, ticks(6), IDLE, s.look);
+    expect(player.weapon.shots).toBe(0);
+    expect(ring.filter((e) => e.dead).length).toBeGreaterThanOrEqual(3);
+    expect(s.shots.length).toBeGreaterThanOrEqual(1);
+    for (const x of s.shots) {
+      expect(x.damage).toBe(9);
+      expect(x.args[1]).toBe(1);
+    }
+  });
+
+  it('화승총 각성 + 달군 인두: 첫 발이 붙인 불을 둘째 발이 터뜨리고, 패가 불타는 닭을 한 번 더 문다', () => {
+    const fight = (card: boolean): { hit: number; side: number; pops: number } => {
+      const { world, player } = arm('hwaseung', 5, true);
+      if (card) expect(giveCard(player, 'dalgunindu')).toBe(true);
+      const e = post(world, 300, 0);
+      const side = post(world, 300, 60);
+      const pops = countFx(world, 'explode');
+      runTicks(world, ticks(0.25 + 1 / 0.55 + 0.2), FIRE);
+      expect(player.weapon.shots).toBe(2);
+      return { hit: lost(e), side: lost(side), pops: countFx(world, 'explode') - pops };
+    };
+    const alone = fight(false);
+    const both = fight(true);
+    // 두 발 모두 5단계 터짐, 둘째 발은 화상 터뜨림까지
+    expect(alone.pops).toBe(3);
+    // 화상 터뜨림이 곁의 닭에 닿았다: 5단계 터짐 둘(40)보다 크다
+    expect(alone.side).toBeGreaterThan(40 + 5);
+    expect(both.hit).toBeGreaterThan(alone.hit);
+  });
+
+  it('부채 각성 + 새우 등: 밀려난 닭이 쓸고 간 닭에 패의 부딪침이 더해진다', () => {
+    const fight = (awakened: boolean, card: boolean): number => {
+      const { world, player } = arm('buchae', 3, awakened);
+      if (card) expect(giveCard(player, 'saeudeung')).toBe(true);
+      const pack = Array.from({ length: 9 }, (_, i) => post(world, 170 + (i % 3) * 34, -34 + Math.floor(i / 3) * 34, 'a3t.chick', 100));
+      oneShot(world, player, 1.2);
+      return pack.reduce((n, e) => n + lost(e), 0);
+    };
+    const plain = fight(false, false);
+    const swept = fight(true, false);
+    const both = fight(true, true);
+    expect(swept).toBeGreaterThan(plain + 8);
+    expect(both).toBeGreaterThan(swept);
+  });
+
+  it('엽전 꾸러미 각성 + 판돈: 엽전에 쓰러진 대장닭이 엽전을 주고, 그 자리에서 엽전이 흩어진다', () => {
+    const { world, player } = arm('yeopjeon', 5, true);
+    expect(giveCard(player, 'pandon')).toBe(true);
+    const flock = spawnTestFlock(world, [{ enemy: 'a3t.chick', count: 4 }], 0, -400);
+    for (const e of flock) holdStill(e);
+    const lead = flock.find((e) => e.leader)!;
+    place(lead, 200, 0);
+    flock.filter((e) => e !== lead).forEach((e, i) => place(e, 260 + i * 40, 120));
+    world.grid.rebuild(world.enemies);
+    const coins0 = player.coins;
+    const s = spy(world, 'p.coin');
+    runTicks(world, ticks(4), FIRE, () => {
+      s.look();
+      return lead.dead;
+    });
+    runTicks(world, 1, IDLE, s.look);
+    expect(lead.dead).toBe(true);
+    expect(player.coins).toBeGreaterThan(coins0);
+    const scattered = s.shots.filter((c) => Math.hypot(c.x - lead.x, c.y - lead.y) < lead.radius + 12 && c.args[1] === lead.id && c.args[0] === 2);
+    expect(scattered.length).toBeGreaterThanOrEqual(3);
   });
 });

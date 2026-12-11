@@ -206,11 +206,7 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
     wins: before.wins + (result.won ? 1 : 0),
     bestDepth: result.won ? Math.max(before.bestDepth, info.depth) : before.bestDepth,
   };
-  // 굴이 아는 셈: 한 번이라도 이겨 본 밤손님의 수, 한 번이라도 맞춘 족보의 가짓수
-  const roster = Object.keys(d.mastery).filter((id) => (d.mastery[id]?.wins ?? 0) >= 1).length;
-  const setKinds = Object.keys(d.counters).filter((k) => k.startsWith('set:') && (d.counters[k] ?? 0) >= 1).length;
-  if (roster > 0) raise(d.counters, 'max:roster', roster);
-  if (setKinds > 0) raise(d.counters, 'max:setKinds', setKinds);
+  // max:roster · max:setKinds 는 아래 settle(stampOwn)이 적는다 (예전 저장을 불러올 때도 같은 셈)
 
   // 도감
   for (const id of seenIn(result, delta)) d.codex.seen[id] = true;

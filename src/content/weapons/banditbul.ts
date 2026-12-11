@@ -32,6 +32,8 @@ export default defineWeapon({
   fire(ctx, ev) {
     const lv = ctx.level;
     const cap = lv >= 2 ? 16 : 10;
+    // 각성한 불빛은 물어도 꺼지지 않는다. 남의 기기의 복제본도 맞은 척하다 꺼지지 않게 꿰뚫기를 넉넉히 준다
+    const keep = ctx.awakened ? 99 : 0;
     let live = mine(ctx, FIREFLY).length;
     // 다발 스탯은 한 번에 풀어 놓는 수로 받는다(한도는 그대로)
     for (let i = 0; i <= extraShots(ctx) && live < cap; i++, live++) {
@@ -42,6 +44,7 @@ export default defineWeapon({
         damage: fireflyBase(lv),
         element: 'moon',
         life: lv >= 2 ? 8 : 5,
+        pierce: keep,
         knockback: 20,
         args: [ctx.rng.range(0, 6.28), lv, ctx.awakened ? 1 : 0, 0],
       });

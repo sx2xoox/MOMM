@@ -10,9 +10,23 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import { allProblems, checkContent } from '@/content/_lib/gate';
 import { P } from '@/render/palette';
-import type { SimZone } from '@/sim/internal';
+import type { InputFrame } from '@/input/types';
+import { applyAffix } from '@/sim/flocks';
+import type { SimEnemy, SimZone } from '@/sim/internal';
 import { Affixes, defineEnemy, Enemies } from '@/sim/registry';
-import { countFx, enemyCtx, holdStill, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import {
+  chargeShot,
+  countFx,
+  enemyCtx,
+  holdStill,
+  input,
+  makeTestWorld,
+  playerCtx,
+  removeSkill,
+  runTicks,
+  spawnTestEnemy,
+  spawnTestFlock,
+} from '@/sim/testkit';
 import type { Enemy, EnemyDef, MoveSpec, Player } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { gateEnv } from './_gate';
@@ -582,5 +596,259 @@ describe('껍질 쓴 kkeopjilsseun', () => {
     for (let i = 0; i < 3; i++) strike(player, e, e.maxHp * 0.2);
     expect(e.maxHp - e.hp).toBeCloseTo(e.maxHp * 0.36);
     expect(countFx(world, 'shell')).toBe(1);
+  });
+});
+
+// ── 실전: 참고 닭 · 참고 연장과 함께 (검토에서 더함) ───────────────────────────────
+// 과녁이 아니라 진짜 닭(걸음새 · 공격 · 무리)과 진짜 연장(새총 · 활)으로 작은 싸움을 돌려,
+// 수식어가 싸움에서 "잡는 법"을 바꾸는지 본다. 참고 수식어(날쌘 · 단단한 · 끈질긴)와 섞어 맞물림도 본다.
+
+/** 이 닭이 맞아 체력이 준 때마다, 준 만큼을 모은다 */
+function bitesOver(world: World, e: Enemy, ticks: number, each: (i: number) => Partial<InputFrame>, until?: () => boolean): number[] {
+  const out: number[] = [];
+  let last = e.hp;
+  runTicks(
+    world,
+    ticks,
+    (i) => {
+      if (e.hp < last - 1e-9) out.push(last - e.hp);
+      last = e.hp;
+      return [input(each(i))];
+    },
+    until,
+  );
+  if (e.hp < last - 1e-9) out.push(last - e.hp);
+  return out;
+}
+
+/** 이 닭이 깐 벼락 장판이 터진 틱마다, 밤손님이 그 원 안에 있었는가 */
+function boltsOver(world: World, e: Enemy, ticks: number, each: (i: number) => Partial<InputFrame>): boolean[] {
+  const out: boolean[] = [];
+  const done = new Set<number>();
+  const pl = world.players[0]!;
+  runTicks(world, ticks, (i) => {
+    for (const z of world.zones) {
+      if (z.team !== 1 || z.ownerId !== e.id || z.visual !== 'shock' || done.has(z.id) || z.age < z.delay) continue;
+      done.add(z.id);
+      const r = z.shape.kind === 'circle' ? z.shape.r : 0;
+      out.push(Math.hypot(pl.x - z.x, pl.y - z.y) <= r + pl.hurtRadius);
+    }
+    return [input(each(i))];
+  });
+  return out;
+}
+
+describe('실전: 참고 닭 · 참고 연장과 함께', () => {
+  it('껍질 쓴 씨암탉: 활의 다 모은 한 방은 12% 에서 막혀 아홉 방이 들고, 새총의 연사는 그대로 든다', () => {
+    const bow = (affixes: string[]): number[] => {
+      const { world, player } = makeTestWorld({ weaponId: 'hwal' });
+      for (const s of [...player.skills]) removeSkill(player, s.defId);
+      const e = spawnTestEnemy(world, 'ssiamtak', 220, 0, { affixes });
+      holdStill(e);
+      const bites: number[] = [];
+      for (let n = 0; n < 14 && !e.dead; n++) {
+        const h0 = e.hp;
+        chargeShot(world, player, 0.85, Math.atan2(e.y - player.y, e.x - player.x));
+        runTicks(world, 30, { aim: Math.atan2(e.y - player.y, e.x - player.x) });
+        if (e.hp < h0) bites.push(h0 - e.hp);
+      }
+      expect(e.dead, '활로 쓰러뜨리지 못했다').toBe(true);
+      return bites;
+    };
+    const plain = bow([]);
+    const shell = bow(['kkeopjilsseun']);
+    expect(plain.length).toBeLessThanOrEqual(4);
+    expect(Math.max(...plain)).toBeGreaterThan(25);
+    expect(shell.length).toBe(9);
+    for (const b of shell) expect(b).toBeLessThanOrEqual(110 * 0.12 + 1e-6);
+
+    const sling = (affixes: string[]): number => {
+      const { world, player } = makeTestWorld({ weaponId: 'saechong' });
+      for (const s of [...player.skills]) removeSkill(player, s.defId);
+      const e = spawnTestEnemy(world, 'ssiamtak', 220, 0, { affixes });
+      holdStill(e);
+      const aim = (): number => Math.atan2(e.y - player.y, e.x - player.x);
+      return runTicks(world, 60 * 20, () => [input({ fire: true, aim: aim() })], () => e.dead);
+    };
+    const t0 = sling([]);
+    const t1 = sling(['kkeopjilsseun']);
+    expect(t0).toBeLessThan(60 * 20);
+    // 새총 한 알(7)은 한도(13.2) 아래다: 쓰러뜨리는 데 드는 시간이 거의 같다
+    expect(t1 / t0).toBeGreaterThan(0.9);
+    expect(t1 / t0).toBeLessThan(1.15);
+  });
+
+  it('껍질 쓴 · 단단한 장닭: 한도는 늘어난 체력을 따른다. 그래도 큰 방 아홉에 쓰러진다', () => {
+    const { world, player } = arena();
+    const e = spawnTestEnemy(world, 'jangdak', 300, 0, { affixes: ['dandanhan', 'kkeopjilsseun'] });
+    holdStill(e);
+    expect(e.maxHp).toBeCloseTo(44 * 1.7);
+    let n = 0;
+    while (!e.dead && n < 20) {
+      const h0 = e.hp;
+      strike(player, e, 500);
+      expect(h0 - e.hp).toBeLessThanOrEqual(44 * 1.7 * 0.12 + 1e-6);
+      runTicks(world, 7);
+      n++;
+    }
+    expect(n).toBe(9);
+  });
+
+  it('해 품은 암탉 곁의 씨암탉은 새총을 맞으면서도 초당 2.5%씩 아문다. 끈질긴과 겹치면 더 빨리 아문다', () => {
+    const fight = (sun: string[], mate: string[]): { shot: number; rest: number } => {
+      const { world, player } = makeTestWorld({ weaponId: 'saechong' });
+      for (const s of [...player.skills]) removeSkill(player, s.defId);
+      const hen = spawnTestEnemy(world, 'amtak', 260, 150, { affixes: sun });
+      holdStill(hen);
+      const big = spawnTestEnemy(world, 'ssiamtak', 260, 0, { affixes: mate });
+      holdStill(big);
+      const aim = (): number => Math.atan2(big.y - player.y, big.x - player.x);
+      // 넉 초 동안 쏘고(날아가던 알이 다 닿게 0.5초 더), 넉 초 동안 쉰다
+      runTicks(world, 240, () => [input({ fire: true, aim: aim() })]);
+      runTicks(world, 30);
+      const shot = big.maxHp - big.hp;
+      runTicks(world, 240);
+      expect(big.dead).toBe(false);
+      return { shot, rest: big.hp - (big.maxHp - shot) };
+    };
+    const plain = fight([], []);
+    const sunny = fight(['haepumeun'], []);
+    const both = fight(['haepumeun'], ['kkeunjilgin']);
+    // 맨 곁: 쏜 만큼 줄고 쉬어도 그대로
+    expect(plain.rest).toBeCloseTo(0, 5);
+    // 해 품은 곁: 쏘는 동안에도 아물어 덜 줄고, 쉬는 넉 초 동안 2.5% × 4 = 10% 남짓 아문다
+    expect(sunny.shot).toBeLessThan(plain.shot - 110 * 0.025 * 3);
+    expect(sunny.rest / 110).toBeGreaterThan(0.09);
+    expect(sunny.rest / 110).toBeLessThan(0.11);
+    // 끈질긴이 함께면 쉬는 동안 2.5초 뒤부터 4% 가 더해진다
+    expect(both.rest).toBeGreaterThan(sunny.rest + 110 * 0.04 * 1.2);
+  });
+
+  it('거느린 장닭 무리(삼경): 날달걀이 불려 와 밤손님에게 달려든다. 대장을 쏘아 잡으면 불려 온 것도 굳는다', () => {
+    const { world, player } = makeTestWorld({ weaponId: 'saechong' });
+    for (const s of [...player.skills]) removeSkill(player, s.defId);
+    // 삼경 경 정의는 다른 묶음이 쓰는 중이라, 싸움터의 경 이름만 삼경으로 둔다
+    (world.arena as { biomeId: string }).biomeId = 'samgyeong';
+    player.iframes = 1e9;
+    const flock = spawnTestFlock(world, [{ enemy: 'jangdak', count: 1 }, { enemy: 'amtak', count: 2 }], 360, 0);
+    const head = flock[0]!;
+    const mates = flock.slice(1);
+    // 감독이 대장 기질을 붙이는 길과 같은 꼴로: 이미 선 무리의 대장에게 수식어를 붙인다
+    applyAffix(world, head as SimEnemy, Affixes.get('geoneurin'));
+    const called = others(world, 'naldalgyal');
+    expect(called.length).toBe(4);
+    for (const m of called) expect(m.flockId).toBe(head.flockId);
+    // 서열: 불려 온 것은 무리 끝에 선다(물려받는 자리는 원래 졸개)
+    expect(Math.max(...mates.map((m) => m.rank))).toBeLessThan(Math.min(...called.map((m) => m.rank)));
+    // 불려 온 날달걀이 다가온다
+    const d0 = called.map((m) => Math.hypot(m.x - player.x, m.y - player.y));
+    runTicks(world, 90);
+    const d1 = called.map((m) => Math.hypot(m.x - player.x, m.y - player.y));
+    expect(d1.filter((d, i) => !called[i]!.dead && d < d0[i]! - 30).length).toBeGreaterThanOrEqual(3);
+    // 대장을 새총으로 쏘아 잡는다: 불려 온 것까지 무리가 다 굳는다
+    const stunned = (m: Enemy): boolean => ((m as SimEnemy).statuses.stun?.t ?? 0) > 0;
+    let seen = 0;
+    runTicks(
+      world,
+      60 * 15,
+      () => [input({ fire: true, aim: Math.atan2(head.y - player.y, head.x - player.x) })],
+      () => {
+        if (head.dead) seen = called.filter((m) => !m.dead && stunned(m)).length;
+        return head.dead;
+      },
+    );
+    expect(head.dead, '대장을 잡지 못했다').toBe(true);
+    expect(seen).toBeGreaterThanOrEqual(called.filter((m) => !m.dead).length);
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('벼락 맞은 · 날쌘 암탉: 제자리에 선 밤손님은 벼락마다 맞고, 둘레를 돌며 쏘는 밤손님은 한 번도 안 맞는다', () => {
+    const play = (circle: boolean): boolean[] => {
+      const { world, player } = makeTestWorld({ weaponId: 'saechong' });
+      for (const s of [...player.skills]) removeSkill(player, s.defId);
+      player.iframes = 1e9;
+      const e = spawnTestEnemy(world, 'amtak', 340, 0, { affixes: ['nalssaen', 'byeorakmajeun'] });
+      e.hp = e.maxHp = 1e6;
+      return boltsOver(world, e, 60 * 12, (i) => {
+        const a = (i / 60) * 1.4;
+        return circle ? { mx: -Math.sin(a), my: Math.cos(a), fire: true, aim: Math.atan2(e.y - player.y, e.x - player.x) } : { fire: true, aim: Math.atan2(e.y - player.y, e.x - player.x) };
+      });
+    };
+    const still = play(false);
+    const moving = play(true);
+    // 2초 · 6.5초 · 11초
+    expect(still.length).toBe(3);
+    expect(still.every((x) => x)).toBe(true);
+    expect(moving.length).toBe(3);
+    expect(moving.some((x) => x)).toBe(false);
+  });
+
+  it('벼락은 벼락이 떨어질 밤손님까지 잰다: 분신이 곁에서 눈길을 끌어도 520 밖의 밤손님에게는 깔지 않는다', () => {
+    const { world, player } = arena();
+    player.x = -120;
+    player.y = 0;
+    const e = spawnTestEnemy(world, 'n8-post', 640, 0, { affixes: ['byeorakmajeun'] });
+    const decoy = playerCtx(player).summon('sumeunbunsin', 560, 0, 9);
+    expect(decoy).not.toBeNull();
+    runTicks(world, sec(7), {}, () => {
+      player.x = -120;
+      player.y = 0;
+      return false;
+    });
+    // 닭은 분신을 겨누고 있다(가까운 눈길), 그래도 760 떨어진 밤손님 발밑에는 벼락이 없다
+    expect(enemyCtx(world).distToTarget(e)).toBeLessThan(200);
+    expect(zonesOf(world, e).length).toBe(0);
+    expect(fxOf(world, 'spark', P.dawn)).toBe(0);
+  });
+
+  it('독오른 · 한 맺힌 장닭을 새총으로 붙어 잡으면: 선 채로는 울음이나 독을 맞고, 구르면 둘 다 비켜 간다', () => {
+    const fight = (affixes: string[], roll: boolean): { hurt: number; poisoned: boolean; zones: string[] } => {
+      const { world, player } = makeTestWorld({ weaponId: 'saechong' });
+      for (const s of [...player.skills]) removeSkill(player, s.defId);
+      const e = spawnTestEnemy(world, 'jangdak', 90, 0, { affixes });
+      holdStill(e);
+      e.hp = 1;
+      player.iframes = 0;
+      runTicks(world, 60, () => [input({ fire: true, aim: 0 })], () => e.dead);
+      expect(e.dead).toBe(true);
+      const zones = zonesOf(world, e).map((z) => z.visual).sort();
+      const before = player.damageTaken;
+      // 구르기는 왼쪽(닭 반대쪽)으로, 그리고 계속 걷는다
+      runTicks(world, sec(1.4), (i) => [input(roll ? { mx: -1, dash: i === 0 } : {})]);
+      return { hurt: player.damageTaken - before, poisoned: player.statuses.some((s) => s.id === 'poison' && s.t > 0), zones };
+    };
+    const cry = fight(['hanmaechin'], false);
+    expect(cry.zones).toEqual(['dawn']);
+    expect(cry.hurt).toBeCloseTo(12);
+    const pool = fight(['dogoreun'], false);
+    expect(pool.zones).toEqual(['poison']);
+    expect(pool.hurt).toBeGreaterThanOrEqual(2);
+    expect(pool.poisoned).toBe(true);
+    const away = fight(['dogoreun', 'hanmaechin'], true);
+    expect(away.zones).toEqual(['dawn', 'poison']);
+    expect(away.hurt).toBe(0);
+    expect(away.poisoned).toBe(false);
+  });
+
+  it('서리 낀 암탉에게 쫓기면 달아나는 걸음이 줄어 금방 따라잡힌다', () => {
+    const chase = (affixes: string[]): { gap: number; slowSeen: boolean } => {
+      const { world, player } = arena();
+      player.iframes = 1e9;
+      const e = spawnTestEnemy(world, 'amtak', 60, 0, { affixes });
+      // 닭의 쪼기는 걷어 낸다(따라오는 걸음만 본다)
+      (e as SimEnemy).attacks = null;
+      runTicks(world, sec(0.5));
+      let slowSeen = false;
+      runTicks(world, sec(1.5), () => {
+        if ((player as Player & { zoneSlow: number }).zoneSlow > 0) slowSeen = true;
+        return [input({ mx: -1 })];
+      });
+      return { gap: Math.hypot(e.x - player.x, e.y - player.y), slowSeen };
+    };
+    const plain = chase([]);
+    const cold = chase(['seorikkin']);
+    expect(plain.slowSeen).toBe(false);
+    expect(cold.slowSeen).toBe(true);
+    expect(cold.gap).toBeLessThan(plain.gap - 40);
   });
 });

@@ -21,7 +21,8 @@ interface Thunder {
 /**
  * 비광 (cards.md §7). 광. 내 타격(연장 · 재주)마다 0.8초 뒤 그 자리에 천둥이 친다: 둘레 70에 그 피해의 35%(raw 벼락 피해).
  * 규칙이 바뀌는 곳: 한 마리만 치던 연장도 전부 범위 피해를 얻는다. 번개가 먼저, 천둥이 나중이다.
- * 기다리는 천둥은 mem.q 에 80개까지. 꽉 차면 40 안의 가장 가까운 천둥에 피해를 더한다. 천둥 소리는 1초에 8번까지.
+ * 기다리는 천둥은 mem.q 에 80개까지. 꽉 차면 40 안의 가장 가까운 천둥에 피해를 더하고, 그런 천둥이 없으면 버린다.
+ * 천둥 소리는 1초에 8번까지.
  */
 export default defineCard({
   id: 'bigwang',
@@ -54,19 +55,18 @@ export default defineCard({
       if (near !== null) near.d += d;
     },
     onTick(ctx) {
-      const q = (ctx.mem as { q?: Thunder[] }).q;
-      // 늘 같은 지연으로 넣으니 앞의 것이 가장 먼저 친다
-      if (q === undefined || q.length === 0 || (q[0]?.at ?? Infinity) > ctx.time + 1e-9) return;
-      const r = ar(ctx, RADIUS);
+      const q = (ctx.mem as { q?: Thunder[] }).q ?? [];
+      // 늘 같은 지연으로 넣으니 앞의 것부터 때가 된다
       let k = 0;
-      while (k < q.length && (q[k]?.at ?? Infinity) <= ctx.time + 1e-9) {
-        const s = q[k++];
-        if (s === undefined) break;
+      for (const s of q) {
+        if (s.at > ctx.time + 1e-9) break;
+        const r = ar(ctx, RADIUS);
         ctx.hitCircle(s.x, s.y, r, { damage: s.d, element: 'shock', raw: true });
         ctx.fx('ring', s.x, s.y, { s: r, c: P.violet });
         if (capped(ctx, 'snd', 8)) ctx.fx('sfx', s.x, s.y, { str: THUNDER });
+        k++;
       }
-      q.splice(0, k);
+      if (k > 0) q.splice(0, k);
     },
   },
 });

@@ -60,6 +60,8 @@ const base = {
     feathersTip: '굴에 남는다. 살림을 들이는 데 쓴다.',
     eggsTip: '우두머리가 품고 있다. 귀한 살림에 든다.',
     accountTip: '놀수록 밝아진다. 조금씩 세진다.',
+    /** 굴의 밤눈 풍선: 다음 단계까지 모을 것과 그 단계가 주는 것 */
+    accountNext: '{a}/{b} 모으면 {gain}',
   },
   seal: {
     fresh: '새',

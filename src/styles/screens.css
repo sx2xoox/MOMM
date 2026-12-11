@@ -235,6 +235,11 @@
   font-weight: 600;
   font-size: var(--fs-body);
 }
+/* 밤눈이 다음 단계까지 얼마나 찼는가 */
+.purse__bar {
+  width: 3.2rem;
+  margin-left: 0.2rem;
+}
 
 .hub__body {
   display: grid;

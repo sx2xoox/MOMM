@@ -93,6 +93,11 @@ function stampOwn(d: SaveData): boolean {
   if (held > 0 && raise(d.counters, 'max:upgrades', held)) changed = true;
   const seen = Object.keys(d.codex.seen).length;
   if (seen > 0 && raise(d.counters, 'max:seen', seen)) changed = true;
+  // 한 번이라도 이겨 본 밤손님의 수, 한 번이라도 맞춘 족보의 가짓수 (판 결과 뒤에도, 예전 저장을 불러올 때도)
+  const roster = Object.keys(d.mastery).filter((id) => (d.mastery[id]?.wins ?? 0) >= 1).length;
+  if (roster > 0 && raise(d.counters, 'max:roster', roster)) changed = true;
+  const setKinds = Object.keys(d.counters).filter((k) => k.startsWith('set:') && (num(d.counters, k) ?? 0) >= 1).length;
+  if (setKinds > 0 && raise(d.counters, 'max:setKinds', setKinds)) changed = true;
   return changed;
 }
 

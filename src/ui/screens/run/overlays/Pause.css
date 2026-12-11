@@ -36,9 +36,15 @@
   flex-direction: column;
   max-height: calc(100vh - 2 * var(--sheet-gap));
 }
-/* 설정을 펴면 장의 높이를 고정한다(설정 쪽이 그 안에서 밀린다) */
-.rpause__sheet--set {
-  height: min(34rem, 100%);
+/* 설정을 펴면 장은 펼친 쪽의 내용만큼만 크다. 위 가장자리는 가장 긴 쪽(조작)을 가운데 둘
+   자리에 붙박아, 쪽을 바꿔도 쪽 이름이 제자리에 있다. 조작 쪽만 그 높이를 다 쓰고 안에서 밀린다 */
+.rpause:has(> .rpause__sheet--set) {
+  grid-template-rows: minmax(0, 34rem);
+  align-content: center;
+  align-items: start;
+}
+.rpause__sheet--set:has(.set--keys) {
+  height: 100%;
 }
 .rpause__frame {
   position: relative;
@@ -166,6 +172,9 @@
   }
   .rpause {
     padding: 0.5rem;
+  }
+  .rpause:has(> .rpause__sheet--set) {
+    grid-template-rows: minmax(0, 1fr);
   }
   .rpause__sheet--set {
     height: 100%;

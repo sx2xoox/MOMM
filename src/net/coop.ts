@@ -1,0 +1,658 @@
+/**
+ * 함께하기의 한 판을 전송에 잇는다.
+ *
+ *  CoopHost   방장 기기: 판(Run)과 닭을 굴리고, 틱마다 스냅숏 · 일을 보내고, 손님의 타격 · 주운 것을 받아 적는다.
+ *             고르기(단계 올림 · 보상 · 장터 · 사건 · 쉼터)는 모두가 마칠 때까지 기다린다. 누군가 마친 뒤
+ *             ROUND_TIMEOUT_MS 가 지나면 늦은 자리에 재촉(force)을 보내고, 그래도 답이 없으면 넘어간다.
+ *  CoopGuest  손님 기기: 제 밤손님을 온전히 굴리고, 닭은 방장의 복제본(HostReplica)을 늦은 시계로 따라간다.
+ *             판의 흐름은 방장의 말(RunFlow)을 Run.follow 로 받는다. 방장이 나가면 이 길목부터 혼자 이어 간다.
+ *
+ * 부르는 쪽(세션)이 할 일: 싸움 틱마다 beforeTick() → run.step() → afterTick(), 그리고 자주(틱이 서 있는 고르기 동안에도)
+ * update(). 보내는 빈도: 밤손님 상태 20Hz, 스냅숏 15Hz, 일은 생긴 틱마다 (1초에 SEND_RATE 통을 넘지 않게 모아 보낸다).
+ */
+import type { World } from '@/sim';
+import { Run } from '@/sim/run';
+import type { RunFlow, RunHooks } from '@/sim/run';
+import type { NetAllySpawn, NetAllyState, NetHit } from '@/sim/net';
+import type { RunConfig } from '@/sim/types';
+import type { NetData, Transport } from './transport';
+import {
+  binaryKind,
+  crowByte,
+  decodeControl,
+  decodeFrame,
+  decodePing,
+  encodeControl,
+  encodeFrame,
+  encodePing,
+  frameIsEmpty,
+  hpByte,
+  KIND_GUEST,
+  KIND_HOST,
+  KIND_PING,
+  KIND_PONG,
+  type Control,
+  type Frame,
+  type FrameBody,
+  type WireEnemy,
+} from './protocol';
+import { FightGate, HostReplica, RemoteActor } from './replica';
+
+/** 스냅숏 간격 (틱): 15Hz */
+export const SNAPSHOT_EVERY = 4;
+/** 밤손님 · 아군 상태 간격 (틱): 20Hz */
+export const PLAYER_EVERY = 3;
+export const PING_EVERY_MS = 1000;
+/** 고르기: 누군가 마친 뒤 이만큼 지나면 늦은 자리를 재촉한다 */
+export const ROUND_TIMEOUT_MS = 20_000;
+/** 재촉한 뒤 이만큼 더 기다려도 답이 없으면 넘어간다 */
+export const FORCE_GRACE_MS = 5_000;
+/** 1초에 보내는 편지의 한도 (중계 서버는 120 을 넘으면 끊는다) */
+export const SEND_RATE = 100;
+/** 아직 들어서지 않은 싸움의 편지를 쌓아 두는 한도 */
+const PENDING_CAP = 1200;
+
+/** 방장이 나가 이 기기 혼자 이어 갈 판 (Run.restore 로 되살리고 node 를 다시 고른다) */
+export interface Handoff {
+  save: unknown;
+  /** 다시 설 길목 (-1 이면 지도에서 잇는다) */
+  node: number;
+}
+
+export interface CoopEvents {
+  /** [손님] 방장이 나갔다. continueSolo(handoff, hooks) 로 이어 간다 */
+  hostLeft?(handoff: Handoff): void;
+  /** 남의 자리가 나갔다 (그 밤손님은 사라지고, 다음 싸움부터 셈이 줄어든다) */
+  peerLeft?(slot: number): void;
+  /** 누군가 지도에서 이 길목이 좋겠다고 했다 */
+  wish?(slot: number, nodeId: number): void;
+  /** 전송이 닫혔다 (스스로 닫았거나 끊겼다) */
+  closed?(reason: string): void;
+}
+
+export interface CoopOptions {
+  transport: Transport;
+  /** 판의 설정. players[].local 은 이 기기의 자리만 true */
+  config: RunConfig;
+  /** 자리 번호 → 전송의 번호 (대기실의 start 가 정한다) */
+  peers: readonly string[];
+  /** 세션의 훅 (phase · ended · bossIntro …). flow 는 여기서 채운다 */
+  hooks?: Partial<RunHooks>;
+  events?: CoopEvents;
+  /** 밀리초 시계 (시험에서는 손으로 미는 시계) */
+  clock?: () => number;
+}
+
+export interface CoopStats {
+  framesOut: number;
+  bytesOut: number;
+  framesIn: number;
+  bytesIn: number;
+  controlOut: number;
+}
+
+/** 방장이 나갔을 때: 저장에서 혼자의 판을 되살리고 그 길목을 다시 세운다 */
+export function continueSolo(h: Handoff, hooks?: Partial<RunHooks>): Run {
+  const run = Run.restore(h.save, hooks);
+  if (h.node >= 0) run.pickNode(h.node);
+  return run;
+}
+
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
+
+abstract class CoopPeer {
+  readonly run: Run;
+  readonly transport: Transport;
+  /** 이 기기의 자리 */
+  readonly slot: number;
+  /** 자리 → 전송의 번호 (나간 자리는 '') */
+  protected readonly peers: string[];
+  /** 남의 기기 (방장에게는 손님들, 손님에게는 다른 손님들) */
+  protected readonly actors = new Map<number, RemoteActor>();
+  protected readonly gate = new FightGate();
+  protected readonly events: CoopEvents;
+  protected readonly clock: () => number;
+  /** 왕복 시간(ms), 자리마다 */
+  readonly rtt = new Map<number, number>();
+  readonly stats: CoopStats = { framesOut: 0, bytesOut: 0, framesIn: 0, bytesIn: 0, controlOut: 0 };
+  protected closed = false;
+  /** 이번 싸움에서 보낸 틱 수 (보내는 빈도를 센다) */
+  protected beat = 0;
+  /** 판이 모두에게 함께 끝났다 (방장의 end). 아니면서 판이 끝났으면 이 기기가 그만둔 것이다 */
+  protected endedTogether = false;
+
+  private pending: Array<{ slot: number; f: Frame }> = [];
+  private tokens = SEND_RATE;
+  private lastRefill: number;
+  private lastPing = -Infinity;
+  private pingId = 0;
+  /** 이 기기가 부른 아군 (다른 기기에 알린 것) */
+  private readonly ownAllies = new Set<number>();
+
+  constructor(o: CoopOptions, guest: boolean) {
+    this.transport = o.transport;
+    this.peers = o.peers.slice();
+    this.events = o.events ?? {};
+    this.clock = o.clock ?? nowMs;
+    this.lastRefill = this.clock();
+    const me = o.config.players.find((p) => p.local);
+    if (me === undefined) throw new Error('[net] 이 기기의 자리가 설정에 없다');
+    this.slot = me.slot;
+    this.run = Run.create(o.config, { ...o.hooks, flow: (f) => this.onFlow(f) }, guest ? { guest: true } : { net: true });
+    this.run.world.outbox.enabled = true;
+    o.transport.onMessage = (d, from) => this.receive(d, from);
+    o.transport.onPeerLeave = (id) => this.peerGone(id);
+    o.transport.onClose = (reason) => this.transportClosed(reason);
+  }
+
+  get world(): World {
+    return this.run.world;
+  }
+
+  /** 자리 → 전송 번호 (나간 자리는 '') */
+  peerOf(slot: number): string {
+    return this.peers[slot] ?? '';
+  }
+
+  /** 싸움 한 틱 앞 (세션의 onTick before) */
+  beforeTick(): void {
+    if (this.closed) return;
+    if (this.gate.enter(this.fightKey())) {
+      this.beat = 0;
+      this.ownAllies.clear();
+      for (const a of this.actors.values()) a.reset();
+      this.fightChanged();
+    }
+    // 이 싸움의 편지를 건네고, 지나간 싸움의 것은 버린다
+    const keep: Array<{ slot: number; f: Frame }> = [];
+    for (const item of this.pending) {
+      if (item.f.fight === this.gate.key) this.deliver(item.slot, item.f);
+      else if (!this.gate.isPast(item.f.fight)) keep.push(item);
+    }
+    this.pending = keep;
+    this.stepRemote();
+    for (const a of this.actors.values()) a.step();
+  }
+
+  /** 싸움 한 틱 뒤 (세션의 onTick after): 이번 틱의 일을 보낸다 */
+  afterTick(): void {
+    if (this.closed) return;
+    this.beat++;
+    this.afterStep();
+    this.refill();
+    const body = this.body();
+    this.allyBody(body);
+    if (frameIsEmpty(body)) {
+      this.world.outbox.clear();
+      return;
+    }
+    // 한도에 닿았으면 이번 틱은 쌓아 두고 다음 틱에 함께 보낸다
+    if (this.tokens < 1) return;
+    this.tokens -= 1;
+    const w = this.world;
+    const frame: Frame = { kind: this.frameKind(), tick: w.tick, fight: this.gate.key, ...body };
+    const data = encodeFrame(frame);
+    this.stats.framesOut++;
+    this.stats.bytesOut += data.byteLength;
+    this.transport.send(data);
+    w.outbox.clear();
+  }
+
+  /** 자주 부른다 (틱이 서 있는 동안에도): 핑, 고르기의 시한, 쌓인 흐름 */
+  update(): void {
+    if (this.closed) return;
+    // 이 기기가 판을 그만뒀다: 방을 떠난다 (방장이면 손님들은 저마다 혼자 이어 간다)
+    if (this.run.result !== null && !this.endedTogether) {
+      this.close();
+      return;
+    }
+    const now = this.clock();
+    if (now - this.lastPing >= PING_EVERY_MS) {
+      this.lastPing = now;
+      this.transport.send(encodePing({ kind: KIND_PING, id: ++this.pingId, sent: now }));
+    }
+    this.tickRun(now);
+  }
+
+  /** 방을 떠난다 (판은 이 기기에 남는다) */
+  close(): void {
+    if (this.closed) return;
+    this.sendControl({ t: 'bye' });
+    this.closed = true;
+    this.transport.close();
+  }
+
+  get isClosed(): boolean {
+    return this.closed;
+  }
+
+  // ── 받기 ──────────────────────────────────────────────────────────────────
+
+  private receive(data: NetData, from: string): void {
+    if (this.closed) return;
+    const slot = this.peers.indexOf(from);
+    if (slot < 0) return;
+    if (typeof data === 'string') {
+      const c = decodeControl(data);
+      if (c !== null) this.control(c, slot);
+      return;
+    }
+    this.stats.bytesIn += data.byteLength;
+    const kind = binaryKind(data);
+    try {
+      if (kind === KIND_PING) {
+        const p = decodePing(data);
+        this.transport.send(encodePing({ kind: KIND_PONG, id: p.id, sent: p.sent, tick: this.world.tick }), from);
+      } else if (kind === KIND_PONG) {
+        const p = decodePing(data);
+        this.rtt.set(slot, Math.max(0, this.clock() - p.sent));
+      } else if (kind === KIND_HOST || kind === KIND_GUEST) {
+        const f = decodeFrame(data);
+        this.stats.framesIn++;
+        if (this.gate.isPast(f.fight)) return;
+        this.pending.push({ slot, f });
+        if (this.pending.length > PENDING_CAP) this.pending.shift();
+      }
+    } catch {
+      // 깨진 편지는 버린다 (판이 다른 기기의 것일 수도 있다)
+    }
+  }
+
+  private peerGone(id: string): void {
+    const slot = this.peers.indexOf(id);
+    if (slot < 0 || slot === this.slot) return;
+    this.peers[slot] = '';
+    this.rtt.delete(slot);
+    if (id === this.transport.hostId) {
+      this.hostGone();
+      return;
+    }
+    const a = this.actors.get(slot);
+    if (a !== undefined) {
+      a.dispose();
+      this.actors.delete(slot);
+    }
+    this.run.dropSeat(slot);
+    this.events.peerLeft?.(slot);
+  }
+
+  private transportClosed(reason: string): void {
+    if (this.closed) return;
+    this.roomLost(reason);
+  }
+
+  /** 남은 자리를 모두 치운다 (이 기기 혼자 마저 간다) */
+  protected dropAll(): void {
+    for (let s = 0; s < this.peers.length; s++) {
+      if (s === this.slot || this.peers[s] === '') continue;
+      this.peers[s] = '';
+      this.actors.get(s)?.dispose();
+      this.actors.delete(s);
+      this.run.dropSeat(s);
+    }
+  }
+
+  // ── 보내기 ────────────────────────────────────────────────────────────────
+
+  protected sendControl(c: Control, to?: string): void {
+    if (this.closed) return;
+    this.stats.controlOut++;
+    this.transport.send(encodeControl(c), to);
+  }
+
+  private refill(): void {
+    const now = this.clock();
+    this.tokens = Math.min(SEND_RATE / 10, this.tokens + ((now - this.lastRefill) * SEND_RATE) / 1000);
+    this.lastRefill = now;
+  }
+
+  /** 이 기기가 부른 아군의 등장 · 상태 · 물러남 */
+  private allyBody(body: FrameBody): void {
+    const w = this.world;
+    const spawns: NetAllySpawn[] = [];
+    const states: NetAllyState[] = [];
+    const alive = new Set<number>();
+    const stateDue = this.beat % PLAYER_EVERY === 0;
+    for (const a of w.allies) {
+      if (!a.auth || a.dead) continue;
+      alive.add(a.id);
+      if (!this.ownAllies.has(a.id)) {
+        this.ownAllies.add(a.id);
+        spawns.push({ id: a.id, defId: a.defId, ownerId: a.ownerId, x: a.x, y: a.y, life: a.life, hp: a.hp });
+      } else if (stateDue) {
+        states.push({ id: a.id, x: a.x, y: a.y, facing: a.facing, anim: a.anim, hp: a.hp });
+      }
+    }
+    const gone: number[] = [];
+    for (const id of this.ownAllies) {
+      if (alive.has(id)) continue;
+      gone.push(id);
+      this.ownAllies.delete(id);
+    }
+    if (spawns.length > 0) body.allySpawns = spawns;
+    if (states.length > 0) body.allyStates = states;
+    if (gone.length > 0) body.allyGone = gone;
+  }
+
+  /** 이 기기 밤손님의 상태 (PLAYER_EVERY 틱마다) */
+  protected playerBody(body: FrameBody): void {
+    if (this.beat % PLAYER_EVERY !== 1 % PLAYER_EVERY) return;
+    const s = this.world.snapshotPlayer(this.slot);
+    if (s !== null) body.players = [s];
+  }
+
+  /** 싸움을 가리는 값: 이 싸움의 주문서 씨앗 (0 이 아니게) */
+  protected fightKey(): number {
+    const spec = this.world.spec;
+    return spec === null ? 0 : spec.seed >>> 0 || 1;
+  }
+
+  // ── 방장 · 손님이 채운다 ──────────────────────────────────────────────────
+
+  protected abstract frameKind(): typeof KIND_HOST | typeof KIND_GUEST;
+  protected abstract onFlow(f: RunFlow): void;
+  protected abstract control(c: Control, slot: number): void;
+  protected abstract deliver(slot: number, f: Frame): void;
+  protected abstract stepRemote(): void;
+  protected abstract afterStep(): void;
+  protected abstract body(): FrameBody;
+  protected abstract fightChanged(): void;
+  protected abstract tickRun(now: number): void;
+  protected abstract hostGone(): void;
+  /** 방에서 떨어졌다 (스스로 닫은 것이 아니다) */
+  protected abstract roomLost(reason: string): void;
+}
+
+// ── 방장 ────────────────────────────────────────────────────────────────────
+
+export class CoopHost extends CoopPeer {
+  private readonly snapOut: WireEnemy[] = [];
+  private incoming: Array<{ slot: number; hits: NetHit[] | undefined; takes: number[] | undefined; eaten: number[] | undefined }> = [];
+  /** 이번 고르기에서 마쳤다고 알린 자리 */
+  private doneSlots = new Set<number>();
+  private round = { n: -1, firstDone: -1, forcedAt: -1 };
+  private waitKey = '';
+
+  constructor(o: CoopOptions) {
+    super(o, false);
+    for (let s = 0; s < this.peers.length; s++) if (s !== this.slot && this.peers[s] !== '') this.actors.set(s, new RemoteActor(this.world, s));
+  }
+
+  protected frameKind(): typeof KIND_HOST {
+    return KIND_HOST;
+  }
+
+  protected onFlow(f: RunFlow): void {
+    this.sendControl({ t: 'flow', f });
+    if (f.t === 'go') this.doneSlots = new Set();
+    else if (f.t === 'end') this.endedTogether = true;
+  }
+
+  protected control(c: Control, slot: number): void {
+    switch (c.t) {
+      case 'flow': {
+        const f = c.f;
+        if (f.t === 'done') {
+          const run = this.run;
+          if (f.n !== run.offerRound || (run.phase !== 'levelup' && run.phase !== 'offer')) return;
+          this.doneSlots.add(slot);
+          run.remoteDone(slot);
+        } else if (f.t === 'wish') {
+          this.events.wish?.(slot, f.id);
+          this.sendControl({ t: 'wish', slot, id: f.id });
+        }
+        break;
+      }
+      case 'bye':
+        // 전송이 곧 나감을 알린다 (peerGone)
+        break;
+      default:
+        break;
+    }
+  }
+
+  protected deliver(slot: number, f: Frame): void {
+    if (f.kind !== KIND_GUEST) return;
+    this.actors.get(slot)?.push(f);
+    if (f.hits || f.takes || f.eaten) this.incoming.push({ slot, hits: f.hits, takes: f.takes, eaten: f.eaten });
+  }
+
+  /** 손님의 판정을 마저 처리한다 (이 틱의 일로 나간다) */
+  protected stepRemote(): void {
+    const w = this.world;
+    for (const m of this.incoming) {
+      if (m.eaten) w.applyEatenBullets(m.eaten);
+      if (m.hits) {
+        // 보고한 이의 자리가 맞는 것만 (남의 몫을 대신 보고하지 못하게)
+        const own = m.hits.filter((h) => h.slot === m.slot);
+        if (own.length > 0) w.applyRemoteHits(own);
+      }
+      if (m.takes) w.applyPickupTakes(m.slot, m.takes);
+    }
+    this.incoming = [];
+  }
+
+  protected afterStep(): void {}
+
+  protected body(): FrameBody {
+    const w = this.world;
+    const o = w.outbox;
+    const b: FrameBody = {
+      spawns: o.enemySpawns,
+      deaths: o.enemyDeaths,
+      enemyShots: o.enemyShots,
+      shots: o.shots,
+      enemyZones: o.enemyZones,
+      zones: o.zones,
+      strikes: o.strikes,
+      pickupSpawns: o.pickupSpawns,
+      pickupGone: o.pickupGone,
+      flock: o.flockEvents,
+      props: o.propBreaks,
+      fx: o.fx,
+      eaten: o.eatenBullets,
+    };
+    if (this.beat % SNAPSHOT_EVERY === 1 % SNAPSHOT_EVERY) {
+      b.snap = this.snapshot();
+      b.combat = w.combat;
+      b.team = { xp: this.run.xp, level: this.run.level };
+    }
+    this.playerBody(b);
+    return b;
+  }
+
+  /** 살아 있는 닭 전부를 전선의 꼴로 */
+  private snapshot(): WireEnemy[] {
+    const out = this.snapOut;
+    let k = 0;
+    for (const e of this.world.enemies) {
+      if (e.dead) continue;
+      let s = out[k];
+      if (s === undefined) s = out[k] = { id: 0, x: 0, y: 0, hp: 0, anim: 'idle', facing: 1, leader: false, air: false, flee: false, status: 0, crow: 0 };
+      s.id = e.id;
+      s.x = e.x;
+      s.y = e.y;
+      s.hp = hpByte(e.hp, e.maxHp);
+      s.anim = e.anim;
+      s.facing = e.facing;
+      s.leader = e.leader;
+      s.air = e.airborne;
+      s.flee = e.fleeT > 0;
+      s.status = e.afflicted & 0xff;
+      s.crow = crowByte(e.crow);
+      if (e.lockImmune > 0) s.lock = e.lockImmune;
+      else delete s.lock;
+      const hk = e.def.headNumber;
+      const hv = hk !== undefined ? e.data[hk] : undefined;
+      if (typeof hv === 'number') s.head = hv;
+      else delete s.head;
+      const b = e.boss;
+      if (b !== null) s.boss = { hp: e.hp, phase: b.phase, invuln: b.invuln, introT: b.introT, barkT: b.barkT, bark: b.bark };
+      else delete s.boss;
+      k++;
+    }
+    out.length = k;
+    // 보낸 뒤에도 다음 스냅숏이 같은 객체를 쓰지 않게 얕게 떠서 건넨다
+    return out.map((s) => ({ ...s }));
+  }
+
+  protected fightChanged(): void {
+    this.incoming = [];
+  }
+
+  protected tickRun(now: number): void {
+    const run = this.run;
+    const choosing = run.phase === 'levelup' || run.phase === 'offer';
+    if (!choosing) {
+      this.round = { n: -1, firstDone: -1, forcedAt: -1 };
+      this.waitKey = '';
+      return;
+    }
+    const n = run.offerRound;
+    if (this.round.n !== n) this.round = { n, firstDone: -1, forcedAt: -1 };
+    const hostDone = run.offer === null;
+    if (this.round.firstDone < 0 && (hostDone || this.doneSlots.size > 0)) this.round.firstDone = now;
+    if (this.round.firstDone >= 0 && this.round.forcedAt < 0 && now - this.round.firstDone >= ROUND_TIMEOUT_MS) {
+      this.round.forcedAt = now;
+      for (const s of run.waitingOn) {
+        const peer = this.peerOf(s);
+        if (peer !== '') this.sendControl({ t: 'force', n }, peer);
+      }
+      if (!hostDone) run.settleLocal();
+    }
+    if (run.offerRound === n && this.round.forcedAt >= 0 && now - this.round.forcedAt >= FORCE_GRACE_MS) {
+      for (const s of run.waitingOn.slice()) run.remoteDone(s);
+    }
+    if (run.offerRound !== n || (run.phase !== 'levelup' && run.phase !== 'offer')) return;
+    // 아직 고르는 자리를 손님들에게 보인다
+    const slots = run.offer === null ? run.waitingOn.slice() : [this.slot, ...run.waitingOn];
+    slots.sort((a, b) => a - b);
+    const key = `${n}:${slots.join(',')}`;
+    if (key !== this.waitKey) {
+      this.waitKey = key;
+      this.sendControl({ t: 'flow', f: { t: 'wait', n, slots } });
+    }
+  }
+
+  protected hostGone(): void {
+    // 방장 자신이 hostId 다: 일어나지 않는다
+  }
+
+  protected roomLost(reason: string): void {
+    // 중계와 끊겼다: 손님들은 저마다 혼자 이어 가고, 방장도 혼자 마저 간다
+    this.closed = true;
+    this.dropAll();
+    this.events.closed?.(reason);
+  }
+}
+
+// ── 손님 ────────────────────────────────────────────────────────────────────
+
+export class CoopGuest extends CoopPeer {
+  readonly replica: HostReplica;
+  private readonly hostSlot: number;
+
+  constructor(o: CoopOptions) {
+    super(o, true);
+    this.hostSlot = Math.max(0, this.peers.indexOf(o.transport.hostId));
+    this.replica = new HostReplica(this.world, this.hostSlot, {
+      team: (t) => {
+        this.run.xp = t.xp;
+      },
+    });
+    for (let s = 0; s < this.peers.length; s++) {
+      if (s !== this.slot && s !== this.hostSlot && this.peers[s] !== '') this.actors.set(s, new RemoteActor(this.world, s));
+    }
+  }
+
+  protected frameKind(): typeof KIND_GUEST {
+    return KIND_GUEST;
+  }
+
+  protected onFlow(f: RunFlow): void {
+    if (f.t !== 'done' && f.t !== 'wish') return;
+    // 판을 만드는 동안(super 안)에도 불린다: 이 클래스의 필드는 아직 없을 수 있다
+    const host = this.transport.hostId;
+    if (this.peers.indexOf(host) >= 0) this.sendControl({ t: 'flow', f }, host);
+  }
+
+  protected control(c: Control, slot: number): void {
+    if (slot !== this.hostSlot) return;
+    switch (c.t) {
+      case 'flow':
+        if (c.f.t === 'end') this.endedTogether = true;
+        this.run.follow(c.f);
+        break;
+      case 'force':
+        if (c.n === this.run.offerRound) this.run.settleLocal();
+        break;
+      case 'wish':
+        this.events.wish?.(c.slot, c.id);
+        break;
+      default:
+        break;
+    }
+  }
+
+  protected deliver(slot: number, f: Frame): void {
+    if (slot === this.hostSlot) {
+      if (f.kind === KIND_HOST) this.replica.push(f);
+      return;
+    }
+    if (f.kind !== KIND_GUEST) return;
+    this.actors.get(slot)?.push(f);
+    // 다른 손님이 맞은 닭의 탄: 이 기기의 복제본도 지운다
+    if (f.eaten && f.eaten.length > 0) this.world.applyEatenBullets(f.eaten);
+  }
+
+  protected stepRemote(): void {
+    this.replica.step();
+  }
+
+  protected afterStep(): void {
+    this.replica.afterStep();
+  }
+
+  protected body(): FrameBody {
+    const o = this.world.outbox;
+    const b: FrameBody = {
+      shots: o.shots,
+      zones: o.zones,
+      fx: o.fx,
+      eaten: o.eatenBullets,
+      hits: o.hits,
+      takes: o.pickupTakes,
+    };
+    this.playerBody(b);
+    return b;
+  }
+
+  protected fightChanged(): void {
+    this.replica.reset();
+  }
+
+  protected tickRun(): void {
+    this.run.pumpFlows();
+  }
+
+  protected hostGone(): void {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      this.transport.close();
+    } catch {
+      /* 이미 닫혔다 */
+    }
+    // 판이 이미 끝났으면 이어 갈 것이 없다 (결과를 보는 중)
+    if (this.run.result !== null) {
+      this.events.closed?.('host-left');
+      return;
+    }
+    this.events.hostLeft?.(this.run.handoff());
+  }
+
+  protected roomLost(): void {
+    // 방장이 나갔든 이 기기가 끊겼든, 손님은 이 길목부터 혼자 이어 간다
+    this.hostGone();
+  }
+}

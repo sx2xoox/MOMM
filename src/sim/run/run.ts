@@ -761,6 +761,8 @@ export class Run implements RunState {
     const from = this.combatFrom;
     const node = this.node;
     const bosses = from === 'boss' ? this.combatBosses.slice() : [];
+    // 여기서 센다: 이 뒤에 판이 곧장 끝나도(finish) 다시 세지 않게 비운다
+    this.combatBosses = [];
     // 쓰러져 있던 손님은 싸움이 끝나면 일어난다
     for (const p of this.world.players) {
       if (p.local && (p.downed || p.hp <= 0)) {
@@ -774,21 +776,15 @@ export class Run implements RunState {
     let quiet = false;
     if (bosses.length > 0) {
       const noHit = this.damageTaken() <= this.hurtAtStart;
-      for (const bossId of bosses) {
-        this.bossKills.push(bossId);
-        if (this.bossSeen.indexOf(bossId) < 0) this.bossSeen.push(bossId);
-        this.bump(`boss:${bossId}`, 1);
-        this.bump('bossKills', 1);
-        if (noHit) {
+      // 경의 우두머리(지도에서 맨 앞에 선 우두머리 길목)만 황금알을 센다. 우두머리 둘이면 저마다 (meta.md 2장)
+      const actBosses = this.creditBosses(bosses, node);
+      if (noHit) {
+        for (let i = 0; i < bosses.length; i++) {
           this.noHitBosses++;
           this.bump('max:noHitBoss', this.noHitBosses);
         }
       }
-      // 경의 우두머리(지도에서 맨 앞에 선 우두머리 길목)만 황금알을 센다
-      if (node !== null && node.col === actBossCol(this.map)) {
-        this.actBossKills++;
-        if (this.config.depth >= 1) eggs = 1;
-      }
+      if (this.config.depth >= 1) eggs = actBosses;
       // 끝 우두머리가 울음을 한 번도 다 울지 못한 채 쓰러졌다 (world.bossCrowsDone 은 다음 싸움을 열 때까지 남는다)
       if (bosses[0] === FINAL_BOSS && this.world.bossCrowsDone === 0) {
         quiet = true;
@@ -826,6 +822,24 @@ export class Run implements RunState {
       },
       after,
     );
+  }
+
+  /** 쓰러뜨린 우두머리를 판의 기록에 올린다. 그 가운데 경의 우두머리(황금알을 세는 것)의 수를 돌려준다 */
+  private creditBosses(ids: readonly string[], node: MapNode | null): number {
+    for (const bossId of ids) {
+      this.bossKills.push(bossId);
+      if (this.bossSeen.indexOf(bossId) < 0) this.bossSeen.push(bossId);
+      this.bump(`boss:${bossId}`, 1);
+      this.bump('bossKills', 1);
+    }
+    if (node === null || node.col !== actBossCol(this.map)) return 0;
+    this.actBossKills += ids.length;
+    return ids.length;
+  }
+
+  /** 숨은 우두머리 길목이 붙었다 = 끝 우두머리를 이미 넘었다 (여기서 지거나 그만둬도 이긴 판이다) */
+  private hiddenReached(): boolean {
+    return this.config.mode !== 'endless' && this.map.nodes.some((n) => n.bossId === HIDDEN_BOSS);
   }
 
   /** 숨은 우두머리를 이 길목 뒤에 이어 붙일 수 있는가: 판의 끝 길목이고, 풀려 있고, 아직 붙지 않았다 */
@@ -1348,11 +1362,11 @@ export class Run implements RunState {
     this.advance();
   }
 
-  /** 판을 그만둔다. 진 판으로 끝난다 */
+  /** 판을 그만둔다. 진 판으로 끝난다 — 다만 끝 우두머리를 넘겨 숨은 우두머리 길목에 섰으면 이긴 판이다 */
   abandon(): void {
     if (this._phase === 'ended') return;
     this.quitting = true;
-    this.finish(false, null);
+    this.finish(this.hiddenReached(), null);
   }
 
   // ── 함께하기 (net 이 부른다) ──────────────────────────────────────────────
@@ -1886,6 +1900,15 @@ export class Run implements RunState {
     if (this.result !== null) return;
     // 함께하기: 방장의 판이 끝나면 손님의 판도 끝난다. 스스로 그만둔 것은 끝이 아니라 방을 떠난 것이다
     if (this.net && !this.quitting) this.emit({ t: 'end', won, killedBy });
+    // 우두머리 싸움 가운데 끝났다: 이미 쓰러뜨린 우두머리는 잡은 것으로 센다
+    // (우두머리 둘에서 다음 우두머리가 선 앞의 것, 또는 싸움을 넘기고 단계 올림을 고르던 중이면 전부)
+    if ((this._phase === 'combat' || this._phase === 'levelup') && this.combatFrom === 'boss') {
+      const downed = this.flagCleared ? this.combatBosses : this.combatBosses.slice(0, -1);
+      if (downed.length > 0) {
+        this.creditBosses(downed, this.node);
+        this.combatBosses = this.combatBosses.slice(downed.length);
+      }
+    }
     this.world.paused = false;
     this.world.endCombat();
     for (const seat of this.seats) seat.queue.length = 0;

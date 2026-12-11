@@ -9,7 +9,7 @@
  */
 import { Rng } from '@/core/rng';
 import type { InputFrame } from '@/input/types';
-import { Bosses, Enemies, Affixes } from './registry';
+import { Allies, Bosses, Enemies, Affixes } from './registry';
 import { DT } from './types';
 import type {
   Arena,
@@ -33,6 +33,8 @@ import { SB_CHILL, SB_SLOW, STATUS_IDS } from './internal';
 import type { Flock, SimAlly, SimEnemy, SimPickup, SimPlayer, SimProjectile, SimProp, SimZone } from './internal';
 import { NetOutbox } from './net';
 import type {
+  NetAllySpawn,
+  NetAllyState,
   NetEnemyDeath,
   NetEnemySpawn,
   NetEnemyState,
@@ -48,6 +50,7 @@ import type {
 import { EnemyGrid } from './grid';
 import { blockedAt, buildArena, playerStart, PropGrid } from './arena';
 import { EnemyCtxImpl } from './ctx';
+import type { PlayerCtxImpl } from './ctx';
 import { clearBuffs, dispatch, enterNode } from './build';
 import { damageEnemy, drainKills, notifyKill, STATUS_BIT, strikePlayers } from './damage';
 import type { PendingKill } from './damage';
@@ -534,7 +537,8 @@ export class World implements WorldView {
   }
 
   private checkWipe(): void {
-    if (this.wipedSent || !this.inCombat) return;
+    // 모두 쓰러졌는지는 방장이 본다: 손님 기기의 남의 밤손님은 조금 늦은 모습이라, 손님이 먼저 판을 접으면 어긋난다
+    if (this.wipedSent || !this.inCombat || !this.isHost) return;
     const ps = this.players;
     if (ps.length === 0) return;
     for (let i = 0; i < ps.length; i++) if (ps[i].alive && !ps[i].downed) return;
@@ -672,6 +676,11 @@ export class World implements WorldView {
       const hv = hk !== undefined ? e.data[hk] : undefined;
       if (typeof hv === 'number') s.head = hv;
       else if (s.head !== undefined) delete s.head;
+      s.leader = e.leader;
+      if (e.airborne) s.air = true;
+      else if (s.air !== undefined) delete s.air;
+      if (e.fleeT > 0) s.flee = true;
+      else if (s.flee !== undefined) delete s.flee;
       const b = e.boss;
       if (b === null) {
         s.boss = null;
@@ -708,6 +717,10 @@ export class World implements WorldView {
     e.crow = s.crow;
     e.crowing = s.crow > 0;
     e.lockImmune = s.lock ?? 0;
+    if (s.leader !== undefined) e.leader = s.leader;
+    e.airborne = s.air === true;
+    // 복제본의 fleeT 는 줄지 않는다: "달아나는 중" 표시로만 쓴다 (겨누기 · 몸통 박치기에서 빠진다)
+    e.fleeT = s.flee === true ? Math.max(e.fleeT, 1) : 0;
     const hk = e.def.headNumber;
     if (hk !== undefined) {
       if (s.head !== undefined) e.data[hk] = s.head;
@@ -788,6 +801,17 @@ export class World implements WorldView {
     p.id = n.id;
   }
 
+  /**
+   * [손님] 방장이 이 기기의 밤손님 몫으로 장부에 올린 것(pickupGone 의 slot)을 제 판에도 올린다:
+   * 엽전은 제 주머니로, 보따리 · 황금알 · 깃털은 제 판 진행 층으로. 낟알은 팀의 것이라 방장이 센다.
+   */
+  creditOwnPickup(slot: number, kind: PickupKind, value: number): void {
+    if (this.isHost || kind === 'xp') return;
+    const pl = this.bySlot[slot];
+    if (!pl || !pl.local) return;
+    creditPickup(this, slot, kind, value, pl.stats.get('xpGain'), pl.stats.get('coinGain'));
+  }
+
   /** [손님] 누가 주워 간 것을 치운다. 이 기기의 밤손님이 주운 것이면 이미 치워져 있다 */
   removePickupById(id: number): void {
     const arr = this.pickups;
@@ -848,6 +872,73 @@ export class World implements WorldView {
         if (s.r <= 0) continue;
       }
       strikePlayers(this, s.x, s.y, s.r, s.damage, s.status, s.attackerId, s.attacker, 0);
+    }
+  }
+
+  /**
+   * 다른 기기가 부른 아군의 복제본. 두뇌 · 수명은 돌지 않는다 (부른 기기가 굴리고 applyAllyState 로 온다).
+   * 이 기기의 닭(방장)이 눈길을 주고, 이 기기에 날아온 닭의 탄을 막는 것은 같다.
+   */
+  spawnReplicaAlly(n: NetAllySpawn): void {
+    const def = Allies.find(n.defId);
+    if (def === undefined || this.allies.some((a) => a.id === n.id && !a.dead)) return;
+    const ally: SimAlly = {
+      id: n.id,
+      x: n.x,
+      y: n.y,
+      px: n.x,
+      py: n.y,
+      vx: 0,
+      vy: 0,
+      radius: def.radius,
+      defId: def.id,
+      def,
+      ownerId: n.ownerId,
+      auth: false,
+      facing: 1,
+      anim: 'spawn',
+      animT: 0,
+      life: n.life,
+      hp: n.hp,
+      data: {},
+      dead: false,
+      // 복제본은 두뇌를 돌리지 않으므로 손(ctx)이 없다
+      ctx: null as unknown as PlayerCtxImpl,
+      noProc: true,
+    };
+    this.allies.push(ally);
+    if (def.taunt === true) this.taunts.push(ally);
+    if (def.hp !== undefined) this.blockers.push(ally);
+    this.emit('spawnPoof', ally.x, ally.y, undefined, def.radius / 14, undefined, ally.id);
+  }
+
+  /** 다른 기기의 아군 상태를 받아 적는다 */
+  applyAllyState(s: NetAllyState): void {
+    const arr = this.allies;
+    for (let i = 0; i < arr.length; i++) {
+      const a = arr[i];
+      if (a.id !== s.id || a.auth || a.dead) continue;
+      a.x = s.x;
+      a.y = s.y;
+      a.facing = s.facing;
+      if (a.anim !== s.anim) {
+        a.anim = s.anim;
+        a.animT = 0;
+      }
+      a.hp = s.hp;
+      return;
+    }
+  }
+
+  /** 다른 기기의 아군이 물러났다 */
+  removeAllyById(id: number): void {
+    const arr = this.allies;
+    for (let i = 0; i < arr.length; i++) {
+      const a = arr[i];
+      if (a.id !== id || a.auth || a.dead) continue;
+      a.dead = true;
+      this.emit('spawnPoof', a.x, a.y, undefined, a.radius / 14, undefined, a.id);
+      return;
     }
   }
 

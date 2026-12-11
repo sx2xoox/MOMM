@@ -5,7 +5,8 @@
  * 솔로에서는 enabled = false 라 아무것도 쌓이지 않는다.
  *
  *  손님 → 방장: hits · eatenBullets · pickupTakes
- *  방장 → 손님: eatenBullets 가운데 방장의 밤손님이 ctx.clearBullets 로 지운 것 (받은 쪽은 applyEatenBullets)
+ *  방장 → 손님: eatenBullets 가운데 방장의 밤손님이 맞았거나 ctx.clearBullets 로 지운 것 (받은 쪽은 applyEatenBullets)
+ *  손님: predictedKills — 이 기기의 타격이 쓰러뜨렸으리라 미리 본 닭 (net 이 복제본을 잠시 감추고 방장의 확인을 기다린다)
  *  주인 → 모두(겉모습): shots · zones · fx
  *  방장 → 손님: enemySpawns · enemyDeaths · enemyShots · enemyZones · strikes · pickupSpawns · pickupGone · flockEvents · propBreaks · fx
  *  방장이 닭의 탄 · 장판을 한꺼번에 걷는 때(우두머리 쓰러짐, 싸움 닫힘)는 따로 싣지 않는다:
@@ -172,6 +173,34 @@ export interface NetEnemyState {
   lock?: number;
   /** 머리 위 숫자(EnemyDef.headNumber 가 가리키는 e.data 값). 없으면 생략 */
   head?: number;
+  /** 대장닭인가 (승계로 바뀐다). 없으면 그대로 둔다 */
+  leader?: boolean;
+  /** 공중에 떠 있다 (몸통 박치기가 없다). 없으면 false */
+  air?: boolean;
+  /** 달아나는 중 (겨눌 수도 닿을 수도 없다). 없으면 false */
+  flee?: boolean;
+}
+
+/** 아군 하나가 섰다 (부른 기기 → 모두). 받는 쪽은 겉모습과 눈길 끌기 · 탄 막기만 하는 복제본을 세운다 */
+export interface NetAllySpawn {
+  id: number;
+  defId: string;
+  /** 부른 밤손님의 자리 */
+  ownerId: number;
+  x: number;
+  y: number;
+  life: number;
+  hp: number;
+}
+
+/** 아군 하나의 스냅숏 (부른 기기 → 모두) */
+export interface NetAllyState {
+  id: number;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  anim: Anim;
+  hp: number;
 }
 
 /** 밤손님 하나의 스냅숏(주인 기기 → 모두) */
@@ -214,6 +243,8 @@ export class NetOutbox {
   flockEvents: NetFlockEvent[] = [];
   /** 부서진 소품 id */
   propBreaks: number[] = [];
+  /** [손님] 이 기기의 타격으로 쓰러졌으리라 미리 본 닭의 id */
+  predictedKills: number[] = [];
 
   /** 보낸 뒤 부른다 */
   clear(): void {
@@ -232,5 +263,6 @@ export class NetOutbox {
     this.pickupGone.length = 0;
     this.flockEvents.length = 0;
     this.propBreaks.length = 0;
+    this.predictedKills.length = 0;
   }
 }

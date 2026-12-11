@@ -16,7 +16,7 @@ interface Props {
    * sm 그림과 급 표식만(목록·도감 칸) · md 이름까지 · lg 이름과 한 줄(고르기 화면: 풍선 없이 패 자체로 읽힌다)
    */
   size?: 'sm' | 'md' | 'lg';
-  /** 겹친 장수. 2 이상이면 正 자로 센 표가 붙는다 */
+  /** 겹친 장수. 2 이상이면 正 자로 센 표가 붙는다 (sm 은 正 자가 읽히지 않을 만큼 작아서 "3장"처럼 숫자로) */
   stacks?: number;
   /** 뒤집힌 패(붉은 뒷면) */
   faceDown?: boolean;
@@ -82,7 +82,14 @@ export function HwatuCard({ card, size = 'md', stacks = 1, faceDown, unseen, sel
             {size === 'lg' && <span class="hwatu__desc">{tx(card.desc)}</span>}
           </span>
         )}
-        {stacks > 1 && <Tally count={stacks} class="hwatu__tally" />}
+        {stacks > 1 &&
+          (size === 'sm' ? (
+            <span class="hwatu__tally hwatu__count num" aria-hidden="true">
+              {t('table.mark.stacks', { n: stacks })}
+            </span>
+          ) : (
+            <Tally count={stacks} class="hwatu__tally" />
+          ))}
       </span>
     );
 

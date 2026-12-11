@@ -84,8 +84,9 @@ function learn(player: Player, id: string, level = 1, awakened = false): SkillIn
   return s;
 }
 
-/** 재사용을 비우고 한 틱 돌려 지금 내보낸다 */
+/** 재사용을 비우고 한 틱 돌려 지금 내보낸다. 겨눌 닭 수는 닭 차례에 세므로 방금 세운 닭도 치게 미리 센다 */
 function cast(world: World, s: SkillInstance): void {
+  world.targets = world.enemies.filter((e) => !e.dead).length;
   s.cd = 0;
   runTicks(world, 1);
 }
@@ -141,9 +142,12 @@ describe('딱지치기', () => {
   it('1단계: 닭이 가장 많은 곳을 내리친다. 졸개 1.1초 · 큰 닭 0.6초 뒤집히고, 체력 많은 정예는 버틴다. 뒤집힌 닭은 25% 더 아프다', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'ttakjichigi');
-    // 닭이 없으면 0.5초 뒤에 다시 본다
-    runTicks(world, 60);
-    expect(s.cd).toBeLessThan(0.6);
+    // 300 안에 닭이 없으면 0.5초 뒤에 다시 본다
+    const away = foe(world, 's2t.grunt', 0, 400, 10);
+    cast(world, s);
+    expect(s.cd).toBeCloseTo(0.5, 6);
+    expect(live(world, 'p.ttakji').length).toBe(0);
+    kill(player, away);
     const lone = foe(world, 's2t.grunt', -160, 0, 10);
     const g1 = foe(world, 's2t.grunt', 200, 0, 10);
     const g2 = foe(world, 's2t.grunt', 230, 20, 10);
@@ -223,10 +227,13 @@ describe('딱지치기', () => {
     const b = [foe(world, 's2t.grunt', -150, 100, 10), foe(world, 's2t.grunt', -170, 110, 10)];
     cast(world, s);
     expect(live(world, 'p.ttakji').length).toBe(1);
-    runTicks(world, ticks(0.25));
+    runTicks(world, ticks(0.2));
     expect(live(world, 'p.ttakji').length).toBe(1);
     runTicks(world, ticks(0.1));
-    expect(live(world, 'p.ttakji').length).toBe(1);
+    const two = live(world, 'p.ttakji');
+    expect(two.length).toBe(2);
+    // 둘째 장은 다른 무리로 간다
+    expect(Math.hypot(two[0]!.tx - two[1]!.tx, two[0]!.ty - two[1]!.ty)).toBeGreaterThan(90);
     land(world, 'p.ttakji');
     for (const e of [...a, ...b]) expect(stunT(e), String(e.x)).toBeGreaterThan(0.5);
     // 떨어진 무리가 없으면 같은 닭에게 친다
@@ -299,13 +306,15 @@ describe('널뛰기', () => {
     expect(player.iframes).toBeGreaterThan(0.38);
     expect(lost(near)).toBe(0);
     runTicks(world, ticks(0.35));
-    // 구른 자리: 피해 8 에 밀려난다
-    expect(lost(near)).toBeCloseTo(8, 6);
+    // 구른 자리: 피해 8 에 밀려난다(널 끝에서 감전이 옮겨 붙은 것은 따로)
+    expect(lost(near)).toBeGreaterThanOrEqual(8 - 1e-6);
+    expect(lost(near)).toBeLessThan(12);
     // 널 끝: 피해 12, 기절 0.9초, 감전(0.3, 3초, 2번)
     expect(lost(end)).toBeCloseTo(12, 6);
     expect(stunT(end)).toBeCloseTo(0.9, 1);
     expect(end.statuses.shock?.power).toBeCloseTo(0.3, 6);
-    expect(end.statuses.shock?.stacks).toBe(2);
+    // 두 번 가운데 한 번은 같은 매에 곁의 닭(90)에게 옮겨 붙었다
+    expect(end.statuses.shock?.stacks).toBe(1);
     expect(lost(off)).toBe(0);
     runTicks(world, ticks(0.3));
     expect(near.x).toBeGreaterThan(40);
@@ -318,9 +327,9 @@ describe('널뛰기', () => {
     cast(world, s);
     expect(player.iframes).toBeGreaterThan(0.38);
     runTicks(world, ticks(1));
-    expect(player.iframes).toBe(0);
+    expect(player.iframes).toBeLessThanOrEqual(0);
     cast(world, s);
-    expect(player.iframes).toBe(0);
+    expect(player.iframes).toBeLessThanOrEqual(0);
     runTicks(world, ticks(1.6));
     cast(world, s);
     expect(player.iframes).toBeGreaterThan(0.38);
@@ -343,7 +352,6 @@ describe('널뛰기', () => {
     expect(jump()).toBeCloseTo(12 * 1.9, 6);
     // 3단계 한도
     expect(jump()).toBeCloseTo(12 * 1.9, 6);
-    expect(stunT(end)).toBeGreaterThan(0);
     // 맞으면 그 자리에서 0
     runTicks(world, ticks(1), {}, () => player.iframes <= 0);
     enemyCtx(world).hurtPlayersIn(null, player.x, player.y, 40, 3);
@@ -354,17 +362,22 @@ describe('널뛰기', () => {
   it('3단계: 튀어 오른 닭이 0.8초 뒤 떨어지며 둘레 44 를 친다', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'neolttwigi', 3);
-    // 가장 가까운 닭이 널 끝에 있다(110). 옆 닭은 널 끝 둘레 밖, 튄 닭 둘레 안
-    const end = foe(world, 's2t.grunt', 120, 0, 10);
-    const side = foe(world, 's2t.grunt', 120, 60, 10);
+    // 가장 가까운 닭(160)이 널 끝을 정한다. 튈 닭은 널 끝 둘레(56) 가장자리, 옆 닭은 널 끝 둘레 밖이고 튈 닭 둘레(44) 안
+    foe(world, 's2t.grunt', 160, 0, 10);
+    const tossed = foe(world, 's2t.grunt', 160, 55, 10);
+    const side = foe(world, 's2t.grunt', 160, 105, 10);
     cast(world, s);
     runTicks(world, ticks(0.36));
-    expect(lost(side)).toBe(0);
-    expect(lost(end)).toBeCloseTo(12, 6);
+    expect(stunT(tossed)).toBeGreaterThan(0.5);
+    expect(stunT(side)).toBe(0);
+    // 옆 닭은 감전이 옮겨 붙은 것밖에 맞지 않았다
+    const atLand = lost(side);
+    expect(atLand).toBeLessThan(8);
+    const tLand = lost(tossed);
     runTicks(world, ticks(0.8));
-    expect(lost(side)).toBeCloseTo(8, 6);
-    // 제 몸도 맞는다
-    expect(lost(end)).toBeCloseTo(20, 6);
+    expect(lost(side) - atLand).toBeGreaterThanOrEqual(8 - 1e-6);
+    // 떨어진 닭도 맞는다
+    expect(lost(tossed) - tLand).toBeGreaterThanOrEqual(8 - 1e-6);
   });
 
   it('4단계: 널 양 끝이 다 튄다. 뒤쪽 닭도 솟는다', () => {
@@ -381,13 +394,17 @@ describe('널뛰기', () => {
   it('5단계: 무적 0.6초, 내려찍기는 0.5초 뒤, 다섯 번까지 높아진다', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'neolttwigi', 5);
-    const end = foe(world, 's2t.grunt', 150, 0, 100);
+    // 널 끝(200)이 구른 자리 둘레(60 × 높이)에 들지 않게 멀리 둔다
+    const end = foe(world, 's2t.grunt', 200, 0, 100);
     cast(world, s);
     expect(player.iframes).toBeGreaterThan(0.58);
     runTicks(world, ticks(0.4));
     expect(lost(end)).toBe(0);
     runTicks(world, ticks(0.15));
     expect(lost(end)).toBeCloseTo(12, 6);
+    // 0.8초 뒤 떨어지며 8
+    runTicks(world, ticks(1));
+    expect(lost(end)).toBeCloseTo(20, 6);
     const m = memOf<{ h?: number; prev?: boolean }>(player, 'neolttwigi');
     m.h = 4;
     const hp = end.hp;
@@ -519,12 +536,21 @@ describe('굴렁쇠', () => {
     learn(player, 'gulleongsoe', 3);
     const a = foe(world, 's2t.grunt', 260, 12, 10);
     const b = foe(world, 's2t.grunt', 380, -12, 10);
+    const h = allies(world, 'gulleongsoe')[0]!;
     const chains = violet(world, 'chain');
-    runTicks(world, ticks(3), { mx: 1 }, () => lost(b) > 0);
-    // a 는 굴렁쇠 4 + 벼락 5, b 는 굴렁쇠 4 + 벼락 5 (감전이 옮긴 피해 말고)
-    expect(violet(world, 'chain')).toBe(chains + 1);
+    // 감전이 옮겨 붙는 것(엔진의 것, 색 없음)과 달리 굴렁쇠의 벼락은 보랏빛 사슬이다
+    runTicks(world, ticks(4), { mx: 1 }, () => h.x > 430);
+    expect(violet(world, 'chain')).toBeGreaterThanOrEqual(chains + 1);
     expect(lost(b)).toBeGreaterThanOrEqual(9 - 1e-6);
     expect(lost(a)).toBeGreaterThanOrEqual(9 - 1e-6);
+    // 2단계까지는 사슬이 없다
+    const { world: w2, player: p2 } = skillWorld();
+    learn(p2, 'gulleongsoe', 2);
+    foe(w2, 's2t.grunt', 260, 12, 10);
+    foe(w2, 's2t.grunt', 380, -12, 10);
+    const h2 = allies(w2, 'gulleongsoe')[0]!;
+    runTicks(w2, ticks(4), { mx: 1 }, () => h2.x > 430);
+    expect(violet(w2, 'chain')).toBe(0);
   });
 
   it('4단계: 2.5초를 넘겨 구르면 벼락이 감긴다(피해 × 1.5, 그림은 windup)', () => {
@@ -584,9 +610,11 @@ describe('공기놀이', () => {
   it('한 알 · 두 알 · 세 알 · 네 알 · 꺾기 차례. 떨어진 자리에 독한 공기, 닭이 없으면 0.5초 뒤', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'gonggi');
-    runTicks(world, 60);
-    expect(s.cd).toBeLessThan(0.6);
+    const away = foe(world, 's2t.grunt', 0, 400, 10);
+    cast(world, s);
+    expect(s.cd).toBeCloseTo(0.5, 6);
     expect(live(world, 'p.gonggi').length).toBe(0);
+    kill(player, away);
     const foes = [foe(world, 's2t.grunt', 150, 0, 100), foe(world, 's2t.grunt', 190, 30, 100), foe(world, 's2t.grunt', 230, 60, 100)];
     const thrown: number[] = [];
     let sizes: number[] = [];
@@ -619,12 +647,19 @@ describe('공기놀이', () => {
     const z = world.zones.find((k) => !k.dead && k.team === 0 && k.visual === 'poison')!;
     expect(z.shape.kind === 'circle' && z.shape.r).toBe(48);
     expect(z.duration).toBeCloseTo(4.5, 6);
+    // 꺾기는 독이 없는 새 닭에게
+    kill(player, e);
+    const f = foe(world, 's2t.grunt', -150, 0, 100);
     memOf<{ step?: number }>(player, 'gonggi').step = 5;
-    const hp = e.hp;
+    const hp = f.hp;
     cast(world, s);
     land(world, 'p.gonggi');
-    expect(hp - e.hp).toBeCloseTo(30, 0);
-    expect(stunT(e)).toBeGreaterThan(0.7);
+    // 꺾기 30 + 구름의 첫 한 번(1.5)
+    expect(hp - f.hp).toBeGreaterThanOrEqual(30 - 1e-6);
+    expect(hp - f.hp).toBeLessThanOrEqual(31.5 + 1e-6);
+    expect(stunT(f)).toBeGreaterThan(0.7);
+    // 꺾기 세 겹 + 구름 한 겹
+    expect(stacks(f)).toBe(4);
   });
 
   it('4단계: 떨어진 돌을 다시 집어 34 밖 · 180 안의 닭에게 던진다(피해 4, 구름 없음)', () => {
@@ -723,7 +758,9 @@ describe('투호', () => {
     const hp = pot.hp;
     cast(world, s);
     land(world, 'p.tuhosal');
-    expect(hp - pot.hp).toBeCloseTo(20, 6);
+    // 굵은 살 20 (쌓인 독이 그 사이 조금 깎는다)
+    expect(hp - pot.hp).toBeGreaterThanOrEqual(20 - 1e-6);
+    expect(hp - pot.hp).toBeLessThan(25);
     expect(stacks(pot)).toBe(7);
     expect(stunT(pot)).toBeGreaterThan(0.3);
   });

@@ -84,6 +84,7 @@ function reset(ctx: BossCtx, o: number): void {
   d[BB.order] = o;
   d[BB.trail] = TRAIL.duration;
   d[BB.noTrail] = 0;
+  d[BB.calm] = 0;
   d.bb_commit = 0;
 }
 
@@ -342,6 +343,7 @@ function* soseutwigigi(ctx: BossCtx): Script {
   const tw = fried(ctx);
   const ref = tw ?? b;
   const R = 170;
+  if (late) b.data[BB.calm] = ctx.time + 1.6;
   ctx.setAnim(b, 'attack');
   if (!late) {
     const run = t !== null && Math.hypot(t.vx, t.vy) > 30;
@@ -372,12 +374,15 @@ function* matureum(ctx: BossCtx): Script {
   const d = b.data;
   ctx.stop(b);
   ctx.bark(TOGETHER);
+  // 우는 동안의 돌진은 바른 쪽이 부른다
+  d[BB.calm] = ctx.time + 8;
   let next = 0.3;
   const done = yield* step(ctx.crow({ charge: 6.0, damage: 24, radius: 600, cut: 0.04 }), (t) => {
     if (t < next - 1e-6) return;
     next += 1.8;
     if (fried(ctx) !== null) orderRam(ctx);
   });
+  d[BB.calm] = 0;
   if (!done) {
     const mate = fried(ctx);
     if (mate !== null) {
@@ -414,6 +419,8 @@ function* gawichigi(ctx: BossCtx): Script {
   const sc = SCISSORS;
   const T = targetSpot(ctx);
   d[BB.trail] = 5;
+  // 둘이 같은 틱에 닿아야 하니 튀긴 쪽은 제 기술을 미룬다
+  d[BB.calm] = ctx.time + 6;
   try {
     let tw = fried(ctx);
     if (tw !== null) {
@@ -483,6 +490,7 @@ function* gawichigi(ctx: BossCtx): Script {
   } finally {
     d[BB.trail] = TRAIL.duration;
     d.bb_commit = 0;
+    d[BB.calm] = 0;
   }
 }
 

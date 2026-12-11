@@ -99,6 +99,8 @@ export interface SessionOptions {
   start?: StartOptions;
   /** 첫 판 안내를 보일까 (기본: 굴의 settings.seenGuide 가 false 면) */
   guide?: boolean;
+  /** 함께하기의 판: 멈춤 창을 열어도 판은 서지 않고(남은 계속 싸운다), 이어하기를 남기지 않는다 */
+  coop?: boolean;
 }
 
 export class RunSession {
@@ -134,18 +136,19 @@ export class RunSession {
   private readonly seen = new Set<string>();
   private readonly seenSent = new Set<string>();
   private touchKey = '';
-  /** 혼자 하는 판 (함께하기의 판이면 false: 남을 세워 둘 수 없다) */
-  private readonly solo: boolean;
   /**
    * 싸움이 밤손님의 첫 몸짓(움직이기 · 쏘기 · 회피 · 고유 재주)을 기다린다. 기다리는 동안 판이 서 있다.
    *  - 첫 판의 싸움이 열릴 때: 안내를 읽는 사이에 닭이 달려들지 않게.
    *  - 우두머리 등장 쪽지가 닫힌 뒤: 쪽지가 저절로 닫혀도 우두머리는 밤손님이 움직일 때까지 서 있다.
    */
   private awaitIntent = false;
+  /** 함께하기의 판 (SessionOptions.coop) */
+  private readonly coop: boolean;
 
   constructor(run: Run, ports: SessionPorts, opts: SessionOptions = {}) {
     this.run = run;
     this.ports = ports;
+    this.coop = opts.coop === true;
     this.start = opts.start ?? startOf(run);
     this.music = new MusicDirector((s) => ports.audio?.music(s));
     const settings = ports.meta.save.value.settings;
@@ -158,7 +161,6 @@ export class RunSession {
         if (!this.ports.meta.save.value.settings.seenGuide) this.ports.meta.setSettings({ seenGuide: true });
       },
     });
-    this.solo = opts.link === undefined;
     opts.link?.bind(this);
     for (const p of run.world.players) if (p.local) this.see(p.weapon.defId, p.charId);
     // 신호는 adoptSession 이 이 판을 지금 판으로 삼을 때 처음 채운다 (다른 판의 신호를 덮지 않게)
@@ -193,7 +195,7 @@ export class RunSession {
 
   /** 시뮬레이션을 세울 때: 싸움이 아니거나, 멈춤·우두머리 쪽지·고장 */
   held(): boolean {
-    return this.closed || this.crashed || this.run.phase !== 'combat' || S.paused.peek() || S.bossIntro.peek() !== null;
+    return this.closed || this.crashed || this.run.phase !== 'combat' || (S.paused.peek() && !this.coop) || S.bossIntro.peek() !== null;
   }
 
   // ── 바깥(함께하기·개발 도구)이 끼우는 곳 ────────────────────────────────────
@@ -326,7 +328,7 @@ export class RunSession {
     if (S.bossIntro.peek() === null) return;
     this.bossLeft = 0;
     S.bossIntro.value = null;
-    if (this.solo) this.awaitIntent = true;
+    if (this.solo()) this.awaitIntent = true;
     this.syncInput();
   }
 
@@ -465,6 +467,11 @@ export class RunSession {
     return frames;
   }
 
+  /** 혼자 하는 판인가 (함께하기의 판은 남을 세워 둘 수 없어 몸짓을 기다리지 않는다) */
+  private solo(): boolean {
+    return this.run.world.players.length <= 1;
+  }
+
   /** 이번 틱의 조작에 밤손님의 몸짓이 있는가 (알아서 쏘기를 켰으면 쏘기는 몸짓으로 치지 않는다) */
   private intentIn(frames: ReadonlyArray<InputFrame | null>): boolean {
     const autoFire = this.ports.meta.save.peek().settings.autoFire;
@@ -578,7 +585,7 @@ export class RunSession {
     }
     this.ports.view?.fightBegan(w, biome, looks);
     this.guide.fightStarted(this.player);
-    this.awaitIntent = this.solo && this.guide.enabled;
+    this.awaitIntent = this.solo() && this.guide.enabled;
   }
 
   private mapView(): MapView {
@@ -709,7 +716,7 @@ export class RunSession {
 
   private autosave(): void {
     const run = this.run;
-    if (run.phase !== 'map') return;
+    if (run.phase !== 'map' || this.coop) return;
     const key = `${run.act}:${run.map.at}:${run.depth}`;
     if (key === this.savedKey) return;
     this.savedKey = key;
@@ -864,6 +871,11 @@ export function adoptSession(s: RunSession): void {
 function needPorts(): SessionPorts {
   if (!ports) throw new Error('[game] configureSessions 를 먼저 불러야 한다');
   return ports;
+}
+
+/** 판을 만들 때 쓰는 그림 · 소리 · 입력 · 굴 (함께하기가 제 판을 세울 때). configureSessions 전이면 던진다 */
+export function sessionPorts(): SessionPorts {
+  return needPorts();
 }
 
 /** 새 판을 연다. 실패하면 알림을 띄우고 null */

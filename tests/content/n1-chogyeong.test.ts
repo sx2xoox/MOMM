@@ -137,7 +137,7 @@ describe('N1 초경 닭: 하는 일', () => {
     const r = firstHit(world, player, e, 12);
     expect(r.windupAt).toBeGreaterThan(0);
     expect(r.tele).toBe(true);
-    expect(r.windupLen).toBeCloseTo(0.4, 1);
+    expect(Math.abs(r.windupLen - 0.4)).toBeLessThanOrEqual(DT * 1.5);
     expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.4 - DT);
     expect(r.damage).toBeCloseTo(9);
     // 붙어야 내지른다: 400 에서 걸어와 110 안에 들어서야 전조를 시작한다
@@ -152,7 +152,7 @@ describe('N1 초경 닭: 하는 일', () => {
     const r = firstHit(world, player, e, 8);
     expect(r.windupAt).toBeGreaterThanOrEqual(1.5 - DT);
     expect(r.tele).toBe(true);
-    expect(r.windupLen).toBeCloseTo(0.7, 1);
+    expect(Math.abs(r.windupLen - 0.7)).toBeLessThanOrEqual(DT * 1.5);
     expect(r.hitAt - r.windupAt).toBeGreaterThanOrEqual(0.7 - DT);
     expect(r.damage).toBeCloseTo(14);
     // 돌진이 끝나면 0.7초 굳는다(되받아칠 틈): 그동안 걷지 않는다

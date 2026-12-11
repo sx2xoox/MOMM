@@ -36,6 +36,8 @@ export const BB = Object.freeze({
   ramDelay: 'bb_ramDelay',
   /** 늘 때마다 1.8초 비틀거린다 */
   clash: 'bb_clash',
+  /** 이때까지는 사냥 중에도 제 기술(돌진 · 기름 털기)을 쓰지 않는다: 바른 쪽이 돌진 때를 맞추는 무늬 동안 */
+  calm: 'bb_calm',
   /** 양념 길 한 장이 가는 시간(기본 3) · 이때까지 +2 · 1 이면 바르지 않는다 */
   trail: 'bb_trail',
   boost: 'bb_boost',
@@ -202,6 +204,12 @@ function follow(e: Enemy, ctx: EnemyCtx, b: Enemy | null): void {
   }
   // 사냥: 엔진의 쫓기 걸음을 그대로 두고, 제 시계로 돌진과 기름 털기를 번갈아 쓴다
   if (d.tw_next === undefined) d.tw_next = ctx.time + ctx.rng.range(3.4, 4.2);
+  const calm = b !== null ? (b.data[BB.calm] ?? 0) : 0;
+  if (ctx.time < calm) {
+    // 바른 쪽이 돌진 때를 맞추는 동안은 제 기술을 미룬다
+    d.tw_next = Math.max(d.tw_next, calm + 0.6);
+    return;
+  }
   if (ctx.time < d.tw_next || ctx.target(e) === null) return;
   d.tw_next = ctx.time + ctx.rng.range(3.4, 4.2);
   d.tw_alt = d.tw_alt === 1 ? 0 : 1;

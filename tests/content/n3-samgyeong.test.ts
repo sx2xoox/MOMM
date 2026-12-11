@@ -1,13 +1,13 @@
 /**
  * N3 삼경 닭: naldalgyal · goreunal · hugyeran · bansuk · mineolgul · ppyeodak · ttangdak · aljigi.
  * 닭마다 그 닭의 한 생각이 엔진 위에서 실제로 일어나는지 본다(docs/plan/enemies.md 5장).
- * 공격은 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다.
+ * 공격은 전조가 먼저 보이고, 전조가 끝난 뒤에 맞는다. 끝의 묶음은 밤손님이 실제 연장으로 쏘며 여럿을 함께 잡는다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { P } from '@/render/palette';
 import { Enemies } from '@/sim/registry';
-import { countFx, holdStill, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
+import { countFx, holdStill, input, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { Enemy, Player, Projectile, Zone } from '@/sim/types';
 
@@ -39,6 +39,12 @@ const shotsOf = (world: World, e: Enemy, proj: string): Projectile[] =>
 const live = (world: World, id: string): Enemy[] => world.enemies.filter((e) => !e.dead && e.defId === id);
 /** 낳은 알: 나올 닭과 id 가 같지만 정의는 엔진이 뽑은 알의 것이다 */
 const isEgg = (e: Enemy): boolean => e.def !== Enemies.get(e.defId);
+/** 밤손님이 제 연장으로 t 를 겨눠 쏜다(틱마다 다시 겨눈다) */
+const shootAt = (player: Player, t: Enemy) => () => [
+  input({ fire: true, aim: Math.atan2(t.y - player.y, t.x - player.x), aimDist: Math.hypot(t.x - player.x, t.y - player.y) }),
+];
+/** 이 닭이 깐 전조 선이 지금 보이는가 */
+const lineOf = (world: World, e: Enemy): Zone | undefined => zonesOf(world, (z) => z.ownerId === e.id && z.visual === 'telegraph')[0];
 
 describe('N3 삼경 닭: 등록과 수치', () => {
   it('여덟 닭이 명세의 수치로 등록되어 있다', () => {
@@ -323,6 +329,52 @@ describe('후계란 hugyeran', () => {
     expect(egg.scale).toBeGreaterThanOrEqual(1.12 - 1e-6);
     expect(egg.hp).toBeCloseTo(egg.maxHp);
     expect(egg.affixes.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('선을 깐 뒤 기다리다 굳으면, 풀린 뒤 선을 새로 깔고 0.45초를 다 보여 주고서야 구른다', () => {
+    const { world, player } = quiet();
+    const egg = spawnTestEnemy(world, 'hugyeran', 300, 0);
+    runTicks(world, sec(5), {}, () => lineOf(world, egg) !== undefined);
+    expect(lineOf(world, egg)).toBeDefined();
+    runTicks(world, sec(0.2));
+    playerCtx(player).applyStatus(egg, { id: 'stun', power: 1, duration: 1.2 });
+    const freed = world.time + 1.2;
+    // 틱마다 가장 늦게 깔린 선의 시각을 적고, 처음 구르는 틱에 견준다
+    let laid = -Infinity;
+    let rolledAt = -1;
+    runTicks(world, sec(3), {}, () => {
+      const z = lineOf(world, egg);
+      if (z !== undefined) laid = Math.max(laid, world.time - z.age);
+      if (egg.anim === 'attack') rolledAt = world.time;
+      return rolledAt >= 0;
+    });
+    expect(rolledAt).toBeGreaterThan(freed);
+    expect(laid).toBeGreaterThanOrEqual(freed - DT);
+    expect(rolledAt - laid).toBeGreaterThanOrEqual(0.45 - 1e-6);
+    // 굴러서 맞기 전에 선이 먼저 보였다
+    expect(player.damageTaken).toBe(0);
+  });
+
+  it('구르다 굳으면 거기서 멈춘다: 풀린 뒤 선 없이 마저 구르지 않는다', () => {
+    const { world, player } = quiet();
+    const egg = spawnTestEnemy(world, 'hugyeran', 330, 0);
+    runTicks(world, sec(6), {}, () => egg.anim === 'attack');
+    expect(egg.anim).toBe('attack');
+    runTicks(world, sec(0.1));
+    const x0 = egg.x;
+    playerCtx(player).applyStatus(egg, { id: 'stun', power: 1, duration: 1 });
+    runTicks(world, sec(1) + 1);
+    expect(egg.x).toBeCloseTo(x0, 0);
+    let rolled = 0;
+    const x1 = egg.x;
+    runTicks(world, sec(0.4), {}, () => {
+      if (egg.anim === 'attack') rolled++;
+      return false;
+    });
+    expect(rolled).toBe(0);
+    // 남은 구르기(약 330)를 마저 갔다면 밤손님에 닿았다. 걸어서(60) 온 만큼만 다가온다
+    expect(x1 - egg.x).toBeLessThan(30);
+    expect(player.damageTaken).toBe(0);
   });
 
   it('잠든 채로 깨지면 껍데기만 흩어진다', () => {
@@ -667,5 +719,124 @@ describe('알지기 aljigi', () => {
     runTicks(world, sec(8));
     expect(live(world, 'naldalgyal').length).toBe(8);
     expect(e.dead).toBe(false);
+  });
+});
+
+describe('N3 삼경 닭: 실제 연장으로 여럿을 함께', () => {
+  /** 알지기 대장 · 후계란 · 뼈닭 무리. 쏘는 줄에 서로 끼지 않게 셋을 갈라 세운다 */
+  function hatchery(): { world: World; player: Player; head: Enemy; egg: Enemy; bone: Enemy } {
+    const { world, player } = quiet();
+    const [head, egg, bone] = spawnTestFlock(
+      world,
+      [
+        { enemy: 'aljigi', count: 1 },
+        { enemy: 'hugyeran', count: 1 },
+        { enemy: 'ppyeodak', count: 1 },
+      ],
+      360,
+      0,
+    );
+    [head.x, head.y] = [380, 0];
+    [egg.x, egg.y] = [0, 280];
+    [bone.x, bone.y] = [-340, 0];
+    world.grid.rebuild(world.enemies);
+    return { world, player, head, egg, bone };
+  }
+
+  it('알, 대장, 뼈 순서로 잡으면 알은 깨어나지 못하고 뼈는 눕지 못한다', () => {
+    const { world, player, head, egg, bone } = hatchery();
+    runTicks(world, sec(15), shootAt(player, egg), () => egg.dead);
+    expect(egg.dead).toBe(true);
+    expect(egg.data.hg_state).toBe(0);
+    expect(head.dead).toBe(false);
+    runTicks(world, sec(25), shootAt(player, head), () => head.dead);
+    expect(head.dead).toBe(true);
+    // 대장이 쓰러진 뒤로는 새로 눕지 않는다(누워 있던 것은 회복 없이 일어난다)
+    let lay = 0;
+    let was = bone.data.pd_down === 1;
+    const risen = bone.data.pd_risen ?? 0;
+    runTicks(world, sec(15), shootAt(player, bone), () => {
+      const now = bone.data.pd_down === 1;
+      if (now && !was) lay++;
+      was = now;
+      return bone.dead;
+    });
+    expect(bone.dead).toBe(true);
+    expect(lay).toBe(0);
+    expect(bone.data.pd_risen ?? 0).toBe(risen);
+    expect(world.zones.filter((z) => z.ownerId === egg.id).length).toBe(0);
+  });
+
+  it('대장부터 쏘면 알이 깨어나 선을 깔고 구르며, 대장이 서 있는 동안 쏜 뼈는 눕고 가득 차서 일어난다', () => {
+    const { world, player, head, egg, bone } = hatchery();
+    holdStill(head);
+    // 대장이 서 있을 때 뼈부터: 40% 아래에서 무더기로 눕는다
+    runTicks(world, sec(10), shootAt(player, bone), () => bone.data.pd_down === 1 || bone.dead);
+    expect(bone.dead).toBe(false);
+    expect(bone.data.pd_down).toBe(1);
+    runTicks(world, sec(4), {}, () => bone.data.pd_down === 0);
+    expect(bone.hp).toBeCloseTo(bone.maxHp);
+    expect(bone.data.pd_risen).toBe(1);
+    // 이제 대장을 쏜다: 알이 깨어난다
+    runTicks(world, sec(25), shootAt(player, head), () => head.dead);
+    expect(head.dead).toBe(true);
+    runTicks(world, sec(3), {}, () => egg.data.hg_state === 2);
+    expect(egg.data.hg_state).toBe(2);
+    expect(egg.hp).toBeCloseTo(egg.maxHp);
+    // 선이 먼저 보이고, 그 뒤에 구른다
+    let lined = false;
+    runTicks(world, sec(8), {}, () => {
+      if (lineOf(world, egg) !== undefined) lined = true;
+      return lined && egg.anim === 'attack';
+    });
+    expect(lined).toBe(true);
+    expect(egg.anim).toBe('attack');
+  });
+
+  it('날달걀 · 곯은알 떼를 쏴서 깨면, 깨진 자리마다 노른자와 냄새가 남는다', () => {
+    const { world, player, log } = quiet();
+    const eggs = [0, 1, 2, 3].map((i) => spawnTestEnemy(world, 'naldalgyal', 300 + i * 22, -40 + i * 26));
+    const rotten = [spawnTestEnemy(world, 'goreunal', -300, 40), spawnTestEnemy(world, 'goreunal', -330, -40)];
+    const seen = new Set<Zone>();
+    const watch = (): void => {
+      for (const z of zonesOf(world, (q) => q.visual === 'web' || q.visual === 'poison')) seen.add(z);
+    };
+    const nearest = (): Enemy | undefined =>
+      [...eggs, ...rotten].filter((e) => !e.dead).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+    runTicks(
+      world,
+      sec(25),
+      () => {
+        watch();
+        player.iframes = 0;
+        const t = nearest();
+        return t === undefined ? [input()] : shootAt(player, t)();
+      },
+      () => nearest() === undefined,
+    );
+    runTicks(world, 2, {}, () => (watch(), false));
+    expect(nearest()).toBeUndefined();
+    const yolks = [...seen].filter((z) => z.visual === 'web');
+    const smells = [...seen].filter((z) => z.visual === 'poison');
+    // 날달걀은 넷 다 쏴서 깼다(닿기만 하는 닭이라 스스로 쓰러지지 않는다)
+    expect(log.kills.filter((k) => k.defId === 'naldalgyal').length).toBe(4);
+    expect(yolks.length).toBe(4);
+    // 곯은알은 쏴서 깼든 터졌든 둘 다 냄새를 남긴다
+    expect(smells.length).toBe(2);
+    for (const z of smells) expect(z.color).toBe(P.ochre);
+  });
+
+  it('반숙의 닫힌 껍데기는 같은 연장의 피해를 암탉의 4분의 1만 들인다', () => {
+    const took = (id: string): number => {
+      const { world, player } = quiet();
+      const e = spawnTestEnemy(world, id, 260, 0, { hpMul: 50 });
+      holdStill(e);
+      runTicks(world, sec(3), shootAt(player, e));
+      return e.maxHp - e.hp;
+    };
+    const hen = took('amtak');
+    const shell = took('bansuk');
+    expect(hen).toBeGreaterThan(20);
+    expect(shell / hen).toBeCloseTo(0.25, 1);
   });
 });

@@ -129,6 +129,9 @@ export default defineAlly({
       ally.y = m.y - backOf(m);
       ally.anim = 'attack';
       ally.animT = 0;
+      // 무너진 뒤에 올라탄 두꺼비는 다음 판의 첫째다: 다음 부르기도 이 닭에게 뛴다
+      const mem = ctx.mem as MountMem;
+      if (alive(ctx, mem.mount ?? -1) === null) mem.mount = m.id;
       ctx.hit(m, { damage: 4, element: 'poison', status: [POISON] });
       if (!m.dead && riders(ctx, m.id).length >= breakAt(m)) collapse(ctx, m);
       return;

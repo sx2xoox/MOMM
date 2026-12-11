@@ -9,7 +9,7 @@ import type { ChickenLook } from '@/render/look';
 import type { SimPlayer, SimProp } from '@/sim/internal';
 import { hitProp } from '@/sim/projectiles';
 import { defineBiome, defineCharacter, defineEnemy, defineWeapon, Props } from '@/sim/registry';
-import { enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import { enemyCtx, holdStill, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
 import type { Enemy, PickupKind, Player, PropDef } from '@/sim/types';
 import type { World } from '@/sim/world';
 
@@ -500,5 +500,155 @@ describe('부서지지 않는 여섯: 석순 · 자작나무 · 큰 뿌리 · �
     runTicks(w, sec(4));
     expect(player.hp).toBe(player.maxHp);
     expect(w.zones.length).toBe(0);
+  });
+});
+
+// ── 게임 콘텐츠와 함께 ─────────────────────────────────────────────────
+// 족제비의 새총(p.pebble 7), 암탉, 혼불(eb.wisp), 후계란의 굴러 박기, 기름통의 터짐을 그대로 쓴다.
+// 시작 재주(쥐불놀이)는 저절로 나가 소품을 치므로 뺀다.
+
+function realWorld(seed = 7): { world: World; player: Player } {
+  const { world: w, player } = makeTestWorld({ seed });
+  removeSkill(player, 'jwibulnori');
+  return { world: w, player };
+}
+
+describe('게임 콘텐츠와 함께: 새총 · 암탉 · 혼불 · 후계란 · 기름통', () => {
+  /** 밤손님(0,0) → 소품(150,0) → 세워 둔 암탉(300,0). 새총을 4초 쏘며 암탉이 처음 맞은 틱과 소품이 부서진 틱을 잰다 */
+  const duel = (id: string | null): { hit: number; broke: number; prop: SimProp | null; henDead: boolean } => {
+    const { world: w } = realWorld();
+    const prop = id === null ? null : place(w, id, 150, 0);
+    const hen = spawnTestEnemy(w, 'amtak', 300, 0);
+    holdStill(hen);
+    let t = 0;
+    let hit = -1;
+    let broke = -1;
+    runTicks(w, sec(4), { fire: true, aim: 0 }, () => {
+      t++;
+      if (hit < 0 && hen.hp < hen.maxHp) hit = t;
+      if (prop !== null && broke < 0 && prop.dead) broke = t;
+      return hen.dead;
+    });
+    return { hit, broke, prop, henDead: hen.dead };
+  };
+
+  it('새총으로 닭을 쏘면 둥지는 저절로 깨지고, 알 더미 · 횃대는 깨질 때까지 가리고, 석순은 끝내 가린다', () => {
+    const open = duel(null);
+    expect(open.hit).toBeGreaterThan(0);
+    expect(open.henDead).toBe(true);
+
+    // 둥지: 탄이 지나가므로 암탉은 빈 땅과 같은 틱에 맞는다. 쏘다 보면 둥지가 저절로 깨진다
+    const nest = duel('dungji');
+    expect(nest.hit).toBe(open.hit);
+    expect(nest.broke).toBeGreaterThan(nest.hit);
+    expect(nest.henDead).toBe(true);
+
+    // 알 더미 · 횃대: 깨지기 전에는 한 발도 닿지 않는다
+    for (const id of ['aldeomi', 'hwaetdae']) {
+      const r = duel(id);
+      expect(r.broke, id).toBeGreaterThan(0);
+      expect(r.hit, id).toBeGreaterThan(r.broke);
+    }
+
+    // 석순: 4초 동안 한 발도 닿지 않고 그대로다
+    const rock = duel('seoksun');
+    expect(rock.hit).toBe(-1);
+    expect(rock.prop!.dead).toBe(false);
+  });
+
+  it('석순은 혼불을 끈다(삼경의 약속)', () => {
+    const wisp = (block: boolean): number => {
+      const { world: w, player } = realWorld();
+      if (block) place(w, 'seoksun', 150, 0);
+      const shooter = spawnTestEnemy(w, 'amtak', 340, 0);
+      holdStill(shooter);
+      enemyCtx(w).shoot(shooter, { proj: 'eb.wisp', x: 300, y: 0, angle: Math.PI, speed: 120, damage: 8, life: 4.5 });
+      runTicks(w, sec(4.5));
+      expect(w.projectiles.filter((p) => !p.dead).length).toBe(0);
+      return player.maxHp - player.hp;
+    };
+    expect(wisp(false)).toBeGreaterThan(0);
+    expect(wisp(true)).toBe(0);
+  });
+
+  it('석순은 굴러오는 후계란을 멈춘다(삼경의 약속)', () => {
+    const roll = (block: boolean): { hurt: number; minX: number; gap: number; telegraphs: number } => {
+      const { world: w, player } = realWorld();
+      if (block) place(w, 'seoksun', 150, 0);
+      const egg = spawnTestEnemy(w, 'hugyeran', 320, 0);
+      let minX = Infinity;
+      let gap = Infinity;
+      let telegraphs = 0;
+      runTicks(w, sec(2.6), {}, () => {
+        minX = Math.min(minX, egg.x);
+        gap = Math.min(gap, Math.hypot(egg.x - 150, egg.y) - egg.radius - 20);
+        telegraphs = Math.max(telegraphs, w.zones.filter((z) => z.visual === 'telegraph').length);
+        return player.hp < player.maxHp;
+      });
+      return { hurt: player.maxHp - player.hp, minX, gap, telegraphs };
+    };
+    const open = roll(false);
+    expect(open.telegraphs).toBeGreaterThan(0);
+    expect(open.hurt).toBeGreaterThan(0);
+    const blocked = roll(true);
+    expect(blocked.telegraphs).toBeGreaterThan(0);
+    expect(blocked.hurt).toBe(0);
+    // 알은 석순에 부딪혀 겉에서 멈추고, 석순을 넘어오지 못한다
+    expect(blocked.gap).toBeLessThan(2);
+    expect(blocked.gap).toBeGreaterThan(-1);
+    expect(blocked.minX).toBeGreaterThan(150);
+    expect(open.minX).toBeLessThan(150);
+  });
+
+  it('닭의 탄은 부서지지 않는 여섯에 막힌다', () => {
+    for (const id of HARD) {
+      const { world: w } = realWorld();
+      const shooter = spawnTestEnemy(w, 'amtak', 600, 500);
+      holdStill(shooter);
+      const p = place(w, id, 400, -200);
+      const shot = enemyShot(w, shooter, 200, -200, 0);
+      expect(shot.reach, id).toBeLessThan(p.x - 200);
+    }
+  });
+
+  it('닭의 걸음: 자작나무는 조금 붙들고, 큰 뿌리는 낮은 담처럼 둘러 가게 한다', () => {
+    // 암탉이 (0, 320) 에서 밤손님(0, 0)에게 온다. 그 사이 (0, 150) 에 소품 하나
+    const arrive = (id: string | null): number => {
+      const { world: w, player } = realWorld();
+      if (id !== null) place(w, id, 0, 150);
+      const hen = spawnTestEnemy(w, 'amtak', 0, 320);
+      return runTicks(w, sec(12), {}, () => Math.hypot(hen.x - player.x, hen.y - player.y) < 120);
+    };
+    const open = arrive(null);
+    const birch = arrive('jajak');
+    const stone = arrive('jangseungdol');
+    const root = arrive('ppuri');
+    expect(root).toBeLessThan(sec(12));
+    expect(birch).toBeGreaterThan(open);
+    expect(birch - open).toBeLessThan(sec(0.6));
+    // 같은 자리의 돌장승(지름 44)보다 갑절 넘게 붙든다: 옆으로 130 이나 되는 담이다
+    expect(root - open).toBeGreaterThan(2 * (stone - open));
+  });
+
+  it('기름통이 터지면 곁의 둥지 · 알 더미 · 횃대가 함께 부서지고, 석순 · 돌장승과 먼 알 더미는 그대로다', () => {
+    const { world: w } = realWorld();
+    const drum = place(w, 'gireumtong', 300, 0);
+    const near = [place(w, 'dungji', 300, 100), place(w, 'aldeomi', 390, 30), place(w, 'hwaetdae', 300, -90)];
+    const hard = [place(w, 'seoksun', 410, -70), place(w, 'jangseungdol', 200, 95)];
+    const far = place(w, 'aldeomi', 300, 300);
+    const before = w.pickups.length;
+    runTicks(w, sec(2), { fire: true, aim: 0 }, () => drum.dead);
+    expect(drum.dead).toBe(true);
+    runTicks(w, sec(3.5));
+    for (const p of near) expect(p.dead, p.defId).toBe(true);
+    for (const p of hard) {
+      expect(p.dead, p.defId).toBe(false);
+      expect(p.hp, p.defId).toBe(Infinity);
+    }
+    // 기름통의 불 장판(닭의 장판)은 소품을 치지 않는다
+    expect(far.dead).toBe(false);
+    expect(far.hp).toBe(34);
+    // 셋이 깨지며 떨굼표를 굴렸다(이 씨앗에서는 무엇이든 하나는 나온다)
+    expect(w.pickups.length).toBeGreaterThan(before);
   });
 });

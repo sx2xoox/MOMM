@@ -671,7 +671,7 @@ describe('정8 금궤지기', () => {
 });
 
 describe('정9 파루', () => {
-  it('북: 0.45초 간격으로 세 번 쳐서 옥수수알 고리 셋(짝수 번째는 π/12 돌린다), 친 수가 머리 위에 뜬다', () => {
+  it('북: 0.45초 간격으로 세 번 쳐서 옥수수알 고리 셋(짝수 번째는 π/12 돌린다), 친 수가 머리 위 도장에 뜬다', () => {
     const { world, player } = arena();
     const e = spawnTestEnemy(world, 'paru', player.x + 320, player.y);
     expect(Enemies.get('paru').headNumber).toBe('paru_n');
@@ -688,10 +688,9 @@ describe('정9 파루', () => {
       const gap = Math.min(...g[0]!.map((f) => Math.abs(ad(s.angle, f.angle))));
       expect(gap).toBeCloseTo(Math.PI / 12, 6);
     }
-    const texts = world.fx.filter((f) => f.kind === 'text').slice(texts0);
-    expect(texts.map((f) => f.str)).toEqual(['3']);
-    // 화면은 같은 수를 머리 위 도장으로도 그린다
+    // 친 수는 머리 위 도장으로 그린다. 같은 수를 글로 겹쳐 띄우지 않는다
     expect(headNumberOf(e)).toBe(3);
+    expect(world.fx.filter((f) => f.kind === 'text').length).toBe(texts0);
   });
 
   it('서른셋째 북은 고리 대신 파루: 제자리 원 440 이 2.2초 뒤 터지고, 수는 0 으로 돌아간다', () => {
@@ -715,6 +714,9 @@ describe('정9 파루', () => {
     expect(paru[0]!.z.duration).toBe(0);
     expect(countFx(world, 'flash')).toBe(flashes + 1);
     expect(e.data.paru_n).toBe(0);
+    // 도장이 사라지는 틱에 33 을 글로 한 번 띄운다
+    expect(headNumberOf(e)).toBe(0);
+    expect(world.fx.filter((f) => f.kind === 'text').map((f) => f.str)).toEqual(['33']);
     expect(moved).toBeLessThan(2);
   });
 
@@ -874,6 +876,41 @@ describe('N6 정예: 봇이 싸우는 사냥 길목', () => {
       if (!['ijang', 'ssangnan', 'paru'].includes(id)) expect(laid).toBeGreaterThan(2);
       expect(log.kills.some((k) => k.enemyId === mark.id)).toBe(true);
       expect(log.cleared).toBe(true);
+      expect(log.wiped).toBe(false);
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe('N6 정예: 여럿이 한 싸움에', () => {
+  it.each([
+    ['ijang', 'oebari'],
+    ['jubangjang', 'jeongigui', 'ssangnan'],
+    ['hunjang', 'geumgwejigi', 'paru', 'samjokgye', 'gambyeolsa'],
+  ])('%s 들이 초경 무리와 섞여도 저마다 글로 읽는 공격을 쓰고, 봇이 다 잡는다', (...ids) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { world, player, log } = makeTestWorld({ seed: 5, idle: false });
+      const marks = ids.map((id, i) => {
+        const a = (i / ids.length) * Math.PI * 2;
+        const f = spawnTestFlock(world, [{ enemy: id, count: 1 }, { enemy: 'amtak', count: 2 }], player.x + Math.cos(a) * 420, player.y + Math.sin(a) * 420);
+        return f[0]!;
+      });
+      const scripted = new Map<string, number>(ids.map((id) => [id, 0]));
+      const frames: Array<InputFrame | null> = [];
+      for (let t = 0; t < 240 / DT && !marks.every((m) => m.dead) && !log.wiped; t++) {
+        botInputs(world, frames, 1);
+        world.step(frames);
+        for (const m of marks) {
+          const s = sim(m);
+          if (!m.dead && s.state === ST_EXEC && s.attacks![s.atk]!.kind === 'script') scripted.set(m.defId, scripted.get(m.defId)! + 1);
+        }
+        world.fx.length = 0;
+      }
+      for (const id of ids) expect(scripted.get(id), id).toBeGreaterThan(0);
+      expect(marks.map((m) => m.dead)).toEqual(ids.map(() => true));
       expect(log.wiped).toBe(false);
       expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([]);
     } finally {

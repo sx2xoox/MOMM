@@ -21,8 +21,9 @@ export default defineAffix({
     const at = e.data.bm_t ?? ctx.time + BOLT.first;
     if (ctx.time < at) return;
     e.data.bm_t = ctx.time + BOLT.every;
+    // 벼락이 떨어질 밤손님까지 잰다(분신에게 눈길이 끌려 있어도 재는 곳과 떨어지는 곳이 같게)
     const t = ctx.target(e);
-    if (t === null || ctx.distToTarget(e) > BOLT.reach) return;
+    if (t === null || Math.hypot(t.x - e.x, t.y - e.y) > BOLT.reach) return;
     ctx.zone(e, {
       x: t.x,
       y: t.y,

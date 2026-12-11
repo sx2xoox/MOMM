@@ -259,6 +259,7 @@ export function playerHit(
     target.hp = killed ? 1 : target.hp - est;
     if (est > 0) target.flashT = 0.12;
     if (w.outbox.enabled) {
+      if (killed) w.outbox.predictedKills.push(target.id);
       let statuses: NetStatus[] | null = null;
       if (ns > 0) {
         statuses = [];

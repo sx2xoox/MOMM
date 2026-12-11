@@ -1,16 +1,18 @@
 /**
  * C3 벼락 패 12장 (docs/plan/cards.md §7). 패마다 작은 싸움을 세워 설계서가 적은 동작이 실제로 나는지 본다.
- * 게임 콘텐츠의 닭 · 밤손님은 다른 묶음이 고쳐 쓰는 중이라, 수가 단순한 시험용 밤손님 · 연장 · 닭을 여기서 따로 세운다(id 는 'c3t.').
+ * 게임 콘텐츠의 닭 · 밤손님은 다른 묶음이 고쳐 쓰는 중이라, 수가 단순한 시험용 밤손님 · 연장 · 닭 · 우두머리와
+ * 연장 타격을 세는 패를 여기서 따로 세운다(id 는 'c3t.'). 맨 끝의 시험만 본보기 콘텐츠(족제비 · 새총 · 쥐불놀이 · 암탉)와 함께 돈다.
  * 시험 밤손님은 치명타 확률이 0 이다. 치명타가 필요한 시험은 보정 'test' 로 1 을 더한다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
-import { Cards, defineCharacter, defineEnemy, defineWeapon } from '@/sim/registry';
+import { Cards, defineBoss, defineCard, defineCharacter, defineEnemy, defineWeapon } from '@/sim/registry';
 import type { SimPlayer } from '@/sim/internal';
-import { countFx, enemyCtx, giveCard, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
-import type { Enemy, Player, PlayerCtx } from '@/sim/types';
+import { countFx, enemyCtx, giveCard, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock, testSpec } from '@/sim/testkit';
+import type { TestWorldOpts } from '@/sim/testkit';
+import type { BossCtx, Enemy, Player, PlayerCtx, Script } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
 
@@ -59,11 +61,91 @@ defineEnemy({
   attacks: [{ kind: 'crow', cooldown: 30, windup: 0.4, charge: 8, radius: 200, damage: 20, buff: 0.5 }],
 });
 
-function shockWorld(): { world: World; player: Player } {
-  const { world, player } = makeTestWorld({ charId: 'c3t.char' });
+// 벼락 연장: 먹구름이 실제 연장 타격에 드는지 본다
+defineWeapon({
+  id: 'c3t.zap',
+  name: T('찌릿개'),
+  desc: T('가까운 닭을 벼락으로 찌른다.'),
+  element: 'shock',
+  icon: ICON,
+  held: 'saechong',
+  rate: 4,
+  levels: [{ desc: T('둘') }, { desc: T('셋') }, { desc: T('넷') }, { desc: T('다섯') }],
+  fire(ctx) {
+    const e = ctx.nearestEnemy(ctx.player.x, ctx.player.y, 900);
+    if (e !== null) ctx.hit(e, { damage: 10, element: 'shock' });
+  },
+});
+
+/** 연장이 쏜 횟수와 연장 타격을 세는 시험 패(벼락 기운이 아니다) */
+const probe = { fires: 0, weaponHits: 0, otherHits: 0 };
+defineCard({
+  id: 'c3t.probe',
+  name: T('세는 패'),
+  desc: T('연장 타격을 센다.'),
+  suit: 'luck',
+  rank: 'pi',
+  icon: ICON,
+  hooks: {
+    onFire() {
+      probe.fires++;
+    },
+    onHit(_ctx, ev) {
+      if (ev.source.kind === 'weapon') probe.weaponHits++;
+      else probe.otherHits++;
+    },
+  },
+});
+
+// 우두머리: 제자리에서 14초를 운다(끊기지 않는다). 날벼락 · 쥐 난 다리 · 벼락 맞을 놈의 우두머리 쪽을 본다
+function* longCrow(ctx: BossCtx): Script {
+  yield* ctx.crow({ charge: 14, damage: 0, cut: 1e6 });
+}
+defineBoss({
+  id: 'c3t.boss',
+  name: T('시험 우두머리'),
+  title: T('시험'),
+  act: 1,
+  look: { body: 'rooster', size: 120, palette: { body: P.henWhite, wing: P.henGrey, tail: P.henBlack, comb: P.comb } },
+  hp: 5000,
+  speed: 0,
+  radius: 40,
+  touch: 0,
+  bar: { paper: P.paperAged, ink: P.vermilion, seal: '시', edge: 'ink' },
+  phases: [{ until: 0, patterns: [{ id: 'ureum', weight: 1, cooldown: 0.5, run: longCrow }], rest: [0.2, 0.2], move: { kind: 'static' } }],
+  intro: [T('시험이다.')],
+  blurb: T('시험에만 나온다.'),
+});
+
+function shockWorld(opts: TestWorldOpts = {}): { world: World; player: Player } {
+  const { world, player } = makeTestWorld({ charId: 'c3t.char', ...opts });
   // 길목 첫 지연이 지나게 조금 돌린다
   runTicks(world, 30);
   return { world, player };
+}
+
+/** 우두머리 싸움을 세우고 등장(무적)이 끝날 때까지 돌린다 */
+function bossWorld(): { world: World; player: Player; boss: Enemy } {
+  const { world, player } = shockWorld({ idle: false, spec: { objective: 'boss', kind: 'boss', bossId: 'c3t.boss' } });
+  sim(player).iframes = 1e9;
+  const boss = world.getEnemy(world.combat.bossId);
+  if (boss === undefined || boss === null || boss.boss === null) throw new Error('우두머리가 서지 않았다');
+  runTicks(world, ticks(15), undefined, () => !boss.boss!.invuln);
+  expect(boss.boss.invuln).toBe(false);
+  return { world, player, boss };
+}
+
+/** 연장으로 seconds 초 동안 쏘아 맞힌다(세는 패를 쥐고 있어야 한다). 연장 타격 수와 치명타 수를 돌려준다 */
+function volley(world: World, seconds: number): { hits: number; crits: number } {
+  const h0 = probe.weaponHits;
+  let crits = 0;
+  world.fx.length = 0;
+  runTicks(world, ticks(seconds), { fire: true, aim: 0 }, () => {
+    crits += world.fx.filter((f) => f.kind === 'crit').length;
+    world.fx.length = 0;
+    return false;
+  });
+  return { hits: probe.weaponHits - h0, crits };
 }
 
 function dummy(world: World, x: number, y: number, hpMul = 1000): Enemy {
@@ -156,6 +238,57 @@ describe('C3 벼락 패: 스탯', () => {
     const hn = n.hp;
     w.hit(e, { damage: 10, element: 'shock' });
     expect(hn - n.hp).toBeCloseTo(12 * 0.3, 6);
+  });
+
+  it('먹구름: 벼락 연장이 실제로 쏘아 맞히는 피해가 장마다 +10%', () => {
+    const per = (cards: number): number => {
+      const { world, player } = shockWorld({ weaponId: 'c3t.zap' });
+      giveCard(player, 'c3t.probe');
+      for (let i = 0; i < cards; i++) giveCard(player, 'meokgureum');
+      const e = dummy(world, 200, 0);
+      const v = volley(world, 2);
+      expect(v.hits).toBeGreaterThanOrEqual(7);
+      return (e.maxHp - e.hp) / v.hits;
+    };
+    expect(per(0)).toBeCloseTo(10, 6);
+    expect(per(3)).toBeCloseTo(13, 6);
+  });
+
+  it('놋젓가락: 연장으로 실제로 쏘면 치명타가 장마다 +5%씩 난다', () => {
+    const crit = (cards: number): number => {
+      const { world, player } = shockWorld();
+      giveCard(player, 'c3t.probe');
+      for (let i = 0; i < cards; i++) giveCard(player, 'notjeotgarak');
+      dummy(world, 200, 0);
+      const v = volley(world, 60);
+      expect(v.hits).toBeGreaterThan(230);
+      return v.crits / v.hits;
+    };
+    expect(crit(0)).toBe(0);
+    const one = crit(1);
+    expect(one).toBeGreaterThan(0.02);
+    expect(one).toBeLessThan(0.09);
+    const five = crit(5);
+    expect(five).toBeGreaterThan(0.18);
+    expect(five).toBeLessThan(0.32);
+  });
+
+  it('번갯불 콩 · 휘모리: 연장이 실제로 그만큼 더 자주 쏜다(둘의 쏘는 속도는 더해진다)', () => {
+    const shots = (kong: number, hwimori: boolean): number => {
+      const { world, player } = shockWorld();
+      giveCard(player, 'c3t.probe');
+      for (let i = 0; i < kong; i++) giveCard(player, 'beongaetbulkong');
+      if (hwimori) giveCard(player, 'hwimori');
+      dummy(world, 200, 0);
+      runTicks(world, ticks(9), { fire: true, aim: 0 }); // 휘모리가 +40% 에 닿는다
+      const f0 = probe.fires;
+      runTicks(world, ticks(5), { fire: true, aim: 0 });
+      return probe.fires - f0;
+    };
+    // 1초에 4발 × 5초
+    expect(Math.abs(shots(0, false) - 20)).toBeLessThanOrEqual(1);
+    expect(Math.abs(shots(5, false) - 26)).toBeLessThanOrEqual(1);
+    expect(Math.abs(shots(5, true) - 34)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -496,6 +629,70 @@ describe('C3 벼락 패: 동작', () => {
     runTicks(world, ticks(1), { fire: false }); // 맞은 뒤 무적이 지나게
     runTicks(world, ticks(15.6), { fire: true, aim: 0 });
     expect(rate()).toBeCloseTo(1.7, 9);
+    // 길목이 바뀌면 처음부터 (보정은 판 내내 남는 setMods 라 onNodeEnter 가 걷어야 한다)
+    world.endCombat();
+    world.beginCombat(testSpec({ seed: 8 }));
+    expect(rate()).toBeCloseTo(1, 9);
+  });
+
+  it('날벼락: 우는 우두머리도 맞는다. 기절은 0.35초에서 잘리고, 6초 뒤 다시 떨어진다', () => {
+    const { world, player, boss } = bossWorld();
+    giveCard(player, 'nalbyeorak');
+    runTicks(world, ticks(5), undefined, () => boss.crow > 0);
+    expect(boss.crow).toBeGreaterThan(0);
+    const hp0 = boss.hp;
+    const n = runTicks(world, ticks(0.5), undefined, () => boss.hp < hp0);
+    expect(n).toBeLessThanOrEqual(ticks(0.12));
+    expect(hp0 - boss.hp).toBeCloseTo(30, 6);
+    expect(stunT(boss)).toBeGreaterThan(0);
+    expect(stunT(boss)).toBeLessThanOrEqual(0.35 + 1e-9);
+    const t0 = world.time;
+    const hp1 = boss.hp;
+    runTicks(world, ticks(5.8));
+    expect(boss.crow).toBeGreaterThan(0);
+    expect(boss.hp).toBe(hp1);
+    runTicks(world, ticks(0.5), undefined, () => boss.hp < hp1);
+    expect(hp1 - boss.hp).toBeCloseTo(30, 6);
+    expect(world.time - t0).toBeGreaterThanOrEqual(6 - 1e-6);
+  });
+
+  it('쥐 난 다리: 우두머리는 4초에 한 번이고 기절은 0.35초에서 잘린다', () => {
+    const { world, player, boss } = bossWorld();
+    for (let i = 0; i < 5; i++) giveCard(player, 'jwinandari');
+    const w = playerCtx(player);
+    const hammer = (n: number): boolean => {
+      for (let i = 0; i < n; i++) {
+        w.applyStatus(boss, { id: 'shock', power: 0.01, stacks: 50, duration: 30 });
+        w.hit(boss, { damage: 0.01 });
+        if (stunT(boss) > 0) return true;
+      }
+      return false;
+    };
+    expect(hammer(400)).toBe(true);
+    expect(stunT(boss)).toBeLessThanOrEqual(0.35 + 1e-9);
+    runTicks(world, ticks(2.6)); // 기절 0.35초와 엔진의 기절 틈 2초가 지났다
+    expect(boss.lockImmune).toBe(0);
+    expect(hammer(400)).toBe(false); // 패의 재사용 4초가 남았다
+    runTicks(world, ticks(1.5));
+    expect(hammer(400)).toBe(true);
+  });
+
+  it('벼락 맞을 놈: 우두머리에게도 치명타 확률 +10%(장마다 +10%)', () => {
+    const rate = (cards: number): number => {
+      const { world, player, boss } = bossWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'byeorangnom');
+      const w = playerCtx(player);
+      world.fx.length = 0;
+      for (let i = 0; i < 1000; i++) w.hit(boss, { damage: 0.01 });
+      return countFx(world, 'crit') / 1000;
+    };
+    expect(rate(0)).toBe(0);
+    const one = rate(1);
+    expect(one).toBeGreaterThan(0.07);
+    expect(one).toBeLessThan(0.13);
+    const three = rate(3);
+    expect(three).toBeGreaterThan(0.25);
+    expect(three).toBeLessThan(0.35);
   });
 
   it('비광: 내 타격마다 0.8초 뒤 그 자리 둘레 70에 그 피해의 35% 천둥', () => {
@@ -543,5 +740,46 @@ describe('C3 벼락 패: 동작', () => {
     expect(violet(world, 'ring') - ring0).toBe(80);
     expect(hb - b.hp).toBeCloseTo(100 * 0.35, 6);
     expect(sfx(world, 'kk_gaeng') - snd0).toBe(8);
+  });
+});
+
+describe('C3 벼락 패: 본보기 콘텐츠와 함께', () => {
+  it('족제비(새총 · 쥐불놀이)가 암탉 무리를 친다: 장구 · 비광 · 벼락 대추나무 · 마른번개가 함께 돌고, 연장이 아닌 타격은 장구의 박자에 들지 않는다', () => {
+    const { world, player, log } = makeTestWorld({ charId: 'jokjebi' });
+    runTicks(world, 30);
+    sim(player).iframes = 1e9;
+    for (const id of ['c3t.probe', 'janggu', 'bigwang', 'byeokjomok', 'mareunbeongae']) giveCard(player, id);
+    player.stats.setMods('test', [{ stat: 'critChance', add: 0.3 }]);
+    // 멀리 선 무리는 새총이, 바로 곁에 붙은 무리는 둘레를 도는 쥐불놀이 깡통도 맞힌다
+    const flock = [
+      ...spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'amtak', count: 14 }], 320, 0),
+      ...spawnTestFlock(world, [{ enemy: 'amtak', count: 4 }], 0, 70),
+    ];
+    const queue = cardCtx(player, 'bigwang').mem as { q?: unknown[] };
+    const seen = { spark: 0, ring: 0, chain: 0 };
+    let maxQ = 0;
+    const h0 = probe.weaponHits;
+    const o0 = probe.otherHits;
+    world.fx.length = 0;
+    for (let i = 0; i < ticks(20) && flock.some((e) => !e.dead); i++) {
+      const t = world.nearestEnemy(player.x, player.y);
+      const aim = t === null ? 0 : Math.atan2(t.y - player.y, t.x - player.x);
+      runTicks(world, 1, { fire: true, aim });
+      for (const f of world.fx) {
+        if (f.c === P.violet && (f.kind === 'spark' || f.kind === 'ring' || f.kind === 'chain')) seen[f.kind]++;
+      }
+      world.fx.length = 0;
+      maxQ = Math.max(maxQ, queue.q?.length ?? 0);
+    }
+    const hits = probe.weaponHits - h0;
+    expect(hits).toBeGreaterThanOrEqual(12);
+    // 넷째 연장 타격마다 한 번. 쥐불놀이(재주) · 천둥 · 건너뛰는 벼락 · 감전 걸기는 세지 않는다
+    expect(seen.spark).toBe(Math.floor(hits / 4));
+    expect(seen.ring).toBeGreaterThan(0);
+    expect(seen.chain).toBeGreaterThan(0);
+    expect(maxQ).toBeLessThanOrEqual(80);
+    expect(flock.every((e) => e.dead)).toBe(true);
+    expect(probe.otherHits - o0).toBeGreaterThan(0);
+    expect(log.kills.length).toBeGreaterThanOrEqual(flock.length);
   });
 });

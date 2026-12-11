@@ -1,3 +1,4 @@
+import { clamp } from '@/content/_lib/common';
 import { P } from '@/render/palette';
 import { defineEnemy } from '@/sim/registry';
 import type { Enemy, EnemyCtx, Script } from '@/sim/types';
@@ -29,7 +30,7 @@ function* fling(e: Enemy, ctx: EnemyCtx): Script {
   const hh = ctx.world.arena.h / 2 - EDGE;
   const spots = [
     { x: t.x, y: t.y },
-    { x: Math.max(-hw, Math.min(hw, t.x + dx)), y: Math.max(-hh, Math.min(hh, t.y + dy)) },
+    { x: clamp(t.x + dx, -hw, hw), y: clamp(t.y + dy, -hh, hh) },
   ];
   for (const s of spots) {
     ctx.zone(e, { x: s.x, y: s.y, shape: { kind: 'circle', r: MARK_R }, visual: 'telegraph', delay: FALL, duration: 0, damage: 0 });

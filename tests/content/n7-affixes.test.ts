@@ -4,6 +4,7 @@
  * 걸음의 빠르기, 쓰러뜨리는 데 드는 피해, 맞는 피해, 아무는 체력, 달려드는 걸음, 남는 불씨, 옆으로 뛰는 거리.
  *
  * 시험용 과녁 닭(n7-…)은 이 파일 안에서만 있다. 공격도 몸 피해도 없어서, 수식어가 한 일만 보인다.
+ * 끝의 "실전" 묶음은 참고 닭(장닭 · 양념)에 둘셋을 함께 붙여, 진짜 새총 · 진짜 돌진 · 진짜 걸음새와 맞물리는지 본다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +12,9 @@ import { allProblems, checkContent } from '@/content/_lib/gate';
 import { P } from '@/render/palette';
 import type { SimEnemy } from '@/sim/internal';
 import { Affixes, defineEnemy } from '@/sim/registry';
-import { countFx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
-import type { Enemy, EnemyDef, MoveSpec, Player } from '@/sim/types';
+import type { InputFrame } from '@/input/types';
+import { countFx, holdStill, input, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import type { Enemy, EnemyDef, MoveSpec, Player, Zone } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { gateEnv } from './_gate';
 
@@ -52,6 +54,8 @@ function dummy(id: string, move: MoveSpec, over: Partial<EnemyDef> = {}): void {
 
 /** 쫓아오기만 한다 */
 dummy('n7-walker', { kind: 'chase' });
+/** 아주 느리게 기어 온다 (초속 9) */
+dummy('n7-crawler', { kind: 'chase' }, { speed: 9 });
 /** 거리를 벌린다: 가까이 있으면 뒷걸음친다 */
 dummy('n7-backer', { kind: 'keepRange', min: 260, max: 360 });
 /** 제자리에 선다 */
@@ -83,6 +87,29 @@ function strike(player: Player, e: Enemy, damage: number): void {
 
 /** 이 닭이 깐 장판 */
 const zonesOf = (world: World, e: Enemy) => world.zones.filter((z) => z.team === 1 && z.ownerId === e.id);
+
+/** n 틱 동안 이 닭이 깐 불씨를 전부 모은다 (꺼진 것도). each 는 틱마다 조작을 돌려준다 */
+function embersOver(world: World, e: Enemy, ticks: number, each?: (i: number) => InputFrame): Zone[] {
+  const seen = new Map<number, Zone>();
+  runTicks(world, ticks, (i) => {
+    for (const z of zonesOf(world, e)) if (z.visual === 'fire') seen.set(z.id, z);
+    return [each !== undefined ? each(i) : input()];
+  });
+  for (const z of zonesOf(world, e)) if (z.visual === 'fire') seen.set(z.id, z);
+  return [...seen.values()].sort((a, b) => a.id - b.id);
+}
+
+/** 이 닭이 한 번 맞을 때마다 1 씩 센다 (체력이 준 틱) */
+function hitsOver(world: World, e: Enemy, ticks: number, each: (i: number) => InputFrame): number {
+  let n = 0;
+  let last = e.hp;
+  runTicks(world, ticks, (i) => {
+    if (e.hp < last - 1e-9) n++;
+    last = e.hp;
+    return [each(i)];
+  });
+  return n;
+}
 
 // ── 시험 ─────────────────────────────────────────────────────────────────────
 
@@ -264,7 +291,7 @@ describe('성난 seongnan', () => {
 });
 
 describe('불붙은 bulbuteun', () => {
-  it('48 을 걸을 때마다 발자리에 불씨 장판(전조 0.45초 · 화상)을 남긴다', () => {
+  it('마지막 불씨에서 48 을 벗어날 때마다 발자리에 불씨 장판(전조 0.45초 · 화상)을 남긴다', () => {
     const { world } = arena();
     const e = spawnTestEnemy(world, 'n7-walker', 420, 0, { affixes: ['bulbuteun'] });
     const x0 = e.x;
@@ -307,6 +334,25 @@ describe('불붙은 bulbuteun', () => {
     const e = spawnTestEnemy(world, 'n7-post', 200, 0, { affixes: ['bulbuteun'] });
     runTicks(world, 300);
     expect(zonesOf(world, e).length).toBe(0);
+  });
+
+  it('무리 속에서 떠밀려 흔들리기만 하면 남기지 않고, 아주 느린 닭도 걸은 만큼 남긴다', () => {
+    const { world } = arena();
+    const jostled = spawnTestEnemy(world, 'n7-post', -300, 0, { affixes: ['bulbuteun'] });
+    // 틱마다 ±2 씩 이리저리 밀린다: 12초면 1440 을 오갔지만 제자리다
+    const shaken = embersOver(world, jostled, 12 * 60, (i) => {
+      jostled.x += i % 2 === 0 ? 2 : -2;
+      return input();
+    });
+    expect(shaken.length).toBe(0);
+
+    // 초속 9 로 기는 닭: 12초에 108 을 와서 불씨 둘
+    const { world: w2 } = arena();
+    const crawler = spawnTestEnemy(w2, 'n7-crawler', 420, 0, { affixes: ['bulbuteun'] });
+    const x0 = crawler.x;
+    const laid = embersOver(w2, crawler, 12 * 60);
+    expect(x0 - crawler.x).toBeGreaterThan(96);
+    expect(laid.length).toBe(2);
   });
 });
 
@@ -368,5 +414,109 @@ describe('약삭빠른 yaksakppareun', () => {
     runTicks(world, 10);
     expect(Math.hypot(e.x - x, e.y - y)).toBeLessThan(3);
     expect(sim(e).affixDefs.map((a) => a.id)).toEqual(['yaksakppareun']);
+  });
+});
+
+// ── 실전: 참고 닭(장닭 · 양념)에 붙여 진짜 연장 · 진짜 공격과 함께 ───────────────────────
+
+describe('실전: 참고 닭과 함께', () => {
+  it('약삭빠른 장닭: 다가오는 줄로 새총을 쏘아 대면 첫 발 뒤로 줄을 벗어난다', () => {
+    // 밤손님은 제자리에서 오른쪽(장닭이 오는 줄)으로 새총만 쏜다. 장닭은 1.5초 동안 걸어온다(돌진 전)
+    const hits = (affixes: string[]): number => {
+      const { world, player } = arena();
+      player.iframes = 1e9;
+      const e = spawnTestEnemy(world, 'jangdak', 320, 0, { affixes });
+      return hitsOver(world, e, 90, () => input({ fire: true, aim: 0 }));
+    };
+    const plain = hits([]);
+    const sly = hits(['yaksakppareun']);
+    expect(plain).toBeGreaterThanOrEqual(4);
+    expect(sly).toBeLessThanOrEqual(2);
+  });
+
+  it('성난 · 끈질긴 양념: 절반 아래에서 달려들고, 아물어 절반을 넘으면 다시 거리를 둔다', () => {
+    const { world, player } = arena();
+    player.iframes = 1e9;
+    const e = spawnTestEnemy(world, 'yangnyeom', 200, 0, { affixes: ['seongnan', 'kkeunjilgin'] });
+    const dist = (): number => Math.hypot(e.x - player.x, e.y - player.y);
+    // 처음엔 걸음새대로 물러난다
+    runTicks(world, 30);
+    const d0 = dist();
+    expect(d0).toBeGreaterThan(205);
+    // 한 방에 절반 아래로: 성난 고리 한 번, 곧장 다가온다
+    strike(player, e, e.maxHp * 0.55);
+    runTicks(world, 60);
+    expect(countFx(world, 'ring')).toBe(1);
+    expect(dist()).toBeLessThan(d0 - 60);
+    // 2.5초는 아물지 않는다. 그 뒤 초당 4%: 45% → 50% 에 1.25초 남짓
+    expect(e.hp / e.maxHp).toBeCloseTo(0.45, 3);
+    const hurtAt = world.time - 1;
+    runTicks(world, 240, {}, () => e.hp >= e.maxHp * 0.5);
+    expect(e.hp / e.maxHp).toBeGreaterThanOrEqual(0.5);
+    expect(world.time - hurtAt).toBeCloseTo(2.5 + 0.05 / 0.04, 1);
+    // 성이 가라앉으면 양념의 걸음새(거리 두기)로 돌아간다. 고리는 다시 뜨지 않는다
+    const near = dist();
+    runTicks(world, 90);
+    expect(dist()).toBeGreaterThan(near + 60);
+    expect(countFx(world, 'ring')).toBe(1);
+  });
+
+  it('날쌘 · 성난 장닭: 성나면 1.35 × 1.5 배로 달려든다', () => {
+    const closed = (affixes: string[]): number => {
+      const { world, player } = arena();
+      player.iframes = 1e9;
+      const e = spawnTestEnemy(world, 'jangdak', 600, 0, { affixes });
+      strike(player, e, e.maxHp * 0.6);
+      runTicks(world, 2);
+      const x0 = e.x;
+      runTicks(world, 30);
+      return x0 - e.x;
+    };
+    const calm = closed([]);
+    const mad = closed(['nalssaen', 'seongnan']);
+    expect(calm).toBeGreaterThan(30);
+    expect(mad / calm).toBeCloseTo(1.35 * 1.5, 1);
+  });
+
+  it('커다란 · 단단한 장닭의 돌진: 전조 선이 몸만큼 넓고, 전조가 끝난 뒤 1.3 배로 아프다', () => {
+    const charge = (affixes: string[]) => {
+      const { world, player } = arena();
+      const e = spawnTestEnemy(world, 'jangdak', 300, 0, { affixes });
+      runTicks(world, 400, {}, () => e.anim === 'windup');
+      expect(e.anim, '전조가 없다').toBe('windup');
+      const tele = world.zones.find((z) => z.team === 1 && z.visual === 'telegraph' && z.ownerId === e.id);
+      expect(tele?.shape.kind).toBe('line');
+      const width = tele?.shape.kind === 'line' ? tele.shape.width : 0;
+      expect(player.damageTaken, '전조 중에 맞았다').toBe(0);
+      const wait = runTicks(world, 120, {}, () => player.damageTaken > 0);
+      expect(wait).toBeGreaterThanOrEqual(Math.floor(0.35 * 60));
+      return { width, hurt: player.damageTaken, hp: e.maxHp, r: e.radius };
+    };
+    const a = charge([]);
+    const b = charge(['keodaran', 'dandanhan']);
+    expect(b.hp / a.hp).toBeCloseTo(1.5 * 1.7, 5);
+    expect(b.r / a.r).toBeCloseTo(1.3 * 1.05, 5);
+    expect(b.width).toBeGreaterThan(a.width * 1.25);
+    expect(b.hurt / a.hurt).toBeCloseTo(1.3, 2);
+  });
+
+  it('불붙은 장닭: 걸어온 길과 돌진한 줄에 48 마다 불씨가 남는다', () => {
+    const { world, player } = arena();
+    player.iframes = 1e9;
+    const e = spawnTestEnemy(world, 'jangdak', 320, 0, { affixes: ['bulbuteun'] });
+    let charged = false;
+    const laid = embersOver(world, e, 4 * 60, () => {
+      if (e.anim === 'attack') charged = true;
+      return input();
+    });
+    expect(charged, '돌진하지 않았다').toBe(true);
+    // 걸어온 1.5초 남짓 (100 남짓) + 돌진 380 → 불씨 여덟 이상
+    expect(laid.length).toBeGreaterThanOrEqual(8);
+    for (let i = 0; i < laid.length; i++) {
+      const z = laid[i]!;
+      expect(z.delay).toBeGreaterThanOrEqual(0.45);
+      expect(Math.abs(z.y)).toBeLessThan(40);
+      if (i > 0) expect(Math.hypot(z.x - laid[i - 1]!.x, z.y - laid[i - 1]!.y)).toBeGreaterThanOrEqual(48);
+    }
   });
 });

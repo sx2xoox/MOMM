@@ -266,3 +266,22 @@ export function accountGainAt(level: number): AccountGain {
     lines: [...merged.values()].map(({ track, amount }) => track.say(amount)),
   };
 }
+
+/**
+ * 그 단계까지 밤눈이 준 것 전부를 한 줄씩 (같은 스탯은 합친다). 많이 오른 것부터. 1단계는 빈 목록.
+ * 굴의 밤눈 풍선(더 보기)이 "지금까지 는 것"으로 보인다.
+ */
+export function accountTotalsAt(level: number): LText[] {
+  const { counts } = walk(level);
+  const merged = new Map<StatId, { track: Track; amount: number; times: number }>();
+  TRACKS.forEach((track, i) => {
+    const times = counts[i]!;
+    if (times <= 0) return;
+    const prev = merged.get(track.stat);
+    if (prev) {
+      prev.amount = round(prev.amount + track.step * times);
+      prev.times += times;
+    } else merged.set(track.stat, { track, amount: round(track.step * times), times });
+  });
+  return [...merged.values()].sort((a, b) => b.times - a.times).map(({ track, amount }) => track.say(amount));
+}

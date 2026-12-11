@@ -839,7 +839,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
         const x = ox + dx * t;
         const y = oy + dy * t;
         const big = a.kind === 3;
-        const s = (big ? 13 : a.kind === 2 ? 10.5 : 9) * u;
+        const s = (big ? 15 : a.kind === 1 ? 10 : 12) * u;
         const color = ARROW_COLOR[a.kind]!;
         const urgent = a.kind === 2 && a.p > 0.7;
         const beat = urgent ? 0.5 + 0.5 * Math.sin(clock * 14) : 0;

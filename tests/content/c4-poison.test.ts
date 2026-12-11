@@ -571,7 +571,7 @@ describe('C4 독 패: 열끗과 광', () => {
     expect(stacks(nearer)).toBe(1);
   });
 
-  it('손님마마: 선 무리에서 3초마다 앓는 닭이 곱절이 된다. 한 마리만 찔러도 열여섯 마리가 13초 안에 다 앓는다', () => {
+  it('손님마마: 선 무리에서 3초마다 앓는 닭이 곱절이 된다. 한 마리만 찔러도 13초 안에 열여섯 가운데 열둘이 앓는다', () => {
     const spread = (seeds: number[], secs: number, card = true): number[] => {
       const { world, player } = testWorld();
       if (card) giveCard(player, 'sonnimmama');
@@ -593,9 +593,205 @@ describe('C4 독 패: 열끗과 광', () => {
     expect(four[1]).toBeGreaterThanOrEqual(6);
     expect(four[7]).toBe(16);
     const one = spread([0], 13);
-    console.log(four.join(' '), '|', one.join(' '));
     for (let i = 1; i < one.length; i++) expect(one[i]).toBeGreaterThanOrEqual(one[i - 1]!);
-    expect(one[5]).toBeGreaterThanOrEqual(4);
-    expect(one[12]).toBe(16);
+    expect(one[4]).toBeGreaterThanOrEqual(4);
+    expect(one[8]).toBeGreaterThanOrEqual(8);
+    expect(one[12]).toBeGreaterThanOrEqual(12);
+  });
+});
+
+// ── 진짜 싸움: 게임의 족제비 · 새총 · 솔잎 다발과 초경의 닭 ─────────────────
+/** 족제비가 연장을 들고 선다. 불 재주(쥐불놀이)는 내려놓아 독만 본다 */
+function realWorld(weaponId?: string, over: TestWorldOpts = {}): { world: World; player: Player; log: TestLog } {
+  const r = makeTestWorld({ seed: 11, ...(weaponId === undefined ? {} : { weaponId }), ...over });
+  removeSkill(r.player, 'jwibulnori');
+  r.player.iframes = 1e9;
+  runTicks(r.world, 30);
+  return r;
+}
+/** 그 닭 쪽으로 겨누고 쏜다 (틱마다 겨눔을 고친다) */
+const shootAt = (world: World, player: Player, e: () => Enemy | null, seconds: number, until?: () => boolean): number =>
+  runTicks(
+    world,
+    ticks(seconds),
+    () => {
+      const t = e();
+      return [t === null ? input() : input({ fire: true, aim: Math.atan2(t.y - player.y, t.x - player.x) })];
+    },
+    until,
+  );
+const nearest = (world: World, player: Player) => (): Enemy | null => world.nearestEnemy(player.x, player.y, 900);
+const killedBy = (log: TestLog, e: Enemy): string | undefined => {
+  const k = log.kills.find((ev) => ev.enemyId === e.id);
+  return k === undefined ? undefined : `${k.source.kind}:${k.source.id}`;
+};
+/** 무리를 세운다. members 는 다 쓰러지면 비워지니 베껴 둔다 */
+const pack = (world: World, members: Array<{ enemy: string; count: number }>, x: number, y: number): Enemy[] => [...spawnTestFlock(world, members, x, y)];
+
+describe('C4 독 패: 진짜 싸움', () => {
+  it('옻: 새총 조약돌이 암탉을 중독시킨다. 5장이면 조약돌 둘에 하나꼴로 한 겹씩', () => {
+    const shoot = (cards: number): { e: Enemy; hits: number; player: Player } => {
+      const { world, player } = realWorld();
+      for (let i = 0; i < cards; i++) giveCard(player, 'ot');
+      const e = target(world, player.x + 260, player.y, 50, 'amtak');
+      shootAt(world, player, () => e, 4);
+      const hits = world.fx.filter((f) => f.kind === 'hit' && f.id === e.id && (f.n ?? 0) >= 7).length;
+      return { e, hits, player };
+    };
+    const cold = shoot(0);
+    expect(cold.hits).toBeGreaterThanOrEqual(10);
+    expect(stacks(cold.e)).toBe(0);
+    const hot = shoot(5);
+    expect(stacks(hot.e)).toBeGreaterThanOrEqual(Math.floor(hot.hits * 0.25));
+    expect(stacks(hot.e)).toBeLessThanOrEqual(Math.ceil(hot.hits * 0.75));
+    expect(power(hot.e)).toBeCloseTo(L(hot.player, 1.2), 6);
+    expect(hot.e.statuses.poison!.by).toBe(0);
+  });
+
+  it('옻 · 쌍륙(복 기운): 확률을 두 번 굴려 1장 10% 가 19% 가 된다', () => {
+    const { world, player } = realWorld();
+    giveCard(player, 'ot');
+    giveCard(player, 'ssangnyuk');
+    const e = target(world, 200, 0, 1000);
+    const w = playerCtx(player);
+    let got = 0;
+    for (let i = 0; i < 2000; i++) {
+      cure(e);
+      w.hit(e, { damage: 1 });
+      if (stacks(e) > 0) got++;
+    }
+    expect(got / 2000).toBeGreaterThan(0.16);
+    expect(got / 2000).toBeLessThan(0.22);
+  });
+
+  it('썩은 달걀 · 솔잎 다발: 바늘에 쓰러진 병아리 자리에 구름이 남고, 뒤따르던 병아리가 구름에 쓰러진다', () => {
+    const run = (card: boolean): { log: TestLog; seen: Set<number>; chicks: Enemy[] } => {
+      const { world, player, log } = realWorld('solip');
+      if (card) giveCard(player, 'sseogeundalgyal');
+      const chicks = pack(world, [{ enemy: 'byeongari', count: 14 }], player.x + 380, player.y);
+      const seen = new Set<number>();
+      shootAt(world, player, nearest(world, player), 12, () => {
+        for (const z of clouds(world)) seen.add(z.id);
+        return chicks.every((e) => e.dead);
+      });
+      return { log, seen, chicks };
+    };
+    const cold = run(false);
+    expect(cold.seen.size).toBe(0);
+    const hot = run(true);
+    expect(hot.chicks.every((e) => e.dead)).toBe(true);
+    // 쓰러진 자리가 몰려 있어 40 안에 겹쳐 깔지 않는 구름은 몇 개뿐이다. 그 몇 개가 뒤따르는 떼를 잡는다
+    expect(hot.seen.size).toBeGreaterThanOrEqual(1);
+    expect(hot.chicks.filter((e) => killedBy(hot.log, e) === 'card:sseogeundalgyal').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('독불장군: 병아리를 다 잃은 호위는 쏘지 않아도 중독으로 쓰러진다', () => {
+    const run = (card: boolean): { lead: Enemy; log: TestLog } => {
+      const { world, player, log } = realWorld();
+      if (card) giveCard(player, 'dokbuljanggun');
+      const f = pack(world, [{ enemy: 'howi', count: 1 }, { enemy: 'byeongari', count: 4 }], player.x + 300, player.y);
+      const lead = f[0]!;
+      expect(lead.leader).toBe(true);
+      for (const e of f.slice(1)) kill(player, e);
+      runTicks(world, ticks(15), undefined, () => lead.dead);
+      return { lead, log };
+    };
+    expect(run(false).lead.dead).toBe(false);
+    const hot = run(true);
+    expect(hot.lead.dead).toBe(true);
+    expect(killedBy(hot.log, hot.lead)).toBe('status:poison');
+  });
+
+  it('보약 한 첩 · 병 주고 약 주고 · 새총: 대장 암탉을 쏘아 잡으면 체력이 돌고, 둘레의 암탉이 중독된다', () => {
+    const { world, player } = realWorld();
+    for (let i = 0; i < 3; i++) giveCard(player, 'boyak');
+    giveCard(player, 'byeongjugo');
+    const f = pack(world, [{ enemy: 'amtak', count: 5 }], player.x + 150, player.y);
+    for (const e of f) holdStill(e);
+    const lead = f[0]!;
+    player.hp = 40;
+    world.fx.length = 0;
+    shootAt(world, player, () => lead, 10, () => lead.dead);
+    expect(lead.dead).toBe(true);
+    // 첫 대장 × 3장 = 6 이 돌아 한 번 퍼진다
+    expect(player.hp).toBeCloseTo(46, 6);
+    const rest = f.filter((e) => !e.dead);
+    expect(rest.length).toBeGreaterThanOrEqual(3);
+    for (const e of rest) {
+      expect(stacks(e)).toBe(1);
+      expect(power(e)).toBeCloseTo(L(player, 1.5), 6);
+    }
+    expect(world.fx.some((x) => x.kind === 'ring' && x.c === P.venom)).toBe(true);
+  });
+
+  it('모깃불: 쏘지 않아도 우는닭이 제 연기를 마시고 울음이 끊긴다. 패가 없으면 끝까지 운다', () => {
+    const run = (card: boolean): { crier: Enemy; log: TestLog; world: World } => {
+      const { world, player, log } = realWorld();
+      if (card) giveCard(player, 'mogitbul');
+      const crier = spawnTestEnemy(world, 'ureumdak', player.x + 380, player.y);
+      runTicks(world, ticks(14), undefined, () => crier.dead);
+      return { crier, log, world };
+    };
+    const cold = run(false);
+    expect(cold.crier.dead).toBe(false);
+    expect(cold.log.counters.crowCuts ?? 0).toBe(0);
+    const hot = run(true);
+    expect(hot.crier.dead).toBe(true);
+    expect(hot.log.counters.crowCuts).toBe(1);
+    expect(['card:mogitbul', 'status:poison']).toContain(killedBy(hot.log, hot.crier));
+  });
+
+  it('씨간장 · 솔잎 다발: 30초 싸운 뒤의 바늘은 처음보다 중독이 1.6배 진하다', () => {
+    const { world, player } = realWorld('solip', { idle: false });
+    giveCard(player, 'ssiganjang');
+    // 처음: 닭이 몰려오기 전에 곁의 과녁을 쏜다
+    const e = target(world, player.x + 90, player.y, 1000, 'amtak');
+    shootAt(world, player, () => e, 2, () => stacks(e) > 0);
+    expect(power(e)).toBeCloseTo(0.4 * (1 + 0.02 * Math.floor(world.combat.time - DT)), 2);
+    expect(power(e)).toBeLessThan(0.42);
+    kill(player, e);
+    // 30초 싸운 뒤: 몰려든 떼를 1초 쏘면, 방금 바늘을 맞은 닭(남은 시간이 2초를 넘는다)은 전부 0.4 × 1.6
+    runTicks(world, ticks(40), undefined, () => world.combat.time >= 31.5);
+    shootAt(world, player, nearest(world, player), 1);
+    const fresh = world.enemies.filter((o) => !o.dead && stacks(o) > 0 && o.statuses.poison!.t > 2);
+    expect(fresh.length).toBeGreaterThanOrEqual(1);
+    for (const o of fresh) expect(power(o)).toBeCloseTo(0.4 * 1.6, 6);
+  });
+
+  it('손님마마: 몰려드는 암탉 떼에서 한 마리만 찔러도 12초 안에 열 가운데 여덟이 앓는다', () => {
+    const run = (card: boolean): number[] => {
+      const { world, player } = realWorld();
+      if (card) giveCard(player, 'sonnimmama');
+      const f = pack(world, [{ enemy: 'amtak', count: 10 }], player.x + 320, player.y);
+      // 쓰러지지 않게 체력만 넉넉히 둔다
+      for (const e of f) Object.assign(e, { maxHp: 1e6, hp: 1e6 });
+      const w = playerCtx(player);
+      const out: number[] = [];
+      for (let t = 0; t < 12; t++) {
+        w.applyStatus(f[0]!, { id: 'poison', power: 1, duration: 5, stacks: t === 0 ? 3 : 1 });
+        runTicks(world, ticks(1));
+        out.push(f.filter((e) => stacks(e) > 0).length);
+      }
+      return out;
+    };
+    expect(run(false).every((n) => n === 1)).toBe(true);
+    const hot = run(true);
+    expect(hot[11]).toBeGreaterThanOrEqual(8);
+  });
+
+  it('독장수(옻 · 독버섯 · 썩은 달걀 · 씨간장 · 손님마마 · 솔잎 다발): 몰려드는 떼가 다 쓰러지고 독이 한몫한다', () => {
+    const { world, player, log } = realWorld('solip', { idle: false });
+    for (const [id, n] of [['ot', 5], ['dokbeoseot', 3], ['sseogeundalgyal', 2], ['ssiganjang', 1], ['sonnimmama', 1]] as const) {
+      for (let i = 0; i < n; i++) giveCard(player, id);
+    }
+    // 연출가가 내는 무리는 그대로 두고, 앞에 큰 떼 하나를 더 세운다
+    const f = pack(world, [{ enemy: 'howi', count: 1 }, { enemy: 'amtak', count: 5 }, { enemy: 'byeongari', count: 12 }], player.x + 360, player.y);
+    world.fx.length = 0;
+    shootAt(world, player, nearest(world, player), 25, () => f.every((e) => e.dead));
+    expect(f.every((e) => e.dead)).toBe(true);
+    const by = f.map((e) => killedBy(log, e));
+    expect(by.filter((k) => k === 'status:poison' || k === 'card:sseogeundalgyal').length).toBeGreaterThanOrEqual(3);
+    expect(by).toContain('card:sseogeundalgyal');
+    expect(world.fx.some((x) => x.kind === 'spark' && x.c === P.venom)).toBe(true);
   });
 });

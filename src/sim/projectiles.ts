@@ -781,7 +781,7 @@ function hitPlayers(w: World, p: SimProjectile): void {
     if (distToSegment2(pl.x, pl.y, p.px, p.py, p.x, p.y) > rr * rr) continue;
     const owner = p.ownerId >= 0 ? w.enemyById.get(p.ownerId) : undefined;
     if (hurtPlayer(w, pl, p.damage * p.scale, p.ownerId, owner !== undefined ? owner.defId : null, p.x, p.y, p.status, false, 'bullet')) {
-      if (!w.isHost && w.outbox.enabled) w.outbox.eatenBullets.push(p.id);
+      if (w.outbox.enabled) w.outbox.eatenBullets.push(p.id);
       expireProjectile(w, p, false);
       return;
     }

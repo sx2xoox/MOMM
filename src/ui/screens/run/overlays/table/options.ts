@@ -51,6 +51,19 @@ function levelLine(levels: readonly WeaponLevel[] | undefined, level: number): s
   return l ? tx(l.desc) : null;
 }
 
+/**
+ * 올리기 패의 더 보기: 이 단계 뒤로 이어지는 단계들 ("4단 · 같은 닭을 거푸 맞히면 더 아프다.").
+ * 1단의 수치를 그대로 적으면 올린 뒤의 값으로 읽혀서, 이 길이 어디로 가는지를 대신 보인다. 마지막 단계면 빈 목록.
+ */
+function nextLevels(levels: readonly WeaponLevel[] | undefined, level: number): string[] {
+  const out: string[] = [];
+  for (let n = level + 1; n <= MAX_LEVEL && out.length < 3; n++) {
+    const l = levels?.[n - 2];
+    if (l) out.push(t('table.upNext', { n, line: tx(l.desc) }));
+  }
+  return out;
+}
+
 const BOON_ICON: Record<string, string> = { heal: 'persimmon', coins: 'coin', maxHp: 'peach' };
 
 function unknown(opt: { kind: OptionView['kind']; id: string; level: number }): OptionView {
@@ -119,7 +132,7 @@ export function viewOption(opt: UpgradeOption | ShopItem['option']): OptionView 
         icon: def.icon,
         name: tx(def.name),
         line: (up ? levelLine(def.levels, opt.level) : null) ?? tx(def.desc),
-        detail: lines(def.detail),
+        detail: up ? nextLevels(def.levels, opt.level) : lines(def.detail),
         mark: up ? { label: t('codex.level', { n: opt.level }), cut: 'line' } : { label: t('seal.fresh'), cut: 'fill' },
         pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
         band,
@@ -161,7 +174,7 @@ export function viewOption(opt: UpgradeOption | ShopItem['option']): OptionView 
         icon: def.icon,
         name: tx(def.name),
         line: levelLine(def.levels, opt.level) ?? tx(def.desc),
-        detail: lines(def.detail),
+        detail: nextLevels(def.levels, opt.level),
         mark: { label: t('codex.level', { n: opt.level }), cut: 'line' },
         pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
         band,

@@ -22,29 +22,40 @@ const FEEL = 6;
 /** 굴러 박기. 깬 알만 구른다. 잠들었거나 깨어나는 중이면 바로 끝낸다(공격에 조건을 걸 수 없어서 여기서 가른다) */
 function* roll(e: Enemy, ctx: EnemyCtx): Script {
   if (e.data.hg_state !== AWAKE) return;
-  // 방향은 선을 깔 때 굳는다
-  const a = ctx.aim(e);
+  // 기절 · 빙결 중에는 스크립트가 멈추고 선만 걷힌다. 한 틱 넘게 늦게 돌았으면 그 사이 굳어 있었던 것이다
+  const held = (since: number, wait: number): boolean => ctx.time - since > wait + 1.5 * ctx.dt;
+  // 방향은 선을 깔 때 굳는다. 기다리는 사이 굳었으면 선을 다시 깔고 처음부터 기다린다
+  let a = 0;
+  for (;;) {
+    a = ctx.aim(e);
+    ctx.zone(e, {
+      x: e.x,
+      y: e.y,
+      angle: a,
+      shape: { kind: 'line', len: ROLL.len, width: ROLL.width },
+      visual: 'telegraph',
+      delay: ROLL.line,
+      duration: 0,
+      damage: 0,
+    });
+    ctx.setAnim(e, 'windup');
+    const t0 = ctx.time;
+    yield ROLL.line;
+    if (!held(t0, ROLL.line)) break;
+  }
   const ux = Math.cos(a);
   const uy = Math.sin(a);
-  ctx.zone(e, {
-    x: e.x,
-    y: e.y,
-    angle: a,
-    shape: { kind: 'line', len: ROLL.len, width: ROLL.width },
-    visual: 'telegraph',
-    delay: ROLL.line,
-    duration: 0,
-    damage: 0,
-  });
-  ctx.setAnim(e, 'windup');
-  yield ROLL.line;
   ctx.setAnim(e, 'attack');
   const x0 = e.x;
   const y0 = e.y;
   const far = 2000;
   let px = e.x;
   let py = e.y;
+  let last = ctx.time;
   for (let t = 0; t < ROLL.time; t += ctx.dt) {
+    // 구르다 굳었으면 거기서 멈춘다: 풀린 뒤 선 없이 마저 구르지 않는다(엔진의 돌진과 같다)
+    if (held(last, 0)) return;
+    last = ctx.time;
     // 다음 한 걸음(지난 틱에 간 만큼)이 선 끝을 넘으면 여기서 멈춘다
     const step = Math.hypot(e.x - px, e.y - py);
     if (Math.hypot(e.x - x0, e.y - y0) + step > ROLL.len - ROLL.hitR) return;

@@ -13,6 +13,7 @@ import {
   giveCard,
   giveSkill,
   holdStill,
+  input,
   makeTestWorld,
   playerCtx,
   removeSkill,
@@ -88,6 +89,19 @@ function collect(world: World, id: string, n: number, inp?: Partial<InputFrame>)
     inp,
   );
   return [...seen.values()];
+}
+
+/** 재주가 처음 나가려 한 뒤 잡힌 재사용 대기(얻을 때 잡힌 0.8초는 빼고) */
+function retry(world: World, player: Player, id: string): number {
+  let prev = cd(player, id);
+  let got = -1;
+  watch(world, sec(2), () => {
+    const now = cd(player, id);
+    if (now > prev + 0.01) got = now;
+    prev = now;
+    return got >= 0;
+  });
+  return got;
 }
 
 /** 재주가 처음 나갈 때까지 기다린다(얻은 뒤 0.8초 안) */
@@ -210,7 +224,8 @@ describe('불꽃놀이', () => {
     for (const s of shells) {
       expect(s.args[0]).toBe(0);
       expect(es.some((e) => Math.hypot(s.tx - e.x, s.ty - e.y) <= 20 * Math.SQRT2 + 1e-6)).toBe(true);
-      expect(Math.hypot(s.x - player.x, s.y - player.y)).toBeLessThan(1);
+      // 밤손님 발밑에서 떠난다(처음 본 것은 한 틱 날아간 뒤다)
+      expect(Math.hypot(s.x - player.x, s.y - player.y)).toBeLessThan(12);
     }
     runTicks(world, sec(0.8));
     expect(es.some((e) => e.hp < e.maxHp && has(e, 'burn'))).toBe(true);
@@ -220,11 +235,7 @@ describe('불꽃놀이', () => {
   it('380 안에 닭이 없으면 쏘지 않고 0.5초 뒤에 다시 본다', () => {
     const { world, player } = setup('bulkkonnori');
     hen(world, 600, 0);
-    let top = 0;
-    watch(world, sec(2), () => {
-      top = Math.max(top, cd(player, 'bulkkonnori'));
-    });
-    expect(top).toBeCloseTo(0.5, 1);
+    expect(retry(world, player, 'bulkkonnori')).toBeCloseTo(0.5, 1);
     expect(live(world, 'p.bulkkot').length).toBe(0);
   });
 
@@ -302,7 +313,9 @@ describe('고싸움', () => {
     const cx = gos[0]!.args[1]!;
     const cy = gos[0]!.args[2]!;
     for (const g of gos) {
-      expect(Math.hypot(g.x - cx, g.y - cy)).toBeCloseTo(200, 0);
+      // 200 에서 떠나 처음 본 것은 한 틱(7) 달린 뒤다
+      expect(Math.hypot(g.x - cx, g.y - cy)).toBeGreaterThan(190);
+      expect(Math.hypot(g.x - cx, g.y - cy)).toBeLessThanOrEqual(200.001);
       // 밤손님 → 가운데 방향(오른쪽)에 수직으로 온다
       expect(Math.abs(g.x - cx)).toBeLessThan(25);
     }
@@ -318,11 +331,7 @@ describe('고싸움', () => {
   it('340 안에 닭이 없으면 고를 보내지 않고 0.5초 뒤에 다시 본다', () => {
     const { world, player } = setup('gossaum');
     hen(world, 500, 0);
-    let top = 0;
-    watch(world, sec(2), () => {
-      top = Math.max(top, cd(player, 'gossaum'));
-    });
-    expect(top).toBeCloseTo(0.5, 1);
+    expect(retry(world, player, 'gossaum')).toBeCloseTo(0.5, 1);
     expect(live(world, 'p.go').length).toBe(0);
   });
 
@@ -456,8 +465,12 @@ describe('팽이치기', () => {
       firstCast(world, player, 'paengichigi');
       const x0 = e.x;
       const y0 = e.y;
-      runTicks(world, sec(0.5));
-      return Math.hypot(e.x - x0, e.y - y0);
+      // 팽이가 지나가며 앞뒤로 밀어내므로 가장 멀리 밀린 거리를 본다
+      let most = 0;
+      watch(world, sec(0.8), () => {
+        most = Math.max(most, Math.hypot(e.x - x0, e.y - y0));
+      });
+      return most;
     };
     expect(push(5)).toBeGreaterThan(push(4) + 10);
   });
@@ -613,7 +626,7 @@ describe('썰매타기', () => {
         const r = Math.hypot(dx, dy) || 1;
         // 반시계로 돈다. 반지름이 벗어나면 안팎으로 바로잡는다
         const k = (R - r) / R;
-        return [{ ...input0, mx: -dy / r + (dx / r) * k * 2, my: dx / r + (dy / r) * k * 2 }];
+        return [input({ mx: -dy / r + (dx / r) * k * 2, my: dx / r + (dy / r) * k * 2 })];
       },
       () => {
         frozen ||= has(e, 'freeze');
@@ -625,8 +638,6 @@ describe('썰매타기', () => {
     expect(world.fx.some((f) => f.kind === 'text' && f.str === '가뒀다.')).toBe(true);
   });
 });
-
-const input0: InputFrame = { ...((): InputFrame => ({ mx: 0, my: 0, aim: 0, aimDist: 0, fire: false, dash: false, skill: false, interact: false, pause: false, detail: false }) as unknown as InputFrame)() };
 
 describe('고누', () => {
   it('1단계: 닭이 모인 데 발밑에 고누판(둘레 110, 5초)을 그린다. 판이 닭을 끌고 느리게 하고, 걷힐 때 남은 닭에 피해 12', () => {
@@ -653,11 +664,7 @@ describe('고누', () => {
   it('360 안에 닭이 없으면 그리지 않고 0.5초 뒤에 다시 본다', () => {
     const { world, player } = setup('gonu');
     hen(world, 500, 0);
-    let top = 0;
-    watch(world, sec(2), () => {
-      top = Math.max(top, cd(player, 'gonu'));
-    });
-    expect(top).toBeCloseTo(0.5, 1);
+    expect(retry(world, player, 'gonu')).toBeCloseTo(0.5, 1);
     expect(zonesOf(world, 'gonu').length).toBe(0);
   });
 

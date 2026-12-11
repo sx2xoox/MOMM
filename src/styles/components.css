@@ -693,6 +693,12 @@ button.seal:active {
   background: var(--c-paper-lit);
   border: max(1px, calc(var(--w) * 0.012)) solid var(--c-black);
 }
+.hwatu__count {
+  font-size: max(10px, calc(var(--w, 4rem) * 0.19));
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--c-ink);
+}
 .tally svg {
   width: max(12px, calc(var(--w, 4rem) * 0.17));
   height: max(12px, calc(var(--w, 4rem) * 0.17));

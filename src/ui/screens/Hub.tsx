@@ -1,10 +1,12 @@
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { screen } from '@/game/bridge';
+import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
+import { accountTotalsAt } from '@/meta/account';
 import { Achievements, Characters, MetaUpgrades } from '@/sim/registry';
-import { Button, Glyph, Paper, Tabs, VTitle, tipProps } from '../components';
+import { Button, Glyph, Meter, Paper, Tabs, VTitle, tipProps } from '../components';
 import { comma } from '../logic/codex';
 import { meta } from '../meta';
 import { pushBack } from '../nav';
@@ -20,13 +22,23 @@ import { Settings } from './hub/Settings';
 /** 굴에 남는 것 세 가지: 밤눈, 깃털, 황금알. 장부 머리에 늘 적혀 있다. */
 function Purse() {
   const save = meta.save.value;
-  const level = meta.accountInfo().level;
+  const info = meta.accountInfo();
+  const level = info.level;
+  // 밤눈은 판마다 조금씩 차오른다: 막대로 보이고, 풍선에 다음 단계가 주는 것과(1단) 지금까지 는 것(더 보기)을 적는다
+  const next = meta.accountGainLines(level + 1)[0];
+  const totals = accountTotalsAt(level).map((l) => tx(l));
+  const tip = {
+    name: t('home.accountLevel', { n: level }),
+    desc: next ? t('res.accountNext', { a: comma(info.into), b: comma(info.need), gain: next }) : t('res.accountTip'),
+    detail: totals.length > 0 ? totals : [t('res.accountTip')],
+  };
   return (
     <ul class="purse">
-      <li tabIndex={0} {...tipProps({ name: t('res.account'), desc: t('res.accountTip') })}>
+      <li tabIndex={0} {...tipProps(tip)}>
         <Glyph name="eye" />
         <span class="purse__k">{t('res.account')}</span>
         <b class="num">{level}</b>
+        <Meter value={info.into} max={info.need} size="sm" label={t('home.accountNext')} class="purse__bar" />
       </li>
       <li tabIndex={0} {...tipProps({ name: t('res.feathers'), desc: t('res.feathersTip') })}>
         <Glyph name="feather" />

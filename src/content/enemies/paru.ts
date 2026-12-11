@@ -7,13 +7,8 @@ const N = 'paru_n';
 /** 이만큼 치면 파루다 */
 const LAST = 33;
 
-/** 머리 위에 친 수를 띄운다. 27 을 넘으면 크게 */
-function count(e: Enemy, ctx: EnemyCtx, n: number): void {
-  ctx.fx('text', e.x, e.y - e.def.look.size - 8, { str: String(n), c: P.dawn, s: n > 27 ? 1.6 : 1 });
-}
-
 /**
- * 북. 0.45초 간격으로 세 번 친다. 칠 때마다 옥수수알 고리(짝수 번째는 π/12 돌린다).
+ * 북. 0.45초 간격으로 세 번 친다. 칠 때마다 옥수수알 고리(짝수 번째는 π/12 돌린다). 친 수는 머리 위 도장(headNumber)에 뜬다.
  * 서른셋째 북에는 고리 대신 파루: 제자리 원 440 이 2.2초 뒤 터진다. 그동안 서 있는다. 그 안에 잡으면 파루는 없다.
  * 북 한 번에 1.4초, 재사용 2.6초라 서른세 번까지 45초쯤 걸린다.
  * 파루의 장판은 dawnHot 이 아니라서 둘레의 뒷소리가 받아 운다.
@@ -26,7 +21,8 @@ function* drum(e: Enemy, ctx: EnemyCtx): Script {
     if (n >= LAST) {
       ctx.zone(e, { x: e.x, y: e.y, shape: { kind: 'circle', r: 440 }, visual: 'dawn', color: P.dawn, delay: 2.2, duration: 0, damage: 22 });
       ctx.fx('flash', e.x, e.y, { c: P.dawn, s: 0.3 });
-      count(e, ctx, n);
+      // 수가 0 으로 돌아가 도장이 사라지니, 33 은 글로 한 번 띄운다
+      ctx.fx('text', e.x, e.y - e.def.look.size - 8, { str: String(n), c: P.dawn, s: 1.6 });
       e.data[N] = 0;
       yield 2.2;
       return;
@@ -36,7 +32,6 @@ function* drum(e: Enemy, ctx: EnemyCtx): Script {
     ctx.fx('ring', e.x, e.y, { c: P.dawn, s: 40 });
     if (i < 2) yield 0.45;
   }
-  count(e, ctx, n);
 }
 
 /** 파루. 오경의 사냥감. 북을 서른세 번 치기 전에 잡는다. 친 수가 머리 위에 뜬다. */

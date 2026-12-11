@@ -46,6 +46,8 @@ const table = {
     maxHp: { name: '복숭아', line: '최대 체력이 {n} 는다.' },
   },
   swapLine: '지금 단계 그대로 바꿔 든다.',
+  /** 올리기 패의 더 보기: 뒤에 이어지는 단계 한 줄 */
+  upNext: '{n}단 · {line}',
   unknown: '알 수 없는 것',
   shop: {
     title: '장터',
@@ -57,7 +59,7 @@ const table = {
     leave: '떠난다',
     sold: '샀다',
     poor: '엽전이 모자라다.',
-    interest: '곗돈 +{n}',
+    interest: '이자 +{n}',
     full: '체력이 가득하다.',
     noCards: '버릴 패가 없다.',
     pick: '버릴 패를 고른다.',

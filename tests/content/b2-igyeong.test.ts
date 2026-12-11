@@ -14,7 +14,7 @@ import { P } from '@/render/palette';
 import { Bosses, Enemies } from '@/sim/registry';
 import type { SimEnemy, SimZone } from '@/sim/internal';
 import { countFx, enemyCtx, makeTestWorld, playerCtx, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
-import type { BossCtx, BossDef, Enemy, Player, Projectile, Zone } from '@/sim/types';
+import type { BossCtx, BossDef, Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { BOSS_LOOKS } from '../../tools/gallery/sections/boss-art-a';
@@ -425,10 +425,13 @@ describe('반반: 튀긴 쪽과 벗은 쪽', () => {
     smash(player, one(world, 'twiginjjok'));
     const n = one(world, 'beoseunjjok');
     const born = world.time;
+    // 등장(0.2초)이 끝난 뒤에 친다
+    runTicks(world, sec(0.3));
+    expect(n.spawnT).toBeLessThanOrEqual(0);
     playerCtx(player).hit(n, { damage: 500 });
     expect(n.dead).toBe(false);
     expect(n.hp).toBe(1);
-    runTicks(world, sec(1.0));
+    runTicks(world, sec(0.7));
     expect(n.anim).toBe('stun');
     const clock = zonesOf(world, 'telegraph', 'circle').find((z) => z.ownerId === n.id);
     expect(clock).toBeDefined();
@@ -733,5 +736,440 @@ describe('반반: 바른 쪽의 무늬', () => {
     expect(boss.dead).toBe(true);
     runTicks(world, 2);
     expect(alive(world, 'twiginjjok').length + alive(world, 'beoseunjjok').length).toBe(0);
+  });
+});
+
+// ── 가마솥 ─────────────────────────────────────────────────────────────────
+
+describe('가마솥: 뚜껑', () => {
+  /** 가마솥 싸움. 끓어 넘침 시계는 멀리 미뤄 둔다(따로 볼 때만 쓴다) */
+  function potWorld(seed = 7, boil = false): { world: World; player: Player; boss: Enemy } {
+    const w = bossWorld('gamasot', seed);
+    if (!boil) w.boss.data.gm_crowAt = 1e9;
+    return w;
+  }
+
+  it('뚜껑잡이는 솥과 가장 가까운 밤손님 사이, 솥에서 108 에 선다. 표적이 돌면 초당 1.5 rad 까지만 따라 돈다', () => {
+    const { world, player, boss } = potWorld();
+    park(boss);
+    boss.x = 0;
+    boss.y = 0;
+    const c = one(world, 'ttukkeongjabi');
+    runTicks(world, sec(3), {}, () => {
+      pin(player, 300, 0);
+      return false;
+    });
+    expect(Math.hypot(c.x - 108, c.y)).toBeLessThan(12);
+    // 표적이 반대편으로 건너가면 뚜껑잡이는 솥전을 따라 돌아온다: 1초에 1.5 rad 남짓
+    const th0 = Math.atan2(c.y, c.x);
+    runTicks(world, sec(1), {}, () => {
+      pin(player, -300, 10);
+      return false;
+    });
+    const turned = Math.abs(wrap(Math.atan2(c.y, c.x) - th0));
+    expect(turned).toBeGreaterThan(1.1);
+    expect(turned).toBeLessThan(1.75);
+  });
+
+  it('국자: 뚜껑잡이가 솥 뒤로 숨고(duck), 표적 쪽 부채꼴(210 · 2.2 · 0.7초) 뒤 앞으로 돌아온다. 단계 1 은 뒤로 한 번 더', () => {
+    for (const late of [false, true]) {
+      const { world, player, boss } = potWorld();
+      if (late) toPhase(world, player, boss, 1);
+      boss.data.gm_crowAt = 1e9;
+      boss.x = 0;
+      boss.y = 0;
+      pin(player, 180, 0);
+      park(boss);
+      runTicks(world, sec(2.5), {}, () => {
+        pin(player, 180, 0);
+        boss.x = 0;
+        boss.y = 0;
+        return false;
+      });
+      const c = one(world, 'ttukkeongjabi');
+      expect(zonesOf(world, 'slam', 'cone').length).toBe(0);
+      force(boss, 'gukja');
+      runTicks(world, 2);
+      expect(boss.data[LID.key]).toBe(LID_DUCK);
+      expect(boss.anim).toBe('windup');
+      const cones = zonesOf(world, 'slam', 'cone').filter((z) => z.ownerId === boss.id);
+      expect(cones.length).toBe(1);
+      expect(cones[0]!.shape).toEqual({ kind: 'cone', r: 210, arc: 2.2 });
+      expect(cones[0]!.delay).toBeCloseTo(0.7, 5);
+      let behind = false;
+      let back = 0;
+      runTicks(world, sec(3), {}, () => {
+        pin(player, 180, 0);
+        if (Math.abs(wrap(Math.atan2(c.y - boss.y, c.x - boss.x))) > 2.2) behind = true;
+        back = Math.max(back, zonesOf(world, 'slam', 'cone').filter((z) => z.ownerId === boss.id && Math.abs(wrap(z.angle - Math.PI)) < 0.2).length);
+        return runOf(boss).mode === M_REST;
+      });
+      expect(behind).toBe(true);
+      expect(back).toBe(late ? 1 : 0);
+      expect(boss.data[LID.key]).toBe(LID_FRONT);
+    }
+  });
+
+  it('뚜껑잡이가 쓰러지면 뚜껑이 솥 반대쪽으로 날아가(전조 원 70) 바닥에 놓이고, 7초 뒤 솥이 주우러 가서 새로 세운다', () => {
+    const { world, player, boss } = potWorld();
+    park(boss);
+    boss.x = 0;
+    boss.y = 0;
+    runTicks(world, sec(2), {}, () => {
+      pin(player, 400, 0);
+      return false;
+    });
+    const c = one(world, 'ttukkeongjabi');
+    smash(player, c);
+    const lid = shots(world, 'eb.lid');
+    expect(lid.length).toBe(1);
+    expect(lid[0]!.tx).toBeGreaterThan(200);
+    expect(Math.hypot(lid[0]!.tx - boss.x, lid[0]!.ty - boss.y)).toBeCloseTo(280, 0);
+    const mark = zonesOf(world, 'telegraph', 'circle').filter((z) => z.shape.kind === 'circle' && z.shape.r === 70);
+    expect(mark.length).toBe(1);
+    expect(boss.data[LID.off]).toBe(1);
+    expect(boss.data[LID.atX]).toBeCloseTo(lid[0]!.tx, 5);
+    runTicks(world, sec(1.2));
+    expect(zonesOf(world, 'slam', 'circle').filter((z) => z.color === P.henBlack).length).toBeGreaterThanOrEqual(1);
+    // 솥을 풀어 무늬를 고르게 한다. 7초가 지나기 전에는 줍지 않는다
+    const r = runOf(boss);
+    r.mode = M_REST;
+    r.script = null;
+    (r as unknown as { restT: number }).restT = 0.2;
+    let cover = -1;
+    runTicks(world, sec(16), {}, () => {
+      pin(player, 400, 0);
+      if (cover < 0 && barkOf(boss) === '뚜껑 덮어라.') cover = world.time;
+      return alive(world, 'ttukkeongjabi').length > 0 && cover > 0;
+    });
+    expect(cover - boss.data[LID.offT]!).toBeGreaterThan(7);
+    expect(alive(world, 'ttukkeongjabi').length).toBe(1);
+    expect(boss.data[LID.off]).toBe(0);
+    expect(boss.data[LID.key]).toBe(LID_FRONT);
+  });
+
+  it('국물 뿌리기: 국자를 들고(0.6초) 표적 자리 + 둘레 넷(뚜껑이 없으면 일곱)에 전조 원 56', () => {
+    for (const bare of [false, true]) {
+      const { world, player, boss } = potWorld();
+      boss.x = -500;
+      boss.y = 0;
+      pin(player, 0, 0);
+      if (bare) smash(player, one(world, 'ttukkeongjabi'));
+      runTicks(world, 2);
+      const lids = zonesOf(world, 'telegraph', 'circle').length;
+      force(boss, 'gungmulppurigi');
+      runTicks(world, sec(0.7), {}, () => {
+        pin(player, 0, 0);
+        return false;
+      });
+      expect(shots(world, 'eb.broth').length).toBe(bare ? 8 : 5);
+      const marks = zonesOf(world, 'telegraph', 'circle').filter((z) => z.shape.kind === 'circle' && z.shape.r === 56);
+      expect(marks.length).toBe(bare ? 8 : 5);
+      expect(lids).toBeGreaterThanOrEqual(0);
+      const ring = shots(world, 'eb.broth').filter((p) => Math.abs(Math.hypot(p.tx, p.ty) - 150) < 1);
+      expect(ring.length).toBe(bare ? 7 : 4);
+    }
+  });
+
+  it('구르기: 옆으로 누운 채(attack) 1초 전조 → 벽까지 구르고 → 튕겨 나온 각으로 한 번 더 → 틈 1.6초. 뚜껑잡이는 못 따라온다', () => {
+    const { world, player, boss } = potWorld();
+    const hw = world.arena.w / 2;
+    boss.x = hw - 700;
+    boss.y = 0;
+    pin(player, hw - 100, 0);
+    force(boss, 'gureugi');
+    const anims: string[] = [];
+    runTicks(world, 1, {}, () => {
+      anims.push(boss.anim);
+      return false;
+    });
+    expect(boss.data[LID.key]).toBe(2);
+    let lines = 0;
+    let seen = new Set<number>();
+    runTicks(world, sec(8), {}, () => {
+      anims.push(boss.anim);
+      for (const z of zonesOf(world, 'telegraph', 'line')) {
+        if (z.ownerId === boss.id && !seen.has(z.id)) {
+          seen.add(z.id);
+          lines++;
+          expect(z.shape).toMatchObject({ kind: 'line', width: 124 });
+        }
+      }
+      return runOf(boss).mode === M_REST;
+    });
+    seen = new Set();
+    expect(lines).toBe(2);
+    const segs: Array<[string, number]> = [];
+    for (const a of anims) {
+      const l = segs[segs.length - 1];
+      if (l !== undefined && l[0] === a) l[1]++;
+      else segs.push([a, 1]);
+    }
+    // 처음은 누운 채(attack) 전조부터. 바로 서는 일은 없다(국자 팔 windup 은 구르기에 없다)
+    expect(segs[0]![0]).toBe('attack');
+    const stun = segs.find((s) => s[0] === 'stun');
+    expect(stun, JSON.stringify(segs)).toBeDefined();
+    expect(stun![1] * DT).toBeCloseTo(1.6, 1);
+    expect(boss.data[LID.key]).toBe(LID_FRONT);
+  });
+
+  it('구르기(단계 1): 세 번 구르고 구른 자리 200 마다 끓는 국물(반지름 50)이 남는다', () => {
+    const { world, player, boss } = potWorld();
+    toPhase(world, player, boss, 1);
+    boss.data.gm_crowAt = 1e9;
+    const hw = world.arena.w / 2;
+    boss.x = hw - 900;
+    boss.y = 0;
+    pin(player, hw - 100, 0);
+    force(boss, 'gureugi');
+    const seen = new Set<number>();
+    runTicks(world, sec(10), {}, () => {
+      for (const z of zonesOf(world, 'telegraph', 'line')) if (z.ownerId === boss.id) seen.add(z.id);
+      return runOf(boss).mode === M_REST;
+    });
+    expect(seen.size).toBe(3);
+    const pools = zonesOf(world, 'fire', 'circle').filter((z) => z.shape.kind === 'circle' && z.shape.r === 50);
+    expect(pools.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('재료 넣기: 통마늘 셋(0.35 간격, 300). 단계 1 은 0.5초 뒤 반 칸 어긋난 셋을 더', () => {
+    for (const late of [false, true]) {
+      const { world, player, boss } = potWorld();
+      if (late) toPhase(world, player, boss, 1);
+      boss.data.gm_crowAt = 1e9;
+      boss.x = -500;
+      boss.y = 0;
+      pin(player, 0, 0);
+      force(boss, 'jaeryoneoki');
+      runTicks(world, sec(0.55));
+      expect(shots(world, 'eb.garlic').length).toBe(0);
+      expect(boss.anim).toBe('windup');
+      runTicks(world, sec(0.1));
+      const first = shots(world, 'eb.garlic');
+      expect(first.length).toBe(3);
+      const a = first.map((p) => p.angle).sort((x, y) => x - y);
+      expect(a[1]! - a[0]!).toBeCloseTo(0.35, 5);
+      // 감속 270 으로 날아온 만큼을 되돌리면 처음 빠르기 300
+      expect(first[0]!.speed + 270 * first[0]!.age).toBeCloseTo(300, 0);
+      runTicks(world, sec(0.6));
+      expect(shots(world, 'eb.garlic').length).toBe(late ? 6 : 3);
+    }
+  });
+
+  it('김 뿜기: 뚜껑이 있으면 나오지 않고(다른 무늬로 바꿔 돈다), 없으면 세 갈래(380 · 0.5) → 1.05 rad 돌려 한 번 더', () => {
+    {
+      const { world, player, boss } = potWorld();
+      boss.x = 0;
+      boss.y = 0;
+      pin(player, 200, 0);
+      force(boss, 'kimppumgi');
+      runTicks(world, sec(3), {}, () => {
+        pin(player, 200, 0);
+        return false;
+      });
+      expect(zonesOf(world, 'wind').length).toBe(0);
+    }
+    {
+      const { world, player, boss } = potWorld();
+      boss.x = 0;
+      boss.y = 0;
+      pin(player, 200, 0);
+      smash(player, one(world, 'ttukkeongjabi'));
+      runTicks(world, 2);
+      force(boss, 'kimppumgi');
+      runTicks(world, 2);
+      const first = zonesOf(world, 'wind', 'cone').filter((z) => z.ownerId === boss.id);
+      expect(first.length).toBe(3);
+      expect(first[0]!.shape).toEqual({ kind: 'cone', r: 380, arc: 0.5 });
+      expect(first[0]!.delay).toBeCloseTo(0.8, 5);
+      expect(first[0]!.color).toBe(P.white);
+      const a0 = first.map((z) => z.angle);
+      runTicks(world, sec(1.3), {}, () => {
+        pin(player, 200, 0);
+        return false;
+      });
+      const all = zonesOf(world, 'wind', 'cone').filter((z) => z.ownerId === boss.id);
+      const second = all.filter((z) => !a0.includes(z.angle));
+      expect(second.length).toBe(3);
+      for (const z of second) expect(a0.some((a) => Math.abs(wrap(z.angle - a - 1.05)) < 1e-6)).toBe(true);
+    }
+  });
+});
+
+describe('가마솥: 끓어 넘침', () => {
+  it('싸움 4초쯤 「슬슬 끓는다.」, 12초쯤 끓기 시작한다(국물이 차는 crow 게이지)', () => {
+    const { world: w0 } = makeTestWorld({ seed: 7, spec: { objective: 'boss', kind: 'boss', bossId: 'gamasot', act: 2 } });
+    const world = w0;
+    const player = world.players[0]!;
+    player.iframes = 1e9;
+    const boss = world.getEnemy(world.combat.bossId)!;
+    const t0 = world.time;
+    let simmer = -1;
+    let boil = -1;
+    runTicks(world, sec(20), {}, () => {
+      pin(player, boss.x + 250, boss.y);
+      if (simmer < 0 && barkOf(boss) === '슬슬 끓는다.') simmer = world.time - t0;
+      if (boil < 0 && boss.crow > 0) boil = world.time - t0;
+      return boil > 0;
+    });
+    expect(simmer).toBeGreaterThan(3.5);
+    expect(simmer).toBeLessThan(6.5);
+    expect(boil).toBeGreaterThan(11.9);
+    expect(boil).toBeLessThan(16);
+    expect(boil - simmer).toBeGreaterThan(7.5);
+  });
+
+  it('끊으면 김이 새며(흰 김 다섯) 1.4초 + 2.0초 비틀거리고 「김이 샜다.」, 뚜껑잡이가 3초 튕겨 나 있다', () => {
+    const { world, player, boss } = bossWorld('gamasot');
+    boss.data.gm_crowAt = world.time;
+    boss.data.gm_said = 1;
+    pin(player, boss.x + 250, boss.y);
+    runTicks(world, sec(4), {}, () => {
+      pin(player, boss.x + 250, boss.y);
+      return boss.crow > 0;
+    });
+    expect(boss.crow).toBeGreaterThan(0);
+    playerCtx(player).hit(boss, { damage: boss.maxHp * 0.055, raw: true });
+    let leak = false;
+    runTicks(world, sec(0.5), {}, () => boss.anim === 'stun');
+    const at = world.time;
+    runTicks(world, sec(5), {}, () => {
+      if (barkOf(boss) === '김이 샜다.') leak = true;
+      return boss.anim !== 'stun';
+    });
+    expect(world.time - at).toBeGreaterThan(3.2);
+    expect(world.time - at).toBeLessThan(3.6);
+    expect(leak).toBe(true);
+    expect(boss.data[LID.key]).toBe(LID_FLUNG);
+    expect(boss.data.gm_crowAt).toBeGreaterThan(world.time + 17);
+  });
+
+  it('다 끓으면 거짓 새벽 고리와 함께 국물 여덟이 둘레로 튀고, 솥은 구르는 그림(attack)을 쓰지 않는다', () => {
+    const { world, player, boss } = bossWorld('gamasot');
+    boss.data.gm_crowAt = world.time;
+    boss.data.gm_said = 1;
+    let rolled = false;
+    let most = 0;
+    runTicks(world, sec(12), {}, () => {
+      pin(player, boss.x + 250, boss.y);
+      if (boss.anim === 'attack') rolled = true;
+      most = Math.max(most, shots(world, 'eb.broth').length);
+      return boss.crow <= 0 && most > 0 && runOf(boss).mode === M_REST;
+    });
+    expect(rolled).toBe(false);
+    expect(most).toBe(8);
+    expect(boss.data[LID.key]).toBe(LID_FLUNG);
+  });
+
+  it('단계 1: 세 번 덜컹(흔들림) → 밑불 고리 → 「불 좀 더 때라.」, 뚜껑잡이가 없으면 새로 선다', () => {
+    const { world, player, boss } = bossWorld('gamasot');
+    boss.data.gm_crowAt = 1e9;
+    smash(player, one(world, 'ttukkeongjabi'));
+    const shake0 = countFx(world, 'shake');
+    let stoke = false;
+    toPhase(world, player, boss, 1, () => {
+      if (barkOf(boss) === '불 좀 더 때라.') stoke = true;
+    });
+    expect(countFx(world, 'shake') - shake0).toBeGreaterThanOrEqual(3);
+    expect(stoke).toBe(true);
+    expect(alive(world, 'ttukkeongjabi').length).toBe(1);
+    expect(boss.data[LID.off]).toBe(0);
+  });
+
+  it('쓰러지면 김이 빠지고(stun) 국물이 쏟아진다. 뚜껑잡이는 낟알 없이 함께 쓰러지고 뚜껑은 날지 않는다', () => {
+    const { world, player, boss } = bossWorld('gamasot');
+    boss.data.gm_crowAt = 1e9;
+    toPhase(world, player, boss, 1);
+    boss.data.gm_crowAt = 1e9;
+    park(boss);
+    playerCtx(player).hit(boss, { damage: boss.hp + 10, raw: true });
+    const anims: string[] = [];
+    runTicks(world, sec(4), {}, () => {
+      anims.push(boss.anim);
+      return boss.dead;
+    });
+    expect(boss.dead).toBe(true);
+    expect(anims).toContain('stun');
+    runTicks(world, 2);
+    expect(alive(world, 'ttukkeongjabi').length).toBe(0);
+    expect(shots(world, 'eb.lid').length).toBe(0);
+  });
+});
+
+// ── 한 판 내내 ─────────────────────────────────────────────────────────────
+
+describe('B2: 싸움을 처음부터 끝까지', () => {
+  let warn: { mock: { calls: unknown[][] }; mockRestore(): void };
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {}) as unknown as typeof warn;
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  /**
+   * 밤손님 둘레를 돌며 띠를 조금씩 깎고, 가끔 곁닭을 쓰러뜨린다. 우두머리가 쓰러질 때까지 돌린다.
+   * 무늬가 던지거나 너무 길어 엔진이 끊으면(개발판 경고) 실패다.
+   */
+  function soak(bossId: string, seed: number, players = 1): { phases: Set<number>; time: number; patterns: Set<string> } {
+    const { world } = makeTestWorld({ seed, players, spec: { objective: 'boss', kind: 'boss', bossId, act: 2 } });
+    for (const p of world.players) p.iframes = 1e9;
+    const boss = world.getEnemy(world.combat.bossId)!;
+    const phases = new Set<number>();
+    const patterns = new Set<string>();
+    const t0 = world.time;
+    let k = 0;
+    runTicks(world, sec(400), {}, () => {
+      k++;
+      const r = runOf(boss);
+      phases.add(boss.boss!.phase);
+      if (r.mode === M_PATTERN && r.current >= 0) patterns.add(r.def.phases[boss.boss!.phase]!.patterns[r.current]!.id);
+      world.players.forEach((p, i) => {
+        const a = world.time * 0.35 + i * 2.1;
+        const R = 200 + 250 * (0.5 + 0.5 * Math.sin(world.time * 0.23 + i));
+        const hw = world.arena.w / 2 - 40;
+        const hh = world.arena.h / 2 - 40;
+        pin(p, Math.max(-hw, Math.min(hw, boss.x + Math.cos(a) * R)), Math.max(-hh, Math.min(hh, boss.y + Math.sin(a) * R)));
+      });
+      const me = world.players[0]!;
+      if (!boss.dead && !boss.boss!.invuln && k % 15 === 0) playerCtx(me).hit(boss, { damage: boss.maxHp / 360, raw: true });
+      if (k % sec(9) === 0) {
+        const c = alive(world, 'twiginjjok')[0] ?? alive(world, 'ttukkeongjabi')[0];
+        if (c !== undefined && c.spawnT <= 0) smash(me, c);
+      }
+      return boss.dead;
+    });
+    expect(boss.dead, `${bossId} seed ${seed}`).toBe(true);
+    const mine = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes(bossId) || ENEMY_IDS.some((id) => m.includes(id)));
+    expect(mine, mine.join('\n')).toEqual([]);
+    return { phases, time: world.time - t0, patterns };
+  }
+
+  it('반반: 세 단계를 지나 쓰러진다(씨앗 셋, 함께하기 둘)', () => {
+    const seen = new Set<string>();
+    for (const [seed, n] of [
+      [1, 1],
+      [2, 1],
+      [3, 2],
+    ] as const) {
+      const r = soak('banban', seed, n);
+      expect([...r.phases].sort()).toEqual([0, 1, 2]);
+      for (const p of r.patterns) seen.add(p);
+    }
+    for (const id of ['yangnyeomgil', 'butjil', 'soseutwigigi', 'matureum', 'gawichigi']) expect(seen, id).toContain(id);
+  });
+
+  it('가마솥: 두 단계를 지나 쓰러진다(씨앗 셋, 함께하기 둘)', () => {
+    const seen = new Set<string>();
+    for (const [seed, n] of [
+      [1, 1],
+      [2, 1],
+      [3, 2],
+    ] as const) {
+      const r = soak('gamasot', seed, n);
+      expect([...r.phases].sort()).toEqual([0, 1]);
+      for (const p of r.patterns) seen.add(p);
+    }
+    for (const id of ['gukja', 'gungmulppurigi', 'gureugi', 'jaeryoneoki', 'kimppumgi']) expect(seen, id).toContain(id);
   });
 });

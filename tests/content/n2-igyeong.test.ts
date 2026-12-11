@@ -33,6 +33,14 @@ function shotsOf(world: { projectiles: readonly Projectile[] }, e: Enemy, proj: 
   return world.projectiles.filter((p) => p.team === 1 && p.ownerId === e.id && p.defId === proj);
 }
 
+/** 지금 날고 있는 proj 탄의 id 를 seen 에 쌓고, 지금까지 나온 수를 돌려준다(틱마다 불러야 빠짐없이 센다) */
+function tally(world: { projectiles: readonly Projectile[] }, proj: string, seen: Set<number>, owners?: readonly Enemy[]): number {
+  for (const p of world.projectiles) {
+    if (p.team === 1 && p.defId === proj && (owners === undefined || owners.some((e) => e.id === p.ownerId))) seen.add(p.id);
+  }
+  return seen.size;
+}
+
 /** 밤손님이 받는 장판 둔화(엔진 안쪽 값) */
 function zoneSlow(p: Player): number {
   return (p as unknown as { zoneSlow: number }).zoneSlow;
@@ -142,18 +150,13 @@ describe('통닭 tongdak', () => {
     const head = flock[0]!;
     const t = flock[1]!;
     holdStill(head);
+    runTicks(world, 20);
     playerCtx(player).hit(head, { damage: 1e7, raw: true });
     runTicks(world, 30, {}, () => t.data.tg_until !== undefined);
     expect(t.data.tg_until).toBeDefined();
     // 오른쪽 벽에 몸을 붙이고 벽 쪽을 보게 한 뒤, 다음 방향 잡기는 한참 뒤로 미룬다
-    runTicks(world, 1, {}, () => {
-      t.x = hw - t.radius - 1;
-      t.y = 0;
-      t.data.tg_a = 0;
-      t.data.tg_next = world.time + 10;
-      return false;
-    });
     t.x = hw - t.radius - 1;
+    t.y = 0;
     t.data.tg_a = 0;
     t.data.tg_next = world.time + 10;
     const dust0 = countFx(world, 'dust');
@@ -283,12 +286,14 @@ describe('알바 alba', () => {
     const head = flock[0]!;
     holdStill(head);
     const albas = flock.slice(1);
+    const early = new Set<number>();
     runTicks(world, 60 * 3, {}, () => {
       tough(player);
+      tally(world, 'eb.skewer', early, albas);
       return false;
     });
-    const thrown = (): number => albas.reduce((n, a) => n + shotsOf(world, a, 'eb.skewer').length, 0);
-    expect(thrown()).toBeGreaterThan(0);
+    // 대장이 보는 동안은 셋이 부지런히 던진다
+    expect(early.size).toBeGreaterThanOrEqual(3);
 
     playerCtx(player).hit(head, { damage: 1e7, raw: true });
     // 굳음(0.8초)이 풀리고 조금 지나 날아가던 꼬치가 다 떨어질 때까지
@@ -329,13 +334,19 @@ describe('알바 alba', () => {
     const { world, player } = arena();
     const flock = spawnTestFlock(world, [{ enemy: 'dakdaegari', count: 1 }, { enemy: 'alba', count: 1 }], 300, 0);
     holdStill(flock[0]!);
+    runTicks(world, 20);
     playerCtx(player).hit(flock[0]!, { damage: 1e7, raw: true });
+    const seen = new Set<number>();
+    let windups = 0;
     runTicks(world, 60 * 10, {}, () => {
       tough(player);
+      if (flock[1]!.anim === 'windup') windups++;
+      tally(world, 'eb.skewer', seen);
       return false;
     });
-    expect(shotsOf(world, flock[1]!, 'eb.skewer')).toHaveLength(0);
-    expect(world.projectiles.filter((p) => p.defId === 'eb.skewer')).toHaveLength(0);
+    expect(seen.size).toBe(0);
+    // 던지려다 만다: 전조 몸짓은 한다
+    expect(windups).toBeGreaterThan(0);
   });
 
   it('무리 없이 나온 알바는 쉬지 않는다', () => {
@@ -550,7 +561,7 @@ function fireAt(player: Player, target: Enemy): () => ReturnType<typeof input>[]
 describe('함께 싸우기: 본보기 연장 · 본보기 닭과 섞어서', () => {
   it('새총으로 닭대가리를 떨구면 통닭은 날뛰고, 닭발은 대장을 물려받지 않는다. 졸개를 먼저 잡으면 아무 일도 없다', () => {
     const { world, player, log } = arena(11);
-    expect(player.weapon.id).toBe('saechong');
+    expect(player.weapon.defId).toBe('saechong');
     const flock = spawnTestFlock(world, [{ enemy: 'dakdaegari', count: 1 }, { enemy: 'tongdak', count: 2 }, { enemy: 'dakbal', count: 3 }], 300, 0);
     const head = flock[0]!;
     holdStill(head);

@@ -108,12 +108,12 @@ describe('우두머리 둘 (doubleBoss)', () => {
     expect(run.counter(`boss:${node.bossId}`)).toBe(1);
     expect(run.counter(`boss:${node.bossNext}`)).toBe(1);
     expect(run.counter('bossKills')).toBe(2);
-    // 보상 고르기는 한 번, 황금알은 경의 우두머리 하나 몫
+    // 보상 고르기는 한 번, 황금알은 우두머리마다 (meta.md 2장: 깃털과 황금알은 우두머리마다 센다)
     const offer = run.offer!;
     expect(offer.kind).toBe('reward');
     if (offer.kind !== 'reward') return;
     expect(offer.from).toBe('boss');
-    expect(offer.eggs).toBe(1);
+    expect(offer.eggs).toBe(2);
     run.skipOffer();
     toMap(run);
     expect(run.act).toBe(2);

@@ -39,7 +39,7 @@ export default defineEnemy({
       range: [0, 480],
       windup: 0.6,
       recover: 0.4,
-      zone: { shape: { kind: 'circle', r: 120 }, visual: 'frost', color: P.white, delay: 0.8, duration: 6, tick: 0.5, damage: 2, slow: 0.35 },
+      zone: { shape: { kind: 'circle', r: 120 }, visual: 'frost', color: P.henCream, delay: 0.8, duration: 6, tick: 0.5, damage: 2, slow: 0.35 },
     },
   ],
 });
