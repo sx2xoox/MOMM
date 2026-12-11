@@ -94,7 +94,7 @@ describe('끈질긴 울음 (crowStubborn)', () => {
 });
 
 describe('새벽 그을음 (dawnLingers)', () => {
-  it('다 운 자리에 원 110 · 0.45초 전조(닭의 장판 하한) · 4초 · 초당 8 의 불길이 남는다', () => {
+  it('다 운 자리에 원 110 · 0.45초 전조(닭의 장판 하한) · 5초 · 초당 12 의 불길이 남는다', () => {
     const { world, player, crier } = crowing(['dawnLingers']);
     // 거짓 새벽의 고리는 다치지 않게 해 두고, 남는 불길만 잰다
     crier.crowDamage = 0;
@@ -107,7 +107,7 @@ describe('새벽 그을음 (dawnLingers)', () => {
     expect(z.color).toBe(P.dawn);
     expect(z.delay).toBeGreaterThanOrEqual(MIN_ENEMY_ZONE_DELAY);
     expect(DAWN_LINGER.delay).toBeGreaterThanOrEqual(MIN_ENEMY_ZONE_DELAY);
-    expect(z.duration).toBeCloseTo(4, 1);
+    expect(z.duration).toBeCloseTo(5, 1);
     expect(z.x).toBe(crier.x);
     expect(z.y).toBe(crier.y);
     expect(z.attacker).toBe('t.f.crier');
@@ -120,12 +120,12 @@ describe('새벽 그을음 (dawnLingers)', () => {
     // 전조(0.45초) 동안은 아무 일도 없다
     runTicks(world, ticks(0.4));
     expect(player.hp).toBe(hp0);
-    // 0.45 · 1.45 · 2.45 초에 한 번씩 8
+    // 0.45 · 1.45 · 2.45 초에 한 번씩 12
     runTicks(world, ticks(2.1));
-    expect(hp0 - player.hp).toBeCloseTo(3 * 8);
-    runTicks(world, ticks(2.1));
+    expect(hp0 - player.hp).toBeCloseTo(3 * 12);
+    runTicks(world, ticks(3.1));
     expect(world.zones.includes(z)).toBe(false);
-    expect(hp0 - player.hp).toBeCloseTo(4 * 8);
+    expect(hp0 - player.hp).toBeCloseTo(5 * 12);
   });
 
   it('우두머리가 다 울면 원이 160 이다', () => {

@@ -1159,7 +1159,7 @@ describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
     expect(arena(pre, { mods: whim('mukkinbalmok') }).player.dashMax).toBe(0);
   });
 
-  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.4 → 1.32)', () => {
+  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.6 → 1.52)', () => {
     const recharge = (c: RunConfig, mods: RunMods): number => {
       const { world, player } = arena(c, { mods });
       const full = player.dashCharges;
@@ -1168,8 +1168,8 @@ describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
     };
     const [pre, four] = pair('daenim', 4);
     const slow = recharge(pre, whim('gipi11'));
-    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.4, 1);
-    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.32 / 1.4, 1);
+    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.6, 1);
+    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.52 / 1.6, 1);
   });
 
   it('굶는 밤 · 약수터 · 삼신상: 약수터는 차지 않고, 삼신상은 그대로 50%로 일으킨다', () => {

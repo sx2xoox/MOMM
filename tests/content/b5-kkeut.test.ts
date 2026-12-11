@@ -534,7 +534,7 @@ describe('B5: 첫닭', () => {
     expect(d.look).toEqual(BOSS_LOOKS.cheotdak);
     expect(d.bar).toEqual({ paper: P.paperLit, ink: P.ink, seal: '첫', edge: 'ember' });
     expect(d.phases.map((p) => p.until)).toEqual([0.74, 0.5, 0.25, 0]);
-    expect(d).toMatchObject({ act: 5, hp: 8000, speed: 150, radius: 30, touch: 12, theme: 3 });
+    expect(d).toMatchObject({ act: 5, hp: 9800, speed: 150, radius: 30, touch: 12, theme: 3 });
     expect(d.phases.map((p) => p.speedMul ?? 1)).toEqual([1, 1.1, 1.2, 1.25]);
     for (const p of d.phases) {
       expect(p.rest).toEqual([0.05, 0.05]);
@@ -808,7 +808,7 @@ describe('B5: 어미', () => {
     expect(d.overlay).toBe('eomi');
     expect(d.bar).toEqual({ paper: P.paperAged, ink: P.henBrown, seal: '품', edge: 'gold' });
     expect(d.phases.map((p) => p.until)).toEqual([0.78, 0.54, 0.28, 0]);
-    expect(d).toMatchObject({ act: 0, unlock: 'ach.ppurimit', hp: 14500, speed: 72, radius: 88, touch: 16, resist: { fire: 0.5, frost: 1.2 }, theme: 3 });
+    expect(d).toMatchObject({ act: 0, unlock: 'ach.ppurimit', hp: 16000, speed: 72, radius: 88, touch: 16, resist: { fire: 0.5, frost: 1.2 }, theme: 3 });
     for (const p of d.phases) {
       expect(p.rest).toEqual([0.05, 0.05]);
       expect(p.move).toEqual({ kind: 'static' });

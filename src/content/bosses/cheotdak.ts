@@ -1000,7 +1000,7 @@ export default defineBoss({
   act: 5,
   look: CHEOTDAK_LOOK,
   overlay: 'cheotdak',
-  hp: 8000,
+  hp: 9800,
   speed: 150,
   radius: CHEOTDAK_RADIUS,
   touch: 12,

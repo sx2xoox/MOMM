@@ -111,12 +111,12 @@ describe('경마다 세진다', () => {
   it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
     expect(CHICKEN_HP).toEqual([4, 12, 38, 110, 480]);
     expect(CROWER_HP).toEqual([1.6, 2.5, 5, 12, 24]);
-    expect(ACT_DAMAGE).toEqual([1, 1.4, 2.2, 4.4, 7]);
+    expect(ACT_DAMAGE).toEqual([1, 1.4, 2.2, 4, 6]);
     expect(BOSS_HP).toEqual([2, 2, 2, 1.6, 1.8]);
     expect(bossActHp(7)).toBe(1.8);
-    expect(BOSS_DAMAGE).toEqual([1.3, 1.3, 1.3, 1.1, 0.8]);
-    // 우두머리 싸움의 피해: 삼경 · 사경 · 오경은 처음의 1.9 · 2.7 · 3.6 × 1.3 보다 15% · 38% · 20% 세다(조율 3차). 경마다 오르기만 한다
-    for (const [act, was, up] of [[3, 1.9, 1.15], [4, 2.7, 1.38], [5, 3.6, 1.2]] as const) expect((ACT_DAMAGE[act - 1] * bossDamageMul(act)) / (was * 1.3)).toBeCloseTo(up, 1);
+    expect(BOSS_DAMAGE).toEqual([1.3, 1.3, 1.15, 1.05, 0.8]);
+    // 우두머리 싸움의 피해: 삼경은 처음의 1.9 × 1.3 과 같고, 사경 · 오경은 2.7 · 3.6 × 1.3 보다 20% · 3% 세다(조율 3차). 경마다 오르기만 한다
+    for (const [act, was, up] of [[3, 1.9, 1.02], [4, 2.7, 1.2], [5, 3.6, 1.03]] as const) expect((ACT_DAMAGE[act - 1] * bossDamageMul(act)) / (was * 1.3)).toBeCloseTo(up, 1);
     for (let act = 1; act < 5; act++) expect(ACT_DAMAGE[act] * bossDamageMul(act + 1)).toBeGreaterThan(ACT_DAMAGE[act - 1] * bossDamageMul(act));
     // 무리 예산의 경 몫: 사경 · 오경이 가파르고, 끝없는 밤은 오경 뒤로 경마다 9
     expect(ACT_BUDGET).toEqual([0, 9, 18, 29, 42]);
