@@ -44,6 +44,8 @@ export interface OptionView {
   blind?: boolean;
   /** 재주 바꿔 들기: 내려놓는 재주 쪽지 (「도깨비불」 대신) */
   gives?: string;
+  /** 무엇인지의 꼬리표 (패 · 재주 · 연장). 덤 · 장터 일에는 없다 */
+  sort?: string;
 }
 
 const lines = (d: readonly LText[] | undefined): string[] => (d ?? []).slice(0, 3).map((l) => tx(l));
@@ -95,6 +97,31 @@ export function blindView(v: OptionView): OptionView {
 /** 고를 것 하나를 화면에 놓을 꼴로 */
 export function viewOption(opt: UpgradeOption | ShopItem['option']): OptionView {
   const key = `${opt.kind}:${opt.id}:${opt.level}`;
+  const v = viewBase(opt, key);
+  const sort = sortOf(opt.kind);
+  return sort ? { ...v, sort } : v;
+}
+
+/** 꼬리표: 고를 것의 갈래 이름 (단계 올림의 석 장이 다 패로 읽히지 않게) */
+function sortOf(kind: OptionView['kind']): string | null {
+  switch (kind) {
+    case 'card':
+      return t('table.sort.card');
+    case 'skill':
+    case 'skillUp':
+    case 'awakenSkill':
+    case 'skillSwap':
+      return t('table.sort.skill');
+    case 'weaponUp':
+    case 'awakenWeapon':
+    case 'weaponSwap':
+      return t('table.sort.weapon');
+    default:
+      return null;
+  }
+}
+
+function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionView {
   const base = { key, kind: opt.kind, card: null, mark: null, pips: null, band: null, bright: false, banishable: false, detail: [] as string[] };
   switch (opt.kind) {
     case 'card': {

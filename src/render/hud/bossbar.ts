@@ -39,7 +39,7 @@ import {
 } from './bossbar/bake';
 import { dressOf, type Dress } from './bossbar/dress';
 import { emptyGeo, layoutGeo, nameTab, SEAL_FULL, SEAL_GONE, SEAL_PIP, sealSlots, type Box, type Geo } from './bossbar/geo';
-import { C, materialOf, type Material } from './bossbar/material';
+import { C, inkAgainst, materialOf, NAME_GAP, type Material } from './bossbar/material';
 import {
   BarModel,
   brushEase,
@@ -122,6 +122,8 @@ export function createBossBar(): BossBarView {
   /** HUD 가 지금 비워 준 자리 (창을 끄는 중이면 G 와 다르다) */
   const Gn = emptyGeo();
   let M: Material | null = null;
+  /** 이름 쪽지의 먹 (M 과 함께 바뀐다) */
+  let nameInk: string = P.ink;
   let D: Dress = dressOf('');
   let bk: Baker | null = null;
   /** 옛 그림을 늘려 쓰는 동안 뒤에서 굽는 새 그림 */
@@ -410,6 +412,7 @@ export function createBossBar(): BossBarView {
       kEdge = sk.edge;
       D = dressOf(s.id);
       M = materialOf(sk, D);
+      nameInk = inkAgainst(M.ink, M.paper, NAME_GAP);
       seed = seedOf(`${s.id}|${sk.seal}|${sk.edge}`) % 100000;
     }
     const fresh = model.uid !== s.uid || model.bossId !== s.id || model.clock < 0.05;
@@ -996,11 +999,12 @@ export function createBossBar(): BossBarView {
       g.fillRect(x0, mid - w * 0.5 + 0.25 * G.s * Math.sin(x0 * 0.02), x1 - x0, w);
       g.globalAlpha = 1;
     }
-    // 울음: 뒤에서 빛을 받은 종이 앞의 획은 빛을 막아 그림자가 된다 (빛이 차오른 아래쪽만)
+    // 울음: 뒤에서 빛을 받은 종이 앞의 획은 빛을 막아 그림자가 된다 (빛이 차오른 아래쪽만).
+    // 어두운 종이에 밝은 먹(계룡)은 빛을 받은 종이가 먹만큼 밝아져 획이 묻히므로 그림자를 더 짙게 드리운다
     if (model.crowA > 0.005 && b.sil.w > 0) {
       g.save();
       crowClip(g);
-      g.globalAlpha = model.crowA * (0.42 + 0.3 * model.crow);
+      g.globalAlpha = model.crowA * ((M!.dark ? 0.66 : 0.42) + 0.3 * model.crow);
       blitRange(g, b.sil, x0, x1);
       g.restore();
       g.globalAlpha = 1;
@@ -2035,7 +2039,8 @@ export function createBossBar(): BossBarView {
     const dpr = env.dpr;
     const nst = nameStyle;
     nst.size = Math.round(G.nameSize * dpr);
-    nst.color = M!.ink;
+    // 이름은 굵은 획보다 가늘어 같은 먹이라도 흐려 보인다: 종이와 더 떼어 쓴다 (반반 · 어미의 쪽지)
+    nst.color = nameInk;
     const sp = textOf(nameC, env, s.name, nst);
     if (s.title === '') return { sp, tp: null };
     const st = titleStyle;

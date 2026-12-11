@@ -125,13 +125,16 @@ export function balance(paper0: string, ink0: string): [string, string] {
   return [paper, inkAgainst(ink0, paper)];
 }
 
-/** 먹을 종이에서 INK_GAP 만큼 떨어지게 (어두운 먹은 더 짙게, 밝은 먹은 더 밝게) */
-export function inkAgainst(ink: string, paper: string): string {
+/** 이름 쪽지의 글과 종이의 밝기 차이: 가는 글은 굵은 획보다 더 떼어야 읽힌다 */
+export const NAME_GAP = 0.55;
+
+/** 먹을 종이에서 gap(기본 INK_GAP) 만큼 떨어지게 (어두운 먹은 더 짙게, 밝은 먹은 더 밝게) */
+export function inkAgainst(ink: string, paper: string, gap = INK_GAP): string {
   const lp = lum(paper);
   const light = lum(ink) > lp;
   const toward = light ? P.white : P.ink;
   let out = ink;
-  for (let t = 0.05; t <= 0.9 && Math.abs(lum(out) - lp) < INK_GAP; t += 0.05) out = mix(ink, toward, t);
+  for (let t = 0.05; t <= 0.9 && Math.abs(lum(out) - lp) < gap; t += 0.05) out = mix(ink, toward, t);
   return out;
 }
 

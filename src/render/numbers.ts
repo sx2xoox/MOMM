@@ -90,7 +90,7 @@ export class Floaters {
   private txts: Txt[] = [];
   private digits: Array<Array<TextSprite> | null> = new Array<Array<TextSprite> | null>(STYLE_COUNT).fill(null);
   private signs: Array<TextSprite | null> = new Array<TextSprite | null>(STYLE_COUNT).fill(null);
-  private star: HTMLCanvasElement | null = null;
+  private ember: HTMLCanvasElement | null = null;
   private px: number[] = new Array<number>(STYLE_COUNT).fill(0);
   private builtAt = -1;
   private builtScale = 0;
@@ -259,27 +259,30 @@ export class Floaters {
       this.digits[s] = row;
       this.signs[s] = st.sign ? this.painter.sprite(st.sign, style) : null;
     }
-    // 치명타의 별표: 흰 네 갈래 별에 먹 테두리
+    // 치명타의 불티: 먹 테를 두른 흰 불티 하나와 그 아래로 처진 작은 티 하나 (아이콘의 glints 와 같은 말).
+    // 네 갈래 반짝임(✦)은 흔한 "마법" 표시라 쓰지 않는다
     const R = Math.max(5, Math.round(this.px[1]! * 0.42));
     const c = document.createElement('canvas');
     c.width = c.height = R * 2 + 6;
     const g = c.getContext('2d')!;
     g.translate(R + 3, R + 3);
-    g.beginPath();
-    for (let v = 0; v < 8; v++) {
-      const a = (v * Math.PI) / 4 - Math.PI / 2;
-      const r = v & 1 ? R * 0.34 : R;
-      if (v === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    const blots: [number, number, number][] = [
+      [-R * 0.12, -R * 0.18, R * 0.56],
+      [R * 0.52, R * 0.5, R * 0.26],
+    ];
+    g.fillStyle = P.black;
+    for (const [x, y, r] of blots) {
+      g.beginPath();
+      g.arc(x, y, r + Math.max(1.5, R * 0.22), 0, Math.PI * 2);
+      g.fill();
     }
-    g.closePath();
-    g.lineJoin = 'round';
-    g.strokeStyle = P.black;
-    g.lineWidth = Math.max(3, R * 0.5);
-    g.stroke();
     g.fillStyle = P.white;
-    g.fill();
-    this.star = c;
+    for (const [x, y, r] of blots) {
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    this.ember = c;
   }
 
   /** g 의 변환은 단위행렬(기기 픽셀)이어야 한다 */
@@ -329,14 +332,14 @@ export class Floaters {
         let width = 0;
         for (let d = 0; d < len; d++) width += row[buf[d]!]!.w;
         if (sign) width += sign.w;
-        const star = n.style === 1 ? this.star : null;
-        if (star) width += star.width * 0.8;
+        const ember = n.style === 1 ? this.ember : null;
+        if (ember) width += ember.width * 0.8;
         g.globalAlpha = fade;
         let cx = X - (width * sc) / 2;
-        if (star) {
-          const d = star.width * sc;
-          g.drawImage(star, Math.round(cx - d * 0.12), Math.round(Y - d * 0.56), d, d);
-          cx += star.width * 0.8 * sc;
+        if (ember) {
+          const d = ember.width * sc;
+          g.drawImage(ember, Math.round(cx - d * 0.12), Math.round(Y - d * 0.56), d, d);
+          cx += ember.width * 0.8 * sc;
         }
         if (sign) {
           this.blit(g, sign, cx, Y, sc);

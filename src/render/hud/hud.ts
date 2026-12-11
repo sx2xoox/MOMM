@@ -39,6 +39,8 @@ export interface HudLabels {
   dawn: string;
   /** 쓰러진 동료 */
   downed: string;
+  /** 낟알 단계 숫자표의 글. {n} 자리에 단계 숫자가 들어간다 */
+  level: string;
 }
 
 /** 우두머리 체력바 자리가 그림꾼에게 건네는 것 */
@@ -102,6 +104,7 @@ const DEFAULT_LABELS: HudLabels = {
   objective: { purge: '무리 잡기', survive: '버티기', silence: '울음 끊기', hunt: '사냥', boss: '우두머리' },
   dawn: '거짓 새벽',
   downed: '부축',
+  level: '{n}단',
 };
 
 /** 쪽빛 먹: 밤손님의 체력 붓질 */
@@ -218,6 +221,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
     objective: { ...DEFAULT_LABELS.objective, ...cfg.labels?.objective },
     dawn: cfg.labels?.dawn ?? DEFAULT_LABELS.dawn,
     downed: cfg.labels?.downed ?? DEFAULT_LABELS.downed,
+    level: cfg.labels?.level ?? DEFAULT_LABELS.level,
   };
   const stats = { ms: 0 };
   let visible = true;
@@ -286,19 +290,32 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
     return w / D;
   }
 
-  /** 숫자: 한 자씩 찍는다. 자릿수 폭이 같아서 값이 바뀌어도 흔들리지 않는다 */
-  function digits(g: G, str: string, x: number, y: number, st: TextStyle, align = 0): number {
+  /** 숫자 한 자의 폭 (기기 픽셀, 가장 넓은 숫자) */
+  function digitWidth(st: TextStyle): number {
     let dw = digitW.get(st);
     if (dw === undefined) {
       dw = 0;
       for (let d = 0; d < 10; d++) dw = Math.max(dw, painter.width(String(d), st));
       digitW.set(st, dw);
     }
+    return dw;
+  }
+
+  /** digits 가 적을 글의 폭 (기기 픽셀) */
+  function digitsWidth(str: string, st: TextStyle): number {
+    const dw = digitWidth(st);
     let total = 0;
     for (let i = 0; i < str.length; i++) {
       const ch = str.charCodeAt(i);
       total += ch >= 48 && ch <= 57 ? dw : painter.width(str[i]!, st);
     }
+    return total;
+  }
+
+  /** 숫자: 한 자씩 찍는다. 자릿수 폭이 같아서 값이 바뀌어도 흔들리지 않는다 */
+  function digits(g: G, str: string, x: number, y: number, st: TextStyle, align = 0): number {
+    const dw = digitWidth(st);
+    const total = digitsWidth(str, st);
     g.setTransform(1, 0, 0, 1, 0, 0);
     let cx = x * D - total * align;
     const Y = y * D;
@@ -356,7 +373,8 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   function drawStroke(g: G, body: HTMLCanvasElement, tip: HTMLCanvasElement | null, x: number, y: number, w: number, h: number, frac: number): void {
     if (frac <= 0.004) return;
     const tipW = tip ? h * 0.85 : 0;
-    const len = Math.max(0, w * frac - tipW * 0.55);
+    // 붓끝까지 w × frac 안에 든다 (가득 찬 획이 오른쪽 숫자에 닿지 않게)
+    const len = Math.max(0, w * frac - tipW);
     if (len > 0) g.drawImage(body, 0, 0, Math.max(1, (body.width * len) / w), body.height, x, y, len, h);
     if (tip) g.drawImage(tip, x + len - 0.5, y, tipW, h);
   }
@@ -396,8 +414,17 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
     g.fillRect(R.x + 4 * u, R.y + R.h * 0.3 - dot / 2, dot, dot);
     g.fillRect(R.x + 4 * u, R.y + R.h * 0.7 - dot / 2, dot, dot);
 
+    // 숫자를 먼저 적고, 획은 그 왼쪽 끝 앞에서 멈춘다 (체력 자릿수가 늘어도 붓끝이 숫자를 덮지 않는다)
+    const nx = R.x + R.w - 7 * u;
+    const ny = R.y + R.h / 2;
+    const small = style('num', 10.5, 600, P.ashDark);
+    const big = style('num', 17, 600, P.ink);
+    const mw = digits(g, `/${intText(max)}`, nx, ny + 2 * u, small, 1);
+    digits(g, intText(Math.ceil(hp)), nx - mw - 1.5 * u, ny, big, 1);
+    // 획의 길이는 최대 체력의 자릿수로 정한다 (지금 체력의 자릿수가 줄 때 획이 늘어나지 않게)
+    const bw = digitsWidth(intText(max), big) / D;
     const sx = R.x + 10 * u;
-    const sw = strokeW();
+    const sw = Math.max(0, Math.min(strokeW(), nx - mw - 1.5 * u - bw - 6 * u - sx));
     const sh = R.h * 0.56;
     const sy = R.y + (R.h - sh) / 2 - 0.5 * u;
     if (strokeInk && strokeGhost && strokeHeal && strokeDry && strokeShield) {
@@ -420,13 +447,6 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
         g.drawImage(strokeShield, 0, 0, Math.max(1, strokeShield.width * f), strokeShield.height, sx, sy - h2 * 0.55, sw * f, h2);
       }
     }
-    // 숫자
-    const nx = R.x + R.w - 7 * u;
-    const ny = R.y + R.h / 2;
-    const small = style('num', 10.5, 600, P.ashDark);
-    const mw = digits(g, `/${intText(max)}`, nx, ny + 2 * u, small, 1);
-    digits(g, intText(Math.ceil(hp)), nx - mw - 1.5 * u, ny, style('num', 17, 600, P.ink), 1);
-
     if (low) {
       // 체력이 바닥이다: 띠 둘레가 숨 쉬듯 밝아진다
       g.globalAlpha = 0.45 + 0.45 * Math.sin(clock * 5.5);
@@ -622,15 +642,34 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
       g.globalAlpha = 1;
     }
     // 단계 숫자표: 줄 위에 얹힌 종이 쪽지. 먹 테두리를 네 변 모두 둘러 낟알 줄이 비어도 잘려 보이지 않고,
-    // 단계가 오를 때는 늘이지 않고 통째로 들어 올려 높이가 늘 같다
+    // 단계가 오를 때는 늘이지 않고 통째로 들어 올려 높이가 늘 같다. 숫자 뒤에 '단'을 붙여 낟알 단계로 읽힌다
+    // (길목 지도의 '낟알 N단'과 같은 말). 글이 길면 쪽지가 오른쪽으로 늘어난다
     const L = lay.level;
     const lift = levelPop > 0 ? Math.sin(levelPop * Math.PI) * 3 * u : 0;
     const ly = L.y - lift;
+    const num = style('num', 13, 600, P.ink);
+    const unit = style('read', 10.5, 700, P.ink);
+    const at = labels.level.indexOf('{n}');
+    const head = at < 0 ? '' : labels.level.slice(0, at);
+    const tail = at < 0 ? labels.level : labels.level.slice(at + 3);
+    const n = intText(run.level);
+    const gap = 1.5 * u;
+    const headW = head ? painter.width(head, unit) / D + gap : 0;
+    const numW = digitsWidth(n, num) / D;
+    const tailW = tail ? painter.width(tail, unit) / D + gap : 0;
+    const textW = headW + numW + tailW;
+    const lw = Math.max(L.w, Math.ceil(textW + 10 * u));
     g.fillStyle = P.ink;
-    g.fillRect(L.x - LEVEL_EDGE, ly - LEVEL_EDGE, L.w + 2 * LEVEL_EDGE, L.h + 2 * LEVEL_EDGE);
+    g.fillRect(L.x - LEVEL_EDGE, ly - LEVEL_EDGE, lw + 2 * LEVEL_EDGE, L.h + 2 * LEVEL_EDGE);
     g.fillStyle = levelPop > 0.5 ? P.white : P.paperAged;
-    g.fillRect(L.x, ly, L.w, L.h);
-    digits(g, intText(run.level), L.x + L.w / 2, ly + L.h / 2 + 0.5 * u, style('num', 13, 600, P.ink), 0.5);
+    g.fillRect(L.x, ly, lw, L.h);
+    const cy = ly + L.h / 2 + 0.5 * u;
+    let tx = L.x + (lw - textW) / 2;
+    if (head) text(g, head, tx, cy, unit, 0);
+    tx += headW;
+    digits(g, n, tx, cy, num, 0);
+    tx += numW + gap;
+    if (tail) text(g, tail, tx, cy, unit, 0);
   }
 
   // ── 목표 ──

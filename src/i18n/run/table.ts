@@ -40,6 +40,12 @@ const table = {
     stacks: '{n}장',
     swap: '바꿈',
   },
+  /** 고를 것이 무엇인지: 패 머리 왼쪽에 다는 작은 꼬리표 */
+  sort: {
+    card: '패',
+    skill: '재주',
+    weapon: '연장',
+  },
   boon: {
     heal: { name: '홍시', line: '체력을 {n}% 채운다.' },
     coins: { name: '엽전 한 줌', line: '엽전 {n}닢을 받는다.' },

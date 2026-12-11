@@ -102,6 +102,28 @@ const tone = (z: Zone): Tone => {
   return z.color ? { a: z.color, b: t.b } : t;
 };
 
+/**
+ * 닭이 고른 장판 색이 테두리로 서지 못하는가: 아주 옅은 색(흰 · 소색 · 뼈 · 새벽빛)은 빛이나 종이로 읽히고,
+ * 아주 짙은 색(먹)은 밤 바닥에 묻힌다. 세 채널의 가장 작은 값 · 가장 큰 값으로 가른다
+ */
+export function isFaintTone(c: Color): boolean {
+  if (c.length !== 7 || c[0] !== '#') return false;
+  const n = parseInt(c.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return Math.min(r, g, b) >= 190 || Math.max(r, g, b) <= 70;
+}
+
+/**
+ * 닭 장판의 테두리 색. 몸은 닭이 고른 색 그대로 두되, 그 색이 옅거나 짙어 서지 못하면 테두리만 닭의 더운 색으로
+ * 긋는다(감색, 때가 가까우면 주홍). 감색은 붉은 흙바닥에도 묻히지 않는다 (bandEdge 와 같은 까닭)
+ */
+function rimOf(z: Zone, tn: Tone, hot: boolean): Color {
+  if (z.team === 1 && z.color && isFaintTone(z.color)) return hot ? P.vermilion : P.persimmon;
+  return hot ? tn.b : tn.a;
+}
+
 // ── 긴 띠 ────────────────────────────────────────────────────────────────────
 
 /**
@@ -546,7 +568,8 @@ function drawTelegraph(g: G, z: Zone, time: number): void {
   fill(g, ring);
   // 차오르는 면의 앞 가장자리
   g.globalAlpha = 0.85;
-  g.strokeStyle = hot ? P.dawnHot : band ? tn.a : P.dawn;
+  const faint = !band && !!z.color && isFaintTone(z.color);
+  g.strokeStyle = faint ? rimOf(z, tn, hot) : hot ? P.dawnHot : band ? tn.a : P.dawn;
   g.lineWidth = 1.7;
   g.beginPath();
   traceZone(g, shape, p);
@@ -556,7 +579,7 @@ function drawTelegraph(g: G, z: Zone, time: number): void {
   if (shape.kind === 'line' && shape.len > 60) {
     const hw = Math.min(shape.width * 0.28, 16);
     g.globalAlpha = 0.5;
-    g.strokeStyle = tn.b;
+    g.strokeStyle = faint ? rimOf(z, tn, true) : tn.b;
     g.lineWidth = 2.4;
     g.lineJoin = 'miter';
     g.beginPath();
@@ -578,7 +601,7 @@ function drawTelegraph(g: G, z: Zone, time: number): void {
   traceZone(g, shape);
   g.stroke();
   g.globalAlpha = 1;
-  g.strokeStyle = hot ? tn.b : tn.a;
+  g.strokeStyle = band ? (hot ? tn.b : tn.a) : rimOf(z, tn, hot);
   g.lineWidth = 2.5;
   g.setLineDash([11, 7]);
   g.lineDashOffset = -time * (26 + 70 * p);
@@ -1404,7 +1427,7 @@ function drawActive(g: G, z: Zone, time: number, reduceFlash: boolean): void {
     g.lineWidth = 4.2;
     g.stroke();
     g.globalAlpha = 0.95 * k;
-    g.strokeStyle = dark ? tn.b : tn.a;
+    g.strokeStyle = dark ? tn.b : rimOf(z, tn, false);
     g.lineWidth = 2.6;
     g.stroke();
   } else {

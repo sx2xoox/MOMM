@@ -8,7 +8,8 @@
  *  useDigits 1..9 키 · useReady 깔린 뒤 250ms 동안은 누름을 받지 않는다 · useNarrow 좁은 화면인가
  */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { hashString } from '@/core/rng';
 import { crash, paused } from '@/game/state';
 import { t } from '@/i18n/ko';
@@ -102,6 +103,7 @@ export function Board({ tone, label, class: cls, children }: BoardProps) {
   return (
     <div class={`tb tb--${tone} ${cls ?? ''}`} data-nav-scope="modal" role="dialog" aria-modal="true" aria-label={label}>
       {children}
+      <PickNote />
     </div>
   );
 }
@@ -171,12 +173,81 @@ export function OptionFace({ view, size }: { view: OptionView; size: 'lg' | 'sm'
   );
 }
 
-/** 누르고 있는 동안 보이는 자세한 줄 (DESIGN 5장의 2단. 고르기 판은 풍선 대신 패 아래에 붙는다) */
+/** 누르고 있는 동안 보이는 자세한 줄 (DESIGN 5장의 2단. 고르기 판의 패에는 PickNote 가 띄운다) */
 export function DetailNote({ lines, class: cls }: { lines: readonly string[]; class?: string }) {
   return (
     <div class={`tb-note ${cls ?? ''}`} role="note">
       <ul>
         {lines.map((l, i) => (
+          <li key={i}>
+            <Rich text={l} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** 패의 자세한 쪽지: 지금 "더 보기"가 붙은 패 하나 (Pick 이 적고 Board 의 PickNote 가 띄운다) */
+const pickNote = signal<{ anchor: HTMLElement; lines: readonly string[]; mode: 'lg' | 'row' } | null>(null);
+
+/** 화면 가장자리 · 쪽지와 패(종이) 사이 틈 (px). 가장자리는 .tb-note 의 max-width(100vw - 2rem)와 맞춘다 */
+const NOTE_EDGE = 16;
+const NOTE_GAP = 6;
+
+/**
+ * 패의 자세한 쪽지를 펼 자리 (화면 좌표). 쪽지는 자기 패도, 판의 단추(다시 뽑기 · 치우기)도, 다른 패의 이름도 덮지 않는다:
+ *  1. 큰 패(lg)는 패 위 (머리에 걸친 표식 인장 위로. 판 머리의 한 줄과 종이 테를 넘어간다)
+ *  2. 안 되면(또는 좁은 화면의 줄 패) 종이 아래의 빈 자리 (멈춘 싸움터 위). 좁은 화면에서는 화면 폭 전체
+ *  3. 그래도 안 되면 패 바로 아래
+ * 종이(Paper)는 가장자리를 잘라 내므로(clip-path) 쪽지는 종이 밖 Board 에 산다.
+ */
+export function notePlace(
+  mode: 'lg' | 'row',
+  pick: { left: number; right: number; top: number; bottom: number },
+  sheetBottom: number,
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+): { x: number; y: number; w: number } {
+  const cx = (pick.left + pick.right) / 2;
+  const fitX = (width: number): number => Math.min(Math.max(NOTE_EDGE, cx - width / 2), vw - NOTE_EDGE - width);
+  if (mode === 'lg' && pick.top - NOTE_GAP - h >= NOTE_EDGE) return { x: fitX(w), y: pick.top - NOTE_GAP - h, w };
+  if (sheetBottom + NOTE_GAP + h <= vh - NOTE_EDGE) {
+    if (mode === 'row') return { x: NOTE_EDGE, y: sheetBottom + NOTE_GAP, w: vw - 2 * NOTE_EDGE };
+    return { x: fitX(w), y: sheetBottom + NOTE_GAP, w };
+  }
+  return { x: fitX(w), y: pick.bottom + NOTE_GAP, w };
+}
+
+/** Board 안에 하나: 더 보기가 붙은 패의 쪽지를 notePlace 자리에 띄운다 */
+function PickNote() {
+  const n = pickNote.value;
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!n || !el) return;
+    const board = el.parentElement;
+    const sheet = n.anchor.closest('.tb-sheet');
+    if (!board || !sheet || !n.anchor.isConnected) return;
+    // 패 머리에 걸친 표식 인장(새 · 2단)까지 비켜 선다
+    const a = n.anchor.getBoundingClientRect();
+    const mark = n.anchor.querySelector('.tb-pick__mark');
+    const top = Math.min(a.top, mark ? mark.getBoundingClientRect().top : a.top);
+    const foot = n.anchor.querySelector('.tb-pick__btn');
+    const bottom = foot ? foot.getBoundingClientRect().bottom : a.bottom;
+    el.style.width = n.mode === 'row' ? `${window.innerWidth - 2 * NOTE_EDGE}px` : '';
+    const at = notePlace(n.mode, { left: a.left, right: a.right, top, bottom }, sheet.getBoundingClientRect().bottom, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight);
+    const B = board.getBoundingClientRect();
+    el.style.left = `${at.x - B.left + board.scrollLeft}px`;
+    el.style.top = `${at.y - B.top + board.scrollTop}px`;
+  });
+  if (!n) return null;
+  return (
+    <div ref={ref} class="tb-note tb-note--float" role="note" data-surface="paper">
+      <ul>
+        {n.lines.map((l, i) => (
           <li key={i}>
             <Rich text={l} />
           </li>
@@ -222,8 +293,19 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
   const more = detailHeld.value && (hot || (focused && inputMode.value === 'keys')) && view.detail.length > 0;
   const angle = tilt ? ((hashString(view.key) % 1000) / 1000 - 0.5) * 2.4 : 0;
   const strike = striking && view.banishable;
+  const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => window.clearTimeout(press.current.timer), []);
+  // 자세한 쪽지는 종이 밖(Board)에 뜬다: 종이 가장자리가 잘라 내지 않고, 판의 단추를 덮지 않는 자리에
+  const detailKeyStr = view.detail.join('\n');
+  useEffect(() => {
+    const el = root.current;
+    if (!more || !el) return undefined;
+    pickNote.value = { anchor: el, lines: view.detail, mode: layout };
+    return () => {
+      if (pickNote.peek()?.anchor === el) pickNote.value = null;
+    };
+  }, [more, detailKeyStr, layout]);
 
   const endPress = (ev: PointerEvent): void => {
     window.clearTimeout(press.current.timer);
@@ -233,7 +315,7 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
     }
   };
 
-  const label = [view.name, view.gives, view.line, extraLabel].filter(Boolean).join(', ');
+  const label = [view.sort, view.name, view.gives, view.line, extraLabel].filter(Boolean).join(', ');
   const cls = [
     'tb-pick',
     `tb-pick--${layout}`,
@@ -247,7 +329,7 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
   ].join(' ');
 
   return (
-    <div class={cls} style={{ '--i': index, '--tilt': `${angle.toFixed(2)}deg` }}>
+    <div ref={root} class={cls} style={{ '--i': index, '--tilt': `${angle.toFixed(2)}deg` }}>
       <button
         type="button"
         class="tb-pick__btn"
@@ -300,7 +382,10 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
               <OptionFace view={view} size="sm" />
             </span>
             <span class="tb-pick__text">
-              <strong class="tb-pick__name">{view.name}</strong>
+              <strong class="tb-pick__name">
+                {view.name}
+                {view.sort && <span class="tb-pick__sort">{view.sort}</span>}
+              </strong>
               {view.gives && <span class="tb-pick__gives">{view.gives}</span>}
               {view.line && <span class="tb-pick__line">{view.line}</span>}
             </span>
@@ -308,6 +393,11 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
         )}
         {strike && <span class="tb-pick__strike" aria-hidden="true" />}
       </button>
+      {layout === 'lg' && view.sort && (
+        <span class="tb-pick__tag" aria-hidden="true">
+          {view.sort}
+        </span>
+      )}
       {view.mark && (
         <span class="tb-pick__mark" aria-hidden="true">
           <Seal label={view.mark.label} size={layout === 'lg' ? 'sm' : 'xs'} cut={view.mark.cut} stampIn={stamp} />
@@ -321,7 +411,6 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
           {footer}
         </div>
       )}
-      {more && <DetailNote lines={view.detail} />}
     </div>
   );
 }

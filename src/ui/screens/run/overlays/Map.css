@@ -107,6 +107,8 @@
   font-family: var(--font-read);
   font-size: var(--fs-body);
   color: var(--u-text-muted);
+  /* 경 이름표(판심) 쪽에 붙인다: 처음 초점이 가는 첫 줄 길목(왼쪽)의 풍선이 이 줄을 덮지 않게 */
+  text-align: right;
 }
 .rmap__hint {
   text-align: center;
@@ -444,6 +446,7 @@ button.rnode {
   }
   .rmap__epigraph {
     font-size: var(--fs-label);
+    text-align: left;
   }
   .rmap__build {
     padding: 0.45rem 0.6rem;

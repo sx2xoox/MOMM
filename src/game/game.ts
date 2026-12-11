@@ -99,6 +99,25 @@ export function startGame(env: GameEnv): Game {
   let blankedAt = '';
   /** 우두머리 싸움의 시선: 우두머리 쪽으로 기울기 · 등장과 쓰러짐 담기 (lean.ts) */
   const lean = new LeanDirector();
+  // 손가락 막대 · 회피 · 고유 재주 단추가 덮는 아래 띠 (CSS 픽셀, 화면 아래끝에서). 쉬는 자리는 화면 크기를 따라 input 이
+  // 정하므로 그 자리를 잰다(화면 크기가 바뀔 때만). 손가락으로 하지 않으면 0
+  const band = { key: '', px: 0 };
+  const touchBand = (): number => {
+    if (input.device.peek() !== 'touch') return 0;
+    const key = `${window.innerWidth}x${window.innerHeight}`;
+    if (key !== band.key) {
+      const from = (sel: string): number => {
+        const el = document.querySelector<HTMLElement>(sel);
+        const layer = el?.offsetParent instanceof HTMLElement ? el.offsetParent : null;
+        return el && layer && el.offsetTop > 0 ? Math.max(0, layer.clientHeight - el.offsetTop) : 0;
+      };
+      const sticks = from('.touch-stick--move');
+      band.px = Math.max(sticks, from('.touch-btn--dash'), from('.touch-btn--skill'));
+      // 아직 자리를 잡기 전이면 다음 프레임에 다시 잰다
+      if (sticks > 0) band.key = key;
+    }
+    return band.px;
+  };
   let leanWorld: WorldView | null = null;
   const loop = new FixedLoop({
     tick: () => currentSession()?.tick(),
@@ -114,14 +133,13 @@ export function startGame(env: GameEnv): Game {
           leanWorld = w;
         }
         const lay = renderer.hud.layout();
-        const touch = input.device.peek() === 'touch';
-        const [insTop, insBottom] = screenInsets(lay, cam0.screenH, touch);
+        const [insTop, insBottom] = screenInsets(lay, cam0.screenH, touchBand());
         const z = cam0.zoom > 0 ? cam0.zoom : 1;
         const focus = lean.update({
           world: w,
           alpha,
           dt,
-          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(lay, cam0.screenH, cam0.zoom, touch) },
+          view: { viewW: cam0.viewW, viewH: cam0.viewH, pads: introPads(lay, cam0.screenH, cam0.zoom) },
           intro: S.bossIntro.peek() !== null,
           calm: settings().shake <= 0 || reducedMotion(),
           viewTop: -w.arena.h / 2 - Math.max(ARENA_MARGIN, insTop / z + HUD_CLEAR),
@@ -369,23 +387,21 @@ const INTRO_PAD_TOP = 80;
 const INTRO_PAD_BOTTOM = 95;
 
 /**
- * 손가락 막대와 단추가 덮는 화면 아래 높이 (CSS 픽셀). src/input/touch.css 의 쉬는 자리(아래에서 92)에 고유 재주 단추(14 위, 64 높이)
- * 를 더한 것이다. 손가락으로 할 때는 이 띠를 HUD 처럼 비워 둔다: 싸움터 아래 끝에 선 밤손님 · 우두머리가 막대와 단추 밑에 깔리지 않는다
+ * 카메라가 싸움터 밖으로 더 내주는 위·아래 높이 (CSS 픽셀): HUD 와, 손가락으로 할 때는 아래의 막대 · 단추 띠(band).
+ * 싸움터 아래 끝에 선 밤손님이 막대 · 단추 밑에 깔리지 않는다. 우두머리 싸움의 시선(introPads)은 이 띠를 넣지 않는다:
+ * 좁은 화면에서 위아래로 담을 자리가 너무 줄어 우두머리가 위 HUD 밑에 깔린다(막대는 고리만 그려져 밑이 비친다)
  */
-const TOUCH_BAND = 170;
-
-/** 화면 위·아래를 덮는 높이 (CSS 픽셀): HUD 와, 손가락으로 할 때는 아래의 막대 · 단추 띠 */
-function screenInsets(lay: HudLayout, screenH: number, touch: boolean): [number, number] {
+function screenInsets(lay: HudLayout, screenH: number, band: number): [number, number] {
   const [top, bottom] = hudInsets(lay, screenH);
-  return [top, touch ? Math.max(bottom, TOUCH_BAND) : bottom];
+  return [top, Math.max(bottom, band)];
 }
 
 /**
- * 위·아래 가장자리 (월드 단위): HUD 가 실제로 덮는 높이(우두머리 체력바와 그 아래 인장·대사, 좁은 화면의 위 띠 전체,
- * 손가락으로 할 때는 아래의 막대 · 단추 띠)에 조금 더. 화면 크기와 HUD 배율마다 다르므로 그때그때 HUD 배치에서 잰다
+ * 위·아래 가장자리 (월드 단위): HUD 가 실제로 덮는 높이(우두머리 체력바와 그 아래 인장·대사, 좁은 화면의 위 띠 전체)에
+ * 조금 더. 화면 크기와 HUD 배율마다 다르므로 그때그때 HUD 배치에서 잰다
  */
-function introPads(lay: HudLayout, screenH: number, zoom: number, touch: boolean): [number, number] {
-  const [top, bottom] = screenInsets(lay, screenH, touch);
+function introPads(lay: HudLayout, screenH: number, zoom: number): [number, number] {
+  const [top, bottom] = hudInsets(lay, screenH);
   const z = zoom > 0 ? zoom : 1;
   const barFoot = lay.bossBar.y + lay.bossBar.h + 20 * lay.u;
   return [Math.max(INTRO_PAD_TOP, (Math.max(top, barFoot) + 10 * lay.u) / z), Math.max(INTRO_PAD_BOTTOM, (bottom + 10 * lay.u) / z)];
