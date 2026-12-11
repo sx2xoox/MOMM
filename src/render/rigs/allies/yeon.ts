@@ -115,7 +115,7 @@ const rig: AllyRig = {
     g.fill(hole);
     kit.stroke(g, kit.ring(0, 0.6, 3.7, 3.7, 10), 0.75, 0.75, { color: P.ink, smooth: true, profile: 'even', wobble: 0.1, seed: 4 });
     // 꼭지: 이마의 옥빛 동그라미
-    kit.group(g, [{ path: kit.circle(0, -6.6, 2.5), fill: P.jade, shade: '#3c9a82', shadeDx: 0.8, shadeDy: 0 }], W * 0.7);
+    kit.group(g, [{ path: kit.circle(0, -7.3, 2.3), fill: P.jade, shade: '#3c9a82', shadeDx: 0.8, shadeDy: 0 }], W * 0.7);
 
     // 내리꽂을 때: 연 뒤로 바람 금 셋
     if (dive > 0.05) {

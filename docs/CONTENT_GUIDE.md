@@ -1029,6 +1029,10 @@ export default defineBoss({
 - 무늬는 제너레이터다. `yield 초` 로 기다리고, `yield* ctx.charge(…)` · `ctx.leap` · `ctx.crow` · `ctx.patternAndWait` · `ctx.moveTo` 로 끝날 때까지 기다린다. `charge` 는 선 전조(0.35초 이상), `leap` 은 떨어질 자리 원(공중 0.45초 이상)을 알아서 깐다. `crow` 는 모으는 동안 최대 체력의 5%(`cut`)를 맞으면 끊기고, 끊기면 1.4초 비틀거린다. 끊기면 통계 `crowCuts` 와 `bossCrowCuts` 가 함께 오르고, 끝까지 울면 그 우두머리의 울음 셈(`world.bossCrowsDone`, 싸움마다 0 부터)이 오른다.
 - `enter` 와 무늬는 끝나야 한다. 엔진은 끝나지 않는 `enter` 를 15초, 무늬를 30초에서 끊고(개발판에서는 콘솔에 알린다) 다음으로 넘어간다. 던지는 `enter` · 무늬 · `death` 도 개발판에서 알리고 끝난 것으로 친다 — 싸움은 멈추지 않지만 그 무늬는 빠진 것이니 고친다. 쓰러질 때는 `death` 를 돌리거나(8초가 넘으면 엔진이 끝낸다) 1.5초 멈춘 뒤, 남은 닭을 다 쓰러뜨린다.
 - 어느 경에 나오는지는 경의 `bosses` 가 정한다. `act` 는 그 목록이 빌 때 쓰인다.
+- 깊이가 우두머리 싸움에 얹는 것(6장의 깃발). 무늬를 짤 때 셈에 넣는다.
+  - `bossCrows`(깊이 15): 25초 동안 울지 않은 우두머리는 무늬 하나를 마치고 숨을 고르기 전에 `ctx.crow({ charge: 3, damage: 16, radius: 380 })` 를 한 번 끼워 운다. 시계는 우두머리가 선 때, 그리고 `ctx.crow` 가 시작한 때와 끝난 때(다 울었든 끊겼든)에 다시 잰다. 제 무늬에 울음이 있으면 그만큼 덜 끼운다. `enter` 와 쓰러지는 연출 중에는 끼우지 않는다. id 가 `cheotdak` · `eomi` 인 우두머리는 끼우지 않는다.
+  - `bossEscort`(깊이 10): 싸움 15초에 첫 무리, 그 뒤 30초마다 그 경의 무리 하나(길목 3 기준 예산, 대장 있음)가 온다. 우두머리가 맞지 않는 동안(등장 · `enter` · `setInvuln(true)` · 쓰러지는 연출)은 기다렸다가 풀리면 보낸다. 우두머리가 쓰러지면 호위는 낟알 없이 흩어져 사라지고, 우두머리가 부른 닭(`summonFlock`)은 지금처럼 함께 쓰러진다. `eomi` 싸움에는 보내지 않는다.
+  - `dawnLingers`(깊이 12): 우두머리가 다 운 자리에 원 160 의 불길이 4초 남는다(3.9).
 
 **확인**
 
@@ -1131,7 +1135,8 @@ export default defineBiome({
 - 판은 그 경에 맞는 무대 가운데 하나를 고른다. 맞는 것이 없으면 가장 가까운 경의 무대를 쓴다.
 - 무리 하나는 예산(4장)을 `cost` 로 나눠 짠다: 대장 하나(`role: 'minion'` 이 아니고 `noLeader` 가 아닌 것) + 졸개. `nodes` 는 그 경 안의 몇 번째 길목부터 몇 번째까지.
 - `rank: 'heir'` 인 줄의 닭이 졸개로 뽑히면 그 첫 마리가 서열 1(대장 바로 아래, 대장 곁)에 선다. 대장이 쓰러지면 그 닭이 대장을 물려받는다.
-- `elites` 가 비면 그 경에는 사냥 길목이 없다.
+- `elites` 가 비면 그 경에는 사냥 길목이 없다. 깊이 13(`eliteRaid`)의 정예 마실도 `elites` 가운데 하나(씨앗으로)를 부른다. 비면 오지 않는다.
+- 변덕이 무리를 바꾼다(6장의 깃발): `twoLeaders` 는 넷 이상 무리의 서열 0 · 1 을 둘 다 대장으로 세우고(서열 1 이 `noLeader` 면 그 아래 첫 닭을 올린다), `lowestLeads` 는 무리를 짤 때 급(`fodder` → `grunt` → `heavy` → `elite`)과 체력이 낮은 줄부터 세운다. `noLeader` 인 닭은 맨 뒤다. `summonFlock` 처럼 줄을 직접 적어 부른 무리는 그 차례 그대로다.
 
 **확인**
 
@@ -1310,7 +1315,9 @@ export default defineMutator({
 
 **놀라는 것**
 - 엔진이 직접 읽는 것: `enemyDamage` · `enemySpeed` · `crowSpeed` · `xp` · `coins` · `healing` · `extraAffixes` · `eliteChance` · `playerMods`. 판 진행 층이 배율에 넣는 것: `enemyHp` · `bossHp` · `spawnRate`.
-- `flags` 는 판 진행 층이 아는 이름만 듣는다: `fewerChoices` · `noRestHeal` · `costlyShop` · `extraHunt`(`RUN_FLAGS`, `src/sim/run/run.ts`). 다른 이름은 아무도 읽지 않는다.
+- `flags` 는 엔진이 아는 이름만 듣는다. 목록은 `RUN_FLAGS`(`src/sim/run/run.ts`)이고, 다른 이름은 아무도 읽지 않는다(검사가 막는다). 켜는 법은 `mods.flags.<이름> = true` 하나다. 무엇을 하는지는 6장의 표.
+- 깃발은 판 진행 층이 싸움마다 `CombatSpec.mods` 로 싸움터에 넘기고, 엔진은 `world.mods.flags` 에서 읽는다. 시험에서는 `simWorld({ spec: { mods } })` · `guideWorld({ spec: { mods } })` 로 켠다.
+- 수치 한쪽만 고치는 깃발이 많다. 짝이 되는 수치는 `apply` 에서 함께 고친다: 한 우물은 `skillSlots −3` 을, 무거운 전대는 `coins *= 2` 를, 울음 잔치는 `crowSpeed *= 1.4` 를 `apply` 가 넣는다.
 - `bounty` 는 켠 변덕끼리 더해져 깃털 배율에 붙는다. 불리하면 +, 유리하면 −.
 
 **확인**
@@ -1320,6 +1327,8 @@ const { mods, bounty } = buildRunMods(0, ['baegopeun']);
 expect(mods.enemySpeed).toBeCloseTo(1.15);
 expect(bounty).toBeCloseTo(0.15);
 ```
+
+깃발을 켠 싸움은 `buildRunMods` 가 낸 `mods` 를 그대로 `guideWorld({ spec: { mods } })` 에 넘겨 세운다. 깃발마다 켜고 끈 싸움을 견주는 본보기는 `tests/sim/flags.test.ts` 에 있다.
 
 ### 3.17 살림
 
@@ -1530,7 +1539,32 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 
 콘텐츠의 `ctx.counter` 는 이 통계가 아니다(3.4). 콘텐츠가 통계 카운터를 올리는 길은 없다.
 
-**특전**(`MetaUpgradeDef.perk`)과 **깃발**(`RunMods.flags`)은 판 진행 층이 아는 이름만 듣는다. 목록은 `PERKS` · `RUN_FLAGS`(`src/sim/run/run.ts`). 새 이름이 필요하면 그 파일에 읽는 코드를 함께 더한다.
+**특전**(`MetaUpgradeDef.perk`)과 **깃발**(`RunMods.flags`)은 엔진이 아는 이름만 듣는다. 목록은 `PERKS` · `RUN_FLAGS`(`src/sim/run/run.ts`). 새 이름이 필요하면 그 이름을 읽는 코드를 함께 더한다.
+
+깃발은 `apply(mods) { mods.flags.<이름> = true }` 로 켠다. 싸움 엔진이 읽는 것은 `COMBAT_FLAGS`(`src/sim/mods.ts`)에도 적혀 있다.
+
+| 깃발 | 누가 | 하는 일 |
+|---|---|---|
+| `fewerChoices` | 판 진행 | 단계가 오를 때 고를 것 −1 (둘까지) |
+| `noRestHeal` | 판 진행 | 쉼터에서 체력을 채울 수 없다 |
+| `costlyShop` | 판 진행 | 장 값 ×1.5 |
+| `extraHunt` | 판 진행 | 경마다 사냥 길목 +1 |
+| `crowStubborn` | 싸움 | 우는 닭이 맞으면 울음이 (피해 / 최대 체력) × 0.75 깎인다(평소 1.5). 우두머리 `crow` 의 `cut` 문턱은 그대로 |
+| `dawnLingers` | 싸움 | 울음이 다 울린 자리에 닭의 장판: 원 110(우두머리 160) · 0.4초 전조 · 4초 · 1초에 한 번 8(싸움의 피해 배율을 곱한다). 맞는 쪽 `kind` 는 `'zone'` |
+| `bossEscort` | 싸움 | 우두머리 싸움 15초부터 30초마다 무리(3.11) |
+| `eliteRaid` | 싸움 | `kind: 'fight'` · 길목 번호 2 이상에서 진행도가 처음 0.4 를 넘을 때(버티기는 남은 시간 60%) 경의 정예 하나가 수식어 하나를 달고 무리를 끌고 온다. 한 싸움에 한 번. 잡으면 `eliteKills` |
+| `bossCrows` | 싸움 | 25초 동안 울지 않은 우두머리가 무늬 뒤에 운다(3.11) |
+| `quickHeir` | 싸움 | 대장을 잃은 무리가 0.8 → 0.4초 굳고, 1.6 → 0.9초에 물려받는다(`QUICK_PROMOTE_DELAY`) |
+| `dawnQuick` | 싸움 | 울음 끊기 길목의 거짓 새벽이 다 운 울음 3번 → 2번에 온다 |
+| `twoLeaders` | 싸움 | 넷 이상 무리의 서열 0 · 1 이 대장. 어느 대장이 쓰러져도 무리가 굳고, 살아 있는 닭이 셋 이상이면 대장이 둘이 되게 다음 서열이 물려받는다. 대장 기질(`eliteChance`)은 대장마다 굴린다 |
+| `lowestLeads` | 싸움 | 무리를 짤 때 급 · 체력이 낮은 줄부터 세운다(3.13) |
+| `noFodderXp` | 싸움 | `tier: 'fodder'` 의 낟알 0, 다른 급 ×1.3 |
+| `crowBounty` | 싸움 | 울음이 끊길 때마다(울던 닭이 쓰러질 때, 우두머리의 `crow` 가 끊길 때) 그 자리에 엽전 3 · 낟알 5 |
+| `skillEcho` | 싸움 | 재주의 `cast` 가 나간 0.3초 뒤 같은 `cast` 를 한 번 더(같은 ctx · mem). 재사용은 다시 돌지 않고 `onSkill` 은 한 번. 그 사이 재주가 바뀌면 메아리는 흩어진다. `cast` 가 없는 재주(재사용 0)를 쥔 동안은 판의 보정 `'echo'` 로 `skillPower` +60% |
+| `noShops` | 둘 다 | 싸움: 엽전을 주우면 엽전 대신 낟알(값 × 2 × `xpGain`)이 팀에 든다. 엽전 · `coins` 알림은 오르지 않는다. 지도: 장 → 쉼터(판 진행) |
+| `heavyPurse` | 싸움 | 가진 엽전 20 마다 판의 보정 `'purse'` 로 걸음 −1%, −30% 까지. 엽전이 어디서 바뀌든 다음 틱에 맞춘다 |
+
+수는 엔진에서 이름 붙은 상수로 가져다 쓸 수 있다: `CROW_SHAVE_STUBBORN`(`damage`) · `DAWN_LINGER`(`enemies`) · `ESCORT_FIRST` · `ESCORT_EVERY` · `RAID_AT` · `RAID_FROM_NODE` · `TWO_LEADERS_MIN`(`director`) · `BOSS_CROW` · `BOSS_CROW_EVERY`(`boss`) · `QUICK_PROMOTE_DELAY`(`flocks`) · `NO_FODDER_XP_MUL` · `NO_SHOPS_XP_PER_COIN` · `CROW_BOUNTY_COINS` · `CROW_BOUNTY_XP`(`pickups`) · `PURSE_STEP` · `PURSE_MAX_STEPS` · `ECHO_DELAY` · `ECHO_POWER`(`players`).
 
 ## 7. 보내기 전에
 

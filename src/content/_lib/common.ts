@@ -6,7 +6,7 @@
  * 도우미가 ctx.mem 에 적는 칸은 이름이 밑줄로 시작한다(_q, _dash …). 콘텐츠는 밑줄 없는 이름을 쓴다.
  */
 import { clamp } from '@/core/math';
-import type { Enemy, PlayerCtx, StatusId } from '@/sim/types';
+import type { Enemy, PlayerCtx, StatusId, Zone } from '@/sim/types';
 
 export { clamp };
 
@@ -96,4 +96,56 @@ export function dashBack(ctx: PlayerCtx, seconds: number, n = 1): boolean {
   mem._dash = ctx.time + seconds;
   ctx.addDash(n);
   return true;
+}
+
+/** mark 가 적어 두는 장판 한 장: 자리 · 반지름 · 꺼지는 시각 · 장판 id */
+export interface Spot {
+  x: number;
+  y: number;
+  /** 엔진이 범위(area) 스탯을 곱한 반지름. 원 · 고리가 아니면 0 */
+  r: number;
+  /** 꺼지는 시각(ctx.time 기준). 전조와 지속(duration) 스탯을 다 셈한 값 */
+  until: number;
+  id: number;
+}
+
+/**
+ * ctx.zone 이 돌려준 장판을 key 아래 적어 둔다("살아 있는 웅덩이", "구름은 10개까지", "웅덩이 위에 또 뿌리면").
+ * 반지름 · 꺼지는 시각은 엔진이 스탯을 곱한 뒤의 값이라 다시 셈하지 않는다. 적은 칸을 돌려준다.
+ *   const s = mark(ctx, 'pud', ctx.zone({ … }));  later(ctx, s.until - ctx.time, …)
+ * 기억은 ctx.mem[key]. 길목이 바뀌면 비워진다. 32장을 넘으면 오래된 것부터 잊는다.
+ */
+export function mark(ctx: PlayerCtx, key: string, z: Zone): Spot {
+  const list = marks(ctx, key);
+  const r = z.shape.kind === 'circle' || z.shape.kind === 'ring' ? z.shape.r : 0;
+  const s: Spot = { x: z.x, y: z.y, r, until: ctx.time + Math.max(0, z.delay - z.age) + z.duration, id: z.id };
+  list.push(s);
+  if (list.length > 32) list.shift();
+  return s;
+}
+
+/** key 아래 적어 둔 장판 가운데 아직 켜진 것(적은 차례대로). 꺼진 것은 이때 지운다. 돌려준 배열은 기억 그 자체라 고치지 않는다 */
+export function marks(ctx: PlayerCtx, key: string): Spot[] {
+  const mem = ctx.mem as Record<string, Spot[] | undefined>;
+  const now = ctx.time;
+  const list = mem[key] ?? [];
+  const live = list.every((s) => s.until > now) ? list : list.filter((s) => s.until > now);
+  mem[key] = live;
+  return live;
+}
+
+/**
+ * (x, y) 가 들어 있는 켜진 장판 하나(가장 가까운 것). 없으면 null.
+ * pad 를 주면 반지름 대신 "가운데에서 pad 안"으로 본다("새 구름 자리에서 40 안에 구름이 있으면").
+ */
+export function markAt(ctx: PlayerCtx, key: string, x: number, y: number, pad?: number): Spot | null {
+  let best: Spot | null = null;
+  let bd = Infinity;
+  for (const s of marks(ctx, key)) {
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d > (pad ?? s.r) || d >= bd) continue;
+    best = s;
+    bd = d;
+  }
+  return best;
 }

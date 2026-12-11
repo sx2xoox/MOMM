@@ -6,9 +6,10 @@
  * 약속: PlayerCtx 의 메서드와 읽기만 쓴다. 도우미가 ctx.mem 에 적는 칸은 밑줄로 시작한다(_fm 같은 것).
  */
 import type { Enemy, KillEvent, Player, PlayerCtx, StatusId } from '@/sim/types';
-import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, massOf } from '../_lib/common';
+import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, mark, markAt, marks, massOf } from '../_lib/common';
 
-export { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, massOf };
+export { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, mark, markAt, marks, massOf };
+export type { Spot } from '../_lib/common';
 
 /** 경마다 닭 체력 배율의 기본값(깊이 0 · 혼자). lv 가 이것으로 나눠 깊이와 인원 몫만 남긴다 */
 export const ACT_HP: readonly number[] = [1, 1.7, 2.7, 4.2, 6.4];

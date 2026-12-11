@@ -15,6 +15,7 @@ import { clampToArena, pushOutOfProps } from './arena';
 import { clearBuffs, dispatch, initBuild, tickBuffs } from './build';
 import type { PlayerBuild } from './build';
 import { REVIVE_SHARE, tickPlayerStatuses } from './damage';
+import { hasFlag } from './mods';
 import type { World } from './world';
 
 /** 다 붙는 데 0.08초, 서는 데 0.06초 */
@@ -27,6 +28,12 @@ const REVIVE_TIME = 3;
 /** 쓰러진 채 싸움이 끝난 밤손님이 다음 길목에서 일어설 때의 체력 몫 (부축·되살아나기와는 다른 규칙) */
 const STAND_UP_HP = 0.3;
 const MAX_SLOW = 0.8;
+/** 무거운 전대(heavyPurse): 가진 엽전 PURSE_STEP 마다 걸음 −1%, PURSE_MAX_STEPS 번까지(−30%) */
+export const PURSE_STEP = 20;
+export const PURSE_MAX_STEPS = 30;
+/** 한 우물(skillEcho): 재주의 cast 가 나간 뒤 같은 cast 가 한 번 더 나가기까지. cast 없는 재주를 쥐면 대신 재주 피해 +60% */
+export const ECHO_DELAY = 0.3;
+export const ECHO_POWER = 0.6;
 
 export interface PlayerInit {
   slot: number;
@@ -111,6 +118,9 @@ export function createPlayer(w: World, init: PlayerInit): SimPlayer {
     zoneSlowT: 0,
     pickupR: 70,
     buffs: [],
+    purseSteps: 0,
+    echoes: [],
+    echoPower: false,
   };
   initBuild(w, p, init.weaponId);
   syncStats(p);
@@ -140,10 +150,44 @@ export function syncStats(p: SimPlayer): void {
   p.pickupR = st.get('pickupRadius');
 }
 
+/**
+ * 무거운 전대(heavyPurse): 가진 엽전에 맞춰 판의 보정 'purse'(걸음 −1% × floor(엽전 / 20), −30% 까지)를 다시 단다.
+ * 엽전이 어디서 바뀌든(줍기 · ctx.addCoins · 장터 · 함께하기) 이 기기의 밤손님은 틱마다 맞춘다. 깃발이 꺼져 있으면 걷는다.
+ */
+export function syncPurse(w: World, p: SimPlayer): void {
+  const steps = hasFlag(w.mods, 'heavyPurse') ? Math.min(PURSE_MAX_STEPS, Math.floor(Math.max(0, p.coins) / PURSE_STEP)) : 0;
+  // 판 진행 층이 보정을 다시 세우며 'purse' 를 걷었을 수도 있다: 걸린 것이 있는지도 본다
+  if (steps === p.purseSteps && (steps > 0) === (p.stats.modsOf('purse').length > 0)) return;
+  p.purseSteps = steps;
+  if (steps > 0) p.stats.setMods('purse', [{ stat: 'moveSpeed', pct: -0.01 * steps }]);
+  else p.stats.clearMods('purse');
+}
+
+/** 한 우물(skillEcho): cast 없는 재주(재사용 0, update 만 도는 것)를 쥔 동안 판의 보정 'echo' 로 재주 피해 +60% */
+export function syncEchoPower(w: World, p: SimPlayer): void {
+  let on = false;
+  if (hasFlag(w.mods, 'skillEcho')) {
+    const defs = p.build.skillDefs;
+    for (let i = 0; i < defs.length; i++) {
+      if (defs[i].cast === undefined || defs[i].cooldown <= 0) {
+        on = true;
+        break;
+      }
+    }
+  }
+  if (on === p.echoPower && on === (p.stats.modsOf('echo').length > 0)) return;
+  p.echoPower = on;
+  if (on) p.stats.setMods('echo', [{ stat: 'skillPower', pct: ECHO_POWER }]);
+  else p.stats.clearMods('echo');
+}
+
 /** 싸움을 시작할 때: 자리를 잡고, 싸움 한 번짜리 상태를 비운다 */
 export function resetForCombat(w: World, p: SimPlayer, x: number, y: number, seed: number): void {
   // 시간이 0 부터 다시 흐른다: 지난 싸움에서 걸린 잠깐짜리 보정은 여기서 끝난다
   clearBuffs(p);
+  p.echoes.length = 0;
+  syncPurse(w, p);
+  syncEchoPower(w, p);
   syncStats(p);
   p.x = p.px = x;
   p.y = p.py = y;
@@ -249,12 +293,32 @@ function updateWeapon(w: World, p: SimPlayer, holding: boolean): void {
   p.wasFiring = holding;
 }
 
+/** 한 우물: 기다리던 메아리를 내보낸다. 같은 칸에 같은 재주가 아직 있어야 한다. 재사용은 건드리지 않고 onSkill 도 부르지 않는다 */
+function updateEchoes(w: World, p: SimPlayer): void {
+  const list = p.echoes;
+  const b = p.build;
+  let k = 0;
+  for (let i = 0; i < list.length; i++) {
+    const ec = list[i];
+    ec.t -= DT;
+    if (ec.t > 0) {
+      list[k++] = ec;
+      continue;
+    }
+    const def = b.skillDefs[ec.at];
+    if (def !== undefined && def.id === ec.id && def.cast !== undefined && w.inCombat && !w.combat.cleared) def.cast(b.skillCtx[ec.at]);
+  }
+  list.length = k;
+}
+
 function updateSkills(w: World, p: SimPlayer): void {
   const b = p.build;
   const skills = p.skills;
+  if (p.echoes.length > 0) updateEchoes(w, p);
   if (skills.length === 0) return;
   const haste = 1 + p.stats.get('skillHaste');
   const ready = w.targets > 0 && !w.combat.cleared && w.inCombat;
+  const echo = hasFlag(w.mods, 'skillEcho');
   for (let i = 0; i < skills.length; i++) {
     const s = skills[i];
     const def = b.skillDefs[i];
@@ -266,7 +330,10 @@ function updateSkills(w: World, p: SimPlayer): void {
     if (s.cd <= 0 && ready) {
       // 재사용을 먼저 건다: cast 안에서 부른 ctx.refund 가 덮어쓰이지 않게
       s.cd = s.maxCd;
-      if (def.cast !== undefined) def.cast(ctx);
+      if (def.cast !== undefined) {
+        def.cast(ctx);
+        if (echo) p.echoes.push({ at: i, id: def.id, t: ECHO_DELAY });
+      }
       if (b.lists.onSkill.length > 0) dispatch(w, p, 'onSkill', def.id);
     }
   }
@@ -318,6 +385,8 @@ function updateOne(w: World, p: SimPlayer, input: InputFrame | null | undefined)
     inp.aimDist = src.aimDist;
   }
   tickBuffs(w, p);
+  syncPurse(w, p);
+  syncEchoPower(w, p);
   syncStats(p);
 
   if (!p.alive) return;
@@ -325,6 +394,8 @@ function updateOne(w: World, p: SimPlayer, input: InputFrame | null | undefined)
     p.vx = 0;
     p.vy = 0;
     p.moveAmt = 0;
+    // 쓰러지면 기다리던 메아리도 흩어진다 (일어선 뒤에 뒤늦게 나가지 않게)
+    p.echoes.length = 0;
     tryRevive(w, p);
     return;
   }

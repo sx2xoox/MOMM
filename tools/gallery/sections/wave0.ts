@@ -3,7 +3,7 @@
  * 위: 세 배로 키운 모습. 아래: 제 크기(1배).
  */
 import { createSpriteBank } from '@/render/bake';
-import { drawGaugeRow, drawLock, drawMoon, drawRope, drawSealPlate, gaugeRects, moonPhaseAt, sealText, sealWidth } from '@/render/hud/marks';
+import { drawGaugeRow, drawLock, drawMoon, lockSpot, drawRope, drawSealPlate, gaugeRects, moonPhaseAt, sealText, sealWidth } from '@/render/hud/marks';
 import { layoutHud, type Rect } from '@/render/hud/layout';
 import { TextPainter } from '@/render/hud/text';
 import { drawZone } from '@/render/layers/zones';
@@ -256,8 +256,8 @@ export const section: GallerySection = {
         }
         // 자물쇠: 다 키운 연장과 둘째 재주
         for (const R of [weapon, skills[1]!]) {
-          const sz = Math.round(R.w * 0.34);
-          drawLock(g, R.x + R.w - sz * 0.72, R.y + sz * 0.62, sz);
+          const sp = lockSpot(R);
+          drawLock(g, sp.x, sp.y, sp.s);
         }
         // 달: 지금 차오름
         const phase = moonPhaseAt(t * 2, false);

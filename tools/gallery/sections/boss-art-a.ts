@@ -419,7 +419,10 @@ export const section: GallerySection = {
       const look = BOSS_LOOKS[sheet.id];
       const rig = bossOverlays[sheet.id];
       if (!view || view === 'sheet') {
-        const rows = [...phaseRows(sheet), ...signalRows(sheet, zoom > 1.5 ? 4 : 8)];
+        // 신호 줄은 화면 너비에 맞춰 접는다
+        const avail = Math.max(600, (host.clientWidth || window.innerWidth) - 40);
+        const perRow = Math.max(4, Math.floor(avail / cellOf(look, zoom).w));
+        const rows = [...phaseRows(sheet), ...signalRows(sheet, perRow)];
         painters.push(mountGrid(host, `${sheet.name} · ${zoom === 1 ? '제 크기' : `${zoom} 배`}`, look, rig, rows, env.dpr, zoom, bounds));
       }
       if (!view || view === 'big') painters.push(mountGrid(host, `${sheet.name} · 세 배`, look, rig, phaseRows(sheet), env.dpr, 3, bounds));

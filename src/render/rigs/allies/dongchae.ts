@@ -55,22 +55,23 @@ const rig: AllyRig = {
       const [s1, l1] = step(ph + off + Math.PI, 2.4 * run + 0.15, 1.8 * run);
       const bob = -Math.abs(Math.sin(ph + off)) * 0.9 * run;
       kit.group(g, [{ path: kit.limb(x - 0.6, -4.6 + bob, 1.1, x - 0.8 + s1, -0.9 + l1 * 0.6, 0.85), fill: FUR_FAR }], W * 0.85);
-      const body = tube(kit, [x - 1.4, -4.4 + bob, x + 0.2, -7.4 + bob, x + 1.2, -9.4 + bob], (u) => lerp(2.4, 2, u), 3);
-      const head = kit.circle(x + 2, -10.6 + bob, 2.15);
+      // 통나무는 어깨에 얹고, 머리는 그 밑에서 앞으로 내민다 (머리가 통나무 먹 테에 가리면 다리만 남아 빗으로 읽힌다)
+      const body = tube(kit, [x - 1.4, -4.4 + bob, x + 0.2, -7.4 + bob, x + 1, -9.6 + bob], (u) => lerp(2.4, 2.1, u), 3);
+      const head = kit.circle(x + 3.3, -8.4 + bob, 2.15);
       const parts: Part[] = [
         { path: kit.limb(x - 0.4, -4.4 + bob, 1.2, x - 0.2 + s0, -0.9 + l0 * 0.6, 0.9), fill: FUR },
         { path: body, fill: FUR, shade: FUR_SHADE, shadeDx: 0.6, shadeDy: -0.4 },
-        { path: kit.circle(x + 0.9, -12.2 + bob, 0.95), fill: FUR_SHADE },
-        { path: head, fill: FUR, shade: FUR_SHADE, shadeDx: 0.5, shadeDy: -0.5 },
         // 통나무를 받친 앞발
-        { path: kit.limb(x + 1.6, -8.4 + bob, 0.85, x + 3.6, by + 1.2, 0.75), fill: FUR },
+        { path: kit.limb(x + 0.8, -8.4 + bob, 0.85, x + 2, by + 1.5, 0.75), fill: FUR },
+        { path: kit.circle(x + 2.1, -10.2 + bob, 0.95), fill: FUR_SHADE },
+        { path: head, fill: FUR, shade: FUR_SHADE, shadeDx: 0.5, shadeDy: -0.5 },
       ];
       kit.group(g, parts, W);
       kit.clipped(g, head, () => {
         g.fillStyle = '#f1f4f7';
-        g.fill(kit.ellipse(x + 3.6, -9.8 + bob, 1.6, 1.2));
+        g.fill(kit.ellipse(x + 4.9, -7.6 + bob, 1.6, 1.25));
       });
-      dotEye(g, x + 2.8, -11 + bob, 0.55, P.ink, null);
+      dotEye(g, x + 4.1, -8.9 + bob, 0.6, P.ink, null);
     };
     for (const [x, off] of CARRIERS) carrier(x, off);
 

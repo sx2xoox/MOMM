@@ -4,16 +4,26 @@
  * 닭은 무리로 나오고 서열 0 이 대장이다. 대장이 쓰러지면 무리 전체가 잠깐 굳고 흩어지며,
  * 1.6초 뒤 살아 있는 다음 서열이 대장을 물려받는다 — 더 세지고 수식어가 붙는다.
  * 무리에 하나만 남았으면 아무도 물려받지 않는다.
+ *
+ * 깃발: quickHeir 는 굳기 0.8 → 0.4초, 물려받기 1.6 → 0.9초.
+ * twoLeaders 는 대장 자리가 둘이다(director.ts 가 넷 이상 무리의 서열 0 · 1 을 세운다).
+ * 어느 대장이 쓰러져도 무리가 굳고, 물려받기는 다음 서열부터 빈 자리를 채운다. 살아 있는 닭이 셋 이상이면 대장이 둘이 되게 채운다.
  */
 import { Affixes } from './registry';
 import { DT } from './types';
 import type { AffixDef } from './types';
 import type { Flock, SimEnemy } from './internal';
 import { applyStatus } from './damage';
+import { hasFlag } from './mods';
 import type { World } from './world';
 
 export const PROMOTE_DELAY = 1.6;
 const LEADER_DOWN_STUN = 0.8;
+/** 금세 추스름(quickHeir, 깊이 16) */
+export const QUICK_PROMOTE_DELAY = 0.9;
+const QUICK_DOWN_STUN = 0.4;
+/** 두 대장: 살아 있는 닭이 이만큼 이상이면 대장 자리가 둘이다 */
+const TWO_LEADERS_ALIVE = 3;
 const SCATTER_SPEED = 150;
 const PROMOTE_HP = 1.5;
 const PROMOTE_SCALE = 1.12;
@@ -74,10 +84,12 @@ export function addRandomAffixes(w: World, e: SimEnemy, count: number): void {
 /** 대장이 쓰러졌다: 남은 무리가 굳고 밖으로 튕기며, 물려받을 시계가 돈다 */
 export function leaderDown(w: World, f: Flock, leader: SimEnemy): void {
   w.emitShared('leaderDown', leader.x, leader.y, f.usurps, (leader.def.look.size * leader.scale) / 30, undefined, leader.id);
+  const quick = hasFlag(w.mods, 'quickHeir');
+  const stun = quick ? QUICK_DOWN_STUN : LEADER_DOWN_STUN;
   for (let i = 0; i < f.members.length; i++) {
     const m = f.members[i];
     if (m.dead || m === leader) continue;
-    applyStatus(w, m, 'stun', 1, LEADER_DOWN_STUN, 0, -1);
+    applyStatus(w, m, 'stun', 1, stun, 0, -1);
     const dx = m.x - leader.x;
     const dy = m.y - leader.y;
     const d = Math.hypot(dx, dy);
@@ -90,23 +102,34 @@ export function leaderDown(w: World, f: Flock, leader: SimEnemy): void {
       m.ky += (Math.sin(a) * SCATTER_SPEED) / m.mass;
     }
   }
-  f.promoteT = f.alive >= 2 ? PROMOTE_DELAY : -1;
+  f.promoteT = f.alive >= 2 ? (quick ? QUICK_PROMOTE_DELAY : PROMOTE_DELAY) : -1;
   if (w.outbox.enabled) {
     w.outbox.flockEvents.push({ type: 'leaderDown', flockId: f.id, usurp: f.usurps, x: leader.x, y: leader.y });
   }
 }
 
+/** 빈 대장 자리를 서열 순으로 채운다. 보통은 한 자리, 두 대장이면 살아 있는 닭이 셋 이상일 때 두 자리 */
 function promote(w: World, f: Flock): void {
   if (f.alive < 2) return;
-  let next: SimEnemy | null = null;
-  for (let i = 0; i < f.members.length; i++) {
-    const m = f.members[i];
-    if (!m.dead && m.fleeT <= 0 && m.def.noLeader !== true && m.bossRun === null) {
-      next = m;
-      break;
+  const seats = hasFlag(w.mods, 'twoLeaders') && f.alive >= TWO_LEADERS_ALIVE ? 2 : 1;
+  let have = 0;
+  for (let i = 0; i < f.members.length; i++) if (!f.members[i].dead && f.members[i].leader) have++;
+  while (have < seats) {
+    let next: SimEnemy | null = null;
+    for (let i = 0; i < f.members.length; i++) {
+      const m = f.members[i];
+      if (!m.dead && !m.leader && m.fleeT <= 0 && m.def.noLeader !== true && m.bossRun === null) {
+        next = m;
+        break;
+      }
     }
+    if (next === null) return;
+    raise(w, f, next);
+    have++;
   }
-  if (next === null) return;
+}
+
+function raise(w: World, f: Flock, next: SimEnemy): void {
   next.leader = true;
   next.promotions++;
   next.maxHp *= PROMOTE_HP;

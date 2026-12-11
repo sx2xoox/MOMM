@@ -675,7 +675,7 @@ function drawGonu(g: G, z: Zone, tn: Tone, t: number, k: number, ux: number, uy:
   }
   if (s < 3) return;
   const drawIn = clamp01((z.age - z.delay) / 0.45);
-  const lw = z.team === 1 ? 1.8 : 1.35;
+  const lw = z.team === 1 ? 1.8 : 1.5;
 
   for (let b = 0; b < count; b++) {
     g.save();
@@ -683,11 +683,8 @@ function drawGonu(g: G, z: Zone, tn: Tone, t: number, k: number, ux: number, uy:
     if (rot !== 0) g.rotate(rot);
 
     // 줄: 바깥 네모부터 차례로 그어진다
-    g.strokeStyle = tn.b;
-    g.lineWidth = lw;
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    g.globalAlpha = (z.team === 1 ? 0.7 : 0.55) * k;
     g.beginPath();
     for (let ring = 0; ring < 3; ring++) {
       for (let i = 0; i < 8; i++) {
@@ -704,6 +701,14 @@ function drawGonu(g: G, z: Zone, tn: Tone, t: number, k: number, ux: number, uy:
       gonuNode(2, i, s, nodeB);
       partSeg(g, nodeA.x, nodeA.y, nodeB.x, nodeB.y, p);
     }
+    // 먹 밑줄을 한 겹 깔아야 밝은 바닥·밝은 장판 위에서도 판이 읽힌다
+    g.strokeStyle = P.ink;
+    g.lineWidth = lw + 1.6;
+    g.globalAlpha = 0.32 * k;
+    g.stroke();
+    g.strokeStyle = tn.b;
+    g.lineWidth = lw;
+    g.globalAlpha = (z.team === 1 ? 0.8 : 0.72) * k;
     g.stroke();
 
     // 줄이 만나는 점

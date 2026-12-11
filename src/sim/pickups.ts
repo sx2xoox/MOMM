@@ -8,6 +8,7 @@ import type { KillEvent, PickupKind } from './types';
 import type { SimEnemy, SimPickup, SimPlayer, SimProp } from './internal';
 import { F_RAW, healPlayer, playerHit } from './damage';
 import { dispatch } from './build';
+import { hasFlag } from './mods';
 import type { World } from './world';
 
 const XP_MERGE_ABOVE = 220;
@@ -17,6 +18,13 @@ const COLLECT_DIST = 18;
 const BOMB_RADIUS = 700;
 const BOMB_DAMAGE = 150;
 const BOMB_SOURCE = Object.freeze({ kind: 'env' as const, id: 'bomb' });
+/** 알곡만(noFodderXp): 잔챙이(fodder) 밖의 닭이 떨구는 낟알 배율 */
+export const NO_FODDER_XP_MUL = 1.3;
+/** 장 없는 밤(noShops): 엽전 하나를 주우면 드는 낟알 */
+export const NO_SHOPS_XP_PER_COIN = 2;
+/** 울음 잔치(crowBounty): 울음이 끊긴 자리에 떨어지는 엽전과 낟알 */
+export const CROW_BOUNTY_COINS = 3;
+export const CROW_BOUNTY_XP = 5;
 
 function fresh(): SimPickup {
   return { id: 0, kind: 'xp', x: 0, y: 0, px: 0, py: 0, value: 0, age: 0, towardId: -1, dead: false, vx: 0, vy: 0, pull: 0 };
@@ -80,6 +88,7 @@ export function dropLoot(w: World, e: SimEnemy, ev: KillEvent, slot: number): vo
   const x = e.x;
   const y = e.y;
   let xp = e.def.xp * mods.xp;
+  if (hasFlag(mods, 'noFodderXp')) xp *= e.def.tier === 'fodder' ? 0 : NO_FODDER_XP_MUL;
   if (ev.usurp > 0) xp *= 1 + 0.5 * ev.usurp;
   if (xp > 0) {
     // 큰 덩어리는 여러 알로 쏟아진다
@@ -106,6 +115,16 @@ export function dropLoot(w: World, e: SimEnemy, ev: KillEvent, slot: number): vo
   if (roll < heal) spawnPickup(w, 'heal', x, y, 1);
   else if (roll < heal + 0.005) spawnPickup(w, 'magnet', x, y, 1);
   else if (roll < heal + 0.008) spawnPickup(w, 'bomb', x, y, 1);
+}
+
+/**
+ * 울음 잔치(crowBounty): 울음이 끊긴 자리에 엽전과 낟알을 떨군다 (방장).
+ * 닭이 울다 쓰러질 때와 우두머리의 울음이 끊길 때, crowCuts 를 올리는 두 자리에서 부른다.
+ */
+export function dropCrowBounty(w: World, x: number, y: number): void {
+  if (!w.isHost || !hasFlag(w.mods, 'crowBounty')) return;
+  spawnPickup(w, 'coin', x, y, CROW_BOUNTY_COINS, 120);
+  dropXp(w, x, y, CROW_BOUNTY_XP * w.mods.xp);
 }
 
 export function dropFromProp(w: World, prop: SimProp): void {
@@ -140,7 +159,8 @@ export function applyPickup(w: World, pl: SimPlayer, kind: PickupKind, value: nu
       w.emit('pickupXp', pl.x, pl.y, value, undefined, undefined, pl.slot);
       break;
     case 'coin':
-      w.emit('pickupCoin', pl.x, pl.y, value, undefined, undefined, pl.slot);
+      // 장 없는 밤: 엽전은 낟알로 든다. 보이는 것도 낟알이다
+      w.emit(hasFlag(w.mods, 'noShops') ? 'pickupXp' : 'pickupCoin', pl.x, pl.y, value, undefined, undefined, pl.slot);
       break;
     case 'heal':
       healPlayer(w, pl, pl.maxHp * 0.2, false);
@@ -168,13 +188,21 @@ export function applyPickup(w: World, pl: SimPlayer, kind: PickupKind, value: nu
   if (pl.build.lists.onPickup.length > 0) dispatch(w, pl, 'onPickup', kind, value);
 }
 
-/** 방장의 장부: 낟알은 팀에게, 엽전은 주운 이에게, 보따리·황금알·깃털은 판 진행 층에 */
+/**
+ * 방장의 장부: 낟알은 팀에게, 엽전은 주운 이에게, 보따리·황금알·깃털은 판 진행 층에.
+ * 장 없는 밤(noShops)이면 엽전은 엽전 대신 낟알(값 × 2 × xpGain)로 팀에 든다. 엽전도 coins 알림도 오르지 않는다.
+ */
 export function creditPickup(w: World, slot: number, kind: PickupKind, value: number, xpGain: number, coinGain: number): number {
   switch (kind) {
     case 'xp':
       w.hooks.xp(value * xpGain);
       return value;
     case 'coin': {
+      if (hasFlag(w.mods, 'noShops')) {
+        const grain = value * NO_SHOPS_XP_PER_COIN * xpGain;
+        w.hooks.xp(grain);
+        return grain;
+      }
       const amount = Math.max(1, Math.round(value * coinGain * w.mods.coins));
       const pl = w.bySlot[slot];
       if (pl) pl.coins += amount;

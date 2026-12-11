@@ -102,7 +102,7 @@ export interface BossBarSlotOptions {
 /** 쓰러진 뒤 체력바를 붙잡아 두는 가장 긴 시간(초) */
 const LINGER_MAX = 6;
 
-const blankSkin: BossBarSkin = { paper: '#d6c59c', ink: '#b3261c', seal: '鷄', edge: 'ember' };
+const blankSkin: BossBarSkin = { paper: '#d6c59c', ink: '#b3261c', seal: '닭', edge: 'ember' };
 
 /** BossBarLayer 를 HUD 의 우두머리 자리에 맞는 꼴로 감싼다 */
 export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions = {}): BossBarSlot & { readonly layer: BossBarLayer } {

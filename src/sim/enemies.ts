@@ -20,6 +20,7 @@ import { createEnemyZone, CROW_RING_MIN } from './zones';
 import { updateBoss } from './boss';
 import { directorOnCrow } from './director';
 import { devWarn } from './dev';
+import { hasFlag } from './mods';
 import type { World } from './world';
 
 export const MIN_WINDUP = 0.35;
@@ -40,6 +41,12 @@ const EGG_SPAWN_T = 0.2;
 const EGG_HP_SHARE = 0.3;
 /** 직접 쓴 공격(script)이 이보다 오래 끝나지 않으면 엔진이 끊는다 */
 export const SCRIPT_CAP = 30;
+/**
+ * 새벽 그을음(dawnLingers, 깊이 12): 울음이 끝까지 울린 자리에 남는 닭의 장판.
+ * 원 110(우두머리 160) · 4초 · 초당 피해 8(싸움의 피해 배율을 곱한다) · 처음 0.4초는 피해 없는 전조. 맞는 쪽 kind 는 'zone'.
+ * 피해는 1초에 한 번 8 이다 — 맞은 뒤 무적(0.6초)보다 간격이 길어야 초당 8 이 그대로 든다.
+ */
+export const DAWN_LINGER = Object.freeze({ radius: 110, bossRadius: 160, duration: 4, damage: 8, tick: 1, delay: 0.4 });
 
 export function setAnim(e: SimEnemy, anim: Anim): void {
   if (e.anim !== anim) {
@@ -638,6 +645,26 @@ export function crowRelease(w: World, e: SimEnemy): void {
     w.releaseList();
   }
   endCrow(e);
+  if (hasFlag(w.mods, 'dawnLingers')) {
+    const L = DAWN_LINGER;
+    createEnemyZone(
+      w,
+      e,
+      {
+        x: e.x,
+        y: e.y,
+        shape: { kind: 'circle', r: e.bossRun !== null ? L.bossRadius : L.radius },
+        visual: 'fire',
+        color: P.dawn,
+        delay: L.delay,
+        // 끝 경계(0.4 + 4초)에 다섯째 틱이 끼지 않게 한 틱 먼저 거둔다: 4초에 꼭 네 번
+        duration: L.duration - DT,
+        tick: L.tick,
+        damage: L.damage * L.tick,
+      },
+      true,
+    );
+  }
   directorOnCrow(w, e);
 }
 

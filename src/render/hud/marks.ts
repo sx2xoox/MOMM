@@ -290,45 +290,76 @@ export function drawMoon(g: G, cx: number, cy: number, r: number, phase: number,
 }
 
 /**
- * 자물쇠: 옛 반닫이 자물쇠(가로로 긴 몸통에 ㄷ 자 고리). (x, y) = 몸통 가운데, s = 몸통 너비(CSS 픽셀).
+ * 자물쇠: 쇠통에 둥근 고리. 작게 그려도 자물쇠로 읽히도록 고리는 둥글고 몸통 너비의 절반을 넘게 잡는다
+ * (각진 낮은 고리는 가방 손잡이로 읽힌다). 무쇠빛과 먹만 쓴다. (x, y) = 몸통 가운데, s = 몸통 너비(CSS 픽셀).
  */
 export function drawLock(g: G, x: number, y: number, s: number): void {
   const w = s;
-  const h = s * 0.46;
-  const o = Math.max(1, s * 0.09);
+  const h = s * LOCK_BODY;
+  const ra = s * LOCK_ARCH;
+  const o = Math.max(1, s * 0.075);
+  const top = y - h / 2;
   g.lineJoin = 'round';
-  g.lineCap = 'round';
-  // 고리: 몸통 위로 솟은 ㄷ 자
-  const loop = (): void => {
-    g.beginPath();
-    g.moveTo(x - w * 0.3, y - h * 0.4);
-    g.lineTo(x - w * 0.3, y - h * 1.15);
-    g.lineTo(x + w * 0.3, y - h * 1.15);
-    g.lineTo(x + w * 0.3, y - h * 0.4);
-  };
-  loop();
+  g.lineCap = 'butt';
+  // 고리: 몸통 위로 솟은 반달
+  g.beginPath();
+  g.moveTo(x - ra, top + h * 0.2);
+  g.arc(x, top, ra, Math.PI, 0);
+  g.lineTo(x + ra, top + h * 0.2);
   g.strokeStyle = P.black;
-  g.lineWidth = o * 3.2;
+  g.lineWidth = o * 3.6;
   g.stroke();
   g.strokeStyle = P.ash;
-  g.lineWidth = o * 1.4;
+  g.lineWidth = o * 1.6;
   g.stroke();
-  // 몸통
-  g.fillStyle = P.black;
-  g.fillRect(x - w / 2 - o, y - h / 2 - o, w + o * 2, h + o * 2);
+  // 몸통: 귀를 조금 죽인 무쇠 네모
+  const c = Math.min(h * 0.22, w * 0.12);
+  const body = (): void => {
+    g.beginPath();
+    g.moveTo(x - w / 2 + c, top);
+    g.lineTo(x + w / 2 - c, top);
+    g.lineTo(x + w / 2, top + c);
+    g.lineTo(x + w / 2, top + h - c);
+    g.lineTo(x + w / 2 - c, top + h);
+    g.lineTo(x - w / 2 + c, top + h);
+    g.lineTo(x - w / 2, top + h - c);
+    g.lineTo(x - w / 2, top + c);
+    g.closePath();
+  };
+  body();
+  g.strokeStyle = P.black;
+  g.lineWidth = o * 2.2;
+  g.stroke();
   g.fillStyle = P.ashDark;
-  g.fillRect(x - w / 2, y - h / 2, w, h);
-  g.fillStyle = P.ash;
-  g.fillRect(x - w / 2, y - h / 2, w, Math.max(1, h * 0.3));
-  // 양 끝 마개와 열쇠 구멍
+  g.fill();
+  g.save();
+  g.clip();
+  // 그림자 면 하나: 아랫단. 윗단에 쇠빛 한 줄
   g.fillStyle = P.inkSoft;
-  g.fillRect(x - w / 2, y - h / 2, Math.max(1, w * 0.12), h);
-  g.fillRect(x + w / 2 - Math.max(1, w * 0.12), y - h / 2, Math.max(1, w * 0.12), h);
+  g.fillRect(x - w / 2, y + h * 0.18, w, h);
+  g.fillStyle = P.ash;
+  g.fillRect(x - w / 2, top, w, Math.max(1, h * 0.2));
+  g.restore();
+  // 열쇠 구멍
   g.fillStyle = P.black;
   g.beginPath();
-  g.arc(x, y - h * 0.04, Math.max(0.8, h * 0.17), 0, TAU);
+  g.arc(x, y - h * 0.06, Math.max(0.9, h * 0.15), 0, TAU);
   g.fill();
-  g.fillRect(x - Math.max(0.5, h * 0.07), y, Math.max(1, h * 0.14), h * 0.32);
+  g.fillRect(x - Math.max(0.5, h * 0.06), y - h * 0.06, Math.max(1, h * 0.12), h * 0.3);
+}
+
+/** 자물쇠 몸통 높이 · 고리 반지름 (몸통 너비에 대한 비) */
+const LOCK_BODY = 0.62;
+const LOCK_ARCH = 0.29;
+
+/** 자물쇠를 칸에 거는 자리: 오른쪽 위 귀퉁이 안쪽. 칸 밖으로 나가지 않아 칸 위의 눈금과 겹치지 않는다 */
+export function lockSpot(R: Rect, out: { x: number; y: number; s: number } = { x: 0, y: 0, s: 0 }): { x: number; y: number; s: number } {
+  const s = Math.round(R.w * 0.34);
+  const inset = Math.max(3, R.w * 0.08);
+  out.s = s;
+  out.x = R.x + R.w - inset - s / 2;
+  out.y = R.y + inset + s * LOCK_ARCH + (s * LOCK_BODY) / 2 + 1;
+  return out;
 }
 
 /**
@@ -484,6 +515,7 @@ export function createHudMarks(opts: HudMarksOpts = {}): HudMarks {
   const rows: PlayerGauge[] = [];
   const rects: Rect[] = [];
   const locks: boolean[] = [];
+  const spot = { x: 0, y: 0, s: 0 };
   const moon: MoonState = { phase: 0, waxing: true, steady: false };
   /** 줄 이름마다 직전에 찼었는가, 막 찬 테 */
   const wasFull = new Map<string, boolean>();
@@ -592,9 +624,8 @@ export function createHudMarks(opts: HudMarksOpts = {}): HudMarks {
       if (!locks[i]) continue;
       const R = i === 0 ? lay.weapon : lay.skills[i - 1];
       if (!R) continue;
-      // 칸 오른쪽 위 귀퉁이 안쪽 (고리 끝이 칸 위 테에 닿는다)
-      const s = Math.round(R.w * 0.34);
-      drawLock(g, R.x + R.w - s * 0.72, R.y + s * 0.62, s);
+      lockSpot(R, spot);
+      drawLock(g, spot.x, spot.y, spot.s);
     }
   }
 
@@ -630,8 +661,8 @@ export function createHudMarks(opts: HudMarksOpts = {}): HudMarks {
         }
         if (rope > 0) {
           // 매단 고추·숯이 줄 아래로 9 쯤 늘어지므로 그만큼 띄운다
-          const sy = Math.max(env.clearTop + 4 * z, ((top - 11) * cam.scale + cam.ty) / D);
-          drawRope(g, sx, sy, Math.max(0.9, z) * (e.boss ? 1.4 : 1), rope, env.clock + e.id);
+          const sy = Math.max(env.clearTop + 4 * z, ((top - (e.boss ? 16 : 11)) * cam.scale + cam.ty) / D);
+          drawRope(g, sx, sy, Math.max(0.9, z) * (e.boss ? 1.75 : 1), rope, env.clock + e.id);
         }
       }
     },

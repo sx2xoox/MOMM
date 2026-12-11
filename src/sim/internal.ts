@@ -86,6 +86,12 @@ export interface SimPlayer extends Player {
   pickupR: number;
   /** 잠깐 드는 보정 (ctx.buff). until = 풀리는 시각(world.time). 길목이 바뀌면 전부 풀린다 */
   buffs: Array<{ id: string; until: number }>;
+  /** 무거운 전대(heavyPurse): 지금 'purse' 보정에 건 걸음 −1% 의 수 */
+  purseSteps: number;
+  /** 한 우물(skillEcho): 기다리는 메아리. at = 재주 칸, id = 그 칸의 재주(바뀌었으면 거른다), t = 남은 시간 */
+  echoes: Array<{ at: number; id: string; t: number }>;
+  /** 한 우물: cast 없는 재주를 쥐어 'echo' 보정(재주 피해 +60%)을 걸어 두었는가 */
+  echoPower: boolean;
 }
 
 export interface Flock {

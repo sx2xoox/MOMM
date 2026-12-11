@@ -49,6 +49,7 @@ import { spawnAlly } from './allies';
 import { beginCrow, chargeCrow, crowRelease, endCrow, setAnim, spawnEnemy, strike } from './enemies';
 import { spawnFlock } from './director';
 import { startPattern } from './patterns';
+import { dropCrowBounty } from './pickups';
 import type { World } from './world';
 
 const SIDE_BY_SIDE = 9;
@@ -710,14 +711,18 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
     const run = e.bossRun!;
     const cut = (opts.cut ?? DEFAULT_CUT) * e.maxHp;
     run.crowDamage = 0;
+    // 첫닭 흉내(bossCrows)의 시계: 울기 시작할 때와 울음이 끝날 때(다 울었든 끊겼든) 다시 잰다
+    run.lastCrowT = w.time;
     beginCrow(w, e, opts.charge, opts.radius ?? DEFAULT_CROW_RADIUS, opts.damage, 0.3);
     for (;;) {
       if (run.crowDamage >= cut) {
         endCrow(e);
+        run.lastCrowT = w.time;
         w.combat.dawn = 0;
         w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
         w.hooks.counter('crowCuts', 1);
         w.hooks.counter('bossCrowCuts', 1);
+        dropCrowBounty(w, e.x, e.y);
         w.reportCrowCut(run.lastSlot, e.x, e.y);
         setAnim(e, 'stun');
         yield CUT_STAGGER;
@@ -730,6 +735,7 @@ export class BossCtxImpl extends EnemyCtxImpl implements BossCtx {
       yield 0;
     }
     crowRelease(w, e);
+    run.lastCrowT = w.time;
     run.crowsDone++;
     w.bossCrowsDone++;
     w.combat.dawn = 0;

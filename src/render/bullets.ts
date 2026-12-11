@@ -225,18 +225,24 @@ function shapeOf(shape: BulletShape, seed: number): Shape {
       };
 
     case 'ttakji': {
-      // 딱지: 네모난 종이. 네 날개가 가운데로 접혀 들어간 금(엇갈린 대각선)이 보이고, 맨 위 날개 하나만 밝다
+      // 딱지: 두 장의 종이를 엇갈려 접은 네모. 위아래 날개는 밝은 종이, 양옆 날개는 몸 색이라
+      // 1배에서도 "모래시계 무늬 네모"로 읽힌다 (한 날개만 밝으면 편지 봉투로 읽힌다).
+      // 날개 끝이 가운데를 조금씩 지나 바람개비처럼 엇물린다.
       const q = kit.jitter([-0.96, -0.96, 0.96, -0.94, 0.95, 0.96, -0.94, 0.95], 0.035, seed + 9);
-      const cx = 0.07;
-      const cy = -0.05;
+      const e = 0.13;
       return {
         body: kit.poly(q),
-        core: kit.poly([q[0]!, q[1]!, q[2]!, q[3]!, cx + 0.16, cy]),
+        core: (() => {
+          const p = new Path2D();
+          p.addPath(kit.poly([q[0]! + e, q[1]! + e * 0.8, q[2]! - e, q[3]! + e * 0.8, 0.16, 0.02]));
+          p.addPath(kit.poly([q[4]! - e, q[5]! - e * 0.8, q[6]! + e, q[7]! - e * 0.8, -0.16, -0.02]));
+          return p;
+        })(),
         marks: [
-          { pts: [q[0]!, q[1]!, cx + 0.16, cy], width: 0.12 },
-          { pts: [q[2]!, q[3]!, cx, cy + 0.16], width: 0.12 },
-          { pts: [q[4]!, q[5]!, cx - 0.16, cy], width: 0.12 },
-          { pts: [q[6]!, q[7]!, cx, cy - 0.16], width: 0.12 },
+          { pts: [q[0]!, q[1]!, 0.2, 0.08], width: 0.13 },
+          { pts: [q[2]!, q[3]!, -0.08, 0.2], width: 0.13 },
+          { pts: [q[4]!, q[5]!, -0.2, -0.08], width: 0.13 },
+          { pts: [q[6]!, q[7]!, 0.08, -0.2], width: 0.13 },
         ],
       };
     }

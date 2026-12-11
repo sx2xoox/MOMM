@@ -9,15 +9,17 @@
 import { P } from '@/render/palette';
 import { Bosses } from './registry';
 import { DT } from './types';
-import type { BossDef, EnemyDef, Script, SourceRef } from './types';
+import type { BossCtx, BossDef, EnemyDef, Script, SourceRef } from './types';
 import type { SimEnemy } from './internal';
 import { BossCtxImpl } from './ctx';
-import { killEnemy, SRC_ENV } from './damage';
+import { killEnemy, SRC_ENV, vanishEnemy } from './damage';
 import { endCrow, makeEnemy, presetMove, setAnim, stepScript, announceSpawn } from './enemies';
 import { cancelAllPatterns, cancelPatterns } from './patterns';
 import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
 import { devWarn } from './dev';
+import { isEscort, scatterEscorts } from './director';
+import { hasFlag } from './mods';
 import type { World } from './world';
 
 const INTRO_TIME = 2.2;
@@ -27,6 +29,15 @@ const DEATH_MAX = 8;
 /** 단계 진입 연출(enter)·무늬 하나가 이보다 길어지면 끊고 이어 간다 (개발판에서는 알린다) */
 export const ENTER_MAX = 15;
 export const PATTERN_MAX = 30;
+
+/**
+ * 첫닭 흉내(bossCrows, 깊이 15): 이만큼 울지 않은 우두머리는 무늬 하나를 마치고 숨을 고르기 전에 이 울음을 한 번 끼워 운다.
+ * 시계는 싸움을 시작한 때(우두머리가 선 때)와, 그 우두머리가 울기 시작한 때 · 울음이 끝난 때(제 무늬의 울음도 센다)에 다시 잰다.
+ */
+export const BOSS_CROW_EVERY = 25;
+export const BOSS_CROW = Object.freeze({ charge: 3, damage: 16, radius: 380 });
+/** 끼워 울지 않는 우두머리: 첫닭(이미 울음으로 싸운다)과 어미 */
+export const NO_FLAG_CROW: readonly string[] = ['cheotdak', 'eomi'];
 
 const M_INTRO = 0;
 const M_ENTER = 1;
@@ -62,6 +73,8 @@ export interface BossRun {
   scriptT: number;
   /** 이 우두머리가 울음을 끝까지 운 횟수 */
   crowsDone: number;
+  /** 마지막으로 울기 시작했거나 울음이 끝난 때(world.time). 처음에는 선 때 */
+  lastCrowT: number;
 }
 
 const derived = new WeakMap<BossDef, EnemyDef>();
@@ -132,6 +145,7 @@ export function spawnBoss(w: World, bossId: string, x: number, y: number): SimEn
     deathSrc: SRC_ENV,
     scriptT: 0,
     crowsDone: 0,
+    lastCrowT: w.time,
   };
   w.combat.bossId = e.id;
   w.emitShared('bossIntro', x, y, undefined, def.look.size / 30, undefined, e.id, undefined, def.id);
@@ -141,6 +155,21 @@ export function spawnBoss(w: World, bossId: string, x: number, y: number): SimEn
 
 function* pause(seconds: number): Script {
   yield seconds;
+}
+
+function* flagCrow(ctx: BossCtx): Script {
+  yield* ctx.crow(BOSS_CROW);
+}
+
+/** 첫닭 흉내: 지금 무늬를 마친 우두머리가 울음 하나를 끼워 울 차례인가 */
+function owesCrow(w: World, run: BossRun): boolean {
+  return (
+    hasFlag(w.mods, 'bossCrows') &&
+    !w.combat.cleared &&
+    !w.truce &&
+    NO_FLAG_CROW.indexOf(run.def.id) < 0 &&
+    w.time - run.lastCrowT >= BOSS_CROW_EVERY - 1e-9
+  );
 }
 
 /** 콘텐츠의 스크립트를 연다. 여는 데서 던지면 개발판에서 알리고 없는 것으로 친다 */
@@ -305,9 +334,14 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
       const mine = w.combat.bossId === e.id;
       killEnemy(w, e, slot, src);
       if (mine) {
-        // 우두머리가 쓰러지면 남은 닭도 함께 쓰러진다
+        // 우두머리가 쓰러지면 남은 닭도 함께 쓰러진다. 호위(bossEscort)는 낟알 없이 흩어져 사라진다
         const arr = w.enemies;
-        for (let i = 0; i < arr.length; i++) if (!arr[i].dead && arr[i] !== e) killEnemy(w, arr[i], slot, src);
+        for (let i = 0; i < arr.length; i++) {
+          const o = arr[i];
+          if (o.dead || o === e) continue;
+          if (isEscort(w, o)) vanishEnemy(w, o);
+          else killEnemy(w, o, slot, src);
+        }
       }
     }
     return;
@@ -358,12 +392,17 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
       if (!stepGuarded(run, 'pattern', PATTERN_MAX)) {
         const ph = phases[b.phase];
         const k = run.current;
+        // k < 0 은 무늬 사이에 끼워 운 울음(첫닭 흉내)이다: 무늬의 재사용 · "방금 쓴 무늬"를 건드리지 않는다
         if (k >= 0 && k < ph.patterns.length) run.cds[k] = ph.patterns[k].cooldown ?? 0;
-        run.last = k;
+        if (k >= 0) run.last = k;
         run.current = -1;
+        e.airborne = false;
+        if (k >= 0 && owesCrow(w, run)) {
+          openScript(run, 'crow', () => flagCrow(run.ctx));
+          break;
+        }
         run.mode = M_REST;
         run.restT = w.rng.range(ph.rest[0], ph.rest[1]);
-        e.airborne = false;
         setAnim(e, 'idle');
       }
       break;
@@ -390,6 +429,7 @@ export function beginBossDeath(w: World, e: SimEnemy, slot: number, src: SourceR
     w.truce = true;
     cancelAllPatterns(w);
     for (const o of w.enemies) if (o !== e && !o.dead && o.crowing) endCrow(o);
+    scatterEscorts(w);
   }
   clearEnemyShots(w);
   clearEnemyZones(w);

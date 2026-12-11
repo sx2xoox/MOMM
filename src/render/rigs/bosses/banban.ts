@@ -183,10 +183,10 @@ function drips(g: G, k: DrawKit, f: BodyFrame): void {
   if (!f.bird) return;
   const ink = f.tone(P.ink);
   for (let i = 0; i < 3; i++) {
-    const [x, y] = f.bird.ell(200 + i * 19, 0.96);
+    const [x, y] = f.bird.ell(196 + i * 17, 0.95);
     const cyc = (f.t * 0.7 + i * 0.37) % 1;
-    const len = 0.02 + 0.06 * smooth(cyc / 0.8);
-    const r = 0.024 + 0.005 * i;
+    const len = 0.012 + 0.035 * smooth(cyc / 0.8);
+    const r = 0.018 + 0.004 * i;
     const drop = k.blob([x - r * 0.9, y - 0.01, x + r * 0.9, y - 0.01, x + r, y + len, x, y + len + r * 1.2, x - r, y + len], 0.5);
     k.group(g, [{ path: drop, fill: f.tone(P.glaze) }], f.w * 0.8, ink);
     g.fillStyle = f.tone(SAUCE_LIT);

@@ -7,10 +7,11 @@
  * 패 도우미 cards/_lib 의 again 과 이 파일의 again 은 다른 함수다(저쪽은 상태이상을 다시 건다).
  */
 import type { Ally, Enemy, PlayerCtx } from '@/sim/types';
-import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, massOf } from '../_lib/common';
+import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, mark, markAt, marks, massOf } from '../_lib/common';
 import { fullMoon, moonBright, moonPhase } from '../cards/_lib';
 
-export { alive, ar, clamp, crowing, dashBack, due, fullMoon, gate, hasStatus, later, massOf, moonBright, moonPhase };
+export { alive, ar, clamp, crowing, dashBack, due, fullMoon, gate, hasStatus, later, mark, markAt, marks, massOf, moonBright, moonPhase };
+export type { Spot } from '../_lib/common';
 
 /** t 초 뒤에 있을 자리. 기절 · 빙결이면 지금 자리. 던져서 떨어뜨리는 탄(lob)은 이것으로 겨눈다 */
 export function lead(e: Enemy, t: number): { x: number; y: number } {
@@ -18,11 +19,24 @@ export function lead(e: Enemy, t: number): { x: number; y: number } {
   return { x: e.x + e.vx * t, y: e.y + e.vy * t };
 }
 
-/** (x, y) 둘레 r 안에서 최대 체력이 가장 큰 닭. 같으면 가까운 쪽. 없으면 null */
+// biggest · densest 가 둘레를 훑는 제 그릇. ctx.enemiesIn 은 ctx 마다 한 그릇을 돌려쓰므로,
+// 부른 쪽이 들고 있는 enemiesIn 결과를 이 도우미가 덮어쓰지 않게 따로 둔다
+const scanA: Enemy[] = [];
+const scanB: Enemy[] = [];
+
+/** 둘레 r 안의 닭(등장 중 · 도망 중 빼고). r 에 범위 스탯을 곱하지 않는다. out 을 비우고 다시 쓴다 */
+function around(ctx: PlayerCtx, x: number, y: number, r: number, out: Enemy[]): Enemy[] {
+  return ctx.world.enemiesInCircle(x, y, r, out);
+}
+
+/**
+ * (x, y) 둘레 r 안에서 최대 체력이 가장 큰 닭. 같으면 가까운 쪽. 없으면 null.
+ * 부른 쪽이 들고 있는 ctx.enemiesIn 결과를 건드리지 않는다.
+ */
 export function biggest(ctx: PlayerCtx, x: number, y: number, r: number, filter?: (e: Enemy) => boolean): Enemy | null {
   let best: Enemy | null = null;
   let bestD = Infinity;
-  for (const e of ctx.enemiesIn(x, y, r)) {
+  for (const e of around(ctx, x, y, r, scanA)) {
     if (e.dead || (filter !== undefined && !filter(e))) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (best === null || e.maxHp > best.maxHp || (e.maxHp === best.maxHp && d < bestD)) {
@@ -36,11 +50,11 @@ export function biggest(ctx: PlayerCtx, x: number, y: number, r: number, filter?
 /**
  * 밤손님 둘레 range 안에서 가까운 순으로 8마리를 보고, 제 둘레 ar(r) 안에 닭이 가장 많은 닭. 같으면 가까운 쪽.
  * skip 이 true 를 돌려주는 닭은 후보에서 뺀다(세는 데는 들어간다). 없으면 null.
+ * 부른 쪽이 들고 있는 ctx.enemiesIn 결과를 건드리지 않는다.
  */
 export function densest(ctx: PlayerCtx, range: number, r: number, skip?: (e: Enemy) => boolean): Enemy | null {
   const pl = ctx.player;
-  const near = ctx
-    .enemiesIn(pl.x, pl.y, range)
+  const near = around(ctx, pl.x, pl.y, range, scanA)
     .filter((e) => !e.dead && (skip === undefined || !skip(e)))
     .map((e) => ({ e, d: Math.hypot(e.x - pl.x, e.y - pl.y) }))
     .sort((a, b) => a.d - b.d)
@@ -50,7 +64,7 @@ export function densest(ctx: PlayerCtx, range: number, r: number, skip?: (e: Ene
   let bestN = -1;
   for (const c of near) {
     let n = 0;
-    for (const o of ctx.enemiesIn(c.e.x, c.e.y, rr)) if (!o.dead) n++;
+    for (const o of around(ctx, c.e.x, c.e.y, rr, scanB)) if (!o.dead) n++;
     if (n > bestN) {
       best = c.e;
       bestN = n;

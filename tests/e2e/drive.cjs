@@ -352,7 +352,18 @@ async function onShop(page, ctx, { dev, once, bump, button, fail, note }) {
       else note(`장터: ${before - after}닢을 썼다`);
       await once('shop-bought', 'shop-bought');
     } else {
-      note(`장터: 살 수 있는 것이 없다 (엽전 ${before})`);
+      // 봇이 바라는 것이 없다 (패가 바닥났거나 값이 모자란다): 다시 깔기를 한 번 눌러 본다
+      const offer = await page.evaluate(() => window.__cheotdak.offer());
+      const price = offer ? offer.rerollPrice : Infinity;
+      if (before >= price) {
+        await page.locator('.shop__services button').last().click();
+        await page.waitForTimeout(300);
+        const after = (await devState(page)).coins;
+        if (before - after !== price) fail('장터 다시 깔기 값이 맞지 않는다', { before, after, price });
+        const n = await page.locator('.shop__goods .tb-pick__btn').count();
+        note(`장터: 봇이 바라는 물건이 없어 다시 깔았다 (${price}닢, 물건 ${goods} → ${n})`);
+        await once('shop-rerolled', 'shop-rerolled');
+      } else note(`장터: 살 수 있는 것이 없다 (엽전 ${before})`);
     }
   } else {
     // 빌드: 살 수 있는 패 하나를 산다

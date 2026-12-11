@@ -5,7 +5,7 @@
 import { P } from '@/render/palette';
 import { Biomes, Enemies } from './registry';
 import { DT } from './types';
-import type { CombatSpec, SpawnEntry } from './types';
+import type { CombatSpec, EnemyTier, SpawnEntry } from './types';
 import type { Flock, SimEnemy } from './internal';
 import { blockedAt, bossStart } from './arena';
 import { dispatch } from './build';
@@ -16,6 +16,8 @@ import { collectAllNow, pullAllPickups } from './pickups';
 import { clearEnemyShots } from './projectiles';
 import { clearEnemyZones } from './zones';
 import { spawnBoss } from './boss';
+import { hasFlag } from './mods';
+import { flockBudget } from './run/scaling';
 import type { World } from './world';
 
 const SPAWN_MIN_DIST = 420;
@@ -24,9 +26,29 @@ const CLEAR_TIME = 1.2;
 const FLEE_TIME = 0.9;
 const PURGE_WAIT = 14;
 const DAWN_STEP = 1 / 3;
+/** 이른 새벽(dawnQuick, 깊이 18): 울음 끊기 길목의 새벽이 다 운 울음 둘에 온다 */
+const DAWN_STEP_QUICK = 1 / 2;
 const DAWN_HURT = 0.25;
 const DAWN_RUSH = 1.3;
 const DAWN_RUSH_TIME = 10;
+/**
+ * 우두머리 호위(bossEscort, 깊이 10): 우두머리 싸움 15초에 첫 무리, 그 뒤 30초마다 무리 하나.
+ * 무리는 그 경의 길목 3 기준 예산으로 꾸린다. 어미 싸움에는 보내지 않는다.
+ */
+export const ESCORT_FIRST = 15;
+export const ESCORT_EVERY = 30;
+const ESCORT_NODE = 3;
+const NO_ESCORT: readonly string[] = ['eomi'];
+/**
+ * 정예 마실(eliteRaid, 깊이 13): 여느 싸움(kind 'fight')에서 길목 번호가 이만큼 이상이면,
+ * 목표 진행도가 처음 RAID_AT 을 넘는 때(버티기는 남은 시간 60%) 그 경의 정예 하나가 수식어 하나를 달고 무리를 끌고 온다.
+ */
+export const RAID_FROM_NODE = 2;
+export const RAID_AT = 0.4;
+/** 두 대장(twoLeaders): 이만큼 이상으로 나온 무리는 서열 0 · 1 이 둘 다 대장이다 */
+export const TWO_LEADERS_MIN = 4;
+/** 뒤집힌 서열(lowestLeads): 급이 낮을수록 앞이다 */
+const TIER_ORDER: Readonly<Record<EnemyTier, number>> = { fodder: 0, grunt: 1, heavy: 2, elite: 3 };
 /** 울음 끊기 길목에서 울음닭이 없는 경(更)을 위한 기본 울음 */
 const FALLBACK_CROW = Object.freeze({ kind: 'crow' as const, cooldown: 7, windup: 0.6, charge: 6, radius: 250, damage: 14, buff: 0.3, warmup: 3 });
 
@@ -56,6 +78,11 @@ export interface DirectorState {
   rushT: number;
   /** 연출가가 낸 무리 (섬멸 진행도 계산용) */
   mine: Set<Flock>;
+  /** 우두머리 호위: 다음 무리까지 남은 시간(0 = 보낼 수 있게 되면 곧바로) · 보낸 무리. -1 = 보내지 않는 싸움 */
+  escortT: number;
+  escorts: Set<Flock>;
+  /** 정예 마실: 이 싸움에서 이미 왔는가. 오지 않는 싸움이면 처음부터 true */
+  raided: boolean;
 }
 
 export function freshDirector(): DirectorState {
@@ -75,6 +102,9 @@ export function freshDirector(): DirectorState {
     done: false,
     rushT: 0,
     mine: new Set(),
+    escortT: -1,
+    escorts: new Set(),
+    raided: true,
   };
 }
 
@@ -139,7 +169,20 @@ export function composeFlock(w: World, budget: number, withLeader = true): Flock
     left -= count * pick.cost;
     room -= count;
   }
+  if (hasFlag(w.mods, 'lowestLeads') && out.length > 1) reverseRanks(out);
   return out;
+}
+
+/**
+ * 뒤집힌 서열: 급이 낮은 닭이 앞, 같은 급이면 최대 체력이 낮은 닭이 앞이다. 대장이 될 수 없는 닭은 맨 뒤.
+ * 정렬은 안정적이라 같은 값끼리는 짠 차례 그대로다(씨앗이 같으면 같은 무리).
+ */
+function reverseRanks(out: FlockMember[]): void {
+  const key = (m: FlockMember): number => {
+    const d = Enemies.get(m.enemy);
+    return (d.noLeader === true ? 1e12 : 0) + TIER_ORDER[d.tier] * 1e9 + d.hp;
+  };
+  out.sort((a, b) => key(a) - key(b));
 }
 
 /** 밤손님 모두에게서 minDist 이상 떨어진, 막히지 않은 자리. 못 찾으면 가장 먼 후보 */
@@ -234,10 +277,23 @@ export function spawnFlock(
   if (heirAt > 1) raiseHeir(f, heirAt);
   const head = f.members[0];
   if (head.def.noLeader !== true) head.leader = true;
+  if (head.leader && hasFlag(w.mods, 'twoLeaders') && f.members.length >= TWO_LEADERS_MIN) secondLeader(f);
   if (tracked && w.director !== null) w.director.mine.add(f);
   // 무리와 서열이 정해졌으니 다른 기기에 보낼 편지를 고쳐 쓴다
   if (w.outbox.enabled) for (const m of f.members) announceSpawn(w, m);
   return f;
+}
+
+/** 두 대장: 서열 1 도 대장으로 세운다. 서열 1 이 대장이 될 수 없는 닭이면 그 아래에서 될 수 있는 첫 닭을 서열 1 로 올린다 */
+function secondLeader(f: Flock): void {
+  const ms = f.members;
+  for (let k = 1; k < ms.length; k++) {
+    const m = ms[k];
+    if (m.def.noLeader === true || m.bossRun !== null) continue;
+    if (k > 1) raiseHeir(f, k);
+    m.leader = true;
+    return;
+  }
 }
 
 /** 무리의 at 번째 닭을 서열 1(대장 바로 아래)로 올린다. 자리도 맞바꿔 대장 곁에 선다 */
@@ -256,17 +312,21 @@ function raiseHeir(f: Flock, at: number): void {
   for (let k = 0; k < ms.length; k++) ms[k].rank = k;
 }
 
-function sendFlock(w: World, budget: number, tracked: boolean): number {
+function sendFlock(w: World, budget: number, tracked: boolean): Flock | null {
   const members = composeFlock(w, budget);
   const at = findSpawnPoint(w);
   const f = spawnFlock(w, members, at.x, at.y, tracked);
-  if (f === null) return 0;
-  const head = f.members[0];
-  if (head.leader && w.rng.chance(w.mods.eliteChance)) {
-    addRandomAffixes(w, head, 1);
-    announceSpawn(w, head);
+  if (f === null) return null;
+  // 대장 기질(eliteChance): 대장마다 한 번씩 굴린다 (두 대장이면 둘 다)
+  const n = Math.min(2, f.members.length);
+  for (let k = 0; k < n; k++) {
+    const m = f.members[k];
+    if (m.leader && w.rng.chance(w.mods.eliteChance)) {
+      addRandomAffixes(w, m, 1);
+      announceSpawn(w, m);
+    }
   }
-  return f.members.length;
+  return f;
 }
 
 // ── 목표 ────────────────────────────────────────────────────────────────────
@@ -312,9 +372,75 @@ export function beginDirector(w: World, spec: CombatSpec): void {
       const boss = spawnBoss(w, id, at.x, at.y);
       d.markId = boss.id;
       c.goal = 1;
+      if (spec.kind === 'boss' && hasFlag(w.mods, 'bossEscort') && NO_ESCORT.indexOf(id) < 0) d.escortT = ESCORT_FIRST;
       break;
     }
   }
+  if (spec.kind === 'fight' && spec.nodeIndex >= RAID_FROM_NODE && hasFlag(w.mods, 'eliteRaid') && raidElite(w) !== null) d.raided = false;
+}
+
+/** 정예 마실에 올 수 있는 정예들 (그 경 biome 의 elites 가운데 등록된 것) */
+function raidElite(w: World): string[] | null {
+  const ids = Biomes.get(w.arena.biomeId).elites.filter((id) => Enemies.has(id));
+  return ids.length > 0 ? ids : null;
+}
+
+/**
+ * 정예 마실: 그 경의 정예 하나(씨앗으로 고른다)를 대장으로 세운 무리. 수식어는 하나다(사냥 길목은 둘).
+ * 잡으면 판 진행 층이 eliteKills 를 올린다(KillEvent.elite). 따로 보상은 없다.
+ */
+function sendRaid(w: World, spec: CombatSpec): void {
+  const ids = raidElite(w);
+  if (ids === null) return;
+  const id = w.rng.pick(ids);
+  const at = findSpawnPoint(w);
+  const escort = composeFlock(w, spec.budget, false);
+  const f = spawnFlock(w, [{ enemy: id, count: 1 }, ...escort], at.x, at.y, false);
+  if (f === null) return;
+  const head = f.members[0];
+  head.elite = true;
+  head.leader = true;
+  addRandomAffixes(w, head, 1);
+  announceSpawn(w, head);
+}
+
+/** 우두머리 호위로 온 닭인가 (그 무리에서 불려 나온 닭도 같은 무리다) */
+export function isEscort(w: World, e: SimEnemy): boolean {
+  const d = w.director;
+  return d !== null && e.flock !== null && d.escorts.has(e.flock);
+}
+
+/**
+ * 우두머리가 쓰러지기 시작했다: 남은 호위는 낟알 없이 흩어져 사라진다(달아나다 사라지는 닭은 맞지 않는다).
+ * 아직 등장하는 중인 호위는 그 자리에서 걷는다. 더는 보내지 않는다.
+ */
+export function scatterEscorts(w: World): void {
+  const d = w.director;
+  if (d === null) return;
+  d.escortT = -1;
+  if (d.escorts.size === 0) return;
+  for (const f of d.escorts) {
+    for (const m of f.members) {
+      if (m.dead) continue;
+      if (m.crowing) endCrow(m);
+      if (m.spawnT > 0 || m.hatchId !== null) vanishEnemy(w, m);
+      else if (m.fleeT <= 0) m.fleeT = FLEE_TIME * w.rng.range(0.7, 1.1);
+    }
+  }
+}
+
+/** 우두머리 호위의 시계. 우두머리가 무적인 동안(등장 · 단계 들어서기 · 쓰러지는 연출)은 보내지 않고 기다린다 */
+function updateEscort(w: World, d: DirectorState): void {
+  if (d.escortT > 0) {
+    d.escortT = Math.max(0, d.escortT - DT);
+    if (d.escortT > 0) return;
+  }
+  const boss = w.enemyById.get(d.markId);
+  if (boss === undefined || boss.boss === null || boss.boss.invuln || w.truce) return;
+  const spec = w.spec!;
+  const f = sendFlock(w, flockBudget(spec.act, ESCORT_NODE, w.mods, w.players.length), false);
+  if (f !== null) d.escorts.add(f);
+  d.escortT = ESCORT_EVERY;
 }
 
 function crierDef(w: World): string | null {
@@ -413,7 +539,7 @@ export function directorOnDeath(w: World, e: SimEnemy): void {
 export function directorOnCrow(w: World, _e: SimEnemy): void {
   const c = w.combat;
   if (c.objective !== 'silence' || c.cleared) return;
-  c.dawn += DAWN_STEP;
+  c.dawn += hasFlag(w.mods, 'dawnQuick') ? DAWN_STEP_QUICK : DAWN_STEP;
   if (c.dawn < 0.999) return;
   c.dawn = 0;
   dawnBreaks(w);
@@ -465,7 +591,8 @@ export function updateDirector(w: World): void {
         d.nextT -= DT;
         const thin = d.spawned > 0 && w.liveEnemies < d.lastWave * 0.35;
         if (d.nextT <= 0 || thin) {
-          d.lastWave = sendFlock(w, spec.budget, true);
+          const f = sendFlock(w, spec.budget, true);
+          d.lastWave = f !== null ? f.members.length : 0;
           d.spawned++;
           d.nextT = PURGE_WAIT;
         }
@@ -521,8 +648,17 @@ export function updateDirector(w: World): void {
       const boss = w.enemyById.get(d.markId);
       c.progress = boss !== undefined ? 1 - boss.hp / boss.maxHp : 1;
       c.count = d.markDown ? 1 : 0;
-      if (d.markDown) clear(w);
+      if (d.markDown) {
+        clear(w);
+        break;
+      }
+      if (d.escortT >= 0) updateEscort(w, d);
       break;
     }
+  }
+  // 정예 마실: 목표 진행도가 처음 RAID_AT 을 넘는 때 (버티기의 진행도는 지난 시간의 몫이라 남은 시간 60% 와 같다)
+  if (!d.raided && !c.cleared && c.progress >= RAID_AT) {
+    d.raided = true;
+    sendRaid(w, spec);
   }
 }

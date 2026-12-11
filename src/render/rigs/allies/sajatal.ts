@@ -1,6 +1,8 @@
 /**
  * 사자탈(탈춤의 비기). 둘이 뒤집어쓴 사자: 앞사람이 큰 탈을 들고 뒷사람이 허리를 굽혀 몸을 이룬다.
- * 그림자빛 천 몸에 흰 갈기가 덥수룩하고, 탈은 퉁방울눈에 아래턱이 따로 논다. 다리는 넷이고 흰 바지를 입었다.
+ * 그림자빛 천 몸은 아랫단이 술처럼 너덜너덜하고, 몸만 한 탈을 흰 갈기가 둥글게 둘렀다 — 1배에서도
+ * "큰 갈기 머리 + 낮은 털북숭이 몸"으로 읽혀 개나 소와 헷갈리지 않게 한다(점박이 무늬를 쓰지 않는 까닭).
+ * 탈은 퉁방울눈에 아래턱이 따로 논다. 다리는 넷이고 흰 바지를 입었다.
  * 가만있어도 입을 벌렸다 닫는다. recoil(물 때)에 머리를 앞으로 내밀며 크게 문다.
  */
 import { P } from '../../palette';
@@ -21,7 +23,7 @@ const SHOE = '#1d2b4a';
 const W = 1.55;
 
 const rig: AllyRig = {
-  height: 30,
+  height: 34,
   draw(g, pose, kit) {
     const t = pose.t;
     const run = clamp01(pose.move);
@@ -47,12 +49,22 @@ const rig: AllyRig = {
     };
     kit.group(g, [...legPart(-9.5, Math.PI, false), ...legPart(4.5, 0, false)], W * 0.9);
 
-    // ── 몸: 등이 굽은 천 한 장. 뒤에 술 달린 꼬리 ──
+    // ── 몸: 등이 굽은 천 한 장. 아랫단은 술처럼 갈라져 늘어지고, 뒤에 술 달린 꼬리 ──
     const sway = Math.sin(ph * 0.5) * 0.6;
     const back = kit.blob(
-      [-14.6, -9 + hop, -15.6, -15.6 + hop, -10.4, -20.6 + hop + sway, -2, -22.2 + hop, 6.6, -21 + hop - sway, 9.4, -13.4 + hop, 6, -8.2 + hop, -4, -7.4 + hop],
+      [-14.6, -9.4 + hop, -15.6, -15.6 + hop, -10.4, -20.6 + hop + sway, -2, -22.2 + hop, 6.6, -21 + hop - sway, 9.4, -13.4 + hop, 6, -9 + hop, -4, -8.6 + hop],
       0.5,
     );
+    // 아랫단 술: 이빨 꼴로 갈라진 천 자락. 걸음에 끝이 뒤로 날린다
+    const hem: number[] = [8.2, -11.6 + hop];
+    const teeth = 9;
+    for (let i = 0; i <= teeth; i++) {
+      const x = 7.6 - (i / teeth) * 22.6;
+      const flick = Math.sin(ph + i * 1.1) * (0.4 + 0.9 * run);
+      if (i % 2 === 0) hem.push(x, -8.6 + hop);
+      else hem.push(x - 0.8 - run * 0.8, -4.6 + hop + flick * 0.5 - Math.abs(i - 5) * 0.18);
+    }
+    hem.push(-15.2, -11.6 + hop);
     const tailPts = [-14.4, -15 + hop, -18.4, -17.6 + hop + sway, -19.6 + Math.sin(t * 5) * 0.8, -21.6 + hop];
     const tail = tube(kit, tailPts, (u) => lerp(1.6, 0.8, u));
     kit.group(
@@ -60,14 +72,17 @@ const rig: AllyRig = {
       [
         { path: tail, fill: CLOTH_FAR },
         { path: kit.circle(tailPts[4]!, tailPts[5]!, 2.2), fill: MANE },
+        { path: kit.poly(hem), fill: CLOTH_FAR },
         { path: back, fill: CLOTH, shade: CLOTH_SHADE, shadeDx: 0, shadeDy: -2.4 },
       ],
       W,
     );
-    // 천의 무늬: 등줄기에 흰 털 다발, 옆구리에 둥근 점 셋
+    // 천의 결: 옆구리로 흘러내리는 털 금 셋, 등줄기에 흰 갈기 다발
+    for (let i = 0; i < 3; i++) {
+      const x = -10.5 + i * 5.6;
+      kit.stroke(g, [x, -18.4 + hop + Math.abs(i - 1) * 0.6, x - 1.2, -14.6 + hop, x - 2.6, -10.8 + hop], 0.9, 0.35, { color: CLOTH_FAR, smooth: true, wobble: 0.15, seed: 11 + i });
+    }
     kit.clipped(g, back, () => {
-      g.fillStyle = CLOTH_FAR;
-      for (const [x, y] of [[-9, -13], [-3.4, -15.6], [2.2, -13.6]] as const) g.fill(kit.ellipse(x, y + hop, 2.1, 1.5));
       g.fillStyle = MANE;
       for (let i = 0; i < 6; i++) {
         const x = -13 + i * 3.4;
@@ -81,15 +96,17 @@ const rig: AllyRig = {
 
     // ── 머리: 갈기에 둘러싸인 큰 탈. 물 때 앞으로 나온다 ──
     g.save();
-    g.translate(10 + kb * 4.5, -17 + hop * 1.1 - kb * 1.2);
+    g.translate(10.6 + kb * 4.5, -18.2 + hop * 1.1 - kb * 1.2);
     g.rotate(-0.06 + Math.sin(t * 1.7) * 0.05 - kb * 0.18);
-    // 갈기: 탈 뒤로 퍼진 흰 술
+    // 탈이 몸만 하다: 머리가 실루엣의 절반을 차지해야 사자로 읽힌다
+    g.scale(1.22, 1.22);
+    // 갈기: 탈 둘레로 둥글게 퍼진 흰 술 (위 · 뒤 · 아래를 감싼다)
     const mane: number[] = [];
-    const tufts = 11;
+    const tufts = 15;
     for (let i = 0; i < tufts; i++) {
-      const a = Math.PI * 0.55 + (i / (tufts - 1)) * Math.PI * 1.25;
-      const r = (i % 2 ? 8.6 : 10.8) + Math.sin(t * 7 + i * 1.3) * 0.5 * (0.4 + run);
-      mane.push(Math.cos(a) * r - 1.2, Math.sin(a) * r + 0.4);
+      const a = Math.PI * 0.45 + (i / (tufts - 1)) * Math.PI * 1.42;
+      const r = (i % 2 ? 9.4 : 12) + Math.sin(t * 7 + i * 1.3) * 0.5 * (0.4 + run);
+      mane.push(Math.cos(a) * r - 1.4, Math.sin(a) * r + 0.2);
     }
     const maneP = kit.blob(mane, 0.35);
     // 윗머리: 눈과 코가 있는 둥근 탈. 아래턱은 따로
@@ -132,7 +149,7 @@ const rig: AllyRig = {
       g.fillStyle = kit.alpha(P.violet, 0.9 * bite);
       for (let i = 0; i < 3; i++) {
         const u = 1 - bite;
-        g.fill(kit.circle(22 + u * (4 + i * 2), -15 + (i - 1) * 3 - u * 2, 1.2 - i * 0.2));
+        g.fill(kit.circle(26.5 + u * (4 + i * 2), -16.5 + (i - 1) * 3 - u * 2, 1.2 - i * 0.2));
       }
     }
     g.restore();

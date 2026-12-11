@@ -6,10 +6,11 @@
  * 약속: PlayerCtx 의 메서드와 읽기만 쓴다. 도우미가 ctx.mem 에 적는 칸은 밑줄로 시작한다(_held · _still · _q …).
  */
 import type { Element, Enemy, PlayerCtx, Projectile } from '@/sim/types';
-import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, massOf } from '../_lib/common';
+import { alive, ar, clamp, crowing, dashBack, due, gate, hasStatus, later, mark, markAt, marks, massOf } from '../_lib/common';
 import { flock, holds, lv, roll } from '../cards/_lib';
 
-export { alive, ar, clamp, crowing, dashBack, due, flock, gate, hasStatus, holds, later, lv, massOf, roll };
+export { alive, ar, clamp, crowing, dashBack, due, flock, gate, hasStatus, holds, later, lv, mark, markAt, marks, massOf, roll };
+export type { Spot } from '../_lib/common';
 
 /**
  * 덤 피해. 스탯을 다시 곱하지 않고(raw) 패를 부르지 않는다(noProc). 이미 쓰러진 닭에는 아무 일도 하지 않는다.
@@ -86,4 +87,18 @@ export function capped(ctx: PlayerCtx, key: string, n: number): boolean {
   if (times.length >= n) return false;
   times.push(ctx.time);
   return true;
+}
+
+/**
+ * 다발(multishot) 스탯이 주는 덤 발 수(반올림, 0 이상). volley 를 쓰지 않는 연장이 읽는다(arsenal.md §0):
+ * 던지는 연장은 덤 발을 겨눈 자리 둘레 60 에 흩어 던진다.
+ *   for (let i = 0; i < extraShots(ctx); i++) { const a = ctx.rng.angle(); const d = ctx.rng.range(0, 60); … }
+ */
+export function extraShots(ctx: PlayerCtx): number {
+  return Math.max(0, Math.round(ctx.stat('multishot')));
+}
+
+/** 탄이 없는 연장(방울 · 북 · 거문고 · 꽹과리 · 여우구슬)이 다발을 피해로 바꿔 받는 배율: 1 + 0.15 × 덤 발 수 */
+export function shotMul(ctx: PlayerCtx): number {
+  return 1 + 0.15 * extraShots(ctx);
 }

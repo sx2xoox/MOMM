@@ -38,21 +38,82 @@ export function first(ctx: BossCtx, key = 'first'): boolean {
   return true;
 }
 
+/** reserve 로 만든 자리들. ahead 가 진짜 무늬와 가른다 */
+const reserved = new WeakSet<BossPattern>();
+
+/** ahead 가 적는 재사용 칸. 단계마다 따로 센다(엔진도 단계에 들어서면 재사용을 비운다) */
+function coolSlot(ctx: BossCtx, id: string): string {
+  return `kit_cd:${ctx.phase}:${id}`;
+}
+
+function cooling(ctx: BossCtx, p: BossPattern): boolean {
+  const at = ctx.boss.data[coolSlot(ctx, p.id)];
+  return at !== undefined && ctx.time < at - 1e-6;
+}
+
+function inRange(ctx: BossCtx, p: BossPattern): boolean {
+  if (p.range === undefined) return true;
+  const d = ctx.distToTarget(ctx.boss);
+  return d >= p.range[0] && d <= p.range[1];
+}
+
+/** 무늬를 돌리고, 끝나면 그 무늬의 cooldown 을 적어 둔다 */
+function* runCooled(ctx: BossCtx, p: BossPattern): Script {
+  yield* p.run(ctx);
+  const cd = p.cooldown ?? 0;
+  if (cd > 0 && p.id !== '') ctx.boss.data[coolSlot(ctx, p.id)] = ctx.time + cd;
+}
+
+/** 엔진이 고른 무늬가 ahead 의 셈으로는 아직 재사용 중일 때 대신 돌릴 것. 자리 · 재사용 중 · 사거리 밖은 빼고 가중치로 뽑는다 */
+function swap(ctx: BossCtx, list: readonly BossPattern[], skip: BossPattern): BossPattern | null {
+  const items: BossPattern[] = [];
+  const weights: number[] = [];
+  for (const q of list) {
+    if (q === skip || reserved.has(q) || cooling(ctx, q) || !inRange(ctx, q)) continue;
+    const w = Math.max(0, q.weight ?? 1);
+    if (w <= 0) continue;
+    items.push(q);
+    weights.push(w);
+  }
+  return items.length > 0 ? ctx.rng.weighted(items, weights) : null;
+}
+
 /**
  * 첫 무늬 · 우선 무늬가 하던 차례를 제치게 무늬들을 감싼다.
- * 엔진이 무늬를 고를 때마다 pick(ctx) 를 먼저 묻고, 스크립트를 돌려주면 고른 무늬 대신 그것을 돌린다. null 이면 고른 무늬 그대로.
- *   patterns: ahead((c) => (first(c) ? cheotureum : null), [ … ])
- * 첫 무늬 · 우선 무늬는 patterns 에 reserve(id) 로 자리만 둔다.
- * 주의: pick 이 끼어들면 엔진이 고른 무늬는 돌지 않았는데도 그 무늬의 cooldown 이 걸린다. 고른 무늬는 cooldown 뒤에 다시 나온다.
+ * 엔진이 무늬를 고를 때마다 pick(ctx) 를 먼저 묻고, 무늬를 돌려주면 고른 무늬 대신 그것을 돌린다. null 이면 고른 무늬 그대로.
+ *   const crow: BossPattern = { id: 'cheotureum', weight: 1, cooldown: 16, range: [0, 700], run: cheotureum };
+ *   patterns: ahead((c) => (first(c) ? crow : null), [crow, …])
+ * pick 은 무늬(BossPattern) 대신 run 함수를 돌려줘도 된다. 그 함수가 patterns 의 어느 무늬의 run 이면 그 무늬로 친다.
+ * 재사용: 감싼 무늬는 돌고 나면 제 cooldown 을 b.data 에 적는다. 끼어들어 돈 무늬도 적는다. 그래서 "첫 무늬, 그 뒤 cd 16" 이
+ * 그대로 지켜진다: 엔진이 아직 재사용 중인 무늬를 고르면 감싼 쪽이 쓸 수 있는 다른 무늬(자리 · 재사용 중 · 사거리 밖은 뺀다)로
+ * 바꿔 돌린다. 바꿀 것이 없으면 그 차례는 쉰다.
+ * 남는 어긋남: 끼어든 차례의 원래 무늬(엔진이 고른 것)에는 엔진이 cooldown 을 건다. 그 무늬는 돌지 않고 한 번 쉰다.
+ * 첫 무늬가 따로 없는 우선 무늬는 patterns 에 reserve(id) 로 자리만 둔다.
  */
-export function ahead(pick: (ctx: BossCtx) => ((ctx: BossCtx) => Script) | null, patterns: BossPattern[]): BossPattern[] {
-  return patterns.map((p) => ({
-    ...p,
-    *run(ctx: BossCtx): Script {
-      const other = pick(ctx);
-      yield* (other ?? p.run)(ctx);
-    },
-  }));
+export function ahead(pick: (ctx: BossCtx) => BossPattern | ((ctx: BossCtx) => Script) | null, patterns: BossPattern[]): BossPattern[] {
+  const list = patterns;
+  const known = (f: (ctx: BossCtx) => Script): BossPattern => list.find((q) => q.run === f) ?? { id: '', run: f };
+  return patterns.map((p) => {
+    const wrapped: BossPattern = {
+      ...p,
+      *run(ctx: BossCtx): Script {
+        const got = pick(ctx);
+        if (got !== null) {
+          yield* runCooled(ctx, typeof got === 'function' ? known(got) : got);
+          return;
+        }
+        if (reserved.has(p) || !cooling(ctx, p)) {
+          yield* runCooled(ctx, p);
+          return;
+        }
+        const alt = swap(ctx, list, p);
+        if (alt !== null) yield* runCooled(ctx, alt);
+        else yield 0;
+      },
+    };
+    if (reserved.has(p)) reserved.add(wrapped);
+    return wrapped;
+  });
 }
 
 /**
@@ -61,7 +122,7 @@ export function ahead(pick: (ctx: BossCtx) => ((ctx: BossCtx) => Script) | null,
  * 엔진은 방금 쓴 무늬를 거푸 고르지 않으니, 무늬가 하나뿐인 단계에서는 이 자리가 한 번 끼어든다.
  */
 export function reserve(id: string): BossPattern {
-  return {
+  const p: BossPattern = {
     id,
     weight: 0.01,
     cooldown: 99,
@@ -69,19 +130,24 @@ export function reserve(id: string): BossPattern {
       yield 0;
     },
   };
+  reserved.add(p);
+  return p;
 }
 
 /**
- * 엔진 도우미(crow · charge · moveTo · leap)를 한 틱씩 손으로 돌리며 틱마다 each() 를 부른다. gen 의 돌려준 값을 그대로 돌려준다.
- * 긴 기다림(yield 0.8)도 틱으로 쪼개므로 each 는 기다리는 동안에도 틱마다 돈다.
+ * 엔진 도우미(crow · charge · moveTo · leap)를 한 틱씩 손으로 돌리며 틱마다 each(t) 를 부른다. gen 의 돌려준 값을 그대로 돌려준다.
+ * t 는 step 을 부른 뒤 흐른 초(첫 틱 0). 긴 기다림(yield 0.8)도 틱으로 쪼개므로 each 는 기다리는 동안에도 틱마다 돈다.
  *   const done = yield* step(ctx.crow({ charge: 6, damage: 24 }), () => relay(ctx, 'east', 1, layEast));
+ *   yield* step(ctx.charge(a, { windup: 0.9, … }), (t) => { if (t < 0.9 && beat(t, 0.3)) ctx.fx('dust', b.x, b.y) });
  */
-export function* step<T>(gen: Generator<number, T, void>, each: () => void): Generator<number, T, void> {
+export function* step<T>(gen: Generator<number, T, void>, each: (t: number) => void): Generator<number, T, void> {
+  let n = 0;
   let r = gen.next();
   while (r.done !== true) {
     let wait = r.value;
     do {
-      each();
+      each(n * DT);
+      n++;
       yield 0;
       wait -= DT;
     } while (wait > 1e-6);
@@ -90,14 +156,19 @@ export function* step<T>(gen: Generator<number, T, void>, each: () => void): Gen
   return r.value;
 }
 
-/** sec 초를 틱마다 돌며 기다린다. 틱마다 each() 를 부른다(이어 깔기, 무적 살피기, 걸음) */
-export function* hold(ctx: BossCtx, sec: number, each?: () => void): Script {
-  let left = sec;
-  while (left > 1e-6) {
-    if (each !== undefined) each();
+/** sec 초를 틱마다 돌며 기다린다. 틱마다 each(t) 를 부른다(t = 흐른 초, 첫 틱 0). 이어 깔기, 무적 살피기, 걸음 */
+export function* hold(ctx: BossCtx, sec: number, each?: (t: number) => void): Script {
+  let n = 0;
+  while (sec - n * ctx.dt > 1e-6) {
+    if (each !== undefined) each(n * ctx.dt);
+    n++;
     yield 0;
-    left -= ctx.dt;
   }
+}
+
+/** step · hold 의 each(t) 안에서: t 가 period 의 배수를 막 넘은 틱(t = 0 포함)에 true. "0.3초마다 한 번 긁는다" */
+export function beat(t: number, period: number): boolean {
+  return Math.floor(t / period + 1e-6) !== Math.floor((t - DT) / period + 1e-6);
 }
 
 /**

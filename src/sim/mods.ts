@@ -18,3 +18,31 @@ export function baseRunMods(): RunMods {
     flags: {},
   };
 }
+
+/**
+ * 싸움 엔진이 읽는 규칙 깃발 (RunMods.flags). 싸움터에는 CombatSpec.mods 로 들어와 world.mods.flags 에서 읽는다.
+ * 판 진행 층이 읽는 깃발(지도·고르기·장터)은 src/sim/run/run.ts 의 RUN_FLAGS 에 함께 적혀 있다.
+ */
+export const COMBAT_FLAGS = [
+  'crowStubborn',
+  'bossEscort',
+  'dawnLingers',
+  'eliteRaid',
+  'bossCrows',
+  'quickHeir',
+  'dawnQuick',
+  'twoLeaders',
+  'lowestLeads',
+  'noFodderXp',
+  'crowBounty',
+  'skillEcho',
+  'noShops',
+  'heavyPurse',
+] as const;
+
+export type CombatFlag = (typeof COMBAT_FLAGS)[number];
+
+/** 이 깃발이 켜져 있는가 */
+export function hasFlag(mods: RunMods, flag: CombatFlag): boolean {
+  return mods.flags[flag] === true;
+}

@@ -28,7 +28,8 @@ import type { SimEnemy, SimPlayer } from './internal';
 import type { NetStatus } from './net';
 import { dispatch, runModifyHit, runModifyHurt } from './build';
 import { leaderDown } from './flocks';
-import { dropLoot } from './pickups';
+import { dropCrowBounty, dropLoot } from './pickups';
+import { hasFlag } from './mods';
 import { beginBossDeath } from './boss';
 import { directorOnDeath } from './director';
 import type { World } from './world';
@@ -56,6 +57,9 @@ const RESIST_FX_GAP = 0.3;
 /** 되살아나기·부축이 일으키는 체력 몫 (healing 을 곱하지 않는다) */
 export const REVIVE_SHARE = 0.5;
 const POISON_MAX = 20;
+/** 우는 닭이 맞으면 울음 게이지가 (들어간 피해 / 최대 체력) × 이만큼 깎인다. 끈질긴 울음(crowStubborn)이면 그 절반 */
+export const CROW_SHAVE = 1.5;
+export const CROW_SHAVE_STUBBORN = 0.75;
 
 export const SRC_BURN: SourceRef = Object.freeze({ kind: 'status', id: 'burn' });
 export const SRC_POISON: SourceRef = Object.freeze({ kind: 'status', id: 'poison' });
@@ -349,7 +353,7 @@ export function damageEnemy(
     if (slot >= 0) e.lastHitSlot = slot;
     if (e.crowing) {
       // 우는 동안은 0 까지 깎지 않는다: crow > 0 이 "울고 있다"는 표시다 (게이지 표시, 끊기 판정)
-      e.crow -= (applied / e.maxHp) * 1.5;
+      e.crow -= (applied / e.maxHp) * (hasFlag(w.mods, 'crowStubborn') ? CROW_SHAVE_STUBBORN : CROW_SHAVE);
       if (e.crow < 0.001) e.crow = 0.001;
     }
     if (e.moveS === 0 && e.def.move.kind === 'ambush') e.moveS = 1;
@@ -692,6 +696,7 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
   if (crowCut) {
     w.emitShared('crowCut', e.x, e.y, undefined, undefined, undefined, e.id);
     w.hooks.counter('crowCuts', 1);
+    dropCrowBounty(w, e.x, e.y);
   }
   if (ev.usurp > 0 && slot >= 0) {
     w.hooks.counter('usurps', 1);

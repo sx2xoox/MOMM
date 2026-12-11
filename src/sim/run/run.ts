@@ -92,8 +92,42 @@ export const PERKS = ['extraChoice', 'startCard', 'startCoins', 'shopDiscount', 
  *  noRestHeal    쉼터에서 체력을 채울 수 없다 (단련만)
  *  costlyShop    장터 값이 1.5배
  *  extraHunt     경마다 사냥 길목이 하나 더
+ * 싸움 엔진이 읽는 깃발 (CombatSpec.mods 로 싸움터에 든다. src/sim/mods.ts 의 COMBAT_FLAGS)
+ *  crowStubborn  맞은 울음닭의 울음이 덜 깎인다 (1.5 → 0.75)
+ *  bossEscort    우두머리 싸움에 15초부터 30초마다 대장 있는 무리 (어미 빼고)
+ *  dawnLingers   다 운 자리에 원 110(우두머리 160) · 4초 · 초당 8 의 불길
+ *  eliteRaid     셋째 길목부터 여느 싸움의 진행 40% 에 정예 무리 하나
+ *  bossCrows     25초 동안 울지 않은 우두머리가 무늬 뒤에 운다 (첫닭 · 어미 빼고)
+ *  quickHeir     대장을 잃은 무리가 0.4초 굳고 0.9초에 물려받는다
+ *  dawnQuick     울음 끊기 길목의 거짓 새벽이 다 운 울음 둘에 온다
+ *  twoLeaders    넷 이상 무리의 서열 0 · 1 이 둘 다 대장
+ *  lowestLeads   서열을 급 · 체력이 낮은 순으로 매긴다
+ *  noFodderXp    잔챙이는 낟알 0, 다른 닭은 낟알 ×1.3
+ *  crowBounty    울음이 끊긴 자리에 엽전 3 · 낟알 5
+ *  skillEcho     재주의 cast 가 0.3초 뒤 한 번 더 나간다 (cast 없는 재주는 재주 피해 +60%)
+ *  noShops       엽전을 주우면 낟알(값 × 2)이 든다 (지도의 장 → 쉼터는 판 진행 층)
+ *  heavyPurse    가진 엽전 20 마다 걸음 −1%, −30% 까지
  */
-export const RUN_FLAGS = ['fewerChoices', 'noRestHeal', 'costlyShop', 'extraHunt'] as const;
+export const RUN_FLAGS = [
+  'fewerChoices',
+  'noRestHeal',
+  'costlyShop',
+  'extraHunt',
+  'crowStubborn',
+  'bossEscort',
+  'dawnLingers',
+  'eliteRaid',
+  'bossCrows',
+  'quickHeir',
+  'dawnQuick',
+  'twoLeaders',
+  'lowestLeads',
+  'noFodderXp',
+  'crowBounty',
+  'skillEcho',
+  'noShops',
+  'heavyPurse',
+] as const;
 
 export interface RunHooks {
   /** 화면을 다시 읽을 때: 국면이 바뀌었거나, 같은 국면 안에서 고를 것·이야기 토막이 바뀌었다 */
