@@ -4,6 +4,7 @@
  *  CoopHost   방장 기기: 판(Run)과 닭을 굴리고, 틱마다 스냅숏 · 일을 보내고, 손님의 타격 · 주운 것을 받아 적는다.
  *             고르기(단계 올림 · 보상 · 장터 · 사건 · 쉼터)는 모두가 마칠 때까지 기다린다. 누군가 마친 뒤
  *             ROUND_TIMEOUT_MS 가 지나면 늦은 자리에 재촉(force)을 보내고, 그래도 답이 없으면 넘어간다.
+ *             지도에서도 방장이 ROUND_TIMEOUT_MS 안에 고르지 않으면 손님들이 가장 많이 바란 길목으로 간다.
  *  CoopGuest  손님 기기: 제 밤손님을 온전히 굴리고, 닭은 방장의 복제본(HostReplica)을 늦은 시계로 따라간다.
  *             판의 흐름은 방장의 말(RunFlow)을 Run.follow 로 받는다. 방장이 나가면 이 길목부터 혼자 이어 간다.
  *
@@ -11,7 +12,7 @@
  * update(). 보내는 빈도: 밤손님 상태 20Hz, 스냅숏 15Hz, 일은 생긴 틱마다 (1초에 SEND_RATE 통을 넘지 않게 모아 보낸다).
  */
 import type { World } from '@/sim';
-import { Run } from '@/sim/run';
+import { pilotStep, Run } from '@/sim/run';
 import type { RunFlow, RunHooks } from '@/sim/run';
 import type { NetAllySpawn, NetAllyState, NetHit } from '@/sim/net';
 import type { RunConfig } from '@/sim/types';
@@ -234,7 +235,13 @@ abstract class CoopPeer {
     if (slot < 0) return;
     if (typeof data === 'string') {
       const c = decodeControl(data);
-      if (c !== null) this.control(c, slot);
+      if (c === null) return;
+      try {
+        this.control(c, slot);
+      } catch (err) {
+        // 받은 말 하나가 판을 무너뜨리지 않게: 이 말만 버린다
+        console.error('[net] 받은 말을 처리하지 못했다', c.t, err);
+      }
       return;
     }
     this.stats.bytesIn += data.byteLength;
@@ -372,6 +379,10 @@ export class CoopHost extends CoopPeer {
   private doneSlots = new Set<number>();
   private round = { n: -1, firstDone: -1, forcedAt: -1 };
   private waitKey = '';
+  /** 지도에 선 때 (방장이 ROUND_TIMEOUT_MS 안에 고르지 않으면 손님들이 바란 길목으로 간다) */
+  private mapSince = -1;
+  /** 자리 → 바라는 길목 (지도를 떠나면 지운다) */
+  private readonly wishes = new Map<number, number>();
 
   constructor(o: CoopOptions) {
     super(o, false);
@@ -402,6 +413,7 @@ export class CoopHost extends CoopPeer {
           this.doneSlots.add(slot);
           run.remoteDone(slot);
         } else if (f.t === 'wish') {
+          if (this.run.phase === 'map') this.wishes.set(slot, f.id);
           this.events.wish?.(slot, f.id);
           this.sendControl({ t: 'wish', slot, id: f.id });
         }
@@ -506,6 +518,7 @@ export class CoopHost extends CoopPeer {
 
   protected tickRun(now: number): void {
     const run = this.run;
+    this.watchMap(now);
     const choosing = run.phase === 'levelup' || run.phase === 'offer';
     if (!choosing) {
       this.round = { n: -1, firstDone: -1, forcedAt: -1 };
@@ -538,6 +551,33 @@ export class CoopHost extends CoopPeer {
     }
   }
 
+  /** 지도: 손님이 있는데 방장이 ROUND_TIMEOUT_MS 동안 길목을 고르지 않으면 가장 많이 바란 길목(없으면 봇의 고름)으로 간다 */
+  private watchMap(now: number): void {
+    const run = this.run;
+    if (run.phase !== 'map' || !this.peers.some((p, s) => s !== this.slot && p !== '')) {
+      this.mapSince = -1;
+      if (run.phase !== 'map') this.wishes.clear();
+      return;
+    }
+    if (this.mapSince < 0) this.mapSince = now;
+    if (now - this.mapSince < ROUND_TIMEOUT_MS) return;
+    this.mapSince = -1;
+    const open = run.choices().map((n) => n.id);
+    const votes = new Map<number, number>();
+    for (const id of this.wishes.values()) if (open.indexOf(id) >= 0) votes.set(id, (votes.get(id) ?? 0) + 1);
+    let best = -1;
+    let top = 0;
+    for (const id of open) {
+      const v = votes.get(id) ?? 0;
+      if (v > top) {
+        top = v;
+        best = id;
+      }
+    }
+    if (best >= 0 && run.pickNode(best)) return;
+    if (!pilotStep(run) && open.length > 0) run.pickNode(open[0]);
+  }
+
   protected hostGone(): void {
     // 방장 자신이 hostId 다: 일어나지 않는다
   }
@@ -563,6 +603,7 @@ export class CoopGuest extends CoopPeer {
       team: (t) => {
         this.run.xp = t.xp;
       },
+      rtt: () => this.rtt.get(this.hostSlot) ?? null,
     });
     for (let s = 0; s < this.peers.length; s++) {
       if (s !== this.slot && s !== this.hostSlot && this.peers[s] !== '') this.actors.set(s, new RemoteActor(this.world, s));

@@ -990,26 +990,16 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
     expect(beams).toBe(0);
   });
 
-  it('울음 장사(§18): 울음 끊기 길목에서 청단과 삼광이 함께 돈다. 끊을 때마다 싸움터가 멎고, 다 운 울음마다 달빛이 닭을 친다', () => {
-    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14, hpMul: 8 } });
+  it('울음 장사(§18): 울음 끊기 길목에서 청단이 날벼락 · 고뿔과 함께 돈다. 끊을 때마다 싸움터가 멎어, 울음이 끝까지 울리지 못한다', () => {
+    const { world, player, log } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14 } });
     sim(player).iframes = 1e9;
     standUp(player, 'cheongdan');
-    standUp(player, 'samgwang');
-    const seenDawn = new Set<number>();
-    const dawns: Array<{ x: number; y: number; tick: number }> = [];
-    const moons: Array<{ x: number; y: number; tick: number }> = [];
     let sweeps = 0;
-    for (let i = 0; i < ticks(45); i++) {
+    let dawns = 0;
+    for (let i = 0; i < ticks(40) && !world.combat.cleared; i++) {
       world.fx.length = 0;
-      // 처음 8초는 쏘지 않는다: 그동안 울음이 끝까지 울린다. 그 뒤로는 쏴서 끊는다
-      const firing = world.time > 8;
-      world.step([shootNearest(world, player, firing)]);
-      for (const z of world.zones) {
-        if (z.dead || z.team !== 1 || z.visual !== 'dawn' || seenDawn.has(z.id)) continue;
-        seenDawn.add(z.id);
-        dawns.push({ x: z.x, y: z.y, tick: world.tick });
-      }
-      for (const f of world.fx) if (f.kind === 'ring' && f.c === P.moon && f.s === 900) moons.push({ x: f.x, y: f.y, tick: world.tick });
+      world.step([shootNearest(world, player)]);
+      dawns += world.zones.filter((z) => z.team === 1 && z.visual === 'dawn' && z.age <= DT).length;
       if (world.fx.some((f) => f.kind === 'ring' && f.c === P.ice && f.s === 900)) {
         sweeps++;
         // 이 틱에 싸움터의 (정예 · 우두머리가 아닌) 닭이 전부 멎었다
@@ -1017,13 +1007,39 @@ describe('SET3 이름 족보: 진짜 연출가 · 진짜 연장과 함께', () =
         expect(live.length).toBeGreaterThan(0);
         for (const e of live) expect(e.statuses.stun?.t ?? 0, `${e.defId} ${e.id}`).toBeGreaterThan(1);
       }
-      if (world.combat.cleared) break;
     }
-    if (sweeps < 1 || dawns.length < 1) throw new Error(`DBG t ${world.time} sweeps ${sweeps} dawns ${dawns.length} moons ${moons.length} cleared ${world.combat.cleared}`);
+    expect(world.combat.cleared).toBe(true);
+    expect(log.counters.crowCuts ?? 0).toBeGreaterThanOrEqual(2);
     expect(sweeps).toBeGreaterThanOrEqual(1);
+    expect(dawns).toBe(0);
+  });
+
+  it('새벽 장사: 삼광과 고도리를 쥐고 울음 끊기 길목에서 손을 놓는다. 다 운 울음마다 그 자리에서 달빛이 닭을 치고, 새는 우는 닭을 먼저 쫀다', () => {
+    const { world, player } = makeTestWorld({ charId: 'jokjebi', idle: false, seed: 5, spec: { objective: 'silence', budget: 14 } });
+    standUp(player, 'samgwang');
+    standUp(player, 'godori');
+    const dawns: Array<{ x: number; y: number; tick: number }> = [];
+    const moons: Array<{ x: number; y: number; tick: number }> = [];
+    let birds = 0;
+    let atCrier = 0;
+    for (let i = 0; i < ticks(30) && !world.combat.cleared; i++) {
+      const criers = world.enemies.filter((e) => !e.dead && e.spawnT <= 0 && e.crow > 0 && Math.hypot(e.x - player.x, e.y - player.y) < 600).map((e) => e.id);
+      world.fx.length = 0;
+      world.step([input()]);
+      for (const z of world.zones) if (z.team === 1 && z.visual === 'dawn' && z.age <= DT) dawns.push({ x: z.x, y: z.y, tick: world.tick });
+      for (const f of world.fx) {
+        if (f.kind === 'ring' && f.c === P.moon && f.s === 900) moons.push({ x: f.x, y: f.y, tick: world.tick });
+        if (f.kind === 'slash' && (f.c === P.gardenia || f.c === P.shade) && criers.length > 0) {
+          birds++;
+          // 새의 획은 노린 닭 바로 위에 난다
+          if (world.enemies.some((e) => criers.includes(e.id) && Math.hypot(e.x - f.x, e.y - 40 - f.y) < 8)) atCrier++;
+        }
+      }
+    }
     expect(dawns.length).toBeGreaterThanOrEqual(1);
-    // 다 운 울음의 새벽 빛 고리마다 0.15초 안에 그 자리에서 달빛 고리가 퍼졌다
     for (const d of dawns) expect(moons.some((m) => m.tick >= d.tick && m.tick <= d.tick + ticks(0.15) && Math.hypot(m.x - d.x, m.y - d.y) < 1)).toBe(true);
+    expect(birds).toBeGreaterThanOrEqual(1);
+    expect(atCrier).toBe(birds);
   });
 
   it('멍텅구리는 단계 올림에 다섯째 재주를 내놓는다. 골라 든 진짜 재주가 싸움에서 돈다', () => {

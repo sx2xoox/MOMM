@@ -915,5 +915,82 @@ export function decodeControl(text: string): Control | null {
   const m = raw as { v?: unknown; t?: unknown };
   if (m.v !== PROTOCOL_VERSION || typeof m.t !== 'string' || !CONTROL_KINDS.has(m.t)) return null;
   const { v: _v, ...rest } = m as Record<string, unknown>;
-  return rest as unknown as Control;
+  // 꼴이 어긋난 편지(다른 판의 게임 · 깨진 기기)는 받지 않는다: 받는 쪽이 필드를 믿고 쓴다
+  return controlShapeOk(rest) ? (rest as unknown as Control) : null;
+}
+
+// 글 편지의 꼴 검사. 숫자는 유한한 정수, 글은 짧게, 목록은 짧게 (한 편지가 기기를 멈추게 하지 못하게)
+const isInt = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+const isStr = (v: unknown, max = 200): boolean => typeof v === 'string' && v.length <= max;
+const isStrOrNull = (v: unknown): boolean => v === null || isStr(v);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isList = (v: unknown, max: number, each: (x: unknown) => boolean): boolean => Array.isArray(v) && v.length <= max && v.every(each);
+/** 판 안의 번호 · 단계 · 고르기 번호가 넘지 않을 값 */
+const BIG = 1_000_000;
+
+function statModOk(v: unknown): boolean {
+  if (!isObj(v) || !isStr(v.stat, 64)) return false;
+  for (const k of ['add', 'pct', 'mult'] as const) if (v[k] !== undefined && !(typeof v[k] === 'number' && Number.isFinite(v[k]))) return false;
+  return true;
+}
+
+function settingsOk(v: unknown): boolean {
+  return isObj(v) && (v.mode === 'story' || v.mode === 'endless') && isInt(v.depth, 0, 99) && isList(v.whims, 64, (x) => isStr(x, 64));
+}
+
+function flowOk(f: unknown): boolean {
+  if (!isObj(f)) return false;
+  switch (f.t) {
+    case 'node':
+    case 'wish':
+      return isInt(f.id, -1, 4096);
+    case 'step':
+      return isInt(f.level, 0, 9999) && typeof f.cleared === 'boolean' && (f.crows === undefined || isInt(f.crows, 0, BIG));
+    case 'event':
+      return isInt(f.index, -1, 64);
+    case 'wait':
+      return isInt(f.n, 0, BIG) && isList(f.slots, 8, (x) => isInt(x, 0, 7));
+    case 'go':
+    case 'done':
+      return isInt(f.n, 0, BIG);
+    case 'end':
+      return typeof f.won === 'boolean' && isStrOrNull(f.killedBy);
+    case 'sync':
+      return isInt(f.act, 0, 999) && isInt(f.depth, 0, 999) && isStr(f.biomeId, 64) && isInt(f.level, 0, 9999) && typeof f.xp === 'number' && Number.isFinite(f.xp) && isObj(f.map) && Array.isArray(f.map.nodes);
+    default:
+      return false;
+  }
+}
+
+/** 글 편지 하나의 꼴이 맞는가 (t 는 이미 알려진 종류) */
+export function controlShapeOk(c: Record<string, unknown>): boolean {
+  switch (c.t) {
+    case 'hello':
+      return isStr(c.name) && isStr(c.charId, 64) && isStrOrNull(c.weaponId);
+    case 'pick':
+      return isStr(c.charId, 64) && isStrOrNull(c.weaponId);
+    case 'ready':
+      return typeof c.ready === 'boolean';
+    case 'lobby':
+      return (
+        settingsOk(c.settings) &&
+        isList(c.seats, 8, (x) => isObj(x) && isInt(x.slot, 0, 7) && isStr(x.peer, 16) && isStr(x.name) && isStr(x.charId, 64) && isStrOrNull(x.weaponId) && typeof x.ready === 'boolean')
+      );
+    case 'start':
+      return settingsOk(c.settings);
+    case 'kit':
+      return isObj(c.kit) && isList(c.kit.metaMods, 512, statModOk) && isList(c.kit.perks, 256, (x) => isStr(x, 64)) && isStrOrNull(c.kit.weaponId);
+    case 'begin':
+      return isObj(c.config) && Array.isArray(c.config.players) && isList(c.peers, 8, (x) => isStr(x, 16));
+    case 'flow':
+      return flowOk(c.f);
+    case 'force':
+      return isInt(c.n, 0, BIG);
+    case 'wish':
+      return isInt(c.slot, 0, 7) && isInt(c.id, -1, 4096);
+    case 'bye':
+      return true;
+    default:
+      return false;
+  }
 }
