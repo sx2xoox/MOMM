@@ -132,6 +132,7 @@ function promote(w: World, f: Flock): void {
 function raise(w: World, f: Flock, next: SimEnemy): void {
   next.leader = true;
   next.promotions++;
+  next.leaderGen = f.usurps + 1;
   next.maxHp *= PROMOTE_HP;
   next.hp = next.maxHp;
   next.scale *= PROMOTE_SCALE;

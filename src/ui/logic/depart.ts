@@ -69,3 +69,9 @@ export function signedPercent(v: number): string {
   const n = Math.round(v * 100);
   return `${n < 0 ? '−' : '+'}${Math.abs(n)}%`;
 }
+
+/** 깊이 n 의 깃털 배율 (1 + per × n) 을 적는 꼴: 1.36 · 1.6 · 3.4 (끝의 0 은 뗀다) */
+export function featherMul(depth: number, per: number): string {
+  const v = Math.round((1 + per * Math.max(0, depth)) * 100) / 100;
+  return String(v);
+}

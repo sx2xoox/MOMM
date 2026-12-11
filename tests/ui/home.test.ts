@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardOf, linkPath } from '@/ui/logic/home';
+import { boardOf, defaultPick, linkPath, readingOrder, scrollToShow } from '@/ui/logic/home';
 
 type Def = { id: string; at: [number, number]; requires?: { id: string; rank: number } };
 const def = (id: string, col: number, row: number, requires?: { id: string; rank: number }): Def => ({ id, at: [col, row], requires });
@@ -84,5 +84,46 @@ describe('linkPath: 이음줄의 길', () => {
   it('왼쪽으로 돌아가는 줄은 제 칸의 왼쪽 골을 쓴다', () => {
     const d = linkPath({ from: [3, 0], to: [1, 2] }, W, H, MID);
     expect(d).toBe(`M${3.5 * W} ${MID}H${3 * W}V${2 * H + MID}H${1.5 * W}`);
+  });
+});
+
+describe('살림 쪽지에 처음 펼 칸', () => {
+  // 등록 순서(파일 이름 차례)와 판의 자리가 다르다: 'aguni' 가 먼저 등록되지만 가운데 줄에 있다
+  const defs = [def('aguni', 2, 1, { id: 'jangdokdae', rank: 1 }), def('bb', 1, 0), def('jangdokdae', 0, 0), def('cc', 0, 1)];
+  const board = boardOf(defs);
+
+  it('판을 읽는 차례는 위 줄부터, 줄 안에서는 왼쪽부터다', () => {
+    expect(readingOrder(board).map((d) => d.id)).toEqual(['jangdokdae', 'bb', 'cc', 'aguni']);
+  });
+
+  it('새 굴(들일 수 있는 것이 없다): 판의 첫 칸 [0, 0]', () => {
+    expect(defaultPick(board, null, () => false)?.id).toBe('jangdokdae');
+  });
+
+  it('들일 수 있는 것이 있으면 판을 읽는 차례로 그 첫 칸', () => {
+    expect(defaultPick(board, null, (id) => id === 'aguni' || id === 'cc')?.id).toBe('cc');
+  });
+
+  it('고른 것이 있으면 그대로, 모르는 것이면 처음 칸으로', () => {
+    expect(defaultPick(board, 'aguni', () => false)?.id).toBe('aguni');
+    expect(defaultPick(board, 'nope', () => false)?.id).toBe('jangdokdae');
+    expect(defaultPick(boardOf([]), null, () => true)).toBeUndefined();
+  });
+});
+
+describe('scrollToShow: 고른 칸이 보이게 판만 민다', () => {
+  const view = { left: 0, top: 100, width: 300, height: 200 };
+  it('이미 보이면 그대로 (왼쪽 첫 칸이 잘려 열리지 않는다)', () => {
+    expect(scrollToShow(view, { left: 10, top: 120, width: 90, height: 112 }, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+  it('오른쪽 밖이면 모자란 만큼만 민다', () => {
+    expect(scrollToShow(view, { left: 400, top: 120, width: 90, height: 112 }, { x: 0, y: 0 })).toEqual({ x: 190, y: 0 });
+  });
+  it('왼쪽·위 밖이면 그 머리에 맞추고, 0 아래로는 가지 않는다', () => {
+    expect(scrollToShow(view, { left: -50, top: 60, width: 90, height: 112 }, { x: 80, y: 30 })).toEqual({ x: 30, y: 0 });
+    expect(scrollToShow(view, { left: -50, top: 120, width: 90, height: 112 }, { x: 10, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+  it('칸이 판보다 크면 앞머리를 맞춘다', () => {
+    expect(scrollToShow(view, { left: 100, top: 120, width: 500, height: 112 }, { x: 0, y: 0 })).toEqual({ x: 100, y: 0 });
   });
 });

@@ -6,10 +6,11 @@
  * 조작: Esc · P · 패드 Start/B 로 닫는다(설정을 펴 두었으면 설정만 접는다). 화살표·패드로 옮기고 Enter·A.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { session } from '@/game/session';
+import { currentSession, session } from '@/game/session';
 import { hudTick, paused } from '@/game/state';
 import { t } from '@/i18n/ko';
 import { Button, Meter, Paper, VTitle, askConfirm, tipProps } from '../../../components';
+import { giveUpKeepsWin } from '../../../logic/giveUp';
 import { pushBack } from '../../../nav';
 import { uiSound } from '../../../sound';
 import { Settings } from '../../hub/Settings';
@@ -77,9 +78,12 @@ function PauseOverlay() {
     setView('main');
   };
   const giveUp = async (): Promise<void> => {
+    // 어미 길목에서는 밤을 이미 지켰다: 접어도 날이 밝지 않는다
+    const run = currentSession()?.run;
+    const won = giveUpKeepsWin(run?.config.mode, run?.map.nodes);
     const ok = await askConfirm({
       title: t('night.pause.giveUp'),
-      body: t('night.pause.giveUpBody'),
+      body: t(won ? 'night.pause.giveUpWon' : 'night.pause.giveUpBody'),
       confirm: t('night.pause.giveUpYes'),
       cancel: t('night.pause.stay'),
     });

@@ -10,7 +10,8 @@
  *  ?force=<무엇>            그 국면까지 곧장 몰고 가서 멈춘다 (덧판을 찍어 볼 때). 무엇:
  *                           map · combat · hunt · levelup · reward · chest · shop · rest · event · story · bossintro ·
  *                           boss · pause · guide · results · victory · crash
- *  ?coins=<n>               force 뒤 엽전을 이만큼으로 (장터 "살 수 있다/없다" 보기)
+ *  ?coins=<n>               force 뒤 엽전을 이만큼으로 (장터 "살 수 있다/없다" 보기. 열린 사건의 "고를 수 있다"도 다시 잰다)
+ *  ?event=<id>              force=event 와 함께: 그 사건을 연다 (없는 id 면 콘솔에 적고 아무 사건이나)
  *  ?act=<n>                 force 전에 그 경으로 건너뛴다 (지도의 경 제목 보기)
  *  ?guide=1                 force 와 함께: 첫 판 안내도 띄운다 (기본은 force=guide 일 때만)
  *  ?mode=<story|endless|daily|custom>  ?play·?force 로 여는 판의 방식 (끝없는 밤의 돌이 지도: ?force=map&mode=endless&act=6)
@@ -19,7 +20,7 @@
  * ?play·?force 를 쓰면서 ?save 를 주지 않으면 굴은 기억 속에만 쓴다(진짜 저장을 건드리지 않는다).
  *
  * window.__cheotdak (콘솔·시험 스크립트용):
- *   session · run · state() · force(kind) · pilot(ms|0) · bot(care|null) · speed(n) · coins(n) · stress(n)
+ *   session · run · state() · force(kind, eventId?) · pilot(ms|0) · bot(care|null) · speed(n) · coins(n) · stress(n)
  *   advise() — 지금 고르기에서 봇이 누를 자리 · mapInfo() — 지도의 길목들 · offer() — 지금 고르기의 사본
  *   ui — 덧판이 부르는 것과 같은 메서드 묶음 (ui.choose(0), ui.giveUp(), ui.again() …)
  *   measure(frames, keep) — 프레임 사이 시간과 한 프레임 일 시간의 p50/p95 (keep > 0: 30장마다 닭을 그 수까지 채운다)
@@ -27,7 +28,7 @@
 import { effect } from '@preact/signals';
 import { meta } from '@/meta';
 import { Biomes, Characters, Events, Stories, defineEvent, defineStory } from '@/sim/registry';
-import { optionScore, pilotStep, type Run } from '@/sim/run';
+import { choiceOpen, optionScore, pilotStep, type Run } from '@/sim/run';
 import type { InputFrame } from '@/input/types';
 import { spawnTestFlock } from '@/sim/testkit';
 import type { NodeKind, RunMode, UpgradeOption } from '@/sim/types';
@@ -137,7 +138,7 @@ export function installDev(game: Game): void {
         speed: game.loop.speed,
       };
     },
-    force: (kind: ForceKind) => force(kind),
+    force: (kind: ForceKind, eventId?: string) => force(kind, eventId),
     pilot(ms: number) {
       st.pilotMs = ms;
       const s = currentSession();
@@ -153,11 +154,17 @@ export function installDev(game: Game): void {
       game.loop.speed = n;
     },
     coins(n: number) {
-      const pl = currentSession()?.player;
-      if (pl) {
-        pl.coins = n;
-        currentSession()?.refresh();
+      const s = currentSession();
+      const pl = s?.player;
+      if (!s || !pl) return;
+      pl.coins = n;
+      // 열린 사건의 "말마다 고를 수 있는가"는 사건이 열릴 때 판 진행 층이 잰 것이다: 바뀐 엽전으로 다시 잰다
+      const o = s.run.offer;
+      if (o?.kind === 'event') {
+        const def = Events.find(o.eventId);
+        if (def) o.open = def.choices.map((c) => choiceOpen(c, pl.coins, pl.cards.length));
       }
+      s.refresh();
     },
     stress: (n: number) => stress(n),
     /** 시험 스크립트가 덧판을 눌러 고를 때 무엇을 누를지: 봇이 고를 자리 (판을 움직이지는 않는다) */
@@ -181,7 +188,7 @@ export function installDev(game: Game): void {
 
   const kind = p.get('force') as ForceKind | null;
   if (kind) {
-    force(kind);
+    force(kind, p.get('event') ?? undefined);
     const c = p.get('coins');
     if (c !== null) api.coins(Number(c) || 0);
   } else if (p.has('play')) {
@@ -269,17 +276,26 @@ const NODE_OF: Partial<Record<ForceKind, NodeKind>> = {
   bossintro: 'boss',
 };
 
-/** 그 국면까지 판을 몬다 (멈춰 서서 덧판이 뜨게). 판이 없으면 새로 연다 */
-export function force(kind: ForceKind): boolean {
+/**
+ * 그 국면까지 판을 몬다 (멈춰 서서 덧판이 뜨게). 판이 없으면 새로 연다.
+ * eventId: kind 가 'event' 일 때 그 사건을 연다 (새 판을 열어, 다음 사건 길목에 그 사건을 미리 놓는다)
+ */
+export function force(kind: ForceKind, eventId?: string): boolean {
   if (kind === 'story') ensureSampleStory();
   if (kind === 'event') ensureSampleEvent();
+  let wantEvent = kind === 'event' && eventId ? eventId : null;
+  if (wantEvent !== null && !Events.has(wantEvent)) {
+    console.warn(`[dev] 없는 사건: ${wantEvent} (아무 사건이나 연다). 있는 것: ${Events.ids().join(', ')}`);
+    wantEvent = null;
+  }
   // 첫 판 안내는 ?force=guide 이거나 ?guide=1 일 때만 (다른 덧판을 찍을 때 가리지 않게)
   if (kind === 'guide' || q().has('guide')) meta.setSettings({ seenGuide: false });
   else meta.setSettings({ seenGuide: true });
 
   // 이야기와 안내는 판의 처음에 나온다: 새로 연다
   let s = currentSession();
-  if (!s || kind === 'story' || kind === 'guide' || s.run.phase === 'ended') {
+  // 고른 사건은 이 판에서 이미 나왔을 수 있다(나온 사건은 다시 나오지 않는다): 새 판에서 연다
+  if (!s || kind === 'story' || kind === 'guide' || wantEvent !== null || s.run.phase === 'ended') {
     closeRun(null);
     s = openRun(defaultStart());
   }
@@ -301,7 +317,7 @@ export function force(kind: ForceKind): boolean {
     }
     if (ph === 'map') {
       if (kind === 'map') break;
-      if (want) jumpTo(run, want);
+      if (want) jumpTo(run, want, wantEvent);
       else pilotStep(run);
       continue;
     }
@@ -369,8 +385,11 @@ function reached(s: RunSession, kind: ForceKind): boolean {
   }
 }
 
-/** 지도에서 그 갈래의 길목으로 곧장 간다 (없으면 아직 안 간 길목 하나를 그 갈래로 바꾼다) */
-function jumpTo(run: Run, kind: NodeKind): void {
+/**
+ * 지도에서 그 갈래의 길목으로 곧장 간다 (없으면 아직 안 간 길목 하나를 그 갈래로 바꾼다).
+ * eventId: 사건 길목이면 그 사건을 미리 놓는다 (판 진행 층은 길목에 놓인 사건이 아직 안 나온 것이면 그것을 연다)
+ */
+function jumpTo(run: Run, kind: NodeKind, eventId: string | null = null): void {
   const map = run.map;
   const ahead = map.nodes.filter((n) => !n.visited && (map.at < 0 || n.col > (map.nodes[map.at]?.col ?? -1)));
   let target = ahead.find((n) => n.kind === kind);
@@ -382,6 +401,7 @@ function jumpTo(run: Run, kind: NodeKind): void {
     pilotStep(run);
     return;
   }
+  if (kind === 'event' && eventId !== null) target.eventId = eventId;
   if (!run.choices().some((n) => n.id === target!.id)) {
     const parent = map.nodes.find((n) => n.next.includes(target!.id));
     if (parent) {

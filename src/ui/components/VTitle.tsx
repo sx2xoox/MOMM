@@ -12,11 +12,28 @@ interface Props {
   class?: string;
 }
 
-/** 글자를 한 자씩 세워 쌓는다. writing-mode 보다 글자 사이가 고르다(글꼴마다 세로 간격이 달라서). */
+/** 세로로 세울 때 칸의 오른쪽 위로 옮겨 앉히는 문장부호 (가로 글꼴의 쉼표·마침표는 왼쪽 아래에 떨어진다) */
+const MARKS = new Set([',', '.', '、', '。']);
+
+/**
+ * 글자를 한 자씩 세워 쌓는다. writing-mode 보다 글자 사이가 고르다(글꼴마다 세로 간격이 달라서).
+ * 쉼표·마침표는 홀로 한 칸을 차지하지 않는다: 낮은 칸에 앉아 앞 글자의 오른쪽 아래 모서리에 붙는다
+ * (세로쓰기의 쉼표 자리. .vdot 과 같은 뜻). 가로로 눕히는 화면은 CSS 가 제자리로 돌린다.
+ */
 export function Upright({ text, class: cls }: { text: string; class?: string }) {
   return (
     <span class={`upright ${cls ?? ''}`} aria-hidden="true">
-      {[...text].map((c, i) => (c === ' ' ? <span key={i} class="upright__gap" /> : <span key={i}>{c}</span>))}
+      {[...text].map((c, i) =>
+        c === ' ' ? (
+          <span key={i} class="upright__gap" />
+        ) : MARKS.has(c) ? (
+          <span key={i} class="upright__mark">
+            {c}
+          </span>
+        ) : (
+          <span key={i}>{c}</span>
+        ),
+      )}
     </span>
   );
 }

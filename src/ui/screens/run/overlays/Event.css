@@ -41,7 +41,14 @@
   border-top: var(--ln-hair) solid var(--u-rule);
 }
 .ev__choices li {
+  position: relative;
   border-bottom: var(--ln-hair) solid var(--u-rule);
+}
+/* 더 보기: 고를 말 바로 밑, 말 글머리에 맞춰 붙는다 (아래 말들을 잠깐 덮는다) */
+.ev__note {
+  top: calc(100% - 0.35rem);
+  left: 2.6rem;
+  transform: none;
 }
 .ev__choice {
   display: grid;
@@ -210,5 +217,8 @@
   }
   .ev__choice {
     min-height: 3.4rem;
+  }
+  .ev__note {
+    left: 0.35rem;
   }
 }

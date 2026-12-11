@@ -293,7 +293,10 @@ function updateWeapon(w: World, p: SimPlayer, holding: boolean): void {
   p.wasFiring = holding;
 }
 
-/** 한 우물: 기다리던 메아리를 내보낸다. 같은 칸에 같은 재주가 아직 있어야 한다. 재사용은 건드리지 않고 onSkill 도 부르지 않는다 */
+/**
+ * 한 우물: 기다리던 메아리를 내보낸다. 같은 칸에 같은 재주가 아직 있어야 한다. 재사용은 건드리지 않고 onSkill 도 부르지 않는다.
+ * 메아리 cast 안에서는 ctx.echo 가 켜져 refund · refundSelf · addCoins · count 가 두 번 일어나지 않는다
+ */
 function updateEchoes(w: World, p: SimPlayer): void {
   const list = p.echoes;
   const b = p.build;
@@ -306,7 +309,15 @@ function updateEchoes(w: World, p: SimPlayer): void {
       continue;
     }
     const def = b.skillDefs[ec.at];
-    if (def !== undefined && def.id === ec.id && def.cast !== undefined && w.inCombat && !w.combat.cleared) def.cast(b.skillCtx[ec.at]);
+    if (def !== undefined && def.id === ec.id && def.cast !== undefined && w.inCombat && !w.combat.cleared) {
+      const ctx = b.skillCtx[ec.at];
+      ctx.echo = true;
+      try {
+        def.cast(ctx);
+      } finally {
+        ctx.echo = false;
+      }
+    }
   }
   list.length = k;
 }

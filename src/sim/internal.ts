@@ -99,7 +99,7 @@ export interface Flock {
   id: number;
   /** 서열 순 (0 이 가장 높다). 죽은 닭도 남아 있다 */
   members: SimEnemy[];
-  /** 이 무리에서 대장이 쓰러진 횟수 */
+  /** 이 무리에서 쓰러진 대장의 가장 늦은 대(代). 대장이 하나인 무리에서는 대장이 쓰러진 횟수와 같다 */
   usurps: number;
   /** 다음 대장이 서기까지 남은 시간. 음수 = 예정 없음 */
   promoteT: number;
@@ -193,6 +193,11 @@ export interface SimEnemy extends Enemy {
   animHoldT: number;
   /** EnemyCtx.lockFacing: 이 시간 동안은 엔진이 바라보는 쪽을 바꾸지 않는다 */
   faceLockT: number;
+  /**
+   * 대장의 대(代). 0 = 처음부터 대장이었거나 대장이 아니다(쓰러지면 1대로 친다).
+   * 물려받은 대장은 그때까지 쓰러진 가장 늦은 대 + 1. 두 대장(twoLeaders)의 짝은 같은 대다
+   */
+  leaderGen: number;
 }
 
 export interface SimProjectile extends Projectile {

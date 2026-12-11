@@ -31,7 +31,7 @@ export function Home() {
   // 고른 칸이 판 밖에 있으면 판만 보이는 데까지 민다 (처음 펼 때, 좁은 화면에서). 바깥 틀은 움직이지 않는다
   useEffect(() => {
     const view = boardRef.current;
-    const cell = view?.querySelector<HTMLElement>('.home__cell.is-picked .tile');
+    const cell = view?.querySelector<HTMLElement>('.home__cell.is-picked');
     if (!view || !cell) return;
     const to = scrollToShow(view.getBoundingClientRect(), cell.getBoundingClientRect(), { x: view.scrollLeft, y: view.scrollTop });
     if (to.x !== view.scrollLeft || to.y !== view.scrollTop) view.scrollTo({ left: to.x, top: to.y });

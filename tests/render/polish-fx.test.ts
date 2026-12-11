@@ -110,3 +110,22 @@ describe("'resist'(버팀)와 'shell'(알껍데기)", () => {
     expect(c.decals).toEqual(['shell']);
   });
 });
+
+describe('어두운 몸의 닭 (henBlack)', () => {
+  it('선은 먹으로 긋는다: 제 크기에서 선이 몸보다 밝으면 잿빛 유령이 된다. 무늬의 재는 줄인다. 밝은 몸은 그대로', async () => {
+    const { resolveColours } = await import('@/render/rigs/chicken/rc');
+    const { kit } = await import('@/render/rigs/kit');
+    const { P } = await import('@/render/palette');
+    const dark = resolveColours({ body: 'tall', size: 40, palette: { body: P.henBlack, wing: P.henRust } }, 0);
+    expect(dark.dark).toBe(true);
+    expect(kit.lum(dark.outline)).toBeLessThanOrEqual(kit.lum(P.henBlack));
+    expect(kit.lum(dark.mark)).toBeLessThan(kit.lum(kit.mix(P.henBlack, P.ash, 0.4)));
+    // 달빛 받는 면은 남는다(실루엣은 먹선 안쪽의 밝은 띠로 읽힌다)
+    expect(kit.lum(dark.shade)).toBeGreaterThan(kit.lum(P.henBlack));
+    // 콘텐츠가 선 색을 주면 그것을 쓴다
+    expect(resolveColours({ body: 'tall', size: 40, palette: { body: P.henBlack, outline: P.ashDark } }, 0).outline).toBe(P.ashDark);
+    const light = resolveColours({ body: 'hen', size: 40, palette: { body: P.henWhite } }, 0);
+    expect(light.dark).toBe(false);
+    expect(light.outline).toBe(P.ink);
+  });
+});

@@ -76,15 +76,17 @@ function mountRows(host: HTMLElement, title: string, rows: Row[], dpr: number, z
     const flush = (): void => {
       const tall = Math.max(...line.map((m) => m.look.size)) * zoom;
       const feet = y + Math.round(tall * 1.15) + 8;
+      // 우두머리의 덧그림(둥지·솥 받침·기운)은 발 아래로도 내려온다: 이름을 그만큼 내린다
+      const below = line.some((m) => m.boss !== null) ? Math.round(tall * 0.24) : 0;
       let cx = PAD;
       for (const m of line) {
         const w = cellW(m.look, zoom);
         cells.push({ x: cx + w / 2, y: feet, look: m.look, boss: m.boss, rig: m.boss?.overlay ? bossOverlays[m.boss.overlay] : undefined });
-        caps.push([m.name, cx + w / 2, feet + 6, 'center']);
-        caps.push([m.id, cx + w / 2, feet + 22, 'dim center']);
+        caps.push([m.name, cx + w / 2, feet + 6 + below, 'center']);
+        caps.push([m.id, cx + w / 2, feet + 22 + below, 'dim center']);
         cx += w;
       }
-      y = feet + 44;
+      y = feet + below + 44;
       line = [];
     };
     for (const m of row.members) {

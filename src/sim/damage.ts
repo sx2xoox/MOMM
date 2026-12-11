@@ -444,8 +444,9 @@ export function applyStatus(
   const immune = e.def.immune;
   if (immune !== undefined && immune.indexOf(id) >= 0) return;
   const boss = e.boss !== null;
-  // 기절 틈: 우두머리·정예는 기절·빙결이 풀린 뒤 2초 동안 새 기절·빙결을 받지 않는다 (피해·둔화·넉백은 든다)
-  if ((id === 'stun' || id === 'freeze') && e.lockImmune > 0 && lockable(e)) {
+  // 기절 틈: 우두머리·정예는 기절·빙결이 풀린 뒤 2초 동안 새 기절·빙결을 받지 않는다 (피해·둔화·넉백은 든다).
+  // 틈은 밤손님(by ≥ 0)이 건 것만 따진다: 벽에 들이받은 어지럼, 대장을 잃은 굳음 같은 닭 쪽의 기절은 막지도 세우지도 않는다
+  if ((id === 'stun' || id === 'freeze') && by >= 0 && e.lockImmune > 0 && lockable(e)) {
     resisted(w, e);
     return;
   }
@@ -604,7 +605,7 @@ export function tickStatuses(w: World, e: SimEnemy): void {
     if (s.t <= 0) {
       bits &= ~SB_FREEZE;
       e.chillImmune = CHILL_IMMUNE;
-      if (lockable(e)) e.lockImmune = LOCK_IMMUNE;
+      if (s.by >= 0 && lockable(e)) e.lockImmune = LOCK_IMMUNE;
     }
   }
   if ((bits & SB_SHOCK) !== 0) {
@@ -625,7 +626,7 @@ export function tickStatuses(w: World, e: SimEnemy): void {
     s.t -= DT;
     if (s.t <= 0) {
       bits &= ~SB_STUN;
-      if (lockable(e)) e.lockImmune = LOCK_IMMUNE;
+      if (s.by >= 0 && lockable(e)) e.lockImmune = LOCK_IMMUNE;
     }
   }
   if ((bits & SB_SLOW) !== 0) {
@@ -694,8 +695,10 @@ export function killEnemy(w: World, e: SimEnemy, slot: number, src: SourceRef): 
   if (f !== null) {
     f.alive--;
     if (e.leader) {
-      f.usurps++;
-      ev.usurp = f.usurps;
+      // 찬탈은 대(代)로 센다: 두 대장의 짝을 둘 다 잡아도 한 대다(낟알 · 동전 · max:usurpChain 이 부풀지 않게)
+      const gen = e.leaderGen > 0 ? e.leaderGen : 1;
+      if (gen > f.usurps) f.usurps = gen;
+      ev.usurp = gen;
       leaderDown(w, f, e);
     }
   }

@@ -89,6 +89,8 @@ export class PlayerCtxImpl implements PlayerCtx {
   readonly source: SourceRef;
   readonly dt = DT;
   mem: Record<string, unknown> = {};
+  /** 한 우물의 메아리 cast 안 (players.ts 의 updateEchoes 가 켜고 끈다) */
+  echo = false;
 
   private readonly inst: WeaponInstance | SkillInstance | CardStack | null;
   private readonly isCard: boolean;
@@ -329,13 +331,14 @@ export class PlayerCtxImpl implements PlayerCtx {
   }
 
   addCoins(n: number): void {
-    if (n === 0) return;
+    if (n === 0 || this.echo) return;
     const pl = this.player;
     pl.coins = Math.max(0, pl.coins + n);
     this.world.hooks.coins(pl.slot, n);
   }
 
   refund(seconds: number, skillId?: string): void {
+    if (this.echo) return;
     const pl = this.player;
     for (const s of pl.skills) {
       if (skillId !== undefined && s.defId !== skillId) continue;
@@ -346,7 +349,7 @@ export class PlayerCtxImpl implements PlayerCtx {
 
   /** 부른 출처 하나만: 재주면 그 재주, 밤손님(타고난 재주·고유 재주)이면 고유 재주. 그 밖의 출처는 아무 일도 없다 */
   refundSelf(seconds: number): void {
-    if (!(seconds > 0)) return;
+    if (!(seconds > 0) || this.echo) return;
     const pl = this.player;
     const k = this.source.kind;
     if (k === 'skill') {
@@ -385,7 +388,7 @@ export class PlayerCtxImpl implements PlayerCtx {
   }
 
   count(key: string, n = 1): void {
-    if (n !== 0 && n === n) this.world.hooks.counter(key, n);
+    if (n !== 0 && n === n && !this.echo) this.world.hooks.counter(key, n);
   }
 
   nearestEnemy(x?: number, y?: number, maxDist?: number, filter?: (e: Enemy) => boolean): Enemy | null {

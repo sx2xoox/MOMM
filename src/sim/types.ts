@@ -864,6 +864,12 @@ export interface PlayerCtx {
   readonly act: number;
   /** 지금 길목의 닭 체력 배율 (경·깊이·인원). 고정 피해를 닭의 체력에 맞춰 키울 때 읽는다 */
   readonly hpMul: number;
+  /**
+   * 한 우물(skillEcho)의 메아리로 다시 나간 cast 안에서만 true.
+   * 메아리 안에서는 refund · refundSelf · addCoins · count 가 아무 일도 하지 않는다(두 번 셈하지 않는다).
+   * 그 밖에 한 번만 일어나야 할 것(mem 의 셈 따위)은 이 값을 보고 건너뛴다
+   */
+  readonly echo: boolean;
 
   stat(id: StatId): number;
 
@@ -903,7 +909,7 @@ export interface PlayerCtx {
   addShield(amount: number): void;
   addIframes(seconds: number): void;
   addCoins(n: number): void;
-  /** 재주·고유 재주의 남은 쿨다운을 줄인다(초). skillId 생략 시 전부. cast 안에서 불러도 듣는다 */
+  /** 재주·고유 재주의 남은 쿨다운을 줄인다(초). skillId 생략 시 전부. cast 안에서 불러도 듣는다(메아리 안에서는 듣지 않는다) */
   refund(seconds: number, skillId?: string): void;
   /** 이 출처(부른 재주·고유 재주) 하나의 남은 쿨다운만 줄인다(초). 재주·고유 재주가 아닌 출처에서는 아무 일도 없다 */
   refundSelf(seconds: number): void;

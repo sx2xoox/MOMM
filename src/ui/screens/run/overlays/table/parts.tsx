@@ -171,9 +171,9 @@ export function OptionFace({ view, size }: { view: OptionView; size: 'lg' | 'sm'
 }
 
 /** 누르고 있는 동안 보이는 자세한 줄 (DESIGN 5장의 2단. 고르기 판은 풍선 대신 패 아래에 붙는다) */
-function DetailNote({ lines }: { lines: readonly string[] }) {
+export function DetailNote({ lines, class: cls }: { lines: readonly string[]; class?: string }) {
   return (
-    <div class="tb-note" role="note">
+    <div class={`tb-note ${cls ?? ''}`} role="note">
       <ul>
         {lines.map((l, i) => (
           <li key={i}>

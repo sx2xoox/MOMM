@@ -159,6 +159,7 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
     animHold: 'idle',
     animHoldT: 0,
     faceLockT: 0,
+    leaderGen: 0,
   };
   w.enemies.push(e);
   w.enemyById.set(e.id, e);

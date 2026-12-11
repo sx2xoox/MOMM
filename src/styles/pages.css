@@ -229,6 +229,20 @@
   line-height: 1;
   text-align: center;
 }
+/* 깊이의 깃털 배율: 숫자 곁에 작게 (변덕의 깃털 몫과 같은 꼴) */
+.depart__depthfeather {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  font-size: var(--fs-body);
+  color: var(--c-ink);
+  white-space: nowrap;
+}
+.depart__depthfeather .glyph {
+  width: 0.95rem;
+  height: 0.95rem;
+}
 .depart__block--whims {
   display: flex;
   flex-direction: column;

@@ -6,11 +6,12 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import type { SimEnemy, SimPlayer, SimProp } from '@/sim/internal';
 import { hitProp } from '@/sim/projectiles';
-import { defineBoss, defineCard, defineEnemy, defineProjectile, Weapons } from '@/sim/registry';
-import { spawnBoss } from '@/sim/boss';
-import { hurtPlayer } from '@/sim/damage';
+import { defineBoss, defineCard, defineEnemy, defineProjectile, defineSkill, Weapons } from '@/sim/registry';
+import { PATTERN_MAX, spawnBoss } from '@/sim/boss';
+import { applyStatus, hurtPlayer } from '@/sim/damage';
 import { dawnBreaks } from '@/sim/director';
-import { enemyCtx, giveCard, holdStill, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
+import { baseRunMods } from '@/sim/mods';
+import { countFx, enemyCtx, giveCard, giveSkill, holdStill, spawnTestFlock, input, killAll, makeTestWorld, placeTestProp, playerCtx, runTicks, spawnTestEnemy, upgradeWeapon } from '@/sim/testkit';
 import { DT } from '@/sim/types';
 import type { HurtKind } from '@/sim/types';
 import type { World } from '@/sim';
@@ -370,6 +371,37 @@ describe('4. 터진 소품이 남긴 불이 닭도 태운다 (burst.zone.enemyDa
   });
 });
 
+/** 다 울기 전에 무늬의 시간(PATTERN_MAX)이 다 되는 우두머리 */
+defineBoss({
+  id: 'pe.longcrow',
+  name: T('긴 울음'),
+  title: T('시험의 문지기'),
+  act: 1,
+  look: { ...PE_LOOK, size: 120 },
+  hp: 1e6,
+  speed: 0,
+  radius: 40,
+  touch: 0,
+  bar: { paper: '#eee', ink: '#a00', seal: '시', edge: 'ink' },
+  phases: [
+    {
+      until: 0,
+      patterns: [
+        {
+          id: 'longcrow',
+          *run(ctx) {
+            yield* ctx.crow({ charge: 100, damage: 0, cut: 99 });
+          },
+        },
+      ],
+      rest: [0.1, 0.1],
+      move: { kind: 'static' },
+    },
+  ],
+  intro: [T('운다.')],
+  blurb: T('시험용 우두머리다.'),
+});
+
 /** 받은 피해를 고칠 때 넘어온 것을 적어 두는 패 */
 const hurtSeen: Array<{ kind: HurtKind; through: boolean }> = [];
 defineCard({
@@ -479,5 +511,124 @@ describe('9. testkit placeTestProp', () => {
     expect(shot.dead).toBe(true);
     expect(shot.x).toBeLessThan(200);
     expect(jar.hp).toBe(7);
+  });
+});
+
+/** 한 우물의 메아리가 셈을 두 번 하는지 보는 재주 */
+const echoSeen: boolean[] = [];
+const PE_LEVELS = [{ desc: T('둘') }, { desc: T('셋') }, { desc: T('넷') }, { desc: T('다섯') }] as [
+  { desc: { ko: string } },
+  { desc: { ko: string } },
+  { desc: { ko: string } },
+  { desc: { ko: string } },
+];
+defineSkill({
+  id: 'pe.side',
+  name: T('시험 재주'),
+  desc: T('돈과 셈과 재사용을 건드린다.'),
+  element: 'moon',
+  icon: { motif: 'test' },
+  cooldown: 4,
+  levels: PE_LEVELS,
+  cast(ctx) {
+    echoSeen.push(ctx.echo);
+    ctx.addCoins(2);
+    ctx.count('pe.cast');
+    ctx.refundSelf(1);
+    ctx.refund(0.5);
+  },
+});
+
+describe('10. 엔진 다듬기 목록', () => {
+  it('한 우물(skillEcho): 메아리 cast 는 ctx.echo 가 켜지고, 돈 · 셈 · 재사용 돌려받기를 두 번 하지 않는다', () => {
+    echoSeen.length = 0;
+    const mods = baseRunMods();
+    mods.flags.skillEcho = true;
+    const { world, player, log } = makeTestWorld({ spec: { mods } });
+    giveSkill(player, 'pe.side');
+    holdStill(spawnTestEnemy(world, 'pe.crier', 600, 0));
+    runTicks(world, 120, undefined, () => echoSeen.length > 0);
+    const cd0 = player.skills[0]!.cd;
+    runTicks(world, 30);
+    expect(echoSeen).toEqual([false, true]);
+    expect(log.coins).toBe(2);
+    expect(log.counters['pe.cast']).toBe(1);
+    // 첫 cast 의 돌려받기(1 + 0.5초)뿐: 메아리 뒤로는 흐른 시간만큼만 줄었다
+    expect(player.skills[0]!.cd).toBeCloseTo(cd0 - 30 * DT, 6);
+  });
+
+  it('두 대장(twoLeaders): 찬탈은 대(代)로 센다. 짝 대장을 둘 다 잡아도 한 대라 낟알 배율과 max:usurpChain 이 부풀지 않는다', () => {
+    const mods = baseRunMods();
+    mods.flags.twoLeaders = true;
+    const { world, player, log } = makeTestWorld({ spec: { mods } });
+    const f = spawnTestFlock(world, [{ enemy: 'pe.crier', count: 5 }], 400, 0) as SimEnemy[];
+    for (const e of f) holdStill(e);
+    expect(f.map((e) => e.leader)).toEqual([true, true, false, false, false]);
+    const ctx = playerCtx(player);
+    const wait = (): void => runTicks(world, 120);
+    ctx.hit(f[1]!, { damage: 1e9, raw: true });
+    wait();
+    // 빈 자리를 서열 2 가 채운다: 2대
+    expect(f[2]!.leader).toBe(true);
+    ctx.hit(f[0]!, { damage: 1e9, raw: true });
+    wait();
+    ctx.hit(f[2]!, { damage: 1e9, raw: true });
+    wait();
+    expect(log.kills.map((k) => k.usurp)).toEqual([1, 1, 2]);
+    expect(log.counters['max:usurpChain']).toBe(2);
+    // 대장을 잡은 수는 그대로 센다
+    expect(log.counters.usurps).toBe(3);
+  });
+
+  it('기절 틈: 닭 쪽의 기절(벽에 들이받음 · 대장을 잃음, by = -1)은 틈을 세우지 않고, 틈 동안에도 막히지 않는다', () => {
+    const { world, player } = makeTestWorld();
+    const ctx = playerCtx(player);
+    const e = spawnTestEnemy(world, 'pe.crier', 300, 0, { elite: true }) as SimEnemy;
+    holdStill(e);
+    applyStatus(world, e, 'stun', 1, 0.6, 0, -1);
+    runTicks(world, 40);
+    expect(e.statuses.stun!.t).toBeLessThanOrEqual(0);
+    expect(e.lockImmune).toBe(0);
+    // 곧바로 밤손님이 건 기절은 든다(버팀 표시 없이)
+    world.fx.length = 0;
+    ctx.applyStatus(e, { id: 'stun', power: 1, duration: 0.5 });
+    expect(e.statuses.stun!.t).toBeGreaterThan(0);
+    expect(countFx(world, 'resist')).toBe(0);
+    // 밤손님의 기절이 풀리면 틈이 선다. 그동안 밤손님의 기절은 버티지만, 닭 쪽의 기절은 든다
+    runTicks(world, 35);
+    expect(e.lockImmune).toBeGreaterThan(0);
+    ctx.applyStatus(e, { id: 'stun', power: 1, duration: 0.5 });
+    expect(e.statuses.stun!.t).toBeLessThanOrEqual(0);
+    expect(countFx(world, 'resist')).toBe(1);
+    applyStatus(world, e, 'stun', 1, 0.6, 0, -1);
+    expect(e.statuses.stun!.t).toBeGreaterThan(0);
+  });
+
+  it('우두머리의 무늬가 울음 도중에 시간 넘김으로 끊기면 울음도 조용히 거둔다(끊기 연출 · 셈은 없다)', () => {
+    const { world, log } = makeTestWorld();
+    const b = spawnBoss(world, 'pe.longcrow', 0, -200) as SimEnemy;
+    runTicks(world, 240, {}, () => b.crowing);
+    expect(b.crowing).toBe(true);
+    world.fx.length = 0;
+    runTicks(world, Math.round((PATTERN_MAX + 1) / DT), {}, () => !b.crowing);
+    expect(b.crowing).toBe(false);
+    expect(b.crow).toBe(0);
+    expect(world.combat.dawn).toBe(0);
+    expect(world.zones.some((z) => !z.dead && z.anchor === b && z.visual === 'telegraph')).toBe(false);
+    expect(countFx(world, 'crowCut')).toBe(0);
+    expect(log.counters.crowCuts).toBeUndefined();
+  });
+
+  it('대장이 하나인 무리는 예전과 같다: 1대, 2대, 3대', () => {
+    const { world, player, log } = makeTestWorld();
+    const f = spawnTestFlock(world, [{ enemy: 'pe.crier', count: 4 }], 400, 0) as SimEnemy[];
+    for (const e of f) holdStill(e);
+    const ctx = playerCtx(player);
+    for (let i = 0; i < 3; i++) {
+      const lead = f.find((e) => !e.dead && e.leader)!;
+      ctx.hit(lead, { damage: 1e9, raw: true });
+      runTicks(world, 120);
+    }
+    expect(log.kills.map((k) => k.usurp)).toEqual([1, 2, 3]);
   });
 });

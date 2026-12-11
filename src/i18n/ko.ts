@@ -22,8 +22,8 @@ import { fmt, getLang } from './index';
 const base = {
   boot: {
     /**
-     * 여는 화면(글꼴과 콘텐츠를 읽는 동안)의 한 줄. 켤 때마다 하나, 차례로 돈다(src/ui/screens/bootLine.ts).
-     * docs/plan/story.md 5.3 의 글이다. 첫 줄이 처음 켰을 때 보인다.
+     * 여는 화면(글꼴과 콘텐츠를 읽는 동안)의 한 줄. 켤 때마다 하나를 고른다(src/ui/screens/bootLine.ts).
+     * docs/plan/story.md 5.3 의 글이다.
      */
     lines: {
       b1: '먹을 간다.',
@@ -109,6 +109,11 @@ const base = {
     depthLess: '얕게',
     depthMore: '깊게',
     depthNeed: '깊이 {n}에서 이기면 더 내려간다.',
+    /** 깊이 풍선의 이름: 「깊이 3 · 떼거리」 */
+    depthName: '깊이 {n} · {name}',
+    /** 깊이 숫자 옆의 깃털 배율 (meta.md §0: 깊이 하나에 +12%) */
+    depthFeathers: '깃털 ×{x}',
+    depthFeathersTip: '깊이 하나마다 깃털이 {pct}% 더 붙는다.',
     whimsLabel: '변덕',
     whimsNone: '변덕 없이 간다.',
     bounty: '깃털 {pct}',

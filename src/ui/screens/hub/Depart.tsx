@@ -6,10 +6,11 @@ import type { UiKey } from '@/i18n/ko';
 import { ALT_WEAPON_EVERY, DEPTH_MAX, dailyWhims, titleIndex } from '@/meta';
 import { ELEMENT_COLOR } from '@/render/palette';
 import { Achievements, Characters, Mutators, Weapons } from '@/sim/registry';
+import { DEPTH_FEATHERS } from '@/sim/run';
 import type { CharacterDef, MutatorDef } from '@/sim/types';
 import { Button, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
 import type { TipContent } from '../../components';
-import { departTools, extrasOpen, resolveWeapon, signedPercent, whimBounty } from '../../logic/depart';
+import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, whimBounty } from '../../logic/depart';
 import { meta } from '../../meta';
 import { departMode } from '../../state';
 
@@ -69,6 +70,13 @@ export function Depart() {
   const titleAt = titleIndex(mastery.level);
   const title = titleAt >= 0 ? chosen.titles?.[titleAt] : undefined;
   const depthDef = Mutators.all().find((m) => m.kind === 'depth' && m.depth === depth);
+  // 깊이 숫자와 그 줄의 풍선: 이 깊이가 더하는 것의 이름 · 한 줄 · 더 보기 (변덕 칸과 같은 꼴)
+  const depthTip: TipContent =
+    depth > 0 && depthDef
+      ? { name: t('depart.depthName', { n: depth, name: tx(depthDef.name) }), desc: tx(depthDef.desc), detail: lines(depthDef.detail) }
+      : { name: `${t('depart.depthLabel')} ${depth}`, desc: t('depart.depthBase') };
+  // 깊이 하나에 깃털 +12% (meta.md §0): 「깃털 ×1.36」
+  const feathers = t('depart.depthFeathers', { x: featherMul(depth, DEPTH_FEATHERS) });
 
   const pick = (c: CharacterDef): void => {
     if (isOpen(c)) meta.setLast({ charId: c.id, weaponId: null });
@@ -216,7 +224,7 @@ export function Depart() {
                 <button type="button" class="stepbtn" aria-label={t('depart.depthLess')} aria-disabled={depth <= 0 ? 'true' : undefined} onClick={() => setDepth(depth - 1)}>
                   <Glyph name="minus" />
                 </button>
-                <output class="depart__depthnum num ink-rough" aria-label={`${t('depart.depthLabel')} ${depth}`}>
+                <output class="depart__depthnum num ink-rough" aria-label={`${t('depart.depthLabel')} ${depth}`} tabIndex={0} {...tipProps(depthTip)}>
                   {depth}
                 </output>
                 <button
@@ -229,8 +237,20 @@ export function Depart() {
                 >
                   <Glyph name="plus" />
                 </button>
+                {depth > 0 && (
+                  <span
+                    class="depart__depthfeather num"
+                    tabIndex={0}
+                    aria-label={feathers}
+                    {...tipProps({ name: feathers, desc: t('depart.depthFeathersTip', { pct: Math.round(DEPTH_FEATHERS * 100) }) })}
+                  >
+                    <Glyph name="feather" /> ×{featherMul(depth, DEPTH_FEATHERS)}
+                  </span>
+                )}
               </div>
-              <p class="depart__line">{depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}</p>
+              <p class="depart__line" {...tipProps(depthTip)}>
+                {depth === 0 || !depthDef ? t('depart.depthBase') : tx(depthDef.desc)}
+              </p>
             </div>
           </>
         ) : (

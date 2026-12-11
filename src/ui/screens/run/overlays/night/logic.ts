@@ -3,7 +3,11 @@
  */
 import { hash01 } from '@/core/math';
 import { Rng } from '@/core/rng';
+import type { GuideId } from '@/game/state';
+import { PAD_LABEL } from '@/input/pad';
+import type { InputDevice } from '@/input/types';
 import { accountLevelInfo } from '@/meta';
+import type { Settings } from '@/meta';
 import type { MapNode, RunResult } from '@/sim/types';
 
 // ── 길목 지도의 자리 ─────────────────────────────────────────────────────────
@@ -196,6 +200,8 @@ export interface LineFacts {
   depth: number;
   /** killedBy 가 우두머리인가 */
   byBoss: boolean;
+  /** 판의 씨앗 (ResultsView.seed). 줄을 고르는 난수가 여기서 나온다 */
+  seed?: string;
 }
 
 const DAWN_PLAIN: readonly DawnKey[] = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'];
@@ -213,16 +219,75 @@ export function conditionalLines(f: LineFacts): Array<DawnKey | WinKey> {
 }
 
 /**
+ * 판 하나의 이름: 씨앗과 그 판의 기록. 같은 판의 결과면 같고, 다른 판이면 다르다
+ * (오늘 밤은 하루 동안 씨앗이 같으므로 기록까지 본다)
+ */
+export function lineRunId(f: LineFacts): string {
+  return `${f.seed ?? ''}|${f.won ? 1 : 0}|${f.result.act}|${Math.floor(f.result.time)}|${f.result.kills}|${f.result.level}|${f.depth}`;
+}
+
+/**
  * 결과 화면 제목 밑의 한 줄을 고른다. 조건에 맞는 줄이 있으면 절반은 그 가운데서, 나머지는 조건 없는 줄에서.
- * 바로 앞에 나온 줄(last)은 뺀다. 같은 판의 결과는 다시 열어도 같은 줄이다(판의 기록에서 씨앗을 뽑는다).
+ * 바로 앞에 나온 줄(last)은 뺀다. 난수는 판의 씨앗에서 뽑는다: 같은 판이면 같은 줄이다.
  */
 export function pickLine(f: LineFacts, last: string | null): DawnKey | WinKey {
-  const rng = new Rng(`line|${f.won ? 1 : 0}|${f.result.act}|${Math.floor(f.result.time)}|${f.result.kills}|${f.result.level}|${f.depth}`);
+  const rng = new Rng(`line|${lineRunId(f)}`);
   const plain = (f.won ? WIN_PLAIN : DAWN_PLAIN).filter((k) => k !== last);
   const special = conditionalLines(f).filter((k) => k !== last);
   const roll = rng.next();
   if (special.length > 0 && roll < 0.5) return rng.pick(special);
   return rng.pick(plain.length > 0 ? plain : f.won ? WIN_PLAIN : DAWN_PLAIN);
+}
+
+/** 결과 화면이 지난번에 보인 줄: 어느 판의 결과였나와 그 줄 */
+export interface LineMemory {
+  readonly run: string;
+  readonly key: DawnKey | WinKey;
+}
+
+/**
+ * 이번 결과의 줄. 지난번과 같은 판의 결과를 다시 열었으면 그 줄을 그대로 쓰고,
+ * 새 판이면 지난 판의 줄을 빼고 고른다. 돌려받은 것을 다음 부름의 last 로 넘긴다.
+ */
+export function lineFor(f: LineFacts, last: LineMemory | null): LineMemory {
+  const run = lineRunId(f);
+  if (last !== null && last.run === run) return last;
+  return { run, key: pickLine(f, last?.key ?? null) };
+}
+
+// ── 첫 판 길잡이의 글쇠 ──────────────────────────────────────────────────────
+
+/** 길잡이 줄 옆에 붙일 글쇠를 고를 때 보는 설정 */
+export type GuideKeySettings = Pick<Settings, 'keys' | 'autoAim' | 'autoFire'>;
+
+/** 패드의 막대 이름 (KeyCap 에 그대로 적힌다) */
+export const PAD_STICK = { move: 'LS', aim: 'RS' } as const;
+
+/**
+ * 길잡이 한 줄 옆에 그릴 글쇠들. 키보드는 배정된 키의 코드(KeyCap 의 code 꼴), 패드는 단추·막대 이름.
+ * 터치는 화면에 단추와 막대가 이미 그려져 있으므로 붙이지 않는다. 대장닭 · 울음은 누를 것이 없다.
+ */
+export function guideKeys(id: GuideId, device: InputDevice, s: GuideKeySettings): string[] {
+  if (device === 'touch') return [];
+  const first = (a: keyof Settings['keys']): string[] => {
+    const code = s.keys[a]?.[0];
+    return code ? [code] : [];
+  };
+  const pad = device === 'gamepad';
+  switch (id) {
+    case 'move':
+      return pad ? [PAD_STICK.move] : [...first('up'), ...first('left'), ...first('down'), ...first('right')];
+    case 'shoot':
+      if (s.autoAim && s.autoFire) return [];
+      return pad ? [PAD_STICK.aim, PAD_LABEL.fire] : first('fire');
+    case 'dash':
+      return pad ? [PAD_LABEL.dash] : first('dash');
+    case 'pick':
+      return pad ? [PAD_LABEL.ok] : ['Digit1', 'Digit2', 'Digit3'];
+    case 'leader':
+    case 'crow':
+      return [];
+  }
 }
 
 // ── 아무 키나 ────────────────────────────────────────────────────────────────

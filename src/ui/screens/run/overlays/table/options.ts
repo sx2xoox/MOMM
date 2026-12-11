@@ -6,11 +6,12 @@
  */
 import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
+import type { UiKey } from '@/i18n/ko';
 import { ELEMENT_COLOR } from '@/render/palette';
 import type { IconSpec } from '@/render/look';
 import { MAX_LEVEL } from '@/sim/build';
-import { Cards, Events, Lores, Skills, Weapons } from '@/sim/registry';
-import type { CardDef, EventDef, LText, NodeKind, Offer, RunGain, ShopItem, UpgradeOption, WeaponLevel } from '@/sim/types';
+import { Cards, Enemies, Events, Lores, Skills, Weapons } from '@/sim/registry';
+import type { CardDef, EventChoice, EventDef, EventOutcome, LText, NodeKind, Offer, RunGain, ShopItem, UpgradeOption, WeaponLevel } from '@/sim/types';
 
 /** 패 모서리에 찍는 표식. fill = 새것(붉은 바탕), line = 오른 것(붉은 테) */
 export interface Mark {
@@ -264,6 +265,113 @@ export function findEvent(id: string): EventDef | undefined {
   return Events.find(id);
 }
 
+/** 사건의 더 보기 줄 수 (DESIGN 5장: 수치·조건은 세 줄까지) */
+export const EVENT_DETAIL_LINES = 3;
+
+const pct = (v: number): number => Math.round(Math.abs(v) * 100);
+
+/** 받침이 있으면 '과', 없으면 '와' (한글이 아닌 끝 글자는 '과') */
+export function gwa(word: string): string {
+  const last = word.codePointAt(word.length - 1) ?? 0;
+  if (last < 0xac00 || last > 0xd7a3) return '과';
+  return (last - 0xac00) % 28 === 0 ? '와' : '과';
+}
+
+/** note 는 "까닭. 수치" 꼴이다: 더 보기에는 수치 쪽만 */
+function noteFigure(note: string): string {
+  const at = note.indexOf('. ');
+  return at >= 0 ? note.slice(at + 2).trim() : note.trim();
+}
+
+type PlainOutcome = Exclude<EventOutcome, { type: 'chance' }>;
+
+/** 패 n 장 (같은 패를 여러 번 주면 한 마디로 모은다: 「불 기운 피 패 2장」) */
+function cardPhrase(o: Extract<PlainOutcome, { type: 'card' }>, n: number): string {
+  const def = o.id !== undefined ? Cards.find(o.id) : undefined;
+  if (def) return t('table.event.more.cardNamed', { name: tx(def.name), n });
+  const rank = o.rank ? t(`rank.${o.rank}` as UiKey) : '';
+  const suit = o.suit ? t(`suit.${o.suit}` as UiKey) : '';
+  if (suit && rank) return t('table.event.more.cardSuitRank', { suit, rank, n });
+  if (suit) return t('table.event.more.cardSuit', { suit, n });
+  if (rank) return t('table.event.more.cardRank', { rank, n });
+  return t('table.event.more.card', { n });
+}
+
+/** 결과 하나를 더 보기의 말로 (story.md §0 의 표). 확률(chance)은 eventChoiceDetail 이 따로 편다 */
+function outcomePhrase(o: PlainOutcome): string {
+  switch (o.type) {
+    case 'heal':
+      return t('table.event.more.heal', { n: pct(o.pct) });
+    case 'hurt':
+      return t('table.event.more.hurt', { n: pct(o.pct) });
+    case 'maxHp':
+      return t('table.event.more.maxHp', { n: signed(o.add) });
+    case 'coins':
+      return t('table.event.more.coins', { n: signed(o.add) });
+    case 'feathers':
+      return t('table.event.more.feathers', { n: signed(o.add) });
+    case 'card':
+      return cardPhrase(o, 1);
+    case 'loseCard':
+      return t('table.event.more.loseCard');
+    case 'skillUp':
+      return t('table.event.more.skillUp');
+    case 'weaponUp':
+      return t('table.event.more.weaponUp');
+    case 'mods':
+      return noteFigure(tx(o.note));
+    case 'lore':
+      return t('table.event.more.lore');
+    case 'fight': {
+      const named = o.enemy !== undefined ? Enemies.find(o.enemy) : undefined;
+      if (named) {
+        const name = tx(named.name);
+        return t('table.event.more.fightNamed', { name, gwa: gwa(name) });
+      }
+      return t(o.elite ? 'table.event.more.fightElite' : 'table.event.more.fight');
+    }
+  }
+}
+
+/** 결과 여럿을 한 줄로 (없으면 "아무 일도 없다"). 같은 패를 거듭 주는 것은 장수로 모은다 */
+function phrases(list: readonly EventOutcome[]): string {
+  const said: string[] = [];
+  const cards = new Map<string, { o: Extract<PlainOutcome, { type: 'card' }>; n: number; at: number }>();
+  for (const o of list) {
+    if (o.type === 'chance') continue;
+    if (o.type === 'card') {
+      const key = `${o.id ?? ''}|${o.rank ?? ''}|${o.suit ?? ''}`;
+      const seen = cards.get(key);
+      if (seen) seen.n++;
+      else {
+        cards.set(key, { o, n: 1, at: said.length });
+        said.push('');
+      }
+      continue;
+    }
+    said.push(outcomePhrase(o));
+  }
+  for (const c of cards.values()) said[c.at] = cardPhrase(c.o, c.n);
+  return said.length > 0 ? said.join(t('table.event.more.sep')) : t('table.event.more.nothing');
+}
+
+/**
+ * 사건의 고를 말 하나의 "더 보기" (DESIGN 5장의 2단, story.md §0): outcome 을 화면이 줄로 푼다.
+ * 확률 없는 결과는 한 줄에 모으고, 확률(chance)마다 「p%: 좋은 쪽」 「아니면: 나쁜 쪽」 두 줄.
+ * 엽전 값(cost)은 말 옆에 이미 적혀 있어 여기에는 적지 않는다. 아무 일도 없는 말은 빈 목록.
+ */
+export function eventChoiceDetail(choice: Pick<EventChoice, 'outcome'>): string[] {
+  const out: string[] = [];
+  const plain = choice.outcome.filter((o) => o.type !== 'chance');
+  if (plain.length > 0) out.push(phrases(plain));
+  for (const o of choice.outcome) {
+    if (o.type !== 'chance') continue;
+    out.push(t('table.event.more.chance', { p: pct(o.p), what: phrases(o.win) }));
+    out.push(t('table.event.more.otherwise', { what: phrases(o.lose) }));
+  }
+  return out.slice(0, EVENT_DETAIL_LINES);
+}
+
 /** 사건 뒤에 일어난 일 한 줄 */
 export interface GainView {
   text: string;
@@ -316,6 +424,25 @@ export function viewGain(g: RunGain): GainView {
     case 'fight':
       return { text: t(g.elite ? 'table.event.gain.elite' : 'table.event.gain.fight'), tone: 'bad', card: null, icon: null };
   }
+}
+
+/**
+ * 고른 뒤 적을 일: 아무것도 바뀌지 않은 숫자(체력이 가득할 때 되찾은 「체력 +0」 따위)는 적지 않는다.
+ * 싸움 · 패 · 보정처럼 숫자가 아닌 일은 그대로 둔다.
+ */
+export function shownGains(gains: readonly RunGain[] | undefined): RunGain[] {
+  return (gains ?? []).filter((g) => {
+    switch (g.type) {
+      case 'heal':
+      case 'hurt':
+      case 'maxHp':
+      case 'coins':
+      case 'feathers':
+        return Math.round(g.n) !== 0;
+      default:
+        return true;
+    }
+  });
 }
 
 /** 사건을 마친 뒤 싸움이 벌어지는가 (넘어가는 단추의 말이 달라진다) */

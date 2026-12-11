@@ -24,12 +24,13 @@ import { pushBack } from '../../../nav';
 import { uiSound } from '../../../sound';
 import { TeamTally, inCoop, toLobby } from '../coop/parts';
 import { ORDER, defineOverlay } from '../overlay';
-import { accountLegs, clock, countAt, legAt, pickLine, resultsTimeline } from './night/logic';
+import { accountLegs, clock, countAt, legAt, lineFor, resultsTimeline } from './night/logic';
+import type { LineMemory } from './night/logic';
 import { BuildStrip, actName, advanceKey, buildOfResult, calm, useArmed, useFirstFocus } from './night/parts';
 import './Results.css';
 
-/** 지난번에 보인 마른 줄 (같은 줄이 두 번 잇달아 나오지 않게) */
-let lastLine: string | null = null;
+/** 지난번에 보인 마른 줄과 그 판 (다음 판에는 같은 줄을 빼고, 같은 판의 결과를 다시 열면 같은 줄) */
+let lastLine: LineMemory | null = null;
 
 /**
  * 좁은 화면에서 장이 넘치면 방금 찍힌 도장이 보이도록 장만 내린다.
@@ -137,10 +138,10 @@ function ResultsOverlay() {
   // 함께하기의 판인가 (결과가 뜬 순간의 것: 방이 닫혀도 단추는 그대로)
   const coop = useMemo(() => inCoop(), [r]);
 
+  // 이야기꾼의 한 줄 (docs/plan/story.md 5.1 · 5.2): 판의 씨앗에서 고른다
   const line = useMemo(() => {
-    const k = pickLine({ won: r.won, result: res, depth: r.depth, byBoss: !!res.killedBy && Bosses.find(res.killedBy) !== undefined }, lastLine);
-    lastLine = k;
-    return t(`night.results.${r.won ? 'win' : 'dawn'}.${k}` as UiKey);
+    lastLine = lineFor({ won: r.won, result: res, depth: r.depth, byBoss: !!res.killedBy && Bosses.find(res.killedBy) !== undefined, seed: r.seed }, lastLine);
+    return t(`night.results.${r.won ? 'win' : 'dawn'}.${lastLine.key}` as UiKey);
   }, [r]);
 
   const legs = useMemo(() => accountLegs(r.accountXpBefore, r.accountXpBefore + w.accountXp), [r]);

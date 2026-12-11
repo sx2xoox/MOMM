@@ -92,8 +92,14 @@ export function resolveLook(look: ChickenLook): Resolved {
   };
 }
 
-/** 어두운 몸: 밤 바탕에서 먹선이 보이지 않으므로 선을 밝게 긋고, 그림자 대신 달빛 받는 면을 둔다 */
+/**
+ * 어두운 몸: 그림자 대신 달빛 받는 면(위쪽 띠)을 둔다. 선은 다른 닭처럼 먹으로 긋는다.
+ * 예전에는 밝은 잿빛 선을 둘렀는데, 제 크기(1배)에서는 선이 몸보다 넓어 가는 몸('tall')이 잿빛 유령으로 보였다.
+ * 실루엣은 먹선 안쪽의 달빛 띠와 볏·부리·다리의 더운 색으로 읽힌다
+ */
 const DARK_BODY = 0.05;
+/** 어두운 몸의 무늬(얼룩·비늘)에 섞는 재의 양: 무늬가 보일 만큼만, 몸이 잿빛이 되지 않을 만큼 */
+const DARK_MARK_ASH = 0.3;
 
 export function resolveColours(look: ChickenLook, flash: number): Colours {
   const pal = look.palette;
@@ -106,7 +112,7 @@ export function resolveColours(look: ChickenLook, flash: number): Colours {
   const comb = pal.comb ?? P.comb;
   const beak = pal.beak ?? P.beak;
   const leg = pal.leg ?? P.leg;
-  const outline = pal.outline ?? (dark ? P.ash : P.ink);
+  const outline = pal.outline ?? P.ink;
   return {
     body: tone(body),
     shade: tone(shade),
@@ -123,7 +129,7 @@ export function resolveColours(look: ChickenLook, flash: number): Colours {
     eye: tone(pal.eye ?? P.ink),
     eyeWhite: tone(P.white),
     outline: tone(outline),
-    mark: tone(pal.mark ?? (dark ? kit.mix(body, P.ash, 0.45) : kit.darken(body, 0.5))),
+    mark: tone(pal.mark ?? (dark ? kit.mix(body, P.ash, DARK_MARK_ASH) : kit.darken(body, 0.5))),
     mouth: tone('#5a1712'),
     dark,
   };

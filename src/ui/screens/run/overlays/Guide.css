@@ -73,6 +73,12 @@
   font-size: var(--fs-body);
   line-height: 1.4;
 }
+.rguide__keys {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
 .rguide__acts {
   display: flex;
   align-items: center;

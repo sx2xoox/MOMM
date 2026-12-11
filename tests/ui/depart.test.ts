@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ALT_WEAPON_EVERY, SAVE_KEY, createMeta, freshSave, masteryXpAt } from '@/meta';
 import type { StorageLike } from '@/meta';
 import { Characters, Weapons } from '@/sim/registry';
-import { departTools, extrasOpen, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '@/ui/logic/depart';
+import { DEPTH_FEATHERS } from '@/sim/run';
+import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '@/ui/logic/depart';
 
 describe('출발 장의 셈', () => {
   it('밤을 한 번 지키기 전에는 깊이와 변덕이 닫혀 있다', () => {
@@ -99,5 +100,16 @@ describe('출발 장의 셈', () => {
     }
     // 이 시험이 뜻이 있으려면 업적으로 잠긴 연장이 적어도 하나는 끼어 있어야 한다
     expect(locked).toBeGreaterThan(0);
+  });
+
+  it('깊이의 깃털 배율: 1 + 0.12n, 끝의 0 은 떼고 적는다', () => {
+    expect(DEPTH_FEATHERS).toBe(0.12);
+    expect(featherMul(0, DEPTH_FEATHERS)).toBe('1');
+    expect(featherMul(1, DEPTH_FEATHERS)).toBe('1.12');
+    expect(featherMul(3, DEPTH_FEATHERS)).toBe('1.36');
+    expect(featherMul(5, DEPTH_FEATHERS)).toBe('1.6');
+    expect(featherMul(10, DEPTH_FEATHERS)).toBe('2.2');
+    expect(featherMul(20, DEPTH_FEATHERS)).toBe('3.4');
+    expect(featherMul(-2, DEPTH_FEATHERS)).toBe('1');
   });
 });

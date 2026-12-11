@@ -878,8 +878,11 @@ describe('엎어 둔 패 (eopeunpae)', () => {
 // ── 겹칠 때 (meta.md 2장 "겹칠 때"와 이미 있는 콘텐츠) ─────────────────────────
 
 describe('겹칠 때', () => {
+  /** 살림 하나를 1단으로 들인 몫 (굴이 판에 넘기는 metaMods) */
+  const upgrade = (id: string): StatMod[] => MetaUpgrades.get(id).mods!(1);
+
   it('한 우물 + 사랑방(살림, 재주 칸 +1): 칸이 둘이고, 두 재주가 다 0.3초 뒤 메아리친다', () => {
-    const run = newRun('dby/sarang', ['hanumul'], MetaUpgrades.get('sarangbang').mods(1));
+    const run = newRun('dby/sarang', ['hanumul'], upgrade('sarangbang'));
     enterFight(run);
     const p = run.world.players[0]!;
     expect(skillSlots(p)).toBe(2);
@@ -915,10 +918,10 @@ describe('겹칠 때', () => {
   });
 
   it('묶인 발목 + 뒷문(살림, 회피 횟수 +1): 그래도 회피 칸은 0 이다', () => {
-    const run = newRun('dby/dwitmun', ['mukkinbalmok'], MetaUpgrades.get('dwitmun').mods(1));
+    const run = newRun('dby/dwitmun', ['mukkinbalmok'], upgrade('dwitmun'));
     enterFight(run);
     expect(run.world.players[0]!.dashMax).toBe(0);
-    const plain = newRun('dby/dwitmun', [], MetaUpgrades.get('dwitmun').mods(1));
+    const plain = newRun('dby/dwitmun', [], upgrade('dwitmun'));
     enterFight(plain);
     expect(plain.world.players[0]!.dashMax).toBe(3);
   });

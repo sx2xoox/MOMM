@@ -6,10 +6,15 @@
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
-import { Cards, Events } from '@/sim/registry';
-import { eventPool, pilotStep, rollOutcomes, Run } from '@/sim/run';
-import { giveCard, openEvent } from '@/sim/testkit';
-import type { CardRank, EventOutcome, Player, RunConfig, RunGain, StatId, Suit } from '@/sim/types';
+import { freshSave } from '@/meta/defaults';
+import { applyResult, runInfoFrom } from '@/meta/runs';
+import { spawnPickup } from '@/sim/pickups';
+import { Cards, Events, Lores } from '@/sim/registry';
+import { eventPool, pilotStep, rankWeights, rollOutcomes, Run } from '@/sim/run';
+import { giveCard, input, killAll, openEvent, runTicks } from '@/sim/testkit';
+import type { CardRank, EventOutcome, Player, RunConfig, RunGain, RunResult, StatId, Suit } from '@/sim/types';
+import { DT } from '@/sim/types';
+import type { World } from '@/sim/world';
 
 const EV1 = [
   'jangseung',

@@ -2,7 +2,7 @@
  * 시험용 밤손님. 사람 대신 조작 한 틱 분량을 내놓는다.
  *
  * 하는 일: 가까운 위협에서 물러나며 거리를 재고(카이팅), 가장 가까운 닭을 겨누되
- * 대장닭과 우는 닭을 먼저 노리고, 쏘고, 탄이나 돌진이 곧 닿을 때 회피한다.
+ * 대장닭과 우는 닭을 먼저 노리고, 쏘고(모으는 연장은 다 모이면 놓고), 탄이나 돌진이 곧 닿을 때 회피한다.
  * 화면이 아니라 WorldView 만 읽는다 — 사람이 볼 수 있는 것만 안다.
  * 난수를 쓰지 않으므로 같은 세계에는 늘 같은 조작이 나온다.
  *
@@ -19,6 +19,8 @@ const FAR = 330;
 /** 이 안에 닭이 없으면 떨어진 것을 주우러 간다 */
 const SAFE = 260;
 const BULLET_SPEED_GUESS = 640;
+/** 바짝 붙은 닭에게는 이만큼만 모아도 놓는다 */
+const RUSH_CHARGE = 0.5;
 
 const frames: InputFrame[] = [];
 
@@ -122,6 +124,10 @@ export function botInput(world: WorldView, slot: number, care = 1): InputFrame {
     out.aim = Math.atan2(ay - p.y, ax - p.x);
     out.aimDist = Math.max(40, td);
     out.fire = true;
+    // 모으는 연장(활 따위)은 뗄 때 쏜다: 다 모이면 한 틱 놓는다. 닭이 바짝 붙었으면 반쯤 모였을 때 놓는다.
+    // 연사 연장은 charge 가 늘 0 이라 여기에 걸리지 않는다
+    const charge = p.weapon.charge;
+    if (charge >= 1 || (charge >= RUSH_CHARGE && td - target.radius < NEAR * 0.6)) out.fire = false;
   }
 
   // ── 닭에게서 물러나기 ──

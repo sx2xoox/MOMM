@@ -203,6 +203,18 @@ function stepGuarded(run: BossRun, what: string, max: number): boolean {
   return false;
 }
 
+/**
+ * 무늬가 울음 도중에 끝났다(시간 넘김 · 던짐으로 끊겼다): 울음을 조용히 거둔다.
+ * 끊기(crowCut) 연출 · 셈 · 동전은 없다 — 밤손님이 끊은 것이 아니다. 울음이 제대로 끝났으면 아무 일도 없다
+ */
+function dropCrow(w: World, e: SimEnemy): void {
+  if (!e.crowing) return;
+  endCrow(e);
+  const run = e.bossRun!;
+  run.lastCrowT = w.time;
+  if (w.combat.bossId === e.id) w.combat.dawn = 0;
+}
+
 function enterPhase(w: World, e: SimEnemy, phase: number, first: boolean): void {
   const run = e.bossRun!;
   const b = e.boss!;
@@ -364,6 +376,7 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
   switch (run.mode) {
     case M_ENTER:
       if (!stepGuarded(run, 'enter', ENTER_MAX)) {
+        dropCrow(w, e);
         b.invuln = false;
         run.mode = M_REST;
         run.restT = 0.6;
@@ -390,6 +403,7 @@ export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
     }
     case M_PATTERN:
       if (!stepGuarded(run, 'pattern', PATTERN_MAX)) {
+        dropCrow(w, e);
         const ph = phases[b.phase];
         const k = run.current;
         // k < 0 은 무늬 사이에 끼워 운 울음(첫닭 흉내)이다: 무늬의 재사용 · "방금 쓴 무늬"를 건드리지 않는다

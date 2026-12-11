@@ -347,6 +347,17 @@ button.seal:active {
   width: 0.3em;
 }
 
+/*
+ * 세로로 쌓은 글자 사이의 쉼표·마침표 (Upright): 한 칸을 다 차지하지 않고 낮은 칸에 앉아
+ * 앞 글자의 오른쪽 아래 모서리에 붙는다. 가로로 눕히는 화면은 그 화면의 CSS 가 제자리로 돌린다
+ * (.upright 를 row 로 바꾸는 곳마다 .upright__mark 도 함께 되돌린다).
+ */
+.upright > .upright__mark {
+  height: 0.38em;
+  line-height: 0.38;
+  transform: translate(0.42em, -0.18em);
+}
+
 /* 세로쓰기의 마침표: 세워서 칸의 오른쪽 위로 (VLine) */
 .vdot {
   text-orientation: upright;

@@ -1,0 +1,24 @@
+/*
+ * 여는 화면의 한 줄: 붓 획(.boot__line, screens.css) 바로 위에 이야기꾼의 글씨가 앉는다.
+ * 글꼴이 올라온 뒤에만 그린다. 먹이 스며들 듯 천천히 떠오르고, 한 번 뜨면 그대로 있다.
+ */
+.boot__say {
+  position: absolute;
+  left: 11%;
+  bottom: calc(37% + 0.9rem);
+  max-width: 78%;
+  margin: 0;
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: max(17px, 1.3rem);
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: var(--c-paper);
+  animation: boot-say var(--t-draw) var(--e-out) both;
+}
+@keyframes boot-say {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}

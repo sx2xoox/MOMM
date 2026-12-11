@@ -206,6 +206,12 @@
   .rpause__spine .upright {
     flex-direction: row;
   }
+  /* 가로로 눕히면 쉼표·마침표도 제자리 */
+  .rpause__spine .upright__mark {
+    height: auto;
+    line-height: 1.06;
+    transform: none;
+  }
   .rpause__spine .upright__gap {
     width: 0.3em;
   }

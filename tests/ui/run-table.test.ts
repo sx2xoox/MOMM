@@ -3,14 +3,18 @@ import '@/content';
 import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import { MAX_LEVEL } from '@/sim/build';
-import { Cards, Skills, Weapons } from '@/sim/registry';
+import { Cards, Enemies, Events, Skills, Weapons } from '@/sim/registry';
 import type { EventDef, Offer, ShopItem, UpgradeOption } from '@/sim/types';
 import {
   blockLine,
   buyBlock,
   digitIndex,
+  EVENT_DETAIL_LINES,
+  eventChoiceDetail,
   eventChoices,
+  gwa,
   leadsToFight,
+  shownGains,
   restViews,
   rewardLine,
   signed,
@@ -182,6 +186,71 @@ describe('사건', () => {
     expect(leadsToFight(undefined)).toBe(false);
     expect(leadsToFight([{ type: 'coins', n: 5 }])).toBe(false);
     expect(leadsToFight([{ type: 'coins', n: 5 }, { type: 'fight', elite: false }])).toBe(true);
+  });
+
+  it('「체력 +0」처럼 바뀐 것 없는 숫자는 적지 않는다 (체력이 가득할 때 되찾기)', () => {
+    const shown = shownGains([
+      { type: 'heal', n: 0 },
+      { type: 'hurt', n: 0.2 },
+      { type: 'coins', n: 0 },
+      { type: 'heal', n: 12 },
+      { type: 'fight', elite: false },
+      { type: 'mods', note: { ko: '웃는 얼굴. 운 +0.3' } },
+    ]);
+    expect(shown.map((g) => g.type)).toEqual(['heal', 'fight', 'mods']);
+    expect(shownGains(undefined)).toEqual([]);
+    expect(shownGains([{ type: 'heal', n: 0 }]).map((g) => viewGain(g).text)).not.toContain('체력 +0');
+  });
+
+  it('더 보기: outcome 을 story.md §0 의 말로 푼다', () => {
+    expect(eventChoiceDetail({ outcome: [] })).toEqual([]);
+    expect(eventChoiceDetail({ outcome: [{ type: 'hurt', pct: 0.1 }, { type: 'coins', add: 40 }] })).toEqual(['체력 -10% · 엽전 +40']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'heal', pct: 0.25 }] })).toEqual(['체력 +25%']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'maxHp', add: 12 }, { type: 'feathers', add: 6 }] })).toEqual(['최대 체력 +12 · 깃털 +6']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'coins', add: -15 }] })).toEqual(['엽전 -15']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'card', rank: 'kkut' }] })).toEqual(['열끗 패 1장']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'card', rank: 'tti', suit: 'moon' }] })).toEqual(['달 기운 띠 패 1장']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'card', id: card.id }] })).toEqual([`패 「${tx(card.name)}」 1장`]);
+    expect(eventChoiceDetail({ outcome: [{ type: 'loseCard' }, { type: 'skillUp' }, { type: 'weaponUp' }] })).toEqual(['가진 패 1장을 잃는다 · 재주 1단계 · 연장 1단계']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'mods', mods: [], note: { ko: '웃는 얼굴. 운 +0.3' } }] })).toEqual(['운 +0.3']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'lore', id: 'x' }] })).toEqual(['도감에 이야기가 적힌다']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'fight' }] })).toEqual(['닭 무리와 싸운다']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'fight', elite: true }] })).toEqual(['이름난 닭과 싸운다']);
+    const named = Enemies.all()[0]!;
+    expect(eventChoiceDetail({ outcome: [{ type: 'fight', enemy: named.id }] })[0]).toBe(`${tx(named.name)}${gwa(tx(named.name))} 싸운다`);
+  });
+
+  it('더 보기: 확률은 「p%: 좋은 쪽」 「아니면: 나쁜 쪽」 두 줄', () => {
+    expect(
+      eventChoiceDetail({
+        outcome: [{ type: 'loseCard' }, { type: 'chance', p: 0.35, win: [{ type: 'card', rank: 'kkut' }], lose: [{ type: 'card', rank: 'tti' }] }],
+      }),
+    ).toEqual(['가진 패 1장을 잃는다', '35%: 열끗 패 1장', '아니면: 띠 패 1장']);
+    expect(eventChoiceDetail({ outcome: [{ type: 'chance', p: 0.5, win: [{ type: 'heal', pct: 0.3 }], lose: [] }] })).toEqual(['50%: 체력 +30%', '아니면: 아무 일도 없다']);
+  });
+
+  it('받침에 따라 과/와', () => {
+    expect(gwa('닭')).toBe('과');
+    expect(gwa('병아리')).toBe('와');
+    expect(gwa('X')).toBe('과');
+  });
+
+  it('진짜 사건 전부: 더 보기는 세 줄까지, 줄마다 34자 아래, 확률은 짝으로', () => {
+    expect(Events.all().length).toBeGreaterThan(0);
+    for (const ev of Events.all()) {
+      ev.choices.forEach((c, i) => {
+        const lines = eventChoiceDetail(c);
+        const where = `${ev.id} #${i}`;
+        expect(lines.length, where).toBeLessThanOrEqual(EVENT_DETAIL_LINES);
+        for (const l of lines) expect([...l].length, `${where}: ${l}`).toBeLessThanOrEqual(34);
+        // 잘려 나간 확률 줄이 없다 (확률 하나는 두 줄)
+        const chances = c.outcome.filter((o) => o.type === 'chance').length;
+        const plain = c.outcome.some((o) => o.type !== 'chance') ? 1 : 0;
+        expect(lines.length, where).toBe(plain + chances * 2);
+        // 숫자가 걸린 말은 더 보기가 비지 않는다
+        if (c.outcome.length > 0) expect(lines.length, where).toBeGreaterThan(0);
+      });
+    }
   });
 
   it('수는 부호를 붙여 적는다', () => {
