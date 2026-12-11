@@ -321,7 +321,8 @@ describe('서리 낀 seorikkin', () => {
     const frost = z[0]!;
     expect(frost.shape).toEqual({ kind: 'circle', r: 110 });
     expect(frost.visual).toBe('frost');
-    expect(frost.color).toBe(P.white);
+    // 색은 그림의 닭 서리 색(더운 색)에 맡긴다: 흰 장판은 밤 화면에서 테두리가 찬 색으로 읽혔다
+    expect(frost.color ?? null).toBeNull();
     expect(frost.delay).toBeGreaterThanOrEqual(0.45);
     expect(frost.follow).toBe(true);
     expect(frost.slow).toBeCloseTo(0.25);
@@ -602,24 +603,6 @@ describe('껍질 쓴 kkeopjilsseun', () => {
 // ── 실전: 참고 닭 · 참고 연장과 함께 (검토에서 더함) ───────────────────────────────
 // 과녁이 아니라 진짜 닭(걸음새 · 공격 · 무리)과 진짜 연장(새총 · 활)으로 작은 싸움을 돌려,
 // 수식어가 싸움에서 "잡는 법"을 바꾸는지 본다. 참고 수식어(날쌘 · 단단한 · 끈질긴)와 섞어 맞물림도 본다.
-
-/** 이 닭이 맞아 체력이 준 때마다, 준 만큼을 모은다 */
-function bitesOver(world: World, e: Enemy, ticks: number, each: (i: number) => Partial<InputFrame>, until?: () => boolean): number[] {
-  const out: number[] = [];
-  let last = e.hp;
-  runTicks(
-    world,
-    ticks,
-    (i) => {
-      if (e.hp < last - 1e-9) out.push(last - e.hp);
-      last = e.hp;
-      return [input(each(i))];
-    },
-    until,
-  );
-  if (e.hp < last - 1e-9) out.push(last - e.hp);
-  return out;
-}
 
 /** 이 닭이 깐 벼락 장판이 터진 틱마다, 밤손님이 그 원 안에 있었는가 */
 function boltsOver(world: World, e: Enemy, ticks: number, each: (i: number) => Partial<InputFrame>): boolean[] {

@@ -365,6 +365,55 @@ describe('고장', () => {
   });
 });
 
+describe('첫 몸짓 기다리기', () => {
+  /** 이 기기의 사람이 대는 조작 (봇 없이). move 를 바꾸면 다음 틱부터 그 몸짓이 들어간다 */
+  function human() {
+    const frame = { mx: 0, my: 0, aim: 0, aimDist: 200, fire: false, dash: false, skill: false, interact: false };
+    const input = { ...fakeInput([]), sample: () => frame } as unknown as import('@/input/types').InputManager;
+    configureSessions({ meta, input });
+    const charId = Characters.all().find((c) => c.unlock === undefined)?.id ?? Characters.ids()[0]!;
+    const s = openRun({ charId, weaponId: null, depth: 0, whims: [], mode: 'story', seed: 'game-test' })!;
+    for (let i = 0; i < 20 && S.phase.value !== 'combat'; i++) expect(answer()).toBe(true);
+    expect(S.phase.value).toBe('combat');
+    return { s, frame };
+  }
+
+  it('첫 판의 첫 싸움은 밤손님이 움직일 때까지 서 있고, 안내는 그동안 움직이기에 머문다', () => {
+    const { s, frame } = human();
+    const t0 = s.run.world.tick;
+    for (let i = 0; i < 60 * 12; i++) {
+      s.tick();
+      if (i % 6 === 0) s.frame(6 / 60);
+    }
+    expect(s.run.world.tick).toBe(t0);
+    expect(S.guide.value?.id).toBe('move');
+    frame.mx = 1;
+    s.tick();
+    expect(s.run.world.tick).toBe(t0 + 1);
+    // 한 번 움직인 뒤에는 손을 떼도 판이 흐른다
+    frame.mx = 0;
+    s.tick();
+    expect(s.run.world.tick).toBe(t0 + 2);
+  });
+
+  it('안내를 다 본 굴, 봇이 조작을 대는 판은 기다리지 않는다', () => {
+    meta.setSettings({ seenGuide: true });
+    const { s } = human();
+    const t0 = s.run.world.tick;
+    s.tick();
+    expect(s.run.world.tick).toBe(t0 + 1);
+    closeRun(null);
+    meta = fresh();
+    configureSessions({ meta });
+    expect(meta.save.value.settings.seenGuide).toBe(false);
+    const b = start();
+    drive(b, () => S.phase.value === 'combat');
+    const t1 = b.run.world.tick;
+    b.tick();
+    expect(b.run.world.tick).toBe(t1 + 1);
+  });
+});
+
 describe('사건 지나가기', () => {
   it('엽전이 모자라 고를 말이 없을 때만 지나갈 수 있다', () => {
     const s = start();

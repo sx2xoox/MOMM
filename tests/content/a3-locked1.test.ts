@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { allProblems, checkContent } from '@/content/_lib/gate';
 import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
-import { defineEnemy, Projectiles, Weapons } from '@/sim/registry';
+import { defineEnemy, Projectiles, Props, Weapons } from '@/sim/registry';
 import { countFx, enemyCtx, giveCard, giveSkill, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { TestWorldOpts } from '@/sim/testkit';
+import type { SimProp } from '@/sim/internal';
 import type { Enemy, Player, Projectile } from '@/sim/types';
 import { DT } from '@/sim/types';
 import type { World } from '@/sim/world';
@@ -1104,5 +1105,35 @@ describe('A3 잠긴 연장 ㄱ: 다른 콘텐츠와 함께', () => {
     expect(player.coins).toBeGreaterThan(coins0);
     const scattered = s.shots.filter((c) => Math.hypot(c.x - lead.x, c.y - lead.y) < lead.radius + 12 && c.args[1] === lead.id && c.args[0] === 2);
     expect(scattered.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('도깨비불 등: 불덩이는 단단한 담을 지나 뒤의 닭을 친다(같은 자리의 고드름 창은 담에 막힌다)', () => {
+    const behind = (weaponId: string): number => {
+      const { world, player } = arm(weaponId, 1, false, { props: true });
+      world.props.length = 0;
+      const wall: SimProp = {
+        id: world.newId(),
+        defId: 'guide-jangjakdeomi',
+        x: 130,
+        y: 0,
+        r: 0,
+        w: 24,
+        h: 240,
+        solid: true,
+        hp: Infinity,
+        shake: 0,
+        dead: false,
+        def: Props.get('guide-jangjakdeomi'),
+        rect: true,
+        destructible: false,
+      };
+      world.props.push(wall);
+      world.propGrid.build(world.arena, world.props);
+      const e = post(world, 260, 0);
+      oneShot(world, player, 1.6);
+      return lost(e);
+    };
+    expect(behind('godeureum')).toBe(0);
+    expect(behind('dokkaebibul')).toBeGreaterThanOrEqual(16);
   });
 });

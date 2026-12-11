@@ -81,7 +81,8 @@ function bite(ctx: PlayerCtx, e: Enemy): void {
 /**
  * 반딧불 호롱의 불빛. 주인 둘레 300 에 닭이 있으면 달려들고, 없으면 주인 곁을 맴돈다. 벽과 소품을 넘어 다닌다.
  * args = [맴도는 각, 단계, 각성(1/0), 쉬는 시간]. 쉬는 시간이 남은 동안은 닭이 있어도 맴돌기만 한다.
- * 각성한 불빛은 물어도 꺼지지 않는다(onHit 이 false). 새 탄을 내지 않으니 떼의 한도(16)가 그대로 지켜진다.
+ * 각성한 불빛은 물어도 꺼지지 않는다(onHit 이 false). 쫓던 닭에 닿으면 update 가 쉬는 시간을 건다:
+ * 어느 기기의 복제본에서나 같은 모습이 되고, 새 탄을 내지 않으니 떼의 한도(16)도 그대로다.
  */
 export default defineProjectile({
   id: FIREFLY,
@@ -90,7 +91,7 @@ export default defineProjectile({
   motion: { kind: 'linear' },
   // 주인 곁을 맴도는 탄이라 담벼락 옆에 서 있어도 꺼지지 않게 넘어 다닌다
   ghost: true,
-  // 각성한 불빛이 쉬러 가는 길에 같은 닭을 틱마다 다시 물지 않게 한다
+  // 각성한 불빛은 같은 닭을 쉬는 시간에 한 번만 문다
   rehit: REST,
   update(p, world, dt) {
     const owner = world.getPlayer(p.ownerId);
@@ -104,9 +105,14 @@ export default defineProjectile({
       const s = look(world, owner);
       const t = ((p.args[1] ?? 1) >= 3 ? closest(p, s.crow) : null) ?? closest(p, s.near);
       if (t !== null) {
-        p.angle = turnToward(p.angle, Math.atan2(t.y - p.y, t.x - p.x), DART_TURN * dt);
-        p.speed = DART_SPEED;
-        return;
+        // 각성: 쫓던 닭에 닿은 틱(이 틱에 물린다)부터 쉬며 곁으로 돌아간다
+        if (p.args[2] === 1 && Math.hypot(t.x - p.x, t.y - p.y) <= t.radius + p.radius) {
+          p.args[3] = REST;
+        } else {
+          p.angle = turnToward(p.angle, Math.atan2(t.y - p.y, t.x - p.x), DART_TURN * dt);
+          p.speed = DART_SPEED;
+          return;
+        }
       }
     }
     const a = (p.args[0] ?? 0) + world.time * ORBIT_SPIN;
@@ -121,12 +127,7 @@ export default defineProjectile({
     if (lv >= 3 && crowing(target)) bonus(ctx, target, p.damage * 0.5, 'moon');
     if (lv >= 4) ctx.hitCircle(target.x, target.y, ar(ctx, 40), { damage: 3, element: 'moon', noProc: true });
     if (lv >= 5 && !target.dead) bite(ctx, target);
-    // 각성: 꺼지지 않고 곁으로 돌아가 쉰다. 같은 닭은 쉬는 동안 다시 물지 않는다(rehit)
-    if (p.args[2] === 1 && p.life > 0.3) {
-      p.args[3] = REST;
-      p.angle += Math.PI;
-      p.speed = 330;
-      return false;
-    }
+    // 각성: 물어도 꺼지지 않는다
+    if (p.args[2] === 1) return false;
   },
 });

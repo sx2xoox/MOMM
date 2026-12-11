@@ -110,10 +110,10 @@ export function makeRoomCode(taken: (code: string) => boolean): string {
   }
 }
 
-/** 손님이 적은 방 번호를 고른다: 대문자로, 빈칸 없이 */
+/** 손님이 적은 방 번호를 고른다: 대문자로, 빈칸 · 붙임표 없이 */
 export function normalizeRoomCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const code = raw.trim().toUpperCase();
+  const code = raw.replace(/[\s-]/g, '').toUpperCase();
   if (code.length !== ROOM_CODE_LENGTH) return null;
   for (const ch of code) if (ROOM_LETTERS.indexOf(ch) < 0) return null;
   return code;
@@ -255,7 +255,7 @@ export function startRelay(opts: RelayOptions = {}): Promise<Relay> {
         const room = code !== null ? rooms.get(code) : undefined;
         if (!room) return sendJson(p, { op: 'error', code: 'no-room' });
         if (room.peers.size >= MAX_PEERS) return sendJson(p, { op: 'error', code: 'full' });
-        p.id = room.nextId++;
+        p.id = freeId(room);
         p.room = room;
         const others = [...room.peers.keys()].map(String);
         room.peers.set(p.id, p);
@@ -272,6 +272,18 @@ export function startRelay(opts: RelayOptions = {}): Promise<Relay> {
       default:
         sendJson(p, { op: 'error', code: 'bad' });
     }
+  }
+
+  /** 방 안의 번호 1..254 (이진 편지의 한 바이트에 들고, 255 는 "모두"). 나간 번호는 한 바퀴 돌고서야 다시 쓴다 */
+  function freeId(room: Room): number {
+    for (let i = 0; i < 254; i++) {
+      const id = ((room.nextId - 1 + i) % 254) + 1;
+      if (!room.peers.has(id)) {
+        room.nextId = (id % 254) + 1;
+        return id;
+      }
+    }
+    return -1;
   }
 
   function leave(p: Peer): void {
@@ -299,7 +311,14 @@ export function startRelay(opts: RelayOptions = {}): Promise<Relay> {
   }
 
   function handleHttp(req: IncomingMessage, res: ServerResponse): void {
-    const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
+    let path: string;
+    try {
+      path = decodeURIComponent((req.url ?? '/').split('?')[0]);
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('bad path');
+      return;
+    }
     if (path === '/health') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       res.end(JSON.stringify({ ok: true, rooms: rooms.size, peers: peers.size }));

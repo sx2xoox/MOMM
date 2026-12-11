@@ -2,7 +2,7 @@
  * 카메라: 보이는 넓이의 약속(세로 720, 가로 960..1600), 조준 쪽으로 앞서 보기, 싸움터 묶기, 흔들림, 정수 픽셀.
  */
 import { describe, expect, it } from 'vitest';
-import { ARENA_MARGIN, Camera, LEAD_MAX, VIEW_H, VIEW_W_MAX, VIEW_W_MIN } from '@/render/camera';
+import { ARENA_MARGIN, Camera, HUD_CLEAR, LEAD_MAX, VIEW_H, VIEW_W_MAX, VIEW_W_MIN, VIEW_W_MIN_TALL } from '@/render/camera';
 
 function settle(cam: Camera, x: number, y: number, aim: number, aimDist: number, seconds = 4): void {
   for (let i = 0; i < seconds * 60; i++) {
@@ -32,6 +32,14 @@ describe('보이는 넓이', () => {
     cam.setViewport(2560, 800, 1);
     expect(cam.viewW).toBeCloseTo(VIEW_W_MAX);
     expect(cam.viewH).toBeLessThan(VIEW_H);
+  });
+
+  it('세로로 긴 화면(폰을 세워 든 것)은 가로 600 까지 당겨 본다: 밤손님이 손톱만 해지지 않는다', () => {
+    const cam = new Camera();
+    cam.setViewport(390, 844, 3);
+    expect(cam.viewW).toBeCloseTo(VIEW_W_MIN_TALL);
+    expect(cam.viewH).toBeCloseTo((VIEW_W_MIN_TALL * 844) / 390, 0);
+    expect(cam.zoom).toBeCloseTo(390 / VIEW_W_MIN_TALL);
   });
 });
 
@@ -87,6 +95,22 @@ describe('싸움터 묶기', () => {
     cam.snapTo(-5000, -5000);
     expect(cam.view.x0).toBeGreaterThanOrEqual(-1200 - ARENA_MARGIN - 1);
     expect(cam.view.y0).toBeGreaterThanOrEqual(-900 - ARENA_MARGIN - 1);
+  });
+
+  it('덧판이 덮는 띠만큼 벽 쪽을 더 보여, 벽에 붙은 밤손님이 덧판 밑에 깔리지 않는다', () => {
+    const cam = new Camera();
+    cam.setViewport(1280, 720, 1);
+    cam.setBounds(2400, 1800);
+    cam.setInsets(90, 120);
+    cam.snapTo(0, 5000);
+    // 아래 벽(900)에 선 밤손님은 아래 덧판(120) 위로, HUD_CLEAR 만큼 띄워 보인다
+    expect(cam.worldToScreen(0, 900).y).toBeLessThanOrEqual(720 - 120 - HUD_CLEAR + 1);
+    cam.snapTo(0, -5000);
+    expect(cam.worldToScreen(0, -900).y).toBeGreaterThanOrEqual(90 + HUD_CLEAR - 1);
+    // 덮는 띠가 없으면 여백까지만
+    cam.setInsets(0, 0);
+    cam.snapTo(0, 5000);
+    expect(cam.view.y1).toBeLessThanOrEqual(900 + ARENA_MARGIN + 1);
   });
 
   it('싸움터가 화면보다 좁으면 가운데에 둔다', () => {

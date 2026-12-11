@@ -1,10 +1,10 @@
 /**
- * 첫 판 안내: 제때 하나씩, 해 보이면 닫히고, 여섯 줄을 다 보이거나 판이 끝나면 굴에 남긴다.
+ * 첫 판 안내: 제때 하나씩, 해 보이면 닫히고, 여섯 줄을 다 보이거나 판이 끝나면 굴에 남긴다. 번호는 손에 익힐 셋에만 단다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
 import { Guide, type GuideFrame } from '@/game/guide';
-import { GUIDE_IDS, type GuideHint, type GuideId } from '@/game/state';
+import type { GuideHint, GuideId } from '@/game/state';
 import { Enemies } from '@/sim/registry';
 import { makeTestWorld, spawnTestEnemy } from '@/sim/testkit';
 
@@ -45,12 +45,43 @@ describe('첫 판 안내', () => {
     r.run(0.5);
     expect(r.current()).toBeNull();
     r.run(0.3);
-    expect(r.current()).toMatchObject({ id: 'move', index: 1, total: GUIDE_IDS.length, text: '안내 move' });
+    expect(r.current()).toMatchObject({ id: 'move', index: 1, total: 3, text: '안내 move' });
     // 움직여 보이면 조금 뒤 닫힌다
     r.player.x += 200;
     r.run(2.5);
     expect(r.current()).toBeNull();
     r.run(2);
+    expect(r.current()).toMatchObject({ id: 'shoot', index: 2, total: 3 });
+  });
+
+  it('번호는 손에 익힐 셋(움직이기 · 쏘기 · 회피)에만 단다: 제때 뜨는 안내는 번호가 없다', () => {
+    const r = rig();
+    r.run(1);
+    r.g.dismiss();
+    r.run(1.6);
+    r.g.dismiss();
+    r.run(1.6);
+    const e = spawnTestEnemy(r.world, enemyId(), r.player.x + 200, r.player.y);
+    e.crow = 0.3;
+    r.run(0.2);
+    expect(r.current()).toMatchObject({ id: 'crow', index: 0, total: 0 });
+    r.g.dismiss();
+    r.run(1.6);
+    r.frame.fightTime = 20;
+    r.run(0.2);
+    expect(r.current()).toMatchObject({ id: 'dash', index: 3, total: 3 });
+  });
+
+  it('싸움이 첫 몸짓을 기다리는 동안 움직이기 안내는 닫히지 않고, 다음 안내도 뜨지 않는다', () => {
+    const r = rig();
+    r.frame.waiting = true;
+    r.run(12);
+    expect(r.current()?.id).toBe('move');
+    r.g.dismiss();
+    r.run(5);
+    expect(r.current()).toBeNull();
+    r.frame.waiting = false;
+    r.run(1.7);
     expect(r.current()?.id).toBe('shoot');
   });
 

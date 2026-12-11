@@ -27,7 +27,7 @@ describe('판 안 글 묶음', () => {
 
   it('core 묶음을 t() 로 읽고 끼워 넣는다', () => {
     expect(t('core.crash.home')).toBe('굴로 돌아간다');
-    expect(t('core.hud.purge')).toBe('섬멸');
-    expect(t('core.guide.move.keyboard', { keys: 'WASD' })).toBe('WASD 로 움직인다.');
+    expect(t('core.hud.purge')).toBe('무리 잡기');
+    expect(t('core.guide.move.keyboard', { keys: 'WASD' })).toBe('WASD 키로 움직인다.');
   });
 });

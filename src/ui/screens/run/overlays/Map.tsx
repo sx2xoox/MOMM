@@ -117,10 +117,10 @@ function nodeName(n: MapNode, scout = 0): string {
   return kind;
 }
 
-/** 이름 뒤에 붙는 "다"/"이다": 받침이 있으면 "이다" ("초경의 문지기다", "이경의 주인이다") */
-function copula(word: string): string {
+/** 끝 글자가 받침 있는 한글인가 (이름 뒤의 "다"/"이다"를 고른다: "초경의 문지기다", "이경의 주인이다") */
+function endsInBatchim(word: string): boolean {
   const code = word.charCodeAt(word.length - 1) - 0xac00;
-  return code >= 0 && code < 11172 && code % 28 !== 0 ? '이다' : '다';
+  return code >= 0 && code < 11172 && code % 28 !== 0;
 }
 
 function nodeLine(n: MapNode): string {
@@ -128,7 +128,7 @@ function nodeLine(n: MapNode): string {
     const def = n.bossId ? Bosses.find(n.bossId) : undefined;
     if (!def) return t('night.map.line.boss');
     const title = tx(def.title);
-    return `${title}${copula(title)}.`;
+    return t(endsInBatchim(title) ? 'night.map.line.bossTitleC' : 'night.map.line.bossTitle', { title });
   }
   if (n.kind === 'fight') return t(`night.map.line.${n.objective === 'survive' || n.objective === 'silence' ? n.objective : 'purge'}` as UiKey);
   return t(`night.map.line.${n.kind}` as UiKey);

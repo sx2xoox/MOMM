@@ -238,7 +238,14 @@ export function createLobby(transport: Transport, opts: LobbyOptions): Lobby {
         phase = 'starting';
         settings = { ...c.settings, whims: c.settings.whims.slice() };
         publish();
-        send({ t: 'kit', kit: myKit(settings).kit }, transport.hostId);
+        let kit: SeatKit = { metaMods: [], perks: [], weaponId: mine.weaponId };
+        try {
+          kit = myKit(settings).kit;
+        } catch (err) {
+          // 굴이 몫을 짓지 못하면 영구 강화 없이 든다
+          console.error('[첫닭] 함께하기 몫을 짓지 못했다', err);
+        }
+        send({ t: 'kit', kit }, transport.hostId);
         return;
       }
       case 'begin':
@@ -340,14 +347,20 @@ export function createLobby(transport: Transport, opts: LobbyOptions): Lobby {
     },
     start() {
       if (!view().canStart) return false;
+      let mineBuilt: { kit: SeatKit; config: RunConfig };
+      try {
+        mineBuilt = myKit(settings);
+      } catch (err) {
+        console.error('[첫닭] 함께하기 판을 짓지 못했다', err);
+        return false;
+      }
       phase = 'starting';
       kits = new Map();
-      send({ t: 'start', settings });
-      const mineBuilt = myKit(settings);
       hostConfig = mineBuilt.config;
       // 방장이 고른 규칙을 방장의 굴이 허락한 대로 (깊이 · 변덕)
       settings = { mode: settings.mode, depth: hostConfig.depth, whims: hostConfig.whims.slice() };
       kits.set(transport.selfId, mineBuilt.kit);
+      send({ t: 'start', settings });
       publish();
       later(KIT_WAIT_MS, () => tryBegin(true));
       tryBegin(false);
@@ -416,7 +429,6 @@ const UPDATE_MS = 50;
 export function startNetRun(b: NetBegin): NetRun {
   const p = sessionPorts();
   const link = linkRunHooks(p.meta);
-  let netRun: NetRun | null = null;
   const wishes: Record<number, number> = {};
   const here = b.config.players.map(() => true);
 
@@ -506,7 +518,7 @@ export function startNetRun(b: NetBegin): NetRun {
     }
   });
 
-  netRun = {
+  return {
     coop,
     session,
     close: () => {
@@ -514,5 +526,4 @@ export function startNetRun(b: NetBegin): NetRun {
       coopView.value = null;
     },
   };
-  return netRun;
 }

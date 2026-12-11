@@ -376,6 +376,10 @@ export class CoopHost extends CoopPeer {
   constructor(o: CoopOptions) {
     super(o, false);
     for (let s = 0; s < this.peers.length; s++) if (s !== this.slot && this.peers[s] !== '') this.actors.set(s, new RemoteActor(this.world, s));
+    // 판이 열린 뒤 들어온 이는 돌려보낸다 (그쪽 대기실이 '가득 찼다'로 닫힌다)
+    o.transport.onPeerJoin = (id) => {
+      if (!this.isClosed) this.sendControl({ t: 'bye' }, id);
+    };
   }
 
   protected frameKind(): typeof KIND_HOST {

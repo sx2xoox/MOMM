@@ -104,7 +104,9 @@ describe('N4 사경 닭: 등록과 문지기', () => {
     expect(Enemies.get('yangbandak').tier).toBe('heavy');
     expect(Enemies.get('howi').resist).toEqual({ phys: 0.75 });
     expect(Enemies.get('ogolgye').resist).toEqual({ shadow: 0.5, moon: 1.3 });
-    expect(Enemies.get('ogolgye').move).toEqual({ kind: 'ambush', wake: 220 });
+    // 매복은 onTick 이 낸다(걷는 그림이 멈추지 않게). 숨어 있는 닭은 벨 채비가 늘 되어 있다
+    expect(Enemies.get('ogolgye').move).toEqual({ kind: 'chase' });
+    expect(Enemies.get('ogolgye').attacks?.[0]?.warmup).toBe(0);
     expect(Enemies.get('hwaechigi').flying).toBe(true);
     const q = Projectiles.get('eb.quill');
     expect(q.motion).toEqual({ kind: 'hang', hold: 0.8, then: 560 });
@@ -288,6 +290,23 @@ describe('서자 seoja', () => {
     expect(ad(mid(v[2]!), mid(v[1]!))).toBeCloseTo(0.12, 1);
     // 다 쏠 때까지 서 있는다
     expect(moved).toBeLessThan(3);
+  });
+
+  it('대장이면 부채를 다 쏜 뒤 0.4초는 선 채로 숨을 돌리고 다시 걸어온다', () => {
+    const { world, player } = arena();
+    const flock = spawnTestFlock(world, [{ enemy: 'seoja', count: 1 }, { enemy: 'hakdong', count: 1 }], 420, 0);
+    holdStill(flock[1]!);
+    const s = flock[0]!;
+    runTicks(world, 600, {}, () => {
+      tough(player);
+      return s.anim === 'attack';
+    });
+    runTicks(world, 120, {}, () => s.anim !== 'attack');
+    const at = { x: s.x, y: s.y };
+    hold(world, player, 0.3);
+    expect(dist(s, at)).toBeLessThan(4);
+    hold(world, player, 0.6);
+    expect(dist(s, at)).toBeGreaterThan(20);
   });
 
   it('대장이 쓰러지면 서자가 물려받아 탄막을 편다', () => {
@@ -486,6 +505,56 @@ describe('오골계 ogolgye', () => {
     expect(took('shadow')).toBeCloseTo(5);
     expect(took('moon')).toBeCloseTo(13);
   });
+
+  it('나온 직후에 220 안으로 들어서도 먼저 쫓아오지 않는다: 선 채로 곧바로 벤다', () => {
+    // 첫 베기를 미루면(엔진의 기본 0.8~2.4초) 깨어서 먼저 달려들고, 90 안으로 붙어 버려 베지 못한다
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { world, player } = arena(seed);
+      const e = spawnTestEnemy(world, 'ogolgye', 300, 0);
+      const at = { x: e.x, y: e.y };
+      runTicks(world, 120, { mx: 1 }, () => dist(e, player) < 220);
+      const t = runTicks(world, 30, {}, () => e.anim === 'windup');
+      expect(e.anim, `seed ${seed}`).toBe('windup');
+      expect(t, `seed ${seed}`).toBeLessThanOrEqual(7);
+      expect(dist(e, at), `seed ${seed}`).toBeLessThan(16);
+    }
+  });
+
+  it('숨어 있는 동안 맞으면 깨어 쫓아온다', () => {
+    const { world, player } = arena();
+    const e = spawnTestEnemy(world, 'ogolgye', 600, 0);
+    hold(world, player, 1);
+    expect(dist(e, { x: 600, y: 0 })).toBeLessThan(1);
+    playerCtx(player).hit(e, { damage: 1, raw: true });
+    hold(world, player, 1.5);
+    expect(dist(e, player)).toBeLessThan(600 - 150);
+  });
+
+  it('깬 뒤 걸을 때 걷는 그림이 돈다(몸짓이 틱마다 첫 장으로 돌아가지 않는다)', () => {
+    const { world, player } = arena();
+    const e = spawnTestEnemy(world, 'ogolgye', 900, 0);
+    hold(world, player, 10.2);
+    expect(e.data.og_awake).toBe(1);
+    let walked = 0;
+    runTicks(world, 60, {}, () => {
+      tough(player);
+      if (e.anim === 'walk') walked = Math.max(walked, e.animT);
+      return false;
+    });
+    expect(walked).toBeGreaterThan(0.8);
+  });
+
+  it('베고 난 뒤 0.5초는 선 채로 숨을 돌린다(그 틈에 받아칠 수 있다)', () => {
+    const { world, player } = arena();
+    const e = spawnTestEnemy(world, 'ogolgye', 180, 0);
+    runTicks(world, 300, {}, () => e.anim === 'attack');
+    runTicks(world, 60, {}, () => e.anim !== 'attack');
+    const at = { x: e.x, y: e.y };
+    hold(world, player, 0.4);
+    expect(dist(e, at)).toBeLessThan(8);
+    hold(world, player, 0.6);
+    expect(dist(e, at)).toBeGreaterThan(30);
+  });
 });
 
 describe('백봉 baekbong', () => {
@@ -503,7 +572,8 @@ describe('백봉 baekbong', () => {
     expect(windup).toBeGreaterThanOrEqual(Math.floor(0.6 / DT) - 1);
     const z = fluff()!;
     expect(z.shape).toEqual({ kind: 'circle', r: 120 });
-    expect(z.color).toBe(P.white);
+    // 솜털은 흰빛이어도 닭의 장판이다: 전조 테두리까지 더운 크림색으로 그려진다
+    expect(z.color).toBe(P.henCream);
     expect(z.delay).toBeCloseTo(0.8);
     expect(z.duration).toBeCloseTo(6);
     expect((z as SimZone).damage).toBeCloseTo(2);
@@ -556,5 +626,94 @@ describe('홰치기 hwaechigi', () => {
     hold(world, player, 1.5);
     expect(dist(e, player)).toBeGreaterThan(300);
     expect(e.anim === 'fly' || e.anim === 'idle').toBe(true);
+  });
+});
+
+/** 새총(밤손님의 처음 연장)을 그 닭 쪽으로 쏘는 조작 */
+function fireAt(world: World, player: Player, e: Enemy, sec: number): void {
+  runTicks(
+    world,
+    Math.round(sec / DT),
+    () => [{ mx: 0, my: 0, aim: Math.atan2(e.y - player.y, e.x - player.x), aimDist: 400, fire: true, dash: false, skill: false, interact: false }],
+    () => {
+      tough(player);
+      return false;
+    },
+  );
+}
+
+describe('사경 무리를 섞어 싸운다', () => {
+  it('양반닭 무리: 호위가 대장을 겨눈 새총을 받고, 대장이 쓰러지면 서자가 물려받아 앞장서며 부채를 편다', () => {
+    const { world, player } = arena(11);
+    const flock = spawnTestFlock(
+      world,
+      [
+        { enemy: 'yangbandak', count: 1 },
+        { enemy: 'seoja', count: 1 },
+        { enemy: 'howi', count: 1 },
+        { enemy: 'hakdong', count: 4 },
+      ],
+      420,
+      0,
+    );
+    const [lord, seoja, howi] = flock as [Enemy, Enemy, Enemy];
+    hold(world, player, 2.2);
+    // 호위는 대장과 밤손님 사이에 서 있다
+    expect(dist(howi, player)).toBeLessThan(dist(lord, player) - 40);
+    fireAt(world, player, lord, 1);
+    expect(lord.hp).toBe(lord.maxHp);
+    expect(howi.hp).toBeLessThan(howi.maxHp);
+
+    playerCtx(player).hit(lord, { damage: 1e7, raw: true });
+    hold(world, player, 2.8);
+    // 학동은 물려받지 않는다. 서열 둘째인 서자가 대장이 되어 곧장 걸어온다
+    expect(seoja.leader).toBe(true);
+    expect(howi.leader).toBe(false);
+    const shots = collect(world, seoja, 'eb.feather', Math.round(5 / DT), () => tough(player));
+    expect(volleys(shots).filter((g) => g.length === 5).length).toBeGreaterThanOrEqual(3);
+    expect(dist(seoja, player)).toBeLessThan(120);
+    // 호위는 새 대장을 따라와 그 곁에 있다
+    expect(dist(howi, seoja)).toBeLessThan(100);
+  });
+
+  it('호위가 막아선 홰치기는 새총을 다 받아 주어 끝까지 운다. 호위가 없으면 울다가 쓰러진다', () => {
+    const crow = (withHowi: boolean): { sang: boolean; crier: Enemy; howi: Enemy | undefined } => {
+      const { world, player } = arena(3);
+      const flock = withHowi
+        ? spawnTestFlock(world, [{ enemy: 'hwaechigi', count: 1 }, { enemy: 'howi', count: 1 }], 400, 0)
+        : [spawnTestEnemy(world, 'hwaechigi', 400, 0)];
+      const crier = flock[0]!;
+      runTicks(world, Math.round(15 / DT), {}, () => {
+        tough(player);
+        return crier.anim === 'crow';
+      });
+      expect(crier.anim).toBe('crow');
+      const r0 = countFx(world, 'crowRelease');
+      fireAt(world, player, crier, 4.6);
+      return { sang: countFx(world, 'crowRelease') > r0, crier, howi: flock[1] };
+    };
+    const guarded = crow(true);
+    expect(guarded.sang).toBe(true);
+    expect(guarded.crier.hp).toBe(guarded.crier.maxHp);
+    expect(guarded.howi!.hp).toBeLessThan(guarded.howi!.maxHp);
+    const alone = crow(false);
+    expect(alone.sang).toBe(false);
+    expect(alone.crier.dead).toBe(true);
+  });
+
+  it('대장을 잃고 걸어온 호위도 밀쳐낸 뒤 0.5초는 선 채로 숨을 돌린다', () => {
+    const { world, player } = arena();
+    const flock = spawnTestFlock(world, [{ enemy: 'amtak', count: 1 }, { enemy: 'howi', count: 1 }], 300, 0);
+    holdStill(flock[0]!);
+    playerCtx(player).hit(flock[0]!, { damage: 1e7, raw: true });
+    const h = flock[1]!;
+    runTicks(world, 900, {}, () => {
+      tough(player);
+      return h.anim === 'attack';
+    });
+    runTicks(world, 60, {}, () => h.anim !== 'attack');
+    const at = { x: h.x, y: h.y };
+    hold(world, player, 0.4);
+    expect(dist(h, at)).toBeLessThan(4);
   });
 });

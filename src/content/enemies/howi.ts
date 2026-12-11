@@ -2,16 +2,18 @@ import { P } from '@/render/palette';
 import { defineEnemy } from '@/sim/registry';
 import { flockWatch, free } from './_flock';
 
-/** 대장 앞으로 나서는 거리 · 막아서러 가는 걸음 배율 · 다 왔다고 칠 거리 · 대장이 없을 때 직접 오는 걸음 배율 */
+/** 대장 앞으로 나서는 거리 · 막아서러 가는 걸음 배율 · 다 왔다고 칠 거리 · 대장이 없을 때 직접 오는 걸음 배율 · 밀쳐낸 뒤 숨 돌리는 시간 */
 const AHEAD = 70;
 const STEP = 1.3;
 const THERE = 12;
 const ALONE = 1.25;
+const REST = 0.5;
 
 /**
  * 호위. 대장이 서 있으면 대장에서 표적 쪽으로 70 나간 자리에 가서 선다.
  * 탄은 처음 닿는 닭에서 멈추니 대장을 겨눈 탄을 호위가 받는다. 꿰뚫는 연장과 돌아 들어가는 걸음이 답이다.
  * 대장이 없으면 제 발로 걸어온다. 제가 대장이 되면 그냥 쫓아온다.
+ * 밀쳐낸 뒤 0.5초(recover)는 엔진에 맡겨 선 채로 둔다. e.data: howi_rest 숨 돌리기가 끝나는 때.
  */
 export default defineEnemy({
   id: 'howi',
@@ -42,11 +44,12 @@ export default defineEnemy({
   touch: 12,
   xp: 7,
   move: { kind: 'chase' },
-  attacks: [{ kind: 'slam', cooldown: 4, range: [0, 80], windup: 0.55, radius: 70, damage: 12, recover: 0.5 }],
+  attacks: [{ kind: 'slam', cooldown: 4, range: [0, 80], windup: 0.55, radius: 70, damage: 12, recover: REST }],
   resist: { phys: 0.75 },
   onTick(e, ctx) {
     const news = flockWatch(e, ctx);
-    if (e.flockId < 0 || !free(e)) return;
+    if (e.anim === 'attack') e.data.howi_rest = ctx.time + REST;
+    if (e.flockId < 0 || !free(e) || ctx.time < (e.data.howi_rest ?? 0)) return;
     const t = ctx.target(e);
     if (t === null) return;
     if (news === 'none' || news === 'lost') {

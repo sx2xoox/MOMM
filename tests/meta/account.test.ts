@@ -12,6 +12,7 @@ import {
   accountXpAt,
   mergeMods,
 } from '@/meta';
+import { accountTotalsAt } from '@/meta/account';
 import type { StatMod } from '@/sim/types';
 import { rig } from './fixtures';
 
@@ -175,6 +176,26 @@ describe('밤눈이 주는 것', () => {
       }
     }
     expect(merged).toBeGreaterThan(0);
+  });
+});
+
+describe('지금까지 는 것 (굴의 밤눈 풍선)', () => {
+  it('1단계는 빈 목록, 2단계는 그 단계에 는 것 하나', () => {
+    expect(accountTotalsAt(1)).toEqual([]);
+    expect(accountTotalsAt(2).map((t) => t.ko)).toEqual(accountGainAt(2).lines.map((t) => t.ko));
+  });
+
+  it('같은 것은 한 줄로 합치고, 보정치에 든 것만 말한다', () => {
+    for (const level of [10, 25, 60]) {
+      const lines = accountTotalsAt(level).map((t) => t.ko);
+      const stats = new Set(accountModsAt(level).map((m) => m.stat));
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.length).toBeLessThanOrEqual(stats.size);
+      expect(new Set(lines).size).toBe(lines.length);
+      for (const l of lines) expect(l.length).toBeLessThanOrEqual(34);
+    }
+    // 가장 자주 오른 것(피해)이 맨 앞
+    expect(accountTotalsAt(25)[0]!.ko).toMatch(/^피해가/);
   });
 });
 

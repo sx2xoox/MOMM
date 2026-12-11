@@ -1,7 +1,7 @@
 /**
  * 전송: 편지를 남에게 건네는 일만 한다. 무엇을 보내는지는 모른다(protocol.ts 가 안다).
  *
- *  WsRelayTransport  중계 서버(server/relay.ts, Cloudflare 판도 같은 규약)에 웹소켓 하나로 붙는다.
+ *  WsRelayTransport  중계 서버(server/relay.ts)에 웹소켓 하나로 붙는다.
  *  LoopbackTransport 한 프로세스 안의 가짜 방. 지연·흔들림을 흉내 내되 순서는 지킨다(시험용, 개발 도구용).
  *
  * 받는 이(to)를 비우면 나 빼고 모두에게 간다. 편지는 순서대로, 빠짐없이 간다(웹소켓이 그렇다).

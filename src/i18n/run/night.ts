@@ -38,6 +38,9 @@ const night = {
       rest: '체력을 채우거나 연장을 손본다.',
       chest: '임자 없는 보따리가 놓여 있다.',
       boss: '이 경의 끝에서 기다린다.',
+      /** 우두머리의 이름 줄 ({title} 끝 글자에 받침이 없을 때 / 있을 때) */
+      bossTitle: '{title}다.',
+      bossTitleC: '{title}이다.',
     },
     act: {
       a1: '개도 자는 시간이다. 닭만 안 잔다.',

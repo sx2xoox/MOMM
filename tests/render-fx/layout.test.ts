@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_BAR_WIDTH, layoutHud, rectsOverlap, SAFE_MARGIN, type HudLayout, type Rect } from '@/render/hud/layout';
+import { BOSS_BAR_WIDTH, hudInsets, layoutHud, rectsOverlap, SAFE_MARGIN, type HudLayout, type Rect } from '@/render/hud/layout';
 
 const SCREENS: Array<[string, number, number]> = [
   ['1280×720', 1280, 720],
@@ -85,6 +85,20 @@ describe('HUD 자리 배치', () => {
     const wide = layoutHud(1280, 720);
     expect(wide.mode).toBe('wide');
     expect(wide.health.y).toBeGreaterThan(720 * 0.8);
+  });
+
+  it('덧판이 덮는 위·아래 띠(카메라가 그만큼 벽 쪽을 더 보인다)', () => {
+    const wide = layoutHud(1280, 720);
+    const [top, bottom] = hudInsets(wide, 720);
+    expect(top).toBe(wide.timer.y + wide.timer.h);
+    expect(bottom).toBe(720 - Math.min(wide.health.y, wide.dash.y, wide.weapon.y, wide.coins.y, ...wide.skills.map((r) => r.y)));
+    expect(top).toBeLessThan(720 * 0.2);
+    expect(bottom).toBeLessThan(720 * 0.25);
+    const phone = layoutHud(390, 844, { coop: 3 });
+    const [pt, pb] = hudInsets(phone, 844);
+    expect(pt).toBeGreaterThanOrEqual(phone.active.y + phone.active.h);
+    expect(pt).toBeLessThan(844 * 0.3);
+    expect(pb).toBeLessThan(844 * 0.1);
   });
 
   it('배율이 크면 칸도 커진다', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '@/content';
+import { tx } from '@/i18n';
 import { t } from '@/i18n/ko';
 import { MAX_LEVEL } from '@/sim/build';
 import { Cards, Skills, Weapons } from '@/sim/registry';
@@ -67,6 +68,19 @@ describe('고를 것을 패의 꼴로 (viewOption)', () => {
     const v = viewOption({ kind: 'weaponUp', id: weapon.id, level: 3 });
     expect(v.mark).toEqual({ label: t('codex.level', { n: 3 }), cut: 'line' });
     expect(v.banishable).toBe(false);
+  });
+
+  it('올리기의 더 보기는 이 단계 뒤로 이어지는 단계들이다 (마지막 단계면 비어 있다)', () => {
+    const v = viewOption({ kind: 'weaponUp', id: weapon.id, level: 2 });
+    const want = [3, 4, 5]
+      .filter((n) => n <= MAX_LEVEL && weapon.levels?.[n - 2])
+      .slice(0, 3)
+      .map((n) => t('table.upNext', { n, line: tx(weapon.levels![n - 2]!.desc) }));
+    expect(v.detail).toEqual(want);
+    expect(viewOption({ kind: 'weaponUp', id: weapon.id, level: MAX_LEVEL }).detail).toEqual([]);
+    const up = viewOption({ kind: 'skillUp', id: skill.id, level: MAX_LEVEL - 1 });
+    expect(up.detail.length).toBeLessThanOrEqual(1);
+    for (const line of up.detail) expect(line.startsWith(t('table.upNext', { n: MAX_LEVEL, line: '' }))).toBe(true);
   });
 
   it('덤(홍시·엽전·복숭아)과 장터의 늘 있는 일은 그림 도장으로', () => {

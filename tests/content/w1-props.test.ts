@@ -1,7 +1,8 @@
 /**
  * W1 소품 ㄱ 10 (docs/plan/enemies.md §11). 소품마다 작은 싸움터에 세워 설계서가 적은 꼴이 실제로 나는지 본다:
  * 걸음을 막는가 · 탄을 막는가 · 몇 발에 부서지는가 · 무엇을 얼마나 떨어뜨리는가 · 기름통은 어떻게 터지는가.
- * 게임 콘텐츠의 밤손님·닭은 다른 묶음이 고쳐 쓰는 중이라, 수가 단순한 시험용 밤손님·닭·경을 여기서 따로 세운다(id 는 'w1p.').
+ * 소품 하나하나는 수가 단순한 시험용 밤손님·닭·경(id 는 'w1p.')으로 재고, 맨 끝 절은 진짜 콘텐츠(족제비 · 새총 ·
+ * 초경 닭 · 초경 싸움터)와 함께 돌려 소품이 실제 싸움에서 제 구실을 하는지 본다.
  */
 import '@/content';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +11,7 @@ import type { ChickenLook } from '@/render/look';
 import type { SimPlayer, SimProp } from '@/sim/internal';
 import { hitProp, PROP_BURST_WARN } from '@/sim/projectiles';
 import { defineBiome, defineCharacter, defineEnemy, defineWeapon, Props } from '@/sim/registry';
-import { enemyCtx, holdStill, makeTestWorld, playerCtx, runTicks, spawnTestEnemy } from '@/sim/testkit';
+import { enemyCtx, holdStill, input, makeTestWorld, playerCtx, runTicks, spawnTestEnemy, spawnTestFlock } from '@/sim/testkit';
 import type { Enemy, Player, PropDef, Zone } from '@/sim/types';
 import type { World } from '@/sim/world';
 
@@ -652,5 +653,154 @@ describe('기름통 gireumtong: 부서지면 터진다', () => {
     runTicks(w, sec(1.2), {}, () => barrel.dead);
     expect(barrel.dead).toBe(true);
     expect(enemyZones(w, 'fire').length).toBe(1);
+  });
+});
+
+describe('진짜 콘텐츠와 함께: 족제비 · 새총 · 초경 닭', () => {
+  /** 기본 시험 세상: 족제비가 새총을 들고 초경에 선다(소품은 걷혀 있고, 닭은 저절로 나오지 않는다) */
+  const real = (seed: number): ReturnType<typeof makeTestWorld> => {
+    const made = makeTestWorld({ seed });
+    sim(made.player).iframes = 0;
+    return made;
+  };
+
+  it('새총으로 기름통을 쏘면 곁의 암탉 무리가 한꺼번에 쓰러지고 장독도 깨진다. 처치는 쏜 밤손님 몫이다', () => {
+    for (const seed of [5, 6]) {
+      const { world: w, player, log } = real(seed);
+      const barrel = place(w, 'gireumtong', 240, 0);
+      const jar = place(w, 'jangdok', 300, 100);
+      const flock = spawnTestFlock(
+        w,
+        [
+          { enemy: 'amtak', count: 1 },
+          { enemy: 'byeongari', count: 5 },
+        ],
+        330,
+        0,
+      );
+      // 통이 터지기 직전까지 터짐 안(100)에 있던 닭을 적어 둔다
+      let near: Enemy[] = [];
+      const ticks = runTicks(w, sec(3), { fire: true, aim: 0 }, () => {
+        if (barrel.dead) return true;
+        near = flock.filter((e) => !e.dead && Math.hypot(e.x - barrel.x, e.y - barrel.y) < 100);
+        return false;
+      });
+      expect(barrel.dead, `seed ${seed}`).toBe(true);
+      expect(ticks).toBeLessThan(sec(1.5));
+      expect(near.length).toBeGreaterThanOrEqual(4);
+      runTicks(w, 2);
+      for (const e of near) expect(e.dead, `${e.defId} seed ${seed}`).toBe(true);
+      const byBarrel = log.kills.filter((k) => k.source.kind === 'env' && k.source.id === 'gireumtong');
+      expect(byBarrel.length).toBeGreaterThanOrEqual(near.length);
+      expect(sim(player).kills).toBeGreaterThanOrEqual(near.length);
+      expect(jar.dead).toBe(true);
+      // 밤손님은 터짐(110) 밖에서 쐈으니 멀쩡하다
+      runTicks(w, sec(1));
+      expect(player.damageTaken).toBe(0);
+    }
+  });
+
+  it('포장마차 뒤에 서면 모이주머니의 모이가 닿지 않는다(가림이 없으면 맞는다)', () => {
+    const duel = (cover: boolean): { taken: number; shots: number } => {
+      const { world: w, player } = real(3);
+      if (cover) place(w, 'pojangmacha', 140, 0);
+      spawnTestEnemy(w, 'moijumeoni', 360, 0);
+      const seen = new Set<number>();
+      runTicks(w, sec(6), {}, () => {
+        for (const p of w.projectiles) if (p.team === 1) seen.add(p.id);
+        return false;
+      });
+      return { taken: player.damageTaken, shots: seen.size };
+    };
+    const open = duel(false);
+    const hidden = duel(true);
+    expect(open.taken).toBeGreaterThan(0);
+    expect(hidden.shots).toBeGreaterThanOrEqual(6);
+    expect(hidden.taken).toBe(0);
+  });
+
+  it('장닭의 돌진은 수레 · 바위 · 포장마차에 막혀 늦게 닿는다. 그래도 끝내는 돌아 나온다', () => {
+    const firstHit = (id: string | null): number => {
+      const { world: w, player } = real(3);
+      if (id !== null) place(w, id, 160, 0);
+      spawnTestEnemy(w, 'jangdak', 420, 0);
+      let at = -1;
+      runTicks(w, sec(12), {}, () => {
+        if (player.damageTaken > 0) at = w.time;
+        return at >= 0;
+      });
+      return at;
+    };
+    const open = firstHit(null);
+    expect(open).toBeGreaterThan(0);
+    for (const id of ['sure', 'bawi', 'pojangmacha']) {
+      const t = firstHit(id);
+      expect(t, id).toBeGreaterThan(open + 2);
+      expect(t, id).toBeLessThan(12);
+    }
+  });
+
+  it('새총으로 모이통을 부수고 걸어가면 낟알 묶음을 줍는다', () => {
+    for (const seed of [1, 2]) {
+      const { world: w, player, log } = real(seed);
+      const trough = place(w, 'moitong', 200, 0);
+      runTicks(w, sec(4), { fire: true, aim: 0 }, () => trough.dead);
+      expect(trough.dead).toBe(true);
+      expect(log.xp).toBe(0);
+      walk(w, 1, 0, 1.5);
+      expect(player.x).toBeGreaterThan(trough.x);
+      expect(log.xp).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('초경 싸움터에 깔린 장독 · 짚더미 · 울타리 기둥: 30초 싸움 내내 아무도 소품 속에 들어가지 않고, 빗나간 탄이 부순다', () => {
+    const inside = (p: SimProp, x: number, y: number, r: number): boolean => {
+      if (p.rect) {
+        const dx = Math.max(0, Math.abs(x - p.x) - p.w / 2);
+        const dy = Math.max(0, Math.abs(y - p.y) - p.h / 2);
+        return dx * dx + dy * dy < r * r;
+      }
+      return Math.hypot(x - p.x, y - p.y) < p.r + r;
+    };
+    let broken = 0;
+    for (const seed of [1, 3]) {
+      const { world: w, player, log } = makeTestWorld({ seed, props: true, idle: false });
+      const props = w.props as SimProp[];
+      expect(new Set(props.map((p) => p.defId))).toEqual(new Set(['jangdok', 'jipdeomi', 'ultari']));
+      let overlaps = 0;
+      runTicks(
+        w,
+        sec(30),
+        (t) => {
+          // 가장 가까운 닭을 쏘며 천천히 원을 그리고 걷는다
+          let aim = 0;
+          let best = Infinity;
+          for (const e of w.enemies) {
+            if (e.dead || e.spawnT > 0) continue;
+            const d = Math.hypot(e.x - player.x, e.y - player.y);
+            if (d < best) {
+              best = d;
+              aim = Math.atan2(e.y - player.y, e.x - player.x);
+            }
+          }
+          return [input({ fire: true, aim, mx: Math.cos(t * 0.01) * 0.6, my: Math.sin(t * 0.01) * 0.6 })];
+        },
+        () => {
+          for (const p of props) {
+            if (!p.solid || p.dead) continue;
+            if (inside(p, player.x, player.y, sim(player).radius - 2)) overlaps++;
+            for (const e of w.enemies) if (!e.dead && !e.flying && inside(p, e.x, e.y, e.radius - 2)) overlaps++;
+          }
+          return false;
+        },
+      );
+      expect(overlaps, `seed ${seed}`).toBe(0);
+      expect(log.kills.length).toBeGreaterThan(5);
+      const dead = props.filter((p) => p.dead);
+      for (const p of dead) expect(p.destructible, p.defId).toBe(true);
+      expect(w.breakables).toBe(props.filter((p) => p.destructible && !p.dead).length);
+      broken += dead.length;
+    }
+    expect(broken).toBeGreaterThan(0);
   });
 });

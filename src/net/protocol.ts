@@ -897,6 +897,8 @@ export type Control =
   /** 방을 떠난다 (말없이 끊겨도 같은 일이 된다) */
   | { t: 'bye' };
 
+const CONTROL_KINDS: ReadonlySet<string> = new Set<Control['t']>(['hello', 'pick', 'ready', 'lobby', 'start', 'kit', 'begin', 'flow', 'force', 'wish', 'bye']);
+
 export function encodeControl(c: Control): string {
   return JSON.stringify({ v: PROTOCOL_VERSION, ...c });
 }
@@ -911,7 +913,7 @@ export function decodeControl(text: string): Control | null {
   }
   if (typeof raw !== 'object' || raw === null) return null;
   const m = raw as { v?: unknown; t?: unknown };
-  if (m.v !== PROTOCOL_VERSION || typeof m.t !== 'string') return null;
+  if (m.v !== PROTOCOL_VERSION || typeof m.t !== 'string' || !CONTROL_KINDS.has(m.t)) return null;
   const { v: _v, ...rest } = m as Record<string, unknown>;
   return rest as unknown as Control;
 }

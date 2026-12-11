@@ -219,7 +219,7 @@ export class RunSession {
     const frames = this.collectInputs();
     if (this.awaitIntent) {
       // 몸짓이 없으면 판을 세워 둔다 (안내의 시간만 흐른다)
-      if (!this.intentIn(frames)) {
+      if (this.source === null && !this.intentIn(frames)) {
         this.fightTime += 1 / 60;
         return;
       }
@@ -467,9 +467,12 @@ export class RunSession {
     return frames;
   }
 
-  /** 혼자 하는 판인가 (함께하기의 판은 남을 세워 둘 수 없어 몸짓을 기다리지 않는다) */
+  /**
+   * 이 기기의 사람 하나가 하는 판인가. 함께하기의 판은 남을 세워 둘 수 없고,
+   * 봇·개발 도구가 조작을 대는 판(setInputSource)에는 기다릴 몸짓이 없다.
+   */
   private solo(): boolean {
-    return this.run.world.players.length <= 1;
+    return !this.coop && this.source === null && this.run.world.players.length <= 1;
   }
 
   /** 이번 틱의 조작에 밤손님의 몸짓이 있는가 (알아서 쏘기를 켰으면 쏘기는 몸짓으로 치지 않는다) */
