@@ -229,7 +229,7 @@ describe('그리기', () => {
 
 describe('밤손님의 연장 · 재주 그림에는 닭의 붉은빛이 없다', () => {
   // 더운 색 = 닭 (palette.ts · DESIGN.md 6장). 연장 · 재주는 밤손님의 것이라 이 색을 한 점도 쓰지 않는다
-  const chicken = [P.cinnabar, P.vermilion, P.comb, P.persimmon, P.dawn, P.dawnHot, P.glaze].map((c) => c.toLowerCase());
+  const chicken = [P.cinnabar, P.vermilion, P.comb, P.persimmon, P.dawn, P.dawnHot, P.glaze, P.henRust].map((c) => c.toLowerCase());
   const gold = [P.gardenia, P.gardeniaLit].map((c) => c.toLowerCase());
   const used = (icon: Parameters<typeof icons.draw>[1]): string[] => {
     const out = new Set<string>();

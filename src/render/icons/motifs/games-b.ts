@@ -12,9 +12,9 @@ def('sumbakkokjil', '두 손으로 눈을 가린 술래', ['눈을 가렸다', '
   const P = k.P;
   const c = tint ?? P.shade;
   if (v === 2) {
-    // 독 뒤에 숨었는데 귀와 꼬리가 나왔다
+    // 독 뒤에 숨었는데 귀와 꼬리가 나왔다 (독은 거무스름한 옹기 빛: 붉은 갈색은 닭의 것)
     k.put(g, [k.part(k.ribbon([10, 14, 22, 12, 25, 0, 19, -7], 8, 3, { wobble: 0.2 }), P.ochre, 0), k.part(k.poly([-9, -14, -6, -25, -1, -15]), P.ochre, 0), k.part(k.poly([2, -15, 7, -25, 10, -14]), P.ochre, 0)]);
-    k.put(g, [k.part(k.blob([-11, -11, 11, -11, 20, 1, 18, 15, 10, 24, -10, 24, -18, 15, -20, 1], 0.6), P.henRust, 1.1), k.part(k.oval(0, -11.5, 12.5, 3.6), P.henBrown, 0)]);
+    k.put(g, [k.part(k.blob([-11, -11, 11, -11, 20, 1, 18, 15, 10, 24, -10, 24, -18, 15, -20, 1], 0.6), k.mix(P.inkSoft, P.henBrown, 0.35), 1.1), k.part(k.oval(0, -11.5, 12.5, 3.6), P.henBrown, 0)]);
     k.put(g, [k.part(k.box(0, 5, 9, 9, PI / 4, 1), c, 0)], k.w * 0.7);
     return;
   }

@@ -193,13 +193,14 @@ def('buk', '옆으로 누인 북과 북채', ['북과 북채', '친다'], (g, v,
   const P = k.P;
   const c = tint ?? P.celadon;
   // 옆으로 누운 북: 왼쪽 가죽이 보인다
-  k.put(g, [k.part(k.box(4, 4, 34, 33, 0, 9), P.henRust, 1.1)]);
+  // 몸통은 쪽빛 칠 (더운 색은 닭의 것)
+  k.put(g, [k.part(k.box(4, 4, 34, 33, 0, 9), P.indigoLit, 1.1)]);
   k.put(g, [k.part(k.oval(21, 4, 3.2, 14.5), P.paperLit, 0)], k.w * 0.7);
   k.put(g, [k.part(k.oval(-10, 4, 10.5, 17.5), P.paperLit, 0.8)]);
   if (k.fine) {
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * TAU + 0.3;
-      k.dot(g, -10 + Math.cos(a) * 8.4, 4 + Math.sin(a) * 15, 1.1, P.henRust);
+      k.dot(g, -10 + Math.cos(a) * 8.4, 4 + Math.sin(a) * 15, 1.1, P.ashDark);
     }
     k.hair(g, [6, -11, 8, 4, 6, 19], 1.5, 1.2, { profile: 'swell' });
     k.hair(g, [14, -10, 15.5, 4, 14, 18], 1.5, 1.2, { profile: 'swell' });
