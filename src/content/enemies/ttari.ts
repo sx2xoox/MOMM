@@ -6,7 +6,10 @@ import { bossOf } from '../bosses/_kit';
 
 /**
  * 똬리 — 계룡의 몸 한 마디 (docs/plan/bosses.md 10장 「고유 규칙 — 똬리」). 스물넷이 머리의 발자취를 따라온다.
- *  마디 k(e.data.tt_k)는 머리에서 길을 따라 76 + 62k 뒤에 선다. 나는 닭이라 소품에 걸리지 않는다. 머리가 서면 몸도 선다.
+ *  마디 k(e.data.tt_k)는 머리에서 길을 따라 76 + 62k 뒤에 선다. 머리가 서면 몸도 선다.
+ *  땅에 엎드린 몸이다(나는 닭이 아니다): 그림이 뜨지 않고 그림자 위에 앉는다. 머리가 소품을 비켜 간 길을 그대로 밟으므로
+ *  (머리 반지름 40 > 마디 30) 소품에 걸릴 일이 드물고, 걸리면 엔진이 밀어낸다.
+ *  알 몸은 폭이 지름(60)과 같게 키워서 62 간격의 마디가 맞닿아 한 몸으로 보인다.
  *  비늘 비: 계룡이 b.data[`gy_sc${k}`] 에 적은 시각 0.5초 전부터 windup, 그 시각에 eb.scale 한 발.
  *  꼬리 채찍: 계룡이 b.data.gy_wk 에 적은 마디가 gy_wAt 까지 windup, 그 뒤 잠깐 attack(채찍 선은 계룡이 깐다).
  *  계룡이 쓰러지는 중이면 엔진이 붙들어 stun 으로 내려앉힌다. 그 밖에 쓰러지면 비늘이 튄다(onDeath 의 fx).
@@ -125,7 +128,8 @@ export default defineEnemy({
   tier: 'heavy',
   look: {
     body: 'egg',
-    size: 58,
+    // 폭(0.62 × 크기)이 마디 사이 62 에 맞닿는다
+    size: 96,
     palette: { body: P.henRust, mark: P.persimmon },
     pattern: 'laced',
     gait: 0,
@@ -137,7 +141,6 @@ export default defineEnemy({
   touch: 12,
   xp: 0,
   move: { kind: 'static' },
-  flying: true,
   noLeader: true,
   immune: ['stun', 'slow', 'freeze'],
   quietDeath: true,
@@ -184,8 +187,8 @@ export default defineEnemy({
     }
     const shot = ed[TT.shotT];
     if (anim === null && shot !== undefined && now - shot < 0.25) anim = 'attack';
-    // 나는 닭이라 다리를 접고 떠 있다(엔진의 걸음 동작은 onTick 이 몰기 전에 정해져 늘 idle 이 된다)
-    ctx.setAnim(e, anim ?? 'fly');
+    // 몸 마디는 걷지 않는다: 미끄러지듯 따라온다(엔진의 걸음 동작은 onTick 이 몰기 전에 정해져 늘 idle 이 된다)
+    ctx.setAnim(e, anim ?? 'idle');
   },
   onDeath(e, ctx) {
     const b = bossOf(ctx.world);

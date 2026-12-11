@@ -46,6 +46,8 @@ const table = {
     maxHp: { name: '복숭아', line: '최대 체력이 {n} 는다.' },
   },
   swapLine: '지금 단계 그대로 바꿔 든다.',
+  /** 재주 바꿔 들기: 내려놓는 재주 */
+  gives: '{name} 대신',
   /** 올리기 패의 더 보기: 뒤에 이어지는 단계 한 줄 */
   upNext: '{n}단 · {line}',
   unknown: '알 수 없는 것',
@@ -116,8 +118,9 @@ const table = {
       cardSuitRank: '{suit} 기운 {rank} 패 {n}장',
       cardNamed: '패 「{name}」 {n}장',
       loseCard: '가진 패 1장을 잃는다',
-      skillUp: '재주 1단계',
-      weaponUp: '연장 1단계',
+      /** 재주 · 연장이 오르는 단계 수 (한 사건에서 거듭 오르면 모아서 적는다) */
+      skillUp: '재주 {n}단계',
+      weaponUp: '연장 {n}단계',
       lore: '도감에 이야기가 적힌다',
       fight: '닭 무리와 싸운다',
       fightElite: '이름난 닭과 싸운다',

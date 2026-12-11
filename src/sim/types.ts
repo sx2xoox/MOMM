@@ -539,7 +539,7 @@ export const CORE_FX = [
   'crit', // 치명타. n = 피해
   'kill', // 닭 쓰러짐 (깃털이 날린다). s = 크기
   'killBig', // 정예·대장닭
-  'explode', // 폭발. s = 반지름
+  'explode', // 폭발. s = 반지름. n = 0 이면 바닥에 그을음을 남기지 않는다 (잦은 작은 터짐)
   'wallHit',
   'dash',
   'dashEnd',
@@ -762,6 +762,11 @@ export interface ZoneSpec {
   slow?: number;
   /** area/duration 스탯 미적용 */
   raw?: boolean;
+  /**
+   * 닭의 장판만: 우두머리가 쓰러져도 걷히지 않고 제 수명대로 꺼진다(그림만 남는다: 피해 · 둔화 · 밀기는 그때 멎는다).
+   * 전조 중이던 것은 그래도 걷힌다. 우두머리의 단계가 바뀔 때는 여느 장판과 같다
+   */
+  outlive?: boolean;
 }
 
 export interface FxOpts {
@@ -1201,8 +1206,11 @@ export interface WeaponDef extends Described {
   awaken?: { requires: string; name: LText; desc: LText };
   /** 해금 조건(업적 id). 없으면 처음부터 */
   unlock?: string;
-  /** charge 모드에서는 ctx.player.weapon.charge(0..1) 를 읽어 세기를 정한다 */
-  fire(ctx: PlayerCtx, ev: FireEvent): void;
+  /**
+   * charge 모드에서는 ctx.player.weapon.charge(0..1) 를 읽어 세기를 정한다.
+   * false 를 돌려주면 이 발은 없던 일이다: 발사음 · 발 수(shots) · 반동 · onFire 훅이 없다 (재사용은 그대로 돈다)
+   */
+  fire(ctx: PlayerCtx, ev: FireEvent): void | boolean;
   /** 매 틱 (들고만 있어도). 광선·회전 연장용 */
   update?(ctx: PlayerCtx): void;
   /** 단계·각성에 따라 달라지는 발사 횟수(초당). 있으면 rate 대신 쓴다 (rate 는 고르기 화면의 기준값으로 남는다) */
@@ -1545,7 +1553,15 @@ export interface BossPhase {
   /** 무늬 사이의 걸음새 */
   move: MoveSpec;
   speedMul?: number;
+  /**
+   * 이 단계의 몸 그림이 BossDef.look 과 다른 점(볏 · 크기 · 걸음새…). 단계마다 BossDef.look 에 바로 덮는다(앞 단계 것은 쌓이지 않는다).
+   * 이 단계에서 `spawn` 동작인 동안은 앞 단계 모습으로 그린다(물려받기 · 쓰러짐 연출). 덧그림은 바뀐 look 을 받는다
+   */
+  look?: BossLookDelta;
 }
+
+/** 단계별 몸 그림의 차이(BossPhase.look). palette 는 칸마다 덮는다 */
+export type BossLookDelta = Partial<Omit<ChickenLook, 'palette' | 'body'>> & { palette?: Partial<ChickenLook['palette']> };
 
 /** 우두머리 체력바의 생김새. 부적 한 장 — 주사로 쓴 획이 체력이다. */
 export interface BossBarSkin {

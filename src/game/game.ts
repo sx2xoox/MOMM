@@ -225,9 +225,29 @@ export function startGame(env: GameEnv): Game {
   // 드물게(1초에 한 번쯤) 깨므로, 깰 때마다 흐른 시간만큼(HIDDEN_CATCHUP 초까지) 몰아서 민다
   let hiddenTimer: ReturnType<typeof setInterval> | null = null;
   let hiddenAt = 0;
+  // 함께하기의 방장: 오래 가려진 탭은 브라우저가 1분에 한 번만 깨워 동무의 닭이 선다. 가려진 동안은 탭 이름으로,
+  // 돌아오면 쪽지로 알린다 (손님 쪽은 방장의 편지가 끊긴 것을 보고 따로 알린다)
+  let hostHiddenSince = -1;
+  let titleBefore: string | null = null;
   const stopHidden = (): void => {
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
     hiddenTimer = null;
+  };
+  const hostHidden = (hidden: boolean): void => {
+    if (hidden) {
+      const s = currentSession();
+      if (s?.isCoop !== true || !s.run.world.isHost || titleBefore !== null) return;
+      hostHiddenSince = performance.now();
+      titleBefore = document.title;
+      document.title = `${t('coop.toast.hiddenTitle')} · ${titleBefore}`;
+      return;
+    }
+    if (titleBefore === null) return;
+    document.title = titleBefore;
+    titleBefore = null;
+    const away = performance.now() - hostHiddenSince;
+    hostHiddenSince = -1;
+    if (away >= HOST_HIDDEN_NOTE_MS && currentSession()?.isCoop === true) S.notify(t('coop.toast.hiddenBack'));
   };
   const tickHidden = (): void => {
     if (currentSession()?.isCoop !== true) {
@@ -255,11 +275,13 @@ export function startGame(env: GameEnv): Game {
         stopHidden();
         hiddenAt = performance.now();
         hiddenTimer = setInterval(tickHidden, 100);
+        hostHidden(true);
         return;
       }
       if (s && s.run.phase === 'combat') s.pause();
     } else {
       stopHidden();
+      hostHidden(false);
       audio.resume();
       if (currentSession()) {
         loop.resetTime();
@@ -268,7 +290,7 @@ export function startGame(env: GameEnv): Game {
     }
   };
   document.addEventListener('visibilitychange', onVisibility);
-  offs.push(() => document.removeEventListener('visibilitychange', onVisibility), stopHidden);
+  offs.push(() => document.removeEventListener('visibilitychange', onVisibility), stopHidden, () => hostHidden(false));
 
   // 창이 초점을 잃으면(다른 창을 눌렀다) 싸우던 중이면 멈춘다. 화면은 보이므로 루프는 그대로 돈다
   const onBlur = (): void => {
@@ -323,6 +345,8 @@ export function startGame(env: GameEnv): Game {
 
 /** 함께하기에서 탭이 가려진 동안, 타이머가 한 번 깰 때 몰아서 미는 시간의 한도 (초) */
 const HIDDEN_CATCHUP = 2;
+/** 함께하기의 방장이 탭을 이만큼(ms) 넘게 가렸다가 돌아오면 쪽지로 알린다 */
+const HOST_HIDDEN_NOTE_MS = 3000;
 /** 쪽지가 닫힌 뒤 시선이 밤손님에게 돌아오는 시간(초) */
 const INTRO_EASE_BACK = 0.7;
 /** 담는 둘을 화면 가장자리에서 비켜 두는 너비 (월드 단위): 위는 우두머리 체력바(아래 끝이 65px 쯤), 아래는 HUD 줄, 옆은 조금 */

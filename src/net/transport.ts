@@ -49,7 +49,26 @@ export interface RelayConnectOptions {
   timeoutMs?: number;
   /** 웹소켓 생성기 (Node 시험에서 ws 를 꽂는다). 기본은 전역 WebSocket */
   WebSocketImpl?: new (url: string) => WebSocket;
+  /** 방에 든 뒤 조용함을 지켜보는 간격 (RelayWatch) */
+  watch?: RelayWatch;
 }
+
+/**
+ * 반쯤 열린 소켓 지키기: 끊긴 줄 모르는 웹소켓(중계가 멎었다, 길이 끊겼다)은 onclose 가 오지 않는다.
+ * 아무것도 오지 않은 지 quietMs 이면 중계에 {op:'ping'} 을 묻고, 그 뒤 answerMs 안에 아무것도 오지 않으면 끊긴 것('lost')으로 본다.
+ * Node 중계는 pong 으로, Cloudflare 중계는 잠든 채로도 같은 pong 으로 답한다. 판을 하는 동안은 기기끼리 1초마다 핑을 주고받아 묻는 일이 드물다.
+ * 답을 받고서야 끊긴 것으로 보므로, 가려진 탭에서 타이머가 늦게 깨도 멀쩡한 연결을 끊지 않는다.
+ */
+export interface RelayWatch {
+  /** 기본 5초. 0 이면 지켜보지 않는다 */
+  quietMs?: number;
+  /** 기본 5초 */
+  answerMs?: number;
+}
+
+/** 중계에 묻는 말. Cloudflare 중계의 자동 응답은 이 글과 한 자도 다르지 않아야 답한다 */
+const RELAY_PING = JSON.stringify({ op: 'ping' });
+const relayNow = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
 /** 페이지 주소에서 중계 주소를 짓는다: http(s)://host/x → ws(s)://host/relay */
 export function relayUrlFor(origin: string): string {
@@ -120,7 +139,7 @@ export function connectRelay(url: string, opts: RelayConnectOptions): Promise<Ws
         return;
       }
       if (msg.op === 'error') finish(new RelayFailure(msg.code ?? 'bad'));
-      else if (msg.op === 'room') finish(null, new WsRelayTransport(ws, msg.room ?? '', msg.self ?? '', msg.host ?? '', msg.peers ?? []));
+      else if (msg.op === 'room') finish(null, new WsRelayTransport(ws, msg.room ?? '', msg.self ?? '', msg.host ?? '', msg.peers ?? [], opts.watch));
     };
   });
 }
@@ -137,6 +156,10 @@ export class WsRelayTransport implements Transport {
   private readonly list: string[];
   private closed = false;
   private closeReason: string | null = null;
+  /** 마지막으로 무엇이든 받은 때 · 중계에 물은 때 (-1 묻지 않았다) */
+  private heardAt = relayNow();
+  private askedAt = -1;
+  private watchTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly ws: WebSocket,
@@ -144,6 +167,7 @@ export class WsRelayTransport implements Transport {
     readonly selfId: string,
     readonly hostId: string,
     peers: string[],
+    watch: RelayWatch = {},
   ) {
     this.list = peers.slice();
     ws.onmessage = (ev: MessageEvent) => this.receive(ev.data as ArrayBuffer | string);
@@ -151,6 +175,39 @@ export class WsRelayTransport implements Transport {
     ws.onerror = () => {
       /* onclose 가 뒤따른다 */
     };
+    const quietMs = watch.quietMs ?? 5000;
+    const answerMs = watch.answerMs ?? 5000;
+    if (quietMs > 0) {
+      this.watchTimer = setInterval(() => this.watchQuiet(quietMs, answerMs), Math.max(50, Math.min(1000, quietMs / 2, answerMs / 2)));
+      // Node 에서는 이 타이머가 프로세스를 붙잡지 않게
+      (this.watchTimer as { unref?: () => void }).unref?.();
+    }
+  }
+
+  private watchQuiet(quietMs: number, answerMs: number): void {
+    if (this.closed) return;
+    const now = relayNow();
+    if (this.askedAt >= 0) {
+      if (this.heardAt >= this.askedAt) this.askedAt = -1;
+      else if (now - this.askedAt >= answerMs) {
+        // 물어도 답이 없다: 반쯤 열린 소켓이다
+        this.closeReason = 'lost';
+        try {
+          this.ws.close();
+        } catch {
+          /* 이미 닫혔다 */
+        }
+        this.end('lost');
+        return;
+      } else return;
+    }
+    if (now - this.heardAt < quietMs || this.ws.readyState !== 1) return;
+    this.askedAt = now;
+    try {
+      this.ws.send(RELAY_PING);
+    } catch {
+      /* 닫히는 중이다: onclose 가 뒤따른다 */
+    }
   }
 
   get peers(): readonly string[] {
@@ -186,6 +243,7 @@ export class WsRelayTransport implements Transport {
 
   private receive(data: ArrayBuffer | string): void {
     if (this.closed) return;
+    this.heardAt = relayNow();
     if (typeof data === 'string') {
       this.bytesIn += data.length;
       if (data.charCodeAt(0) === 123) {
@@ -243,6 +301,8 @@ export class WsRelayTransport implements Transport {
   private end(reason: string): void {
     if (this.closed) return;
     this.closed = true;
+    if (this.watchTimer !== null) clearInterval(this.watchTimer);
+    this.watchTimer = null;
     this.list.length = 0;
     this.onClose?.(reason);
   }

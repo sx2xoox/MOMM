@@ -67,6 +67,12 @@ import { K, Parts } from './bossbar/parts';
 
 type G2 = CanvasRenderingContext2D;
 
+/** 우두머리가 칸 밑에 들었을 때의 불투명도, 그렇게 되는 몸의 몫(들 때 · 날 때), 바뀌는 빠르기(초) */
+const VEIL = 0.5;
+const VEIL_ON = 0.15;
+const VEIL_OFF = 0.06;
+const VEIL_EASE = 0.12;
+
 /** 체력바 + 시연장이 읽는 재기 */
 export interface BossBarView extends BossBarLayer {
   readonly stats: { ms: number; parts: number; bakes: number; bakeMs: number };
@@ -147,6 +153,41 @@ export function createBossBar(): BossBarView {
   /** 단계 경계의 자리(획의 틈)와 그 인장을 찍는 자리 (몰린 경계는 인장끼리 비켜 선다) */
   const tickCut = new Float64Array(MAX_TICKS);
   const tickX = new Float64Array(MAX_TICKS);
+  /** 옅어진 정도 (1 = 그대로). 우두머리가 칸 밑에 들면 VEIL 로 */
+  let veil = 1;
+  let veiled = false;
+  /** 옅게 얹을 때 따로 그리는 판: 화면 맨 위부터 칸 아래 대사·재가 날리는 데까지, 칸 양옆 80u 씩 */
+  let veilC: HTMLCanvasElement | null = null;
+  let veilG: G2 | null = null;
+  let veilX = 0;
+
+  function veilLayer(g: G2, env: Readonly<BossBarEnv>): G2 | null {
+    if (typeof document === 'undefined' || typeof g.getTransform !== 'function') return null;
+    const r = env.rect;
+    const t = g.getTransform();
+    const dw = g.canvas.width;
+    const x0 = Math.max(0, Math.floor((r.x - 80 * env.u) * t.a + t.e));
+    const x1 = Math.min(dw, Math.ceil((r.x + r.w + 80 * env.u) * t.a + t.e));
+    const h = Math.min(g.canvas.height, Math.ceil((r.y + r.h + 60 * env.u) * t.d + t.f));
+    const w = x1 - x0;
+    if (w <= 0 || h <= 0) return null;
+    if (veilC === null) {
+      veilC = document.createElement('canvas');
+      veilG = veilC.getContext('2d');
+    }
+    if (veilG === null) return null;
+    if (veilC.width !== w || veilC.height !== h) {
+      veilC.width = w;
+      veilC.height = h;
+    } else {
+      veilG.setTransform(1, 0, 0, 1, 0, 0);
+      veilG.clearRect(0, 0, w, h);
+    }
+    veilG.setTransform(t.a, t.b, t.c, t.d, t.e - x0, t.f);
+    veilG.imageSmoothingEnabled = g.imageSmoothingEnabled;
+    veilX = x0;
+    return veilG;
+  }
 
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -247,7 +288,7 @@ export function createBossBar(): BossBarView {
    * 한 줄로 이어 그으면 끝마다 같은 갈고리나 비스듬한 모서리 띠로 읽힌다. 조각마다 굵기와 길이가 다르고 양 끝이 가늘다.
    * 조각의 35% 는 탄 끝 너머(잃은 쪽), 65% 는 남은 획 안쪽. ext = 획 위아래로 넘는 몫
    */
-  function charBand(g: G2, x: number, wMin: number, wMax: number, ext: number, sd: number): void {
+  function charBand(g: G2, x: number, wMin: number, wMax: number, ext: number, sd: number, inner = 0.65): void {
     const b = B!;
     const i = profIndex(x);
     const yt = b.profTop[i]!;
@@ -273,7 +314,7 @@ export function createBossBar(): BossBarView {
         const f = a + ((e - a) * j) / n;
         const y = y0 + (y1 - y0) * f;
         const w = k * (wMin + (wMax - wMin) * vnoise(f * 5.3 + u * 0.07, seed + sd)) * Math.pow(Math.sin((Math.PI * j) / n), 0.55);
-        const px = x + burntOff((y - G.sy) / G.sh, x) + w * 0.35;
+        const px = x + burntOff((y - G.sy) / G.sh, x) + w * (1 - inner);
         if (j === 0) g.moveTo(px, y);
         else g.lineTo(px, y);
       }
@@ -281,7 +322,7 @@ export function createBossBar(): BossBarView {
         const f = a + ((e - a) * j) / n;
         const y = y0 + (y1 - y0) * f;
         const w = k * (wMin + (wMax - wMin) * vnoise(f * 5.3 + u * 0.07, seed + sd)) * Math.pow(Math.sin((Math.PI * j) / n), 0.55);
-        g.lineTo(x + burntOff((y - G.sy) / G.sh, x) - w * 0.65, y);
+        g.lineTo(x + burntOff((y - G.sy) / G.sh, x) - w * inner, y);
       }
       g.closePath();
     }
@@ -992,9 +1033,18 @@ export function createBossBar(): BossBarView {
     const s = G.s;
     const flick = env.reduceFlash ? 1 : 0.82 + 0.18 * Math.sin(clock * 37) * Math.sin(clock * 23 + 1);
     // 큰 피해일수록 탄 끝이 넓게 뜯긴다 (model.tear: 15% 넘게 맞으면 그을린 띠가 2.8배)
-    const tw = 1 + 1.8 * model.tear;
+    const tear = model.tear;
+    const tw = 1 + 1.8 * tear;
     g.lineJoin = 'round';
     g.lineCap = 'round';
+    if (tear > 0.04 && m.edge !== 'feather') {
+      // 크게 뜯긴 자리: 남은 획 끝이 넓게 그을렸다 (15% 넘게 맞으면 1280 화면에서 20px 남짓, 거의 다 획 안쪽으로)
+      charBand(g, xV, (2.5 + 5 * tear) * s, (5 + 9 * tear) * s, 0.03, 26, 0.9);
+      g.fillStyle = m.char;
+      g.globalAlpha = (m.edge === 'shadow' ? 0.22 : 0.36) * Math.min(1, tear * 1.5);
+      g.fill();
+      g.globalAlpha = 1;
+    }
     switch (m.edge) {
       case 'ember': {
         charBand(g, xV, 1.6 * s * tw, 4.4 * s * tw, 0.05, 12);
@@ -1538,7 +1588,7 @@ export function createBossBar(): BossBarView {
       const yB = G.py + G.ph - 1.5 * s;
       const xl = G.px + 4 * s;
       const xr = G.px + G.pw - 4 * s;
-      g.globalAlpha = Math.min(1, a * (0.3 + 0.35 * c + 0.35 * hot) * pulse);
+      g.globalAlpha = Math.min(1, a * (0.5 + 0.4 * c + 0.3 * hot) * pulse);
       blitRect(g, h, h.x, y0, h.x + h.w, yT);
       blitRect(g, h, h.x, Math.max(y0, yB), h.x + h.w, h.y + h.h);
       blitRect(g, h, h.x, Math.max(y0, yT), xl, yB);
@@ -1562,8 +1612,8 @@ export function createBossBar(): BossBarView {
     g.lineCap = 'round';
     // 아랫자락으로 새는 빛
     g.strokeStyle = P.dawnHot;
-    g.lineWidth = Math.max(1, 0.9 * s);
-    g.globalAlpha = Math.min(1, a * (0.45 + 0.4 * c) * pulse);
+    g.lineWidth = Math.max(1, 1.25 * s);
+    g.globalAlpha = Math.min(1, a * (0.55 + 0.4 * c) * pulse);
     g.beginPath();
     g.moveTo(x0 + 4 * s, G.py + G.ph - 0.4 * s);
     g.lineTo(x1 - 4 * s, G.py + G.ph - 0.4 * s);
@@ -1577,11 +1627,11 @@ export function createBossBar(): BossBarView {
         else g.lineTo(x, level + crowWave(x));
       }
       g.strokeStyle = P.dawn;
-      g.lineWidth = Math.max(1.2, (1.3 + 1.1 * hot) * s);
+      g.lineWidth = Math.max(1.2, (1.7 + 1.1 * hot) * s);
       g.globalAlpha = Math.min(1, a * 0.9 * pulse);
       g.stroke();
       g.strokeStyle = P.dawnHot;
-      g.lineWidth = Math.max(0.6, (0.5 + 0.5 * hot) * s);
+      g.lineWidth = Math.max(0.6, (0.7 + 0.5 * hot) * s);
       g.globalAlpha = Math.min(1, a * pulse);
       g.stroke();
     }
@@ -1749,6 +1799,32 @@ export function createBossBar(): BossBarView {
       fall.rot += fall.vr * dt;
     }
 
+    // 싸움터 위쪽으로 간 우두머리를 가리지 않게 옅어진다 (등장과 쓰러짐은 체력바가 주인공이라 그대로 둔다)
+    const under = env.under ?? 0;
+    const showcase = model.deathT >= 0 || model.clock < TIMING.INTRO_END;
+    if (showcase) veiled = false;
+    else if (under > VEIL_ON) veiled = true;
+    else if (under < VEIL_OFF) veiled = false;
+    const goal = veiled ? VEIL : 1;
+    veil = Math.abs(goal - veil) < 0.004 ? goal : veil + (goal - veil) * Math.min(1, dt / VEIL_EASE);
+    const vg = veil < 0.995 ? veilLayer(g, env) : null;
+    if (vg !== null) {
+      paint(vg, s, env);
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = veil;
+      g.drawImage(vg.canvas, veilX, 0);
+      g.restore();
+    } else {
+      paint(g, s, env);
+    }
+    stats.parts = parts.n;
+    stats.ms = now() - t0;
+  }
+
+  /** 한 프레임의 그림 (draw 가 셈을 마친 뒤). g 는 화면이거나, 옅게 얹을 때는 veilLayer 의 따로 그리는 판이다 */
+  function paint(g: G2, s: Readonly<BossBarState>, env: Readonly<BossBarEnv>): void {
+    const m = M!;
     const b = B!;
     const gs = G.s;
     const dying = model.deathT >= TIMING.DEATH_WAIT;
@@ -1860,8 +1936,6 @@ export function createBossBar(): BossBarView {
     g.restore();
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
-    stats.parts = parts.n;
-    stats.ms = now() - t0;
   }
 
   return {

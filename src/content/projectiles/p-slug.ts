@@ -29,7 +29,7 @@ export default defineProjectile({
       if (lit !== null) {
         const r = ar(ctx, POP_R);
         ctx.hitCircle(target.x, target.y, r, { damage: lit.power * lit.t * 1.5, element: 'fire', raw: true, noProc: true });
-        ctx.fx('explode', target.x, target.y, { s: r, c: P.wisp });
+        ctx.fx('explode', target.x, target.y, { s: r, c: P.wisp, n: 0 });
       }
       ctx.applyStatus(target, { id: 'burn', power: lit !== null ? 10 : 5, duration: 3 });
     }
@@ -38,7 +38,7 @@ export default defineProjectile({
       p.args[2] = 1;
       const r = ar(ctx, BLAST_R);
       ctx.hitCircle(target.x, target.y, r, { damage: 20, element: 'fire', knockback: 160, status: BLAST, noProc: true });
-      ctx.fx('explode', target.x, target.y, { s: r, c: P.wisp });
+      ctx.fx('explode', target.x, target.y, { s: r, c: P.wisp, n: 0 });
     }
   },
 });

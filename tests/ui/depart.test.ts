@@ -2,9 +2,9 @@ import '@/content';
 import { describe, expect, it } from 'vitest';
 import { ALT_WEAPON_EVERY, SAVE_KEY, createMeta, freshSave, masteryXpAt } from '@/meta';
 import type { StorageLike } from '@/meta';
-import { Characters, Weapons } from '@/sim/registry';
+import { Characters, Mutators, Weapons } from '@/sim/registry';
 import { DEPTH_FEATHERS } from '@/sim/run';
-import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, weaponChoices, whimBounty } from '@/ui/logic/depart';
+import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, weaponChoices, whimBounty, whimGroups } from '@/ui/logic/depart';
 
 describe('출발 장의 셈', () => {
   it('밤을 한 번 지키기 전에는 깊이와 변덕이 닫혀 있다', () => {
@@ -111,5 +111,33 @@ describe('출발 장의 셈', () => {
     expect(featherMul(10, DEPTH_FEATHERS)).toBe('2.2');
     expect(featherMul(20, DEPTH_FEATHERS)).toBe('3.4');
     expect(featherMul(-2, DEPTH_FEATHERS)).toBe('1');
+  });
+});
+
+describe('변덕 목록의 갈래', () => {
+  it('깃털 보상의 부호로 어렵게 · 다르게 · 쉽게 가르고, 빈 갈래는 뺀다', () => {
+    const ws = [
+      { id: 'a', bounty: 0.2 },
+      { id: 'b', bounty: -0.1 },
+      { id: 'c' },
+      { id: 'd', bounty: 0 },
+      { id: 'e', bounty: 0.05 },
+    ];
+    expect(whimGroups(ws).map((g) => [g.key, g.whims.map((w) => w.id).join('')])).toEqual([
+      ['hard', 'ae'],
+      ['side', 'cd'],
+      ['easy', 'b'],
+    ]);
+    expect(whimGroups(ws.filter((w) => (w.bounty ?? 0) > 0)).map((g) => g.key)).toEqual(['hard']);
+    expect(whimGroups([])).toEqual([]);
+  });
+
+  it('진짜 변덕 열여덟은 세 갈래에 빠짐없이 한 번씩 든다', () => {
+    const all = Mutators.all().filter((m) => m.kind === 'whim');
+    const groups = whimGroups(all);
+    expect(groups.map((g) => g.key)).toEqual(['hard', 'side', 'easy']);
+    expect(groups.flatMap((g) => g.whims.map((w) => w.id)).sort()).toEqual(all.map((w) => w.id).sort());
+    for (const w of groups[0]!.whims) expect(w.bounty!).toBeGreaterThan(0);
+    for (const w of groups[2]!.whims) expect(w.bounty!).toBeLessThan(0);
   });
 });

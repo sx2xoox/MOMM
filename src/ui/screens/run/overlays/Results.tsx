@@ -24,7 +24,7 @@ import { pushBack } from '../../../nav';
 import { uiSound } from '../../../sound';
 import { TeamTally, inCoop, toLobby } from '../coop/parts';
 import { ORDER, defineOverlay } from '../overlay';
-import { accountLegs, clock, countAt, legAt, lineFor, resultsTimeline } from './night/logic';
+import { accountLegs, clock, countAt, depthOpenedTip, legAt, lineFor, resultsTimeline } from './night/logic';
 import type { LineMemory } from './night/logic';
 import { BuildStrip, actName, advanceKey, buildOfResult, calm, useArmed, useFirstFocus } from './night/parts';
 import './Results.css';
@@ -101,7 +101,7 @@ function stampsOf(r: ResultsView): Stamp[] {
   }
   if (w.depthOpened !== undefined) {
     const text = t('night.results.depth', { n: w.depthOpened });
-    out.push({ key: 'd', seal: t('night.results.seal.depth'), text, tip: { name: t('night.map.depth', { n: w.depthOpened }), desc: text } });
+    out.push({ key: 'd', seal: t('night.results.seal.depth'), text, tip: depthOpenedTip(w.depthOpened) });
   }
   return out;
 }

@@ -48,6 +48,8 @@ export interface BossBarSlotEnv {
   /** 설정의 글씨·HUD 배율 */
   uiScale: number;
   painter: TextPainter;
+  /** 싸움터의 카메라 (기기 픽셀 = 월드 × scale + (tx, ty)). 우두머리가 체력바 밑에 들었는지 볼 때 쓴다 */
+  cam?: Readonly<{ scale: number; tx: number; ty: number }>;
 }
 
 /**
@@ -909,7 +911,7 @@ export function createHud(host: FxHost, cfg: HudConfig): Hud {
   }
 
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
-  const slotEnv: BossBarSlotEnv = { u: 1, dpr: 1, uiScale: 1, painter };
+  const slotEnv: BossBarSlotEnv = { u: 1, dpr: 1, uiScale: 1, painter, cam };
 
   const off = host.addLayer({
     order: LAYER.HUD,

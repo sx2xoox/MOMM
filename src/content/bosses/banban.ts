@@ -327,9 +327,8 @@ function* butjil(ctx: BossCtx): Script {
 function sauce(ctx: BossCtx, x: number, y: number): void {
   const b = ctx.boss;
   const p = clampIn(ctx, x, y, 30);
-  ctx.zone(b, { x: p.x, y: p.y, shape: { kind: 'circle', r: 44 }, visual: 'telegraph', delay: 0.9, duration: 0, damage: 0 });
   const far = Math.hypot(p.x - b.x, p.y - b.y);
-  ctx.shoot(b, { proj: 'eb.sauce', x: b.x, y: b.y - b.radius * 0.5, angle: Math.atan2(p.y - b.y, p.x - b.x), speed: Math.max(60, far / 0.9), damage: 6, tx: p.x, ty: p.y });
+  ctx.shoot(b, { proj: 'eb.sauce', x: b.x, y: b.y - b.radius * 0.5, angle: Math.atan2(p.y - b.y, p.x - b.x), speed: Math.max(60, far / 0.9), damage: 6, tx: p.x, ty: p.y, tell: 44, airtime: 0.9 });
 }
 
 /**

@@ -1,7 +1,7 @@
 import { P } from '@/render/palette';
 import { defineSkill } from '@/sim/registry';
 import type { Enemy, PlayerCtx, StatusApply } from '@/sim/types';
-import { ar, gate, moving } from './_lib';
+import { ar, due, gate, later, moving } from './_lib';
 
 /** 얼음길 한 칸: 자리 · 반지름(범위 스탯을 곱한 값) · 꺼지는 시각 */
 interface Spot {
@@ -216,6 +216,7 @@ export default defineSkill({
     ctx.setMods('d', []);
   },
   update(ctx) {
+    due(ctx);
     const m = ctx.mem as Mem;
     const trail = (m.trail ??= []);
     const now = ctx.time;
@@ -232,11 +233,14 @@ export default defineSkill({
       if (ctx.level < 2) return;
       // 꼬챙이로 얼음을 찍어 민다: 떠난 자리에 얼음이 솟는다
       const pl = ctx.player;
+      const x = pl.x;
+      const y = pl.y;
       const r = ar(ctx, 70);
-      ctx.hitCircle(pl.x, pl.y, r, { damage: 10, element: 'frost', knockback: 120, status: SPIKE });
-      ctx.zone({ x: pl.x, y: pl.y, shape: { kind: 'circle', r: 60 }, visual: 'frost', color: P.ice, duration: 2.5, damage: 0, slow: 0.4 });
-      ctx.fx('ring', pl.x, pl.y, { s: r, c: P.ice });
-      ctx.fx('snow', pl.x, pl.y, { n: 8, s: r / 60 });
+      // 훅 안에서 낸 피해는 패의 onHit 을 부르지 않는다: 찍는 피해는 update 로 넘긴다(한 틱 뒤, 떠난 자리 그대로)
+      later(ctx, 0, (c) => c.hitCircle(x, y, r, { damage: 10, element: 'frost', knockback: 120, status: SPIKE }));
+      ctx.zone({ x, y, shape: { kind: 'circle', r: 60 }, visual: 'frost', color: P.ice, duration: 2.5, damage: 0, slow: 0.4 });
+      ctx.fx('ring', x, y, { s: r, c: P.ice });
+      ctx.fx('snow', x, y, { n: 8, s: r / 60 });
     },
     onHurt(ctx) {
       const m = ctx.mem as Mem;

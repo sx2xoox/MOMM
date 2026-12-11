@@ -226,3 +226,20 @@ describe('그리기', () => {
     expect(f.depth()).toBe(0);
   });
 });
+
+describe('밤손님의 재주 그림에는 닭의 붉은빛 · 주울 것의 금빛이 없다', () => {
+  it('고싸움(맞붙은 고)과 팽이치기(팽이 가운데)는 찬 색으로 그린다', async () => {
+    await import('@/content');
+    const { Skills } = await import('@/sim/registry');
+    const warm = [P.cinnabar, P.vermilion, P.comb, P.persimmon, P.gardenia, P.gardeniaLit, P.dawn].map((c) => c.toLowerCase());
+    for (const id of ['gossaum', 'paengichigi']) {
+      const def = Skills.get(id);
+      for (const size of [24, 48, 96]) {
+        const f = fakeG();
+        icons.draw(f.g, def.icon, 0, 0, size);
+        expect(f.fills().length, id).toBeGreaterThan(4);
+        expect(f.fills().filter((c) => warm.includes(c.toLowerCase())), `${id} ${size}`).toEqual([]);
+      }
+    }
+  });
+});

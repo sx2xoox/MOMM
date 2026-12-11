@@ -49,7 +49,7 @@ export const BITE = Object.freeze({ from: 5, reach: 78, gap: 2.0 });
 /** 비늘 비: 짝수 마디 · 홀수 마디가 쏘는 때(무늬를 시작한 뒤) */
 export const RAIN = Object.freeze({ even: 0.5, odd: 1.2 });
 /** 꼬리 채찍 */
-export const WHIP = Object.freeze({ reach: 800, len: 650, width: 56, delay: 0.8, damage: 16, rest: 0.6 });
+export const WHIP = Object.freeze({ reach: 800, len: 650, width: 56, delay: 0.8, damage: 16, rest: 0.6, instead: 1000 });
 /** 용울음 */
 export const CROW = Object.freeze({ charge: 6.5, damage: 28, radius: 900, cut: 0.04, whipAt: 3.0, gap: 1.2 });
 /** 옭아매기 */
@@ -235,6 +235,8 @@ function layBand(ctx: BossCtx, I: number, delay: number): void {
       tick: BAND.tick,
       damage: BAND.damage,
       slow: BAND.slow,
+      // 계룡이 늘어져도 조인 땅은 제 수명대로 걷힌다
+      outlive: true,
     });
   };
   lay(0, -h / 2 + T / 2, w, T);
@@ -498,13 +500,17 @@ function whip(ctx: BossCtx, tail: Enemy, tx: number, ty: number): void {
   ctx.fx('sfx', tail.x, tail.y, { str: 'swish' });
 }
 
-/** 꼬리 채찍: 꼬리가 표적에서 800 안일 때. 머리는 선이 터질 때까지 서 있다 → 0.6초 돈다 */
+/**
+ * 꼬리 채찍: 꼬리가 표적에서 800 안일 때. 머리는 선이 터질 때까지 서 있다 → 0.6초 돈다.
+ * 꼬리가 멀면 차례를 그냥 흘려보내지 않는다: 표적이 불 뿜기 거리(1000) 안이면 불 뿜기, 아니면 비늘 비로 바꿔 친다
+ */
 function* kkorichaejjik(ctx: BossCtx): Script {
   const b = ctx.boss;
   const tail = tailOf(ctx.world);
   const t = ctx.target(b);
   if (tail === null || t === null || Math.hypot(tail.x - t.x, tail.y - t.y) > WHIP.reach) {
-    yield* circling(ctx, WHIP.rest);
+    if (t !== null && Math.hypot(t.x - b.x, t.y - b.y) <= WHIP.instead) yield* bulppumgi(ctx);
+    else yield* binulbi(ctx);
     return;
   }
   ctx.stop(b);

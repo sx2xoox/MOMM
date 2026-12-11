@@ -221,6 +221,8 @@ function layBand(ctx: BossCtx, width: number): void {
     tick: BAND.tick,
     damage: BAND.damage,
     slow: BAND.slow,
+    // 첫닭이 엎드려도 동쪽 볕은 제 수명대로 걷힌다
+    outlive: true,
   });
 }
 
@@ -306,10 +308,25 @@ function* leapTo(ctx: BossCtx, k: number, opts: { airtime: number; radius: numbe
   yield* step(ctx.leap(p.x, p.y, opts), () => each(ctx));
 }
 
-/** 쉼: 홰 위의 hold 1.0–1.6초 */
+/**
+ * 단계의 빠르기(BossPhase.speedMul 과 같은 값). 첫닭은 걷지 않으니(move static) 엔진의 걸음 배율이 보이지 않는다:
+ * 홰 위의 쉼과 홰 사이를 뛰는 시간을 이만큼 줄여 단계가 오를수록 박자가 빨라지게 한다
+ */
+const PACE = [1, 1.1, 1.2, 1.25] as const;
+
+function pace(ctx: BossCtx): number {
+  return PACE[Math.min(PACE.length - 1, Math.max(0, ctx.phase))]!;
+}
+
+/** 무늬 안에서 홰 사이를 뛰는 시간(단계의 빠르기를 따른다. 전조 원은 엔진의 최소 0.45초를 지킨다) */
+function paced(ctx: BossCtx, airtime: number): number {
+  return Math.max(0.45, airtime / pace(ctx));
+}
+
+/** 쉼: 홰 위의 hold 1.0–1.6초(단계의 빠르기로 나눈다) */
 function* rest(ctx: BossCtx): Script {
   ctx.setAnim(ctx.boss, 'idle');
-  yield* wait(ctx, ctx.rng.range(1.0, 1.6));
+  yield* wait(ctx, ctx.rng.range(1.0, 1.6) / pace(ctx));
 }
 
 /** 받는 소리 무리를 첫닭에서 가장 먼 홰에 */
@@ -683,7 +700,7 @@ function* hwaeureum(ctx: BossCtx): Script {
   const b = ctx.boss;
   const d = b.data;
   const k = crowPerch(ctx);
-  if (perchAt(ctx) !== k) yield* leapTo(ctx, k, { airtime: 0.8, radius: 80, damage: 12 });
+  if (perchAt(ctx) !== k) yield* leapTo(ctx, k, { airtime: paced(ctx, 0.8), radius: 80, damage: 12 });
   const hops = d[K.hops] ?? 0;
   d[K.hops] = hops + 1;
   if (hops % 3 === 0) ctx.bark(SUN);
@@ -699,7 +716,7 @@ function* hwaeureum(ctx: BossCtx): Script {
   if (!done) {
     setDawn(ctx, dawnOf(b) - DAWN.cut);
     yield* fallOff(ctx, 2.4);
-    yield* leapTo(ctx, nearestPerch(ctx), { airtime: 0.8, radius: 80, damage: 12 });
+    yield* leapTo(ctx, nearestPerch(ctx), { airtime: paced(ctx, 0.8), radius: 80, damage: 12 });
   } else {
     setDawn(ctx, dawnOf(b) + DAWN.done);
     ctx.bark(BRIGHT);
@@ -720,7 +737,7 @@ function* gajiomgigi(ctx: BossCtx): Script {
     weights.push(sunWeight(ctx, ps[i]!.x));
   }
   const k = ctx.rng.weighted(items, weights);
-  yield* leapTo(ctx, k, { airtime: 0.8, radius: 90, damage: 14 });
+  yield* leapTo(ctx, k, { airtime: paced(ctx, 0.8), radius: 90, damage: 14 });
   ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 10, speed: 200, damage: 7, angle: ctx.rng.angle() });
   ctx.fx('feathers', b.x, b.y - 20, { n: 8, c: P.henRust });
   yield* rest(ctx);
@@ -750,7 +767,7 @@ function* hwaetdaebakchagi(ctx: BossCtx): Script {
     ctx.fx('dust', b.x, b.y + 12, { a: a + Math.PI, s: 1.2 });
     yield* hold(ctx, 0.4, () => keep(ctx));
   }
-  yield* leapTo(ctx, nearestPerch(ctx), { airtime: 0.8, radius: 80, damage: 12 });
+  yield* leapTo(ctx, nearestPerch(ctx), { airtime: paced(ctx, 0.8), radius: 80, damage: 12 });
   yield* rest(ctx);
 }
 
@@ -790,7 +807,7 @@ function* hwaechigi(ctx: BossCtx): Script {
   ctx.fx('feathers', b.x + Math.cos(a) * 60, b.y + Math.sin(a) * 60, { n: 6, a, c: P.henRust });
   yield* wait(ctx, 0.3);
   ctx.pattern(b, { shape: 'ring', proj: 'eb.feather', count: 12, speed: 180, damage: 7, angle: a });
-  yield* leapTo(ctx, nearestPerch(ctx), { airtime: 0.8, radius: 80, damage: 12 });
+  yield* leapTo(ctx, nearestPerch(ctx), { airtime: paced(ctx, 0.8), radius: 80, damage: 12 });
   yield* rest(ctx);
 }
 
@@ -812,7 +829,7 @@ function* banneunsori(ctx: BossCtx): Script {
 function* nalibakneunda(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.bark(DAYBREAK);
-  if (perchAt(ctx) !== 0) yield* leapTo(ctx, 0, { airtime: 0.8, radius: 80, damage: 12 });
+  if (perchAt(ctx) !== 0) yield* leapTo(ctx, 0, { airtime: paced(ctx, 0.8), radius: 80, damage: 12 });
   const W = ctx.arena.w;
   const H = ctx.arena.h;
   const lo = -H / 2 + WAVE.gap / 2;
@@ -851,7 +868,7 @@ function* nalibakneunda(ctx: BossCtx): Script {
 
 /** 8. 첫 울음 (단계 3 첫 무늬): P0 에서 8초, 똬리 + 맞울음. 우는 동안 볕이 번진다 */
 function* cheotureum(ctx: BossCtx): Script {
-  if (perchAt(ctx) !== 0) yield* leapTo(ctx, 0, { airtime: 0.8, radius: 80, damage: 12 });
+  if (perchAt(ctx) !== 0) yield* leapTo(ctx, 0, { airtime: paced(ctx, 0.8), radius: 80, damage: 12 });
   ctx.bark(SUN);
   const done = yield* crowWith(ctx, 0, ['coil', 'match'], FIRST_CROW, true);
   if (!done) {
@@ -974,15 +991,17 @@ export default defineBoss({
   bar: { paper: P.paperLit, ink: P.ink, seal: '첫', edge: 'ember' },
   phases: [
     { until: 0.74, patterns: ahead(lead(P_CROW), EARLY), rest: [0.05, 0.05], move: { kind: 'static' } },
-    { until: 0.5, enter: enter1, patterns: ahead(lead(P_CROW), [...EARLY, P_CALL]), rest: [0.05, 0.05], move: { kind: 'static' }, speedMul: 1.1 },
-    { until: 0.25, enter: enter2, patterns: ahead(lead(P_CROW), [...EARLY, P_CALL]), rest: [0.05, 0.05], move: { kind: 'static' }, speedMul: 1.2 },
+    { until: 0.5, enter: enter1, patterns: ahead(lead(P_CROW), [...EARLY, P_CALL]), rest: [0.05, 0.05], move: { kind: 'static' }, speedMul: PACE[1] },
+    { until: 0.25, enter: enter2, patterns: ahead(lead(P_CROW), [...EARLY, P_CALL]), rest: [0.05, 0.05], move: { kind: 'static' }, speedMul: PACE[2] },
     {
       until: 0,
       enter: enter3,
       patterns: ahead(lead(P_FIRST), [P_CROW_LATE, P_HOP, P_KICK, P_FEATHER, P_SLAP, P_CALL, P_FIRST, P_SIT]),
       rest: [0.05, 0.05],
       move: { kind: 'static' },
-      speedMul: 1.25,
+      speedMul: PACE[3],
+      // 물려받은 닭은 볏이 작다(몸빛 · 다리 끈은 덧그림이 그린다). 이 단계의 spawn 은 엔진이 단계 2 모습으로 그린다
+      look: { comb: 'rose' },
     },
   ],
   intro: [{ ko: '가지 끝에 작은 닭이 앉아 있다.' }, { ko: '동쪽을 보며 목을 가다듬는다.' }],

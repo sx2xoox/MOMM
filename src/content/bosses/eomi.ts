@@ -747,6 +747,8 @@ export default defineBoss({
       patterns: ahead(lead3, [P_PECK, P_RAIN, P_SWEEP, P_SHAKE, P_SUN_LATE]),
       rest: [0.05, 0.05],
       move: { kind: 'static' },
+      // 쫓는 모습: 잠이 깬 눈, 목을 앞으로 빼고 총총 걷는다(날개는 덧그림이 반쯤 편다). 쓰러질 때(spawn)는 단계 2 모습이다
+      look: { gait: 1, eye: 'dot' },
     },
   ],
   intro: [{ ko: '뿌리 밑에서 커다란 닭이 고개를 든다.' }, { ko: '자다 깬 얼굴이다.' }],

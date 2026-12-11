@@ -35,7 +35,8 @@ export interface AllyRig {
   /**
    * 몸 그림. 렌더러가 Ally 에서 채우는 pose 의 뜻:
    *  move = 속도 ÷ 110 · aim = 가는 쪽 · facing = Ally.facing · recoil = anim 'attack' 직후 1 → 0 ·
-   *  downed = anim 'stun'(누운 꼴) · dash = anim 'windup' 이면 0.5(힘을 모은 꼴) · hurt 는 늘 0.
+   *  downed = anim 'stun'(누운 꼴) · dash = anim 'windup' 이면 0.5(힘을 모은 꼴) · hurt 는 늘 0 ·
+   *  life = 남은 수명(초. 1초 아래는 1/8초 단위로 받는다, 끝없으면 Infinity).
    */
   draw(g: G, pose: CreaturePose, kit: DrawKit): void;
   /**

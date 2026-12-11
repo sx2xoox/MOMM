@@ -220,6 +220,8 @@ export interface CreaturePose {
   downed: boolean;
   /** 발사 반동 0..1 로 감쇠 */
   recoil: number;
+  /** 아군만: 남은 수명(초, 끝없으면 Infinity). 밤손님 그림에는 없다 */
+  life?: number;
 }
 
 /** 닭 리그의 자세(라이브 드로잉·베이킹 공용) */

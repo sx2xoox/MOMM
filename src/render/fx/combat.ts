@@ -121,7 +121,8 @@ defineFx(
     fx.burst('smoke', ev.x, ev.y, fx.count(clamp(Math.round(r / 11), 5, 14), 3), SMOKE);
     sparks(fx, ev.x, ev.y, fx.count(clamp(Math.round(r / 8), 6, 22), 3), c, clamp(r / 60, 0.8, 2.6));
     embers(fx, ev.x, ev.y, fx.count(clamp(Math.round(r / 14), 3, 14), 2), ev.c ?? P.paperLit, r / 40, r * 0.4);
-    fx.decal(ev.x, ev.y, 'scorch', { size: clamp(r * 0.5, 14, 120) });
+    // n = 0: 잦은 작은 터짐은 그을음을 남기지 않는다 (바닥이 검은 구멍투성이가 된다)
+    if (ev.n !== 0) fx.decal(ev.x, ev.y, 'scorch', { size: clamp(r * 0.5, 14, 120) });
     fx.light(ev.x, ev.y, r * 1.5, ev.c ?? P.moon, 0.8, 0.22);
     fx.shake(clamp(r / 260, 0.12, 0.7));
   },

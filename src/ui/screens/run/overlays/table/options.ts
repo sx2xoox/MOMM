@@ -42,6 +42,8 @@ export interface OptionView {
   banishable: boolean;
   /** 엎어 둔 패(blindCards): 뒷면(기운 색 · 급 테두리)만 보인다 */
   blind?: boolean;
+  /** 재주 바꿔 들기: 내려놓는 재주 쪽지 (「도깨비불」 대신) */
+  gives?: string;
 }
 
 const lines = (d: readonly LText[] | undefined): string[] => (d ?? []).slice(0, 3).map((l) => tx(l));
@@ -138,6 +140,22 @@ export function viewOption(opt: UpgradeOption | ShopItem['option']): OptionView 
         pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
         band,
         banishable: !up,
+      };
+    }
+    case 'skillSwap': {
+      const def = Skills.find(opt.id);
+      if (!def) return unknown(opt);
+      const out = opt.from !== undefined ? Skills.find(opt.from) : undefined;
+      return {
+        ...base,
+        icon: def.icon,
+        name: tx(def.name),
+        line: tx(def.desc),
+        detail: [t('table.swapLine'), ...lines(def.detail)].slice(0, 3),
+        mark: { label: t('table.mark.swap'), cut: 'fill' },
+        pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
+        band: ELEMENT_COLOR[def.element],
+        gives: t('table.gives', { name: out ? tx(out.name) : t('table.unknown') }),
       };
     }
     case 'weaponUp':
@@ -315,9 +333,9 @@ function outcomePhrase(o: PlainOutcome): string {
     case 'loseCard':
       return t('table.event.more.loseCard');
     case 'skillUp':
-      return t('table.event.more.skillUp');
+      return t('table.event.more.skillUp', { n: 1 });
     case 'weaponUp':
-      return t('table.event.more.weaponUp');
+      return t('table.event.more.weaponUp', { n: 1 });
     case 'mods':
       return noteFigure(tx(o.note));
     case 'lore':
@@ -337,8 +355,19 @@ function outcomePhrase(o: PlainOutcome): string {
 function phrases(list: readonly EventOutcome[]): string {
   const said: string[] = [];
   const cards = new Map<string, { o: Extract<PlainOutcome, { type: 'card' }>; n: number; at: number }>();
+  // 거듭 오르는 재주 · 연장은 한 마디로 모은다: 「재주 1단계 · 재주 1단계」 → 「재주 2단계」
+  const ups = new Map<'skillUp' | 'weaponUp', { n: number; at: number }>();
   for (const o of list) {
     if (o.type === 'chance') continue;
+    if (o.type === 'skillUp' || o.type === 'weaponUp') {
+      const seen = ups.get(o.type);
+      if (seen) seen.n++;
+      else {
+        ups.set(o.type, { n: 1, at: said.length });
+        said.push('');
+      }
+      continue;
+    }
     if (o.type === 'card') {
       const key = `${o.id ?? ''}|${o.rank ?? ''}|${o.suit ?? ''}`;
       const seen = cards.get(key);
@@ -352,6 +381,7 @@ function phrases(list: readonly EventOutcome[]): string {
     said.push(outcomePhrase(o));
   }
   for (const c of cards.values()) said[c.at] = cardPhrase(c.o, c.n);
+  for (const [type, u] of ups) said[u.at] = t(type === 'skillUp' ? 'table.event.more.skillUp' : 'table.event.more.weaponUp', { n: u.n });
   return said.length > 0 ? said.join(` ${t('table.event.more.sep')} `) : t('table.event.more.nothing');
 }
 

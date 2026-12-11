@@ -9,7 +9,8 @@
 import { P } from '@/render/palette';
 import { Bosses } from './registry';
 import { DT } from './types';
-import type { BossCtx, BossDef, EnemyDef, Script, SourceRef } from './types';
+import type { BossCtx, BossDef, BossLookDelta, Enemy, EnemyDef, Script, SourceRef, WorldView } from './types';
+import type { ChickenLook } from '@/render/look';
 import type { SimEnemy } from './internal';
 import { BossCtxImpl } from './ctx';
 import { expireEnemy, killEnemy, SRC_ENV, vanishEnemy } from './damage';
@@ -317,8 +318,91 @@ function aimBoss(w: World, e: SimEnemy): void {
   }
 }
 
+// ── 단계별 몸 그림(BossPhase.look) ─────────────────────────────────────────
+
+const phaseDefs = new WeakMap<BossDef, (EnemyDef | null)[]>();
+
+function mergeLook(base: ChickenLook, d: BossLookDelta): ChickenLook {
+  return { ...base, ...d, palette: { ...base.palette, ...d.palette } };
+}
+
+/** 단계 phase 의 닭 정의: 그 단계에 look 이 있으면 그것을 덮은 정의, 없으면 null(밑 정의를 쓴다). 우두머리 정의마다 한 벌 */
+function phaseDefOf(b: BossDef, phase: number): EnemyDef | null {
+  let arr = phaseDefs.get(b);
+  if (arr === undefined) {
+    const base = enemyDefOf(b);
+    arr = b.phases.map((p) => (p.look === undefined ? null : { ...base, look: mergeLook(b.look, p.look) }));
+    phaseDefs.set(b, arr);
+  }
+  return arr[phase] ?? null;
+}
+
+/**
+ * 그림은 밑 생김새와 똑같고 덧그림만 알아보는 생김새 둘(Enemy.def 를 갈아 끼워 실어 보낸다):
+ *  charge  돌진(ctx.charge)의 전조 중. 새벽잡이 · 첫닭의 "세 번 긁기"는 이때만 그린다(날개를 드는 windup 과 가른다)
+ *  down    쓰러지는 중(체력 0). 기절 그림의 도는 깃 같은, 살아 있는 동안의 덧그림을 거둔다
+ */
+export type BossLookMark = 'charge' | 'down';
+const marked = new WeakMap<ChickenLook, BossLookMark>();
+const markedDefs = new WeakMap<EnemyDef, Map<BossLookMark, EnemyDef>>();
+
+function markedDefOf(d: EnemyDef, mark: BossLookMark): EnemyDef {
+  let m = markedDefs.get(d);
+  if (m === undefined) {
+    m = new Map();
+    markedDefs.set(d, m);
+  }
+  let c = m.get(mark);
+  if (c === undefined) {
+    c = { ...d, look: { ...d.look } };
+    marked.set(c.look, mark);
+    m.set(mark, c);
+  }
+  return c;
+}
+
+/** 덧그림이 읽는다: 이 생김새에 붙은 표시(돌진 전조 · 쓰러지는 중). 없으면 null */
+export function bossLookMark(look: ChickenLook): BossLookMark | null {
+  return marked.get(look) ?? null;
+}
+
+/** 돌진의 전조 중인가: windup 동작이고, 이 우두머리가 깐 돌진 선(선 모양 전조)이 아직 터지지 않았다 */
+function charging(w: WorldView, e: Enemy): boolean {
+  if (e.anim !== 'windup') return false;
+  const zs = w.zones;
+  for (let i = 0; i < zs.length; i++) {
+    const z = zs[i];
+    if (!z.dead && z.team === 1 && z.ownerId === e.id && z.visual === 'telegraph' && z.shape.kind === 'line' && z.age < z.delay) return true;
+  }
+  return false;
+}
+
+/**
+ * 우두머리의 몸 그림을 지금 단계에 맞춘다: Enemy.def 를 그 단계의 정의로 갈아 끼운다(그림 말고는 밑 정의와 같다).
+ * 그 단계에 look 이 있고 `spawn` 동작 중이면 앞 단계 모습이다(물려받기 · 쓰러짐 연출에서 떨어지는 것은 옛 모습이다).
+ * 돌진의 전조 동안과 쓰러지는 동안은 같은 그림에 표시만 붙은 생김새를 쓴다(bossLookMark).
+ * 방장은 우두머리 한 틱 끝에 부른다. 손님은 단계 · 동작 · 장판을 받은 뒤에 부르면 같은 그림이 된다
+ */
+export function syncBossLook(w: WorldView, e: Enemy): void {
+  const b = e.boss;
+  if (b === null) return;
+  const def = Bosses.find(b.defId);
+  if (def === undefined) return;
+  let ph = Math.max(0, Math.min(def.phases.length - 1, b.phase));
+  if (e.anim === 'spawn' && ph > 0 && def.phases[ph]?.look !== undefined) ph--;
+  let want = phaseDefOf(def, ph) ?? enemyDefOf(def);
+  if (e.hp <= 0) want = markedDefOf(want, 'down');
+  else if (charging(w, e)) want = markedDefOf(want, 'charge');
+  if (e.def !== want) e.def = want;
+}
+
 /** 우두머리 한 틱 (방장). held = 기절·빙결 중 */
 export function updateBoss(w: World, e: SimEnemy, held: boolean): void {
+  stepBoss(w, e, held);
+  syncBossLook(w, e);
+}
+
+function stepBoss(w: World, e: SimEnemy, held: boolean): void {
   const run = e.bossRun!;
   const b = e.boss!;
   b.phaseT += DT;

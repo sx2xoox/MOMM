@@ -200,11 +200,20 @@ export function restPose(anim: Anim, t: number): Pose {
 }
 
 /** 등장하는 법이 몸에 따라 다르다 */
-export type SpawnStyle = 'emerge' | 'drop' | 'fade';
+export type SpawnStyle = 'emerge' | 'drop' | 'fade' | 'still';
 export function spawnStyle(body: ChickenBody): SpawnStyle {
   if (body === 'ghost') return 'fade';
   if (body === 'egg' || body === 'head') return 'drop';
   return 'emerge';
+}
+
+/** 우두머리만 한 알(이 크기부터). 떨어져 나오지 않는다: 우두머리의 spawn 은 등장이 아니라 쓰러진 뒤 모습이다 */
+export const BIG_EGG = 110;
+
+/** 생김새 전체로 본 등장법: 큰 알은 제자리에서 떤다(무정란이 쓰러질 때 · 해알이 드러날 때) */
+export function spawnStyleOf(look: Pick<ChickenLook, 'body' | 'size'>): SpawnStyle {
+  if (look.body === 'egg' && look.size >= BIG_EGG) return 'still';
+  return spawnStyle(look.body);
 }
 
 /** 떠 있는 몸인가(다리가 없다) */
@@ -360,7 +369,7 @@ export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: num
     }
 
     case 'spawn': {
-      const style = spawnStyle(look.body);
+      const style = spawnStyleOf(look);
       if (style === 'emerge') {
         // 흙을 뚫고(0.3) → 튀어 오르고(0.15) → 내려앉는다(0.15)
         const up = outCubic(t / 0.28);
@@ -389,6 +398,12 @@ export function poseOf(look: ChickenLook, anim: Anim, time: number, charge?: num
         p.dirt = land * 0.6;
         p.tuck = t < 0.34 ? 1 : 1 - smooth((t - 0.34) / 0.08);
         p.eye = t < 0.4 ? 'wide' : 'open';
+      } else if (style === 'still') {
+        // 제자리에서 한 번 움찔하고 가만히 앉는다
+        const k = 1 - smooth(t / 0.4);
+        p.shake = 0.008 * k * Math.sin(t * 70);
+        p.sy = 1 - 0.03 * k;
+        p.sx = 1 + 0.02 * k;
       } else {
         // 넋은 가는 연기에서 피어오른다
         const k = outCubic(t / 0.45);

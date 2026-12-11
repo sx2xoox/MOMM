@@ -586,6 +586,8 @@ function* emptyOut(ctx: BossCtx): Script {
     if (g === null || g.dead) continue;
     ctx.fx('shell', g.x, g.y - 20, { n: 8, s: 1.2, c: P.bone });
     ctx.fx('sfx', g.x, g.y, { str: 'egg_crack' });
+    // 깨진 곁알은 그 자리에서 걷힌다(처치도 낟알도 아니다). 손님 쪽에도 같은 틱에 사라진다
+    ctx.expire(g);
     yield 0.3;
   }
   const split = 2.5 - (ctx.time - t0);

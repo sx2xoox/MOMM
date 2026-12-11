@@ -7,7 +7,7 @@
  */
 import type { Anim, AuraKind, BeakStyle, ChickenBody, ChickenExtraKind, ChickenLook, CombStyle, TailStyle } from '../../look';
 import { kit } from '../kit';
-import { spawnStyle } from './pose';
+import { spawnStyleOf } from './pose';
 import { resolveLook } from './rc';
 
 export interface Bounds {
@@ -148,7 +148,7 @@ export function chickenBounds(look: ChickenLook, anim?: Anim): Bounds {
   if (look.aura) widen(AURA_MORE[look.aura.kind]);
 
   const act = [0, 0, 0, 0];
-  const drops = spawnStyle(look.body) === 'drop';
+  const drops = spawnStyleOf(look) === 'drop';
   const during = (a: Anim): void => {
     const more = ANIM_MORE[a];
     for (let i = 0; i < 4; i++) if (more[i]! > act[i]!) act[i] = more[i]!;

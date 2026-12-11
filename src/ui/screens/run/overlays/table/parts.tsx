@@ -160,6 +160,7 @@ export function OptionFace({ view, size }: { view: OptionView; size: 'lg' | 'sm'
       <span class="tb-slip__face">
         <span class="tb-slip__art">
           <IconTile icon={view.icon} size="lg" label={view.name} pips={view.pips ?? undefined} band={view.band ?? undefined} class="tb-tile" />
+          {view.gives && <span class="tb-slip__gives">{view.gives}</span>}
         </span>
         <span class="tb-slip__text">
           <strong class="tb-slip__name">{view.name}</strong>
@@ -232,7 +233,7 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
     }
   };
 
-  const label = [view.name, view.line, extraLabel].filter(Boolean).join(', ');
+  const label = [view.name, view.gives, view.line, extraLabel].filter(Boolean).join(', ');
   const cls = [
     'tb-pick',
     `tb-pick--${layout}`,
@@ -300,6 +301,7 @@ export function Pick({ view, index, layout, onPress, disabled, dim, striking, di
             </span>
             <span class="tb-pick__text">
               <strong class="tb-pick__name">{view.name}</strong>
+              {view.gives && <span class="tb-pick__gives">{view.gives}</span>}
               {view.line && <span class="tb-pick__line">{view.line}</span>}
             </span>
           </>

@@ -350,6 +350,21 @@ describe('아군 리그', () => {
     }
   });
 
+  it('수명(pose.life)을 받아도 숫자를 잃지 않는다. 팽이는 1초 아래로 남으면 비틀거린다', () => {
+    for (const id of ALLIES) {
+      const rig = allyRigs[id]!;
+      for (const life of [Infinity, 5, 1, 0.99, 0.5, 0.125, 0]) drawn(`${id} life${life}`, (g) => rig.draw(g, pose({ t: 2.3, life }), kit));
+    }
+    const top = allyRigs.paengi!;
+    const at = (life: number | undefined, t = 2.3): string => drawn(`paengi ${life}`, (g) => top.draw(g, pose({ t, life }), kit)).log.join('|');
+    // 아직 힘이 남았으면(1초 이상, 끝없음, 모름) 같은 그림
+    expect(at(5)).toBe(at(undefined));
+    expect(at(Infinity)).toBe(at(undefined));
+    // 다 돌아 가면 달라진다
+    expect(at(0.4)).not.toBe(at(5));
+    expect(at(0.4, 4.1)).not.toBe(at(5, 4.1));
+  });
+
   it('공격하는 순간은 가만있을 때와 다르다', () => {
     for (const id of ALLIES) {
       const rig = allyRigs[id]!;

@@ -68,6 +68,20 @@ describe('고를 것을 패의 꼴로 (viewOption)', () => {
     expect(v.detail.length).toBeLessThanOrEqual(3);
   });
 
+  it('재주 바꿔 들기는 "바꿈"을 찍고, 내려놓는 재주를 그림 아래에 적는다', () => {
+    const other = Skills.all().find((s) => s.id !== skill.id)!;
+    const v = viewOption({ kind: 'skillSwap', id: skill.id, level: 3, from: other.id });
+    expect(v.name).toBe(tx(skill.name));
+    expect(v.line).toBe(tx(skill.desc));
+    expect(v.mark?.label).toBe(t('table.mark.swap'));
+    expect(v.gives).toBe(t('table.gives', { name: tx(other.name) }));
+    expect(v.detail[0]).toBe(t('table.swapLine'));
+    expect(v.pips).toEqual({ value: 3, max: MAX_LEVEL });
+    expect(v.banishable).toBe(false);
+    // 다른 고를 것에는 그런 쪽지가 없다
+    expect(viewOption({ kind: 'weaponSwap', id: weapon.id, level: 2 }).gives).toBeUndefined();
+  });
+
   it('연장 올리기는 단계를 붉은 테로 찍는다', () => {
     const v = viewOption({ kind: 'weaponUp', id: weapon.id, level: 3 });
     expect(v.mark).toEqual({ label: t('codex.level', { n: 3 }), cut: 'line' });
@@ -99,7 +113,7 @@ describe('고를 것을 패의 꼴로 (viewOption)', () => {
   });
 
   it('정의를 찾지 못해도 던지지 않는다', () => {
-    for (const kind of ['card', 'skill', 'skillUp', 'weaponUp', 'awakenWeapon', 'awakenSkill', 'weaponSwap'] as const) {
+    for (const kind of ['card', 'skill', 'skillUp', 'weaponUp', 'awakenWeapon', 'awakenSkill', 'weaponSwap', 'skillSwap'] as const) {
       const v = viewOption({ kind, id: 'no.such.thing', level: 2 } as UpgradeOption);
       expect(v.name).toBe(t('table.unknown'));
       expect(v.icon).toEqual({ motif: 'question' });
@@ -212,6 +226,14 @@ describe('사건', () => {
     expect(eventChoiceDetail({ outcome: [{ type: 'card', rank: 'tti', suit: 'moon' }] })).toEqual(['달 기운 띠 패 1장']);
     expect(eventChoiceDetail({ outcome: [{ type: 'card', id: card.id }] })).toEqual([`패 「${tx(card.name)}」 1장`]);
     expect(eventChoiceDetail({ outcome: [{ type: 'loseCard' }, { type: 'skillUp' }, { type: 'weaponUp' }] })).toEqual(['가진 패 1장을 잃는다 · 재주 1단계 · 연장 1단계']);
+    // 거듭 오르면 한 마디로 모은다 (굿마당의 「45%: 재주 2단계」)
+    expect(eventChoiceDetail({ outcome: [{ type: 'skillUp' }, { type: 'hurt', pct: 0.1 }, { type: 'skillUp' }, { type: 'weaponUp' }, { type: 'weaponUp' }, { type: 'weaponUp' }] })).toEqual([
+      '재주 2단계 · 체력 -10% · 연장 3단계',
+    ]);
+    expect(eventChoiceDetail({ outcome: [{ type: 'chance', p: 0.45, win: [{ type: 'skillUp' }, { type: 'skillUp' }], lose: [{ type: 'hurt', pct: 0.25 }] }] })).toEqual([
+      '45%: 재주 2단계',
+      '아니면: 체력 -25%',
+    ]);
     expect(eventChoiceDetail({ outcome: [{ type: 'mods', mods: [], note: { ko: '웃는 얼굴. 운 +0.3' } }] })).toEqual(['운 +0.3']);
     expect(eventChoiceDetail({ outcome: [{ type: 'lore', id: 'x' }] })).toEqual(['도감에 이야기가 적힌다']);
     expect(eventChoiceDetail({ outcome: [{ type: 'fight' }] })).toEqual(['닭 무리와 싸운다']);

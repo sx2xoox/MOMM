@@ -492,9 +492,15 @@ describe('N1 초경 닭: 함께 섞일 때', () => {
     const mine = (): Enemy[] => world.enemies.filter((o) => !o.dead && o.defId === 'byeongari' && o.flockId === hen.flockId);
     runTicks(world, sec(6), {}, () => mine().length >= 3);
     expect(mine().length).toBe(3);
+    // 병아리(새로 부른 것까지)는 앞을 막기만 하고 쓰러지지 않는다: 새총이 병아리를 몇 마리 잡느냐(씨앗)에 시험이 흔들리지 않게
+    const tough = (): void => {
+      for (const c of mine()) if (c.maxHp < 1e7) c.hp = c.maxHp = 1e7;
+    };
+    tough();
     const hp0 = hen.hp;
     let shots = 0;
     runTicks(world, sec(20), (t) => {
+      tough();
       if (t % 30 === 0) shots++;
       const aim = Math.atan2(hen.y - player.y, hen.x - player.x);
       return [input({ fire: true, aim, aimDist: dist(hen, player) })];
@@ -502,7 +508,10 @@ describe('N1 초경 닭: 함께 섞일 때', () => {
     expect(hen.hp).toBeLessThan(hp0);
     expect(hen.dead).toBe(true);
     const chicks = mine();
-    expect(chicks.length).toBeGreaterThan(0);
+    expect(chicks.length).toBeGreaterThanOrEqual(3);
+    // 병아리가 정말 앞을 막았다 (새총 알이 병아리에 맞았다)
+    console.log('CHK', chicks.map((c) => [Math.round(c.hp), c.maxHp, Math.round(dist(c, player))].join('/')).join(' '), world.time.toFixed(1));
+    expect(chicks.some((c) => c.hp < c.maxHp)).toBe(true);
     runTicks(world, sec(1));
     const a = meanDist(chicks, player);
     runTicks(world, sec(1.2));

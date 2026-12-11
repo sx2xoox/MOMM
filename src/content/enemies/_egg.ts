@@ -21,11 +21,11 @@ export function eggsAlive(world: WorldView): number {
 }
 
 /**
- * 깨어나기 시계. 닭이 스스로 쓰러지는 길은 burst 하나뿐이라 피해 0 의 자폭으로 만든다.
+ * 깨어나기 시계. 자폭(burst)의 전조 원만 빌려 쓴다: quiet 라서 다 차도 치지 않고 터지지도 않고 쓰러지기만 한다.
  * 사거리를 싸움터 전부로 열고 warmup 을 0 으로 두어, 놓이자마자 시계가 간다. 한 번 쓰면 다시 쓸 일이 없다(cooldown 99).
  */
 export function hatchClock(windup: number, radius: number): AttackSpec {
-  return { kind: 'burst', cooldown: 99, range: [0, 99999], windup, fuse: EGG_FUSE, radius, damage: 0, warmup: 0 };
+  return { kind: 'burst', cooldown: 99, range: [0, 99999], windup, fuse: EGG_FUSE, radius, damage: 0, warmup: 0, quiet: true };
 }
 
 /**
@@ -61,6 +61,14 @@ export function eggHatches(e: Enemy, ctx: EnemyCtx, shell: Color): boolean {
   if (e.data.egg_broken === 1) return false;
   const b = bossOf(ctx.world);
   return b !== null && b.hp > 0;
+}
+
+/**
+ * 산 알을 처치 없이 모두 거둔다(ctx.expire). 우두머리가 쓰러지는 연출 끝에 부른다: 엔진이 남은 닭을 쓰러뜨릴 때
+ * 알이 처치 · 낟알로 세지 않게. 껍데기는 알의 onDeath 가 흩고, 우두머리가 쓰러지는 중이라 새끼는 나오지 않는다
+ */
+export function expireEggs(ctx: EnemyCtx): void {
+  for (const e of ctx.world.enemies) if (!e.dead && EGG_IDS.includes(e.defId)) ctx.expire(e);
 }
 
 /** 새끼가 나올 무리(알이 무리에 있었으면 그 무리, 아니면 없음) */

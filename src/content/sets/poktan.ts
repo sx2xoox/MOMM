@@ -57,7 +57,7 @@ function burst(ctx: PlayerCtx, m: Mem): void {
     const y = e?.y ?? f.y;
     const hp = e?.maxHp ?? f.hp;
     ctx.hitCircle(x, y, r, { damage: Math.min(hp * SHARE, cap), element: 'fire', knockback: KNOCK });
-    ctx.fx('explode', x, y, { s: r, c: P.wisp });
+    ctx.fx('explode', x, y, { s: r, c: P.wisp, n: 0 });
   }
 }
 

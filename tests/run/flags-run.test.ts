@@ -151,6 +151,9 @@ describe('우두머리 둘 (doubleBoss)', () => {
     expect(w.truce).toBe(false);
     expect(firstGoneAt).toBeGreaterThan(0);
     expect(w.time - firstGoneAt).toBeLessThanOrEqual(NEXT_BOSS_WAIT + 0.1);
+    // 설계서(meta.md §2 dumeori): 첫째의 쓰러지는 연출이 끝나고 2초 뒤
+    expect(NEXT_BOSS_WAIT).toBe(2);
+    expect(w.time - firstGoneAt).toBeGreaterThanOrEqual(1.9);
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * 닭이기는 한데 어딘가 잘못된 몸들:
- * 알(다리 달린 알) · 통닭(머리 없이 걷는다) · 뼈닭 · 넋(다리 없이 떠다닌다) · 닭발(발만 걷는다) ·
+ * 알(날달걀만 다리가 났다) · 통닭(머리 없이 걷는다) · 뼈닭 · 넋(다리 없이 떠다닌다) · 닭발(발만 걷는다) ·
  * 닭대가리(떠다니는 머리) · 뱀꼬리(장닭 머리의 긴 몸).
  */
 import { P } from '../../palette';
@@ -12,6 +12,7 @@ import { beak, combBack, combFront, eye, headPath, leg, solveLeg, tail, wattle, 
 import type { LegPose, LegSpec, WingGeo } from './parts';
 import { paintPattern } from './patterns';
 import type { Anchors, ExtraPainter, HeadGeo, Rc } from './rc';
+import type { Pose } from './pose';
 import { TAU, clamp01, lerp } from './rc';
 
 export function drawOdd(rc: Rc, extras: ExtraPainter): Anchors {
@@ -35,25 +36,52 @@ export function drawOdd(rc: Rc, extras: ExtraPainter): Anchors {
 
 // ── 알 ────────────────────────────────────────────────────────────
 const EGG_LEG: LegSpec = { hipX: 0, hipY: -0.2, l1: 0.125, l2: 0.105, thick: 0.04, toe: 0.1, stride: 0.085, lift: 0.055, thigh: 0 };
+/** 이만큼 총총 걷는 알(gait)만 다리가 났다(날달걀). 나머지 알은 땅에 바로 앉아 구르고 뒤뚱인다 */
+export const EGG_LEGS_GAIT = 0.75;
+const EGG_H = 0.84;
+const EGG_POINT = 0.66;
+/** 껍데기 밑동이 가운데에서 내려오는 거리(eggPts 의 아래 반쪽) */
+const EGG_BOTTOM = (EGG_H / 2) * (1 - EGG_POINT * 0.08);
+
+/** 알 몸의 뼈대. 리그와 우두머리 덧그림이 같은 셈을 쓴다 */
+export interface EggGeo {
+  cx: number;
+  cy: number;
+  rot: number;
+  /** 껍데기 폭 · 높이 */
+  wide: number;
+  h: number;
+  legs: boolean;
+  hipY: number;
+}
+
+export function eggGeo(p: Pose, gait: number): EggGeo {
+  const legs = gait >= EGG_LEGS_GAIT;
+  const cx = p.bodyX + p.headX * 0.35;
+  const rot = p.pitch * 0.9 + p.headRot * 0.28;
+  const wide = 0.62 * (1 + p.puff * 0.1);
+  if (legs) {
+    const crouch = p.crouch * 0.085;
+    return { cx, cy: -0.6 + p.bodyY + crouch + p.headY * 0.3, rot, wide, h: EGG_H, legs, hipY: -0.2 + p.bodyY + crouch };
+  }
+  // 다리 없는 알: 웅크리면 납작해지고, 밑동은 땅에 붙어 있다(걸음의 오르내림은 위로만 뜬다)
+  const h = EGG_H * (1 - 0.1 * p.crouch);
+  const cy = -h / EGG_H * EGG_BOTTOM + Math.min(0, p.bodyY + p.headY * 0.3);
+  return { cx, cy, rot, wide: wide * (1 + 0.06 * p.crouch), h, legs, hipY: cy + h / 2 };
+}
 
 function drawEgg(rc: Rc, extras: ExtraPainter): Anchors {
   const { g, col, w, pose: p, r } = rc;
-  const crouch = p.crouch * 0.085;
-  const cx = p.bodyX + p.headX * 0.35;
-  const cy = -0.6 + p.bodyY + crouch + p.headY * 0.3;
-  // 알은 통째로 기운다
-  const rot = p.pitch * 0.9 + p.headRot * 0.28;
-  const wide = 0.62 * (1 + p.puff * 0.1);
-  const pts = kit.jitter(eggPts(cx, cy, wide, 0.84, 0.66, rot), 0.005, rc.seed + 2);
+  const { cx, cy, rot, wide, h, legs, hipY } = eggGeo(p, r.gait);
+  const pts = kit.jitter(eggPts(cx, cy, wide, h, EGG_POINT, rot), 0.005, rc.seed + 2);
   const shell = kit.blob(pts, 0.5);
 
   // 알의 윗부분을 머리로 친다: 볏도 눈도 모자도 여기에 붙는다
   const capX = cx + Math.sin(rot) * 0.2;
   const capY = cy - Math.cos(rot) * 0.2;
   const head: HeadGeo = { x: capX, y: capY, r: 0.215, rot };
-  const hipY = -0.2 + p.bodyY + crouch;
-  const near = solveLeg(rc, EGG_LEG, 0, cx * 0.8 + 0.035, hipY);
-  const far = solveLeg(rc, EGG_LEG, 1, cx * 0.8 - 0.045, hipY);
+  const near = legs ? solveLeg(rc, EGG_LEG, 0, cx * 0.8 + 0.035, hipY) : null;
+  const far = legs ? solveLeg(rc, EGG_LEG, 1, cx * 0.8 - 0.045, hipY) : null;
   const a: Anchors = {
     head,
     face: true,
@@ -63,16 +91,19 @@ function drawEgg(rc: Rc, extras: ExtraPainter): Anchors {
     body: { x: cx, y: cy + 0.06, rx: 0.31, ry: 0.36, rot },
     wing: { x: cx - 0.02, y: cy + 0.04, ang: Math.PI - 0.2, len: 0.26 },
     rump: { x: cx - 0.24, y: cy + 0.2, ang: -2.5 },
-    ankles: [
-      { x: near.ankleX, y: near.ankleY, fx: near.footX, fy: near.footY },
-      { x: far.ankleX, y: far.ankleY, fx: far.footX, fy: far.footY },
-    ],
+    ankles:
+      near && far
+        ? [
+            { x: near.ankleX, y: near.ankleY, fx: near.footX, fy: near.footY },
+            { x: far.ankleX, y: far.ankleY, fx: far.footX, fy: far.footY },
+          ]
+        : [],
     top: { x: cx + Math.sin(rot) * 0.42, y: cy - Math.cos(rot) * 0.42 },
   };
 
   extras('back', a);
   tail(rc, a.rump.x, a.rump.y, a.rump.ang, 0.7);
-  if (p.tuck < 0.6) {
+  if (near && far && p.tuck < 0.6) {
     leg(rc, EGG_LEG, far, true);
     leg(rc, EGG_LEG, near, false);
   }
@@ -694,8 +725,10 @@ function drawSerpent(rc: Rc, extras: ExtraPainter): Anchors {
   add(chestX, chestY, 0.34 * (1 + p.puff * 0.2));
   add(chestX - 0.1, -0.2, 0.3);
   add(-0.3, -0.105, 0.23);
-  const seg = 7;
-  const tailLen = 1.2;
+  // 꼬리가 없는 뱀(계룡)은 몸이 마디(따로 선 닭)로 이어진다: 리그는 땅으로 파고드는 짧은 밑동만 그린다
+  const coiled = rc.r.tail === 'none';
+  const seg = coiled ? 2 : 7;
+  const tailLen = coiled ? 0.22 : 1.2;
   for (let k = 1; k <= seg; k++) {
     const u = k / seg;
     const wd = lerp(0.21, 0.035, u ** 0.9);

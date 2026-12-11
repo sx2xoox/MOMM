@@ -203,16 +203,23 @@ const PROBLEM_LINES: Record<Problem, [UiKey, UiKey]> = {
   lost: ['coop.problem.lost', 'coop.problem.lostDo'],
   startFailed: ['coop.problem.startFailed', 'coop.problem.startFailedDo'],
 };
+/** 더 보기(Tab) 뒤에만 두는 줄: 중계를 띄우는 법 같은 손볼 이의 말 */
+const PROBLEM_DETAIL: Partial<Record<Problem, UiKey>> = {
+  unreachable: 'coop.problem.unreachableDetail',
+};
 
 function ProblemView({ why }: { why: Problem }) {
   const [what, todo] = PROBLEM_LINES[why];
+  const detail = PROBLEM_DETAIL[why];
   // 중계 주소가 틀렸을 수 있는 문제에는 주소 칸을 함께 둔다
   const relay = why === 'unreachable' || why === 'bad';
   const again = why !== 'hostLeft' && why !== 'full' && why !== 'startFailed';
   return (
     <div class="lobby-page lobby-page--note" role="alert" data-lobby-problem={why}>
       <p class="lobby__big">{t(what)}</p>
-      <p class="lobby__line">{t(todo)}</p>
+      <p class="lobby__line" tabIndex={detail ? 0 : undefined} {...tipProps(detail ? { name: t(what), desc: t(todo), detail: [t(detail)] } : null)}>
+        {t(todo)}
+      </p>
       <div class="lobby__notebtns">
         {again && (
           <Button onPress={retry} autoFocus>
@@ -460,7 +467,7 @@ function HostRules({ lobby, s }: { lobby: NetLobby; s: LobbyState }) {
             </Button>
           ))}
         </div>
-        <p class="lobby__line lobby__line--soft">{t('coop.room.noDaily')}</p>
+        <p class="lobby__line lobby__line--soft">{t(`mode.${st.mode}Line` as UiKey)}</p>
       </div>
       {extras ? (
         <div class="lobby__block">

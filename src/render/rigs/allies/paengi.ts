@@ -1,7 +1,7 @@
 /**
  * 팽이. 채로 쳐서 돌린 나무 팽이가 닭 사이를 돌아다닌다.
  * 도는 것은 몸통의 줄무늬가 옆으로 흘러서, 그리고 축이 끄덕끄덕 세차운동을 해서 보인다.
- * recoil(부딪칠 때)에 한 번 크게 기울고 불티가 튄다.
+ * recoil(부딪칠 때)에 한 번 크게 기울고 불티가 튄다. 수명이 1초 아래로 남으면 힘이 빠져 크게 비틀거린다.
  */
 import { P } from '../../palette';
 import type { AllyRig, G } from '../api';
@@ -22,9 +22,12 @@ const rig: AllyRig = {
     const run = clamp01(pose.move);
     const hit = clamp01(pose.recoil);
     const spin = t * 17;
+    // 다 돌아 간다(남은 수명 1초 아래): 0 → 1 로 커지며 축이 크게 휘청이고 몸이 옆으로 비틀거린다
+    const tired = pose.life !== undefined && pose.life < 1 ? 1 - clamp01(pose.life) : 0;
     // 축이 원을 그리며 끄덕인다. 달리면 앞으로 쏠린다
-    const tilt = Math.sin(t * 2.7) * 0.09 + run * 0.16 + Math.sin(t * 30) * 0.2 * hit;
+    const tilt = Math.sin(t * 2.7) * 0.09 + run * 0.16 + Math.sin(t * 30) * 0.2 * hit + Math.sin(t * 6.5) * 0.42 * tired;
     g.save();
+    if (tired > 0) g.translate(Math.sin(t * 6.5 + 0.6) * 2.2 * tired, 0);
     g.lineJoin = 'round';
     g.lineCap = 'round';
 

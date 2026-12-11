@@ -46,7 +46,7 @@ export default defineProjectile({
     let hot = false;
     if (lv >= 3) for (const e of ctx.enemiesIn(x, y, r)) if (!e.dead && hasStatus(e, 'burn')) hot = true;
     ctx.hitCircle(x, y, r, big ? BIG : SMALL);
-    ctx.fx('explode', x, y, { s: r, c: P.wisp });
+    ctx.fx('explode', x, y, { s: r, c: P.wisp, n: 0 });
     ctx.fx('spark', x, y, { n: big ? 14 : 8, c: P.wisp, s: big ? 1.6 : 1 });
     if (big) ctx.fx('shake', x, y, { s: 3 });
     if (lv >= 2) {
@@ -68,7 +68,7 @@ export default defineProjectile({
       later(ctx, 0.3, (c) => {
         const r2 = ar(c, 60);
         c.hitCircle(x, y, r2, { damage: 8, element: 'fire' });
-        c.fx('explode', x, y, { s: r2 * 0.8, c: P.wisp });
+        c.fx('explode', x, y, { s: r2 * 0.8, c: P.wisp, n: 0 });
       });
     }
     if (big && lv >= 5) bulti(ctx, x, y);

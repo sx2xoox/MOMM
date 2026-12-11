@@ -24,6 +24,12 @@ const zoneHit: HitSpec = { damage: 0 };
 const fieldStatus: StatusApply[] = [{ id: 'slow', power: 0, duration: 0.4 }];
 const fieldHit: HitSpec = { damage: 0 };
 
+/**
+ * 우두머리가 쓰러져도 제 수명대로 꺼지는 닭의 장판(ZoneSpec.outlive). 걷을 때(clearEnemyZones) 그림만 남기고 힘을 뺀다.
+ * SimZone 의 모양은 그대로 두고 여기 따로 적는다
+ */
+const outliving = new WeakSet<SimZone>();
+
 function copyShape(s: ZoneShape, scale: number): ZoneShape {
   switch (s.kind) {
     case 'circle':
@@ -138,6 +144,7 @@ export function createEnemyZone(w: World, e: SimEnemy | null, spec: ZoneSpec, en
   z.damage = spec.damage * w.threat * (e !== null ? e.dmgMul : 1);
   // 닭이 없는 장판(소품의 터짐)은 attacker 로 무엇에 맞았는지 남긴다(쓰러진 밤손님의 killedBy)
   if (attacker !== null) z.attacker = attacker;
+  if (spec.outlive === true) outliving.add(z);
   if (e !== null) {
     z.attacker = e.defId;
     if (z.follow) z.anchor = e;
@@ -462,7 +469,25 @@ export function sweepZones(w: World): void {
 
 /** 닭의 장판을 전부 걷는다 */
 export function clearEnemyZones(w: World): void {
-  for (const z of w.zones) if (z.team === 1) z.dead = true;
+  for (const z of w.zones) {
+    if (z.team !== 1 || z.dead) continue;
+    // 제 수명대로 꺼지는 장판(outlive)은 이미 깔린 것만 남긴다: 그림은 그대로, 피해 · 둔화 · 밀기 · 당기기는 멎는다
+    if (outliving.has(z) && z.duration > 0 && z.age >= z.delay) disarmZone(z);
+    else z.dead = true;
+  }
+}
+
+/** 장판의 힘을 뺀다(그림만 남는다). 주인을 따라다니던 것은 그 자리에 선다 */
+function disarmZone(z: SimZone): void {
+  z.damage = 0;
+  z.status = null;
+  z.knockback = 0;
+  z.pull = 0;
+  z.slow = 0;
+  z.envDamage = 0;
+  z.sweep = false;
+  z.follow = false;
+  z.anchor = null;
 }
 
 /** 장판 하나를 일찍 걷는다. 이 기기가 만든 것이면 다른 기기의 복제본도 걷히게 편지함에 싣는다 */

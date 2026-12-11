@@ -123,6 +123,17 @@ describe('연출 장치', () => {
     fx.destroy();
   });
 
+  it("'explode' 는 그을음을 남기고, n: 0 이면 남기지 않는다 (잦은 작은 터짐)", () => {
+    const { host, calls } = fakeHost();
+    const fx = createFx(host, { settings: () => settings });
+    fx.play([ev('explode', 100, 100, { s: 60 })], world);
+    expect(calls.decal).toBe(1);
+    fx.play([ev('explode', 600, 400, { s: 60, n: 0 })], world);
+    expect(calls.decal).toBe(1);
+    expect(fx.particles.count).toBeGreaterThan(10);
+    fx.destroy();
+  });
+
   it('히트스톱은 그 프레임을 다 그린 뒤에 걸리고, 잇달아 불러도 쌓이지 않는다', () => {
     const { host, layers, calls } = fakeHost();
     const fx = createFx(host, { settings: () => settings });

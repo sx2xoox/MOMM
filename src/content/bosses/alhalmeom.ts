@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
 import { DT } from '@/sim/types';
-import { EGG_IDS, eggsAlive } from '../enemies/_egg';
+import { EGG_IDS, eggsAlive, expireEggs } from '../enemies/_egg';
 import { EGG_BLAST } from '../projectiles/eb-egg';
 import { ahead, daze, first, hold, mates } from './_kit';
 
@@ -70,8 +70,7 @@ function layBrood(ctx: BossCtx, x: number, y: number, n: number): Enemy | null {
 /** 던진 알 하나: 떨어질 자리에 전조 원을 깔고 던진다 */
 function throwEgg(ctx: BossCtx, x: number, y: number, damage: number): void {
   const b = ctx.boss;
-  ctx.zone(null, { x, y, shape: { kind: 'circle', r: EGG_BLAST }, visual: 'telegraph', delay: EGG_AIR, duration: 0, damage: 0 });
-  ctx.shoot(b, { proj: 'eb.egg', angle: Math.atan2(y - b.y, x - b.x), speed: 0, damage, tx: x, ty: y });
+  ctx.shoot(b, { proj: 'eb.egg', angle: Math.atan2(y - b.y, x - b.x), speed: 0, damage, tx: x, ty: y, tell: EGG_BLAST, airtime: EGG_AIR });
 }
 
 /** (cx, cy) 둘레 60–260 에 서로 80 넘게 떨어진 n 자리 */
@@ -350,6 +349,8 @@ function* slump(ctx: BossCtx): Script {
     for (const id of EGG_IDS) for (const e of mates(ctx.world, id)) ctx.fx('dust', e.x, e.y, { s: 0.5 });
     yield 0.7;
   }
+  // 남은 알은 처치가 아니다: 엔진이 남은 닭을 쓰러뜨리기 전에 거둔다
+  expireEggs(ctx);
 }
 
 const ALNAT: BossPattern = { id: 'alnatgi', weight: 3, cooldown: 9, run: voiced(alnatgi) };

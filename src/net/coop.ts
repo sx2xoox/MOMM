@@ -58,6 +58,10 @@ const PENDING_CAP = 1200;
  * 방장은 싸우는 동안 1초에 15통 넘게 보내고, 가려진 탭도 처음 몇 분은 1초에 한 번은 깨어 몰아 보낸다
  */
 export const HOST_AWAY_MS = 3000;
+/** 자리를 비웠던 방장의 편지가 이만큼 고르게 오면 돌아온 것이다 (ms) */
+export const HOST_BACK_MS = 1500;
+/** 이보다 길게 끊기면 고르게 온 것이 아니다 (ms) */
+const HOST_GAP_MS = 400;
 
 /** 방장이 나가 이 기기 혼자 이어 갈 판 (Run.restore 로 되살리고 node 를 다시 고르거나 resume 으로 남은 고르기부터 잇는다) */
 export interface Handoff {
@@ -185,15 +189,19 @@ abstract class CoopPeer {
       for (const a of this.actors.values()) a.reset();
       this.fightChanged();
     }
-    // 이 싸움의 편지를 건네고, 지나간 싸움의 것은 버린다
+    this.flushPending();
+    this.stepRemote();
+    for (const a of this.actors.values()) a.step();
+  }
+
+  /** 이 싸움의 편지를 건네고, 지나간 싸움의 것은 버린다 */
+  protected flushPending(): void {
     const keep: Array<{ slot: number; f: Frame }> = [];
     for (const item of this.pending) {
       if (item.f.fight === this.gate.key) this.deliver(item.slot, item.f);
       else if (!this.gate.isPast(item.f.fight)) keep.push(item);
     }
     this.pending = keep;
-    this.stepRemote();
-    for (const a of this.actors.values()) a.step();
   }
 
   /** 싸움 한 틱 뒤 (세션의 onTick after): 이번 틱의 일을 보낸다 */
@@ -206,11 +214,12 @@ abstract class CoopPeer {
     this.allyBody(body);
     if (frameIsEmpty(body)) {
       this.world.outbox.clear();
+      this.tickSent();
       return;
     }
-    // 한도에 닿았으면 이번 틱은 쌓아 두고 다음 틱에 함께 보낸다
-    if (this.tokens < 1) return;
-    this.tokens -= 1;
+    // 한도에 닿았으면 이번 틱은 쌓아 두고 다음 틱에 함께 보낸다. 싸움을 닫는 흐름이 이 편지 뒤를 기다리면 한도를 넘겨서라도 보낸다
+    if (this.tokens < 1 && !this.holdsFlow()) return;
+    this.tokens = Math.max(0, this.tokens - 1);
     const w = this.world;
     const frame: Frame = { kind: this.frameKind(), tick: w.tick, fight: this.gate.key, ...body };
     const data = encodeFrame(frame);
@@ -219,7 +228,16 @@ abstract class CoopPeer {
     this.transport.send(data);
     this.commitAllies();
     w.outbox.clear();
+    this.tickSent();
   }
+
+  /** 이번 틱의 편지 뒤에 보낼 흐름이 기다린다 */
+  protected holdsFlow(): boolean {
+    return false;
+  }
+
+  /** 이번 틱의 편지를 보냈다 (또는 보낼 것이 없었다) */
+  protected tickSent(): void {}
 
   /** 자주 부른다 (틱이 서 있는 동안에도): 핑, 고르기의 시한, 쌓인 흐름 */
   update(): void {
@@ -434,6 +452,8 @@ export class CoopHost extends CoopPeer {
   private mapSince = -1;
   /** 자리 → 바라는 길목 (지도를 떠나면 지운다) */
   private readonly wishes = new Map<number, number>();
+  /** 이번 틱의 편지 뒤에 보낼 흐름 */
+  private heldFlows: RunFlow[] = [];
 
   constructor(o: CoopOptions) {
     super(o, false);
@@ -449,6 +469,12 @@ export class CoopHost extends CoopPeer {
   }
 
   protected onFlow(f: RunFlow): void {
+    // 단계 · 싸움이 닫힘(step)은 싸움의 틱 안에서 난다: 이 틱의 편지(마지막 줍기 · 쓰러짐) 뒤에 보낸다.
+    // 손님은 이 말을 받으면 곧 싸움을 떠나므로, 앞서 온 편지를 모두 받아 적은 뒤에 넘어간다
+    if (f.t === 'step' && this.heldFlows !== undefined) {
+      this.heldFlows.push(f);
+      return;
+    }
     this.sendControl({ t: 'flow', f });
     if (f.t === 'go') this.doneSlots = new Set();
     else if (f.t === 'end') this.endedTogether = true;
@@ -500,6 +526,21 @@ export class CoopHost extends CoopPeer {
   }
 
   protected afterStep(): void {}
+
+  protected override holdsFlow(): boolean {
+    return this.heldFlows.length > 0;
+  }
+
+  protected override tickSent(): void {
+    this.sendHeld();
+  }
+
+  private sendHeld(): void {
+    if (this.heldFlows.length === 0) return;
+    const list = this.heldFlows;
+    this.heldFlows = [];
+    for (const f of list) this.sendControl({ t: 'flow', f });
+  }
 
   protected body(): FrameBody {
     const w = this.world;
@@ -569,6 +610,8 @@ export class CoopHost extends CoopPeer {
 
   protected tickRun(now: number): void {
     const run = this.run;
+    // 틱 뒤에 보내지 못한 흐름이 남았으면 (틱 뒤가 불리지 않았다) 지금 보낸다
+    this.sendHeld();
     this.watchMap(now);
     const choosing = run.phase === 'levelup' || run.phase === 'offer';
     if (!choosing) {
@@ -629,7 +672,7 @@ export class CoopHost extends CoopPeer {
     if (!pilotStep(run) && open.length > 0) run.pickNode(open[0]);
   }
 
-  protected hostGone(): void {
+  protected hostGone(_why: 'left' | 'lost'): void {
     // 방장 자신이 hostId 다: 일어나지 않는다
   }
 
@@ -646,6 +689,11 @@ export class CoopHost extends CoopPeer {
 export class CoopGuest extends CoopPeer {
   readonly replica: HostReplica;
   private readonly hostSlot: number;
+  /** 이 싸움을 이 기기가 시작한 때 (싸우지 않으면 -1) */
+  private fightSince = -1;
+  private away = false;
+  /** 자리를 비운 방장의 편지가 다시 고르게 오기 시작한 때 (-1 아직) */
+  private backSince = -1;
 
   constructor(o: CoopOptions) {
     super(o, true);
@@ -677,6 +725,11 @@ export class CoopGuest extends CoopPeer {
     switch (c.t) {
       case 'flow':
         if (c.f.t === 'end') this.endedTogether = true;
+        if (c.f.t === 'step' && c.f.cleared) {
+          // 싸움이 닫혔다: 손님은 곧 싸움을 떠난다. 앞서 온 이 싸움의 편지(마지막 줍기 · 쓰러짐)를 기다리지 않고 받아 적는다
+          this.flushPending();
+          this.replica.drain();
+        }
         this.run.follow(c.f);
         break;
       case 'force':
@@ -727,13 +780,50 @@ export class CoopGuest extends CoopPeer {
     this.replica.reset();
   }
 
-  protected tickRun(): void {
+  protected tickRun(now: number): void {
     this.run.pumpFlows();
+    this.watchHost(now);
   }
 
-  protected hostGone(): void {
+  /**
+   * 싸우는 동안 방장의 편지가 HOST_AWAY_MS 넘게 끊기면 방장이 자리를 비운 것으로 본다
+   * (숨긴 탭은 1분에 한 번쯤만 깨어 몰아 보낸다). 다시 HOST_BACK_MS 동안 고르게 오면 돌아온 것이다.
+   */
+  private watchHost(now: number): void {
+    if (this.run.phase !== 'combat') {
+      // 싸움을 떠났다 (방장의 말로만 떠난다): 알리지 않고 내려놓는다
+      this.fightSince = -1;
+      this.away = false;
+      this.backSince = -1;
+      return;
+    }
+    if (this.fightSince < 0) this.fightSince = now;
+    const heard = Math.max(this.heardAt.get(this.hostSlot) ?? -Infinity, this.fightSince);
+    if (!this.away) {
+      if (now - heard > HOST_AWAY_MS) this.setAway(true);
+      return;
+    }
+    if (now - heard > HOST_GAP_MS) this.backSince = -1;
+    else if (this.backSince < 0) this.backSince = heard;
+    else if (now - this.backSince >= HOST_BACK_MS) this.setAway(false);
+  }
+
+  private setAway(away: boolean): void {
+    this.backSince = -1;
+    if (this.away === away) return;
+    this.away = away;
+    this.events.hostAway?.(away);
+  }
+
+  /** 방장이 자리를 비웠다 (싸우는 동안 편지가 끊겼다) */
+  get hostAway(): boolean {
+    return this.away;
+  }
+
+  protected hostGone(why: 'left' | 'lost'): void {
     if (this.closed) return;
     this.closed = true;
+    this.away = false;
     try {
       this.transport.close();
     } catch {
@@ -741,14 +831,14 @@ export class CoopGuest extends CoopPeer {
     }
     // 판이 이미 끝났으면 이어 갈 것이 없다 (결과를 보는 중)
     if (this.run.result !== null) {
-      this.events.closed?.('host-left');
+      this.events.closed?.(why === 'left' ? 'host-left' : 'lost');
       return;
     }
-    this.events.hostLeft?.(this.run.handoff());
+    this.events.hostLeft?.(this.run.handoff(), why);
   }
 
-  protected roomLost(): void {
+  protected roomLost(reason: string): void {
     // 방장이 나갔든 이 기기가 끊겼든, 손님은 이 길목부터 혼자 이어 간다
-    this.hostGone();
+    this.hostGone(reason === 'host-left' ? 'left' : 'lost');
   }
 }

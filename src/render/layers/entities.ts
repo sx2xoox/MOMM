@@ -151,8 +151,11 @@ export function createEntityLayers(sh: Shared): EntityLayers {
     const dq = pose.dash > 0 ? Math.ceil(clamp01(pose.dash) * 8) : 0;
     const hq = Math.ceil(clamp01(pose.hurt) * 5);
     const rq = recoilSteps > 0 ? Math.ceil(clamp01(pose.recoil) * recoilSteps) : 0;
+    // 아군의 남은 수명: 1초 아래만 1/8초 단위로 가른다 (다 돌아 가는 팽이가 비틀거리는 것 따위)
+    const life = pose.life;
+    const lq = life !== undefined && life < 1 ? 1 + Math.floor(clamp01(life) * 8) : 0;
     const key =
-      (((((((tq * 2 + (busy ? 1 : 0)) * 5 + mq) * 9 + aq) * 9 + dq) * 6 + hq) * 4 + rq) * 2 + (pose.downed ? 1 : 0)) * 2 + (pose.facing > 0 ? 1 : 0);
+      ((((((((tq * 2 + (busy ? 1 : 0)) * 5 + mq) * 9 + aq) * 9 + dq) * 6 + hq) * 4 + rq) * 2 + (pose.downed ? 1 : 0)) * 2 + (pose.facing > 0 ? 1 : 0)) * 10 + lq;
     if (key === c.key) return c;
     c.key = key;
     const q = celPose;
@@ -164,6 +167,7 @@ export function createEntityLayers(sh: Shared): EntityLayers {
     q.hurt = hq / 5;
     q.recoil = recoilSteps > 0 ? rq / recoilSteps : 0;
     q.downed = pose.downed;
+    q.life = lq > 0 ? (lq - 1) / 8 : life;
     const cg = c.g;
     cg.setTransform(1, 0, 0, 1, 0, 0);
     cg.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -592,6 +596,7 @@ export function createEntityLayers(sh: Shared): EntityLayers {
     pose.hurt = 0;
     pose.downed = a.anim === 'stun';
     pose.recoil = a.anim === 'attack' ? clamp01(1 - a.animT / 0.2) : 0;
+    pose.life = a.life;
     const s = cam.scale;
     // 수명이 다해 가면 옅어진다
     if (a.life < 0.6) g.globalAlpha = clamp01(a.life / 0.6);
@@ -610,6 +615,7 @@ export function createEntityLayers(sh: Shared): EntityLayers {
       }
     }
     const cel = celOf(allyCels, a.id, rig, pose, s, 3, CEL_FPS_ALLY);
+    pose.life = undefined;
     g.drawImage(cel.canvas, cam.dx(x) - cel.ox, cam.dy(fy) - cel.oy);
     g.globalAlpha = 1;
   }

@@ -313,6 +313,7 @@ export default defineWeapon({
 - 쿨다운은 `1 / ((rateAt?.(단계, 각성) ?? rate) × fireRate 스탯)`. `rate` 는 고르기 화면에 보이는 값이라 `rateAt(1, false)` 와 같아야 한다.
 - `ctx.level` 은 단계(1~5), `ctx.awakened` 는 각성. `ev.shot` 은 이번 길목에서 몇 번째 발인가(1부터 센다. 길목마다 다시 센다). `player.weapon.shots` 도 같은 수다.
 - 길목에 들어서면 첫 발까지 0.25초를 쉰다.
+- `fire` 가 `false` 를 돌려주면 그 발은 없던 일이다: 발사음 · 발 수(`shots`) · 반동 · `onFire` 훅이 모두 없다. 재사용은 그대로 돈다. 구슬이 아직 나가 있는 여우구슬처럼 "지금은 못 쏜다"를 말할 때 쓴다.
 - 모아 쏘는 연장(`mode: 'charge'`)은 아래 "모아 쏘기"에 따로 적었다.
 - `ctx.volley` 는 다발(multishot) 스탯을 발 수에 더한다(`fixedCount: true` 면 안 더한다). `spread: 0` 이면 나란히 나간다.
 - 연장의 `hooks` 는 내 모든 타격에 온다. 연장으로 낸 것만 보려면 `ev.source.kind === 'weapon'`.
@@ -1566,7 +1567,7 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 - 패 · 재주 도안의 `tint` 는 기운 색(`SUIT_COLOR`): 불 `P.wisp` · 서리 `P.ice` · 벼락 `P.violet` · 독 `P.venom` · 그림자 `P.shade` · 달 `P.moon` · 바람 `P.jade` · 복 `P.gardenia`.
 - 바닥마다 어울리는 `ambient` 는 `GROUND_AMBIENT`(`src/render/ground/index.ts`)에 있다.
 - 몸이 어두운 닭(`palette.body` 가 `P.henBlack` 처럼 거의 검은 색)도 다른 닭처럼 먹선(`P.ink`)을 두른다. 몸의 윗면에 달빛 띠가 서고, 무늬에는 재를 조금만 섞는다. 잿빛 선을 따로 적을 까닭은 없다. 다른 선이 꼭 필요하면 `palette.outline` 을 적는다.
-- 연출의 칸(`ctx.fx` 의 `opts`)은 연출마다 뜻이 다르다(`CORE_FX` 의 주석). 자주 쓰는 것: `'text'` 는 `str` · `s`(글 크기 배율, 기본 1, 0.6~2.2) · `c`(색) · `id`(따라다닐 밤손님의 자리), `'ember'` 는 `a` 를 주면 그쪽으로 불티가 날린다(없으면 제자리에서 피어오른다), `'resist'` 는 기절 틈에 막힌 자리의 작은 고리(`s` = 크기). 화상 · 독의 틱 피해는 닭을 번쩍이게 하지 않고 큰 닭에만 옅게 비친다(작은 닭은 숫자만 뜬다).
+- 연출의 칸(`ctx.fx` 의 `opts`)은 연출마다 뜻이 다르다(`CORE_FX` 의 주석). 자주 쓰는 것: `'text'` 는 `str` · `s`(글 크기 배율, 기본 1, 0.6~2.2) · `c`(색) · `id`(따라다닐 밤손님의 자리), `'ember'` 는 `a` 를 주면 그쪽으로 불티가 날린다(없으면 제자리에서 피어오른다), `'resist'` 는 기절 틈에 막힌 자리의 작은 고리(`s` = 크기), `'explode'` 는 `s` = 반지름이고 `n: 0` 이면 바닥에 그을음을 남기지 않는다(잦은 작은 터짐에 쓴다). 화상 · 독의 틱 피해는 닭을 번쩍이게 하지 않고 큰 닭에만 옅게 비친다(작은 닭은 숫자만 뜬다).
 
 ## 6. 해금 · 카운터 · 특전 · 깃발
 
@@ -1610,7 +1611,7 @@ expect(isOpen(Characters.get('gosumdochi'), new Set(gains.unlocks))).toBe(true);
 | `skillEcho` | 싸움 | 재주의 `cast` 가 나간 0.3초 뒤 같은 `cast` 를 한 번 더(같은 ctx · mem). 재사용은 다시 돌지 않고 `onSkill` 은 한 번. 그 사이 재주가 바뀌면 메아리는 흩어진다. 메아리의 `cast` 안에서는 `ctx.echo` 가 `true` 이고 `refund` · `refundSelf` · `addCoins` · `count` 가 아무 일도 하지 않는다(한 번만 할 `mem` 셈은 `ctx.echo` 를 보고 건너뛴다). `cast` 가 없는 재주(재사용 0)를 쥔 동안은 판의 보정 `'echo'` 로 `skillPower` +60% |
 | `noShops` | 둘 다 | 싸움: 엽전을 주우면 엽전 대신 낟알(값 × 2 × `xpGain`)이 팀에 든다. 엽전 · `coins` 알림은 오르지 않는다. 지도: 장 길목이 모두 쉼터가 된다(판 진행. 지도 모양은 그대로) |
 | `allSilence` | 판 진행 | 지도의 싸움 길목 목표가 모두 울음 끊기(`silence`) |
-| `doubleBoss` | 둘 다 | 경의 우두머리 길목에 그 경의 다른 우두머리가 하나 더 정해진다(`MapNode.bossNext` · `CombatSpec.bossNext`). 첫째가 쓰러지고 `NEXT_BOSS_WAIT`(1.5초, `director`) 뒤 둘째가 같은 싸움터에 선다. 사이에 회복 · 보상은 없고, 보상(고르기 · 회복)은 끝에 한 번. 깃털 · 황금알은 우두머리마다 센다. 둘째에게 져도 첫째는 잡은 것으로 센다(`bossKills` · `boss:<id>` 도). 그 경에 우두머리가 하나뿐이면 아무것도 안 한다 |
+| `doubleBoss` | 둘 다 | 경의 우두머리 길목에 그 경의 다른 우두머리가 하나 더 정해진다(`MapNode.bossNext` · `CombatSpec.bossNext`). 첫째가 쓰러지고 `NEXT_BOSS_WAIT`(2초, `director`) 뒤 둘째가 같은 싸움터에 선다. 사이에 회복 · 보상은 없고, 보상(고르기 · 회복)은 끝에 한 번. 깃털 · 황금알은 우두머리마다 센다. 둘째에게 져도 첫째는 잡은 것으로 센다(`bossKills` · `boss:<id>` 도). 그 경에 우두머리가 하나뿐이면 아무것도 안 한다 |
 | `blindCards` | 판 진행 | 단계 올림 · 보상 · 보따리의 패가 한 급 올라(피 → 띠, 띠 → 열끗, 풀린 것이 있을 때만) 뒷면으로 깔린다(`offer.blind`). 기운과 급만 보이고 고르면 뒤집힌다. 장은 엎지 않는다 |
 | `quickNight` | 게임 | 싸움 동안 게임 고리가 화면 한 장에 1.5 틱(`QUICK_NIGHT_PACE`)을 민다. 시뮬레이션의 틱은 그대로라 같은 씨앗이면 같은 판이다. 함께하기에서는 방장의 싸움 주문서를 손님도 받는다 |
 | `shortActs` | 판 진행 | 경마다 우두머리 앞 열이 7 → 4(`MAP_COLS` → `SHORT_MAP_COLS`). 마지막 열은 그대로 쉼터 · 장. 사냥 길목은 셋째 열 대신 둘째 열부터 하나만 선다(보통은 하나나 둘, `extraHunt` 면 하나 더) |

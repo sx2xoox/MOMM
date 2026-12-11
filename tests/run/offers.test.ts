@@ -123,6 +123,54 @@ describe('단계 올림의 고를 것', () => {
     expect(offered).toBeGreaterThan(0);
   });
 
+  it('재주 칸이 다 차면 재주 바꿔 들기가 나온다: 쥔 재주 하나 대신 새 재주를 그 단계 그대로', () => {
+    const p = player();
+    for (const id of ['r.s1', 'r.s2', 'r.s3', 'r.s4']) expect(giveSkill(p, id)).toBe(true);
+    upgradeSkill(p, 'r.s3');
+    upgradeSkill(p, 'r.s3');
+    const held = new Set(p.skills.map((s) => s.defId));
+    const froms = new Set<string>();
+    let swaps = 0;
+    for (let s = 0; s < SEEDS; s++) {
+      for (const o of levelUpOptions(p, ctx(s), 4)) {
+        if (o.kind !== 'skillSwap') continue;
+        swaps++;
+        // 쥐지 않은, 풀린 재주만 들어온다 (r.s5 하나뿐)
+        expect(o.id).toBe('r.s5');
+        expect(o.from !== undefined && held.has(o.from)).toBe(true);
+        froms.add(o.from!);
+        expect(o.level).toBe(p.skills.find((k) => k.defId === o.from)!.level);
+      }
+    }
+    expect(swaps).toBeGreaterThan(SEEDS / 10);
+    expect(froms.size).toBe(4);
+    // 칸이 남아 있으면 바꿔 들기는 없다 (새 재주가 나온다)
+    const roomy = player();
+    giveSkill(roomy, 'r.s1');
+    for (let s = 0; s < SEEDS; s++) expect(levelUpOptions(roomy, ctx(s), 4).some((o) => o.kind === 'skillSwap')).toBe(false);
+    // 치운 재주는 바꿔 들기로도 나오지 않는다
+    const banished = new Set(['skill:r.s5']);
+    for (let s = 0; s < SEEDS; s++) expect(levelUpOptions(p, ctx(s, { banished }), 4).some((o) => o.kind === 'skillSwap')).toBe(false);
+  });
+
+  it('한 우물(재주 칸 하나): 재주를 쥔 뒤에도 갈아탈 재주가 나온다', () => {
+    const p = player([{ stat: 'skillSlots', add: -3 }]);
+    expect(giveSkill(p, 'r.s2')).toBe(true);
+    expect(giveSkill(p, 'r.s3')).toBe(false);
+    let swaps = 0;
+    for (let s = 0; s < SEEDS; s++) {
+      const opts = levelUpOptions(p, ctx(s), 3);
+      expect(opts.some((o) => o.kind === 'skill')).toBe(false);
+      for (const o of opts) {
+        if (o.kind !== 'skillSwap') continue;
+        swaps++;
+        expect(o.from).toBe('r.s2');
+        expect(o.id).not.toBe('r.s2');
+      }
+    }
+    expect(swaps).toBeGreaterThan(SEEDS / 10);
+  });
+
   it('치운 것은 이번 판에 다시 나오지 않는다', () => {
     const p = player();
     const banished = new Set(['card:r.pi1', 'card:r.tti1', 'skill:r.s1', 'skill:r.s2']);
@@ -326,6 +374,32 @@ describe('고른 것을 들인다', () => {
     expect(p.weapon.defId).toBe('r.bow');
     expect(p.weapon.level).toBe(3);
     expect(applyOption(p, { kind: 'weaponSwap', id: '없는 연장', level: 3 }, mods)).toBe(false);
+  });
+
+  it('재주를 바꿔 들면 그 칸에 단계 그대로 들어서고, 각성과 내려놓은 재주의 보정은 걷힌다', () => {
+    const p = player();
+    for (const id of ['r.s1', 'r.s2', 'r.s3']) giveSkill(p, id);
+    const s2 = p.skills[1];
+    s2.level = 4;
+    s2.awakened = true;
+    p.stats.setMods('skill:r.s2#k', [{ stat: 'damage', pct: 0.5 }]);
+    p.gauges['skill:r.s2#g'] = { value: 1, max: 3, style: 'pips' };
+    expect(applyOption(p, { kind: 'skillSwap', id: 'r.s5', level: 4, from: 'r.s2' }, mods)).toBe(true);
+    expect(p.skills.map((s) => s.defId)).toEqual(['r.s1', 'r.s5', 'r.s3']);
+    expect(p.skills[1].level).toBe(4);
+    expect(p.skills[1].awakened).toBe(false);
+    expect(p.stats.modsOf('skill:r.s2#k').length).toBe(0);
+    expect(p.gauges['skill:r.s2#g']).toBeUndefined();
+    // 쥐지 않은 재주를 내려놓거나, 이미 쥔 재주를 들거나, 없는 재주면 아무것도 바뀌지 않는다
+    for (const bad of [
+      { kind: 'skillSwap', id: 'r.s4', level: 1, from: 'r.s2' },
+      { kind: 'skillSwap', id: 'r.s3', level: 1, from: 'r.s1' },
+      { kind: 'skillSwap', id: '없는 재주', level: 1, from: 'r.s1' },
+      { kind: 'skillSwap', id: 'r.s4', level: 1 },
+    ] as UpgradeOption[]) {
+      expect(applyOption(p, bad, mods)).toBe(false);
+      expect(p.skills.map((s) => s.defId)).toEqual(['r.s1', 'r.s5', 'r.s3']);
+    }
   });
 
   it('덤: 홍시는 체력을, 엽전은 엽전을 준다. 치유 배율을 탄다', () => {

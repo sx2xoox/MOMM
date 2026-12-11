@@ -357,6 +357,16 @@ export class HostReplica {
     }
   }
 
+  /**
+   * 싸움이 닫혔다 (방장의 step): 기다리던 편지를 지금 모두 받아 적는다. 손님은 곧 싸움을 떠나 틱이 서므로,
+   * 기다리면 마지막 줍기(이 기기 몫의 엽전 · 보따리)와 쓰러짐이 이 기기의 판에 오르지 않는다
+   */
+  drain(): void {
+    const q = this.events;
+    this.events = [];
+    for (const f of q) this.applyFrame(f);
+  }
+
   /** 싸움이 바뀌었다 */
   reset(): void {
     this.playout.reset();

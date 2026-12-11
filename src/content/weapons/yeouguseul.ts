@@ -86,7 +86,8 @@ export default defineWeapon({
     ctx.zone({ x: orb.x, y: orb.y, shape: { kind: 'circle', r: 30 }, visual: 'shadow', color: P.shade, duration: 1.6, tick: 0.4, damage: 2, element: 'shadow' });
   },
   fire(ctx, ev) {
-    if (liveOrb(ctx) !== null) return;
+    // 구슬이 나가 있는 동안은 쏘지 않은 것으로 친다 (소리 · 발 수 · onFire 없음)
+    if (liveOrb(ctx) !== null) return false;
     const lv = ctx.level;
     const damage = (lv >= 3 ? 6 : 5) * shotMul(ctx);
     const orb = ctx.shoot({

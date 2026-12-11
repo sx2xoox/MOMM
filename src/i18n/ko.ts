@@ -116,6 +116,10 @@ const base = {
     depthFeathersTip: '깊이 하나마다 깃털이 {pct}% 더 붙는다.',
     whimsLabel: '변덕',
     whimsNone: '변덕 없이 간다.',
+    /** 변덕 목록의 갈래 머리: 깃털이 붙는 것 · 깃털이 그대로인 것 · 깃털이 줄어드는 것 */
+    whimHard: '더 어렵게',
+    whimSide: '다르게',
+    whimEasy: '더 쉽게',
     bounty: '깃털 {pct}',
     bountyTip: '깊이와 변덕이 깃털을 불린다.',
     gate: '밤을 한 번 지키면 깊이가 열린다.',

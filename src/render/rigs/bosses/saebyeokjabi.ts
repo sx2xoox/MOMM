@@ -16,6 +16,7 @@ import { BIRD_SPECS, birdAnchors, isBird, solveBird } from '../chicken/bird';
 import type { BirdFrame, BirdSpec } from '../chicken/bird';
 import { lookHash } from '../chicken/key';
 import { solveLeg } from '../chicken/parts';
+import { eggGeo } from '../chicken/odd';
 import { animFrame, frameTime, poseOf } from '../chicken/pose';
 import type { Pose } from '../chicken/pose';
 import type { Anchors, HeadGeo, Rc } from '../chicken/rc';
@@ -78,7 +79,7 @@ export function bodyFrame(look: ChickenLook, pose: ChickenPose): BodyFrame {
   const seed = lookHash(look) & 0xffff;
   const size = look.size > 0 ? look.size : 1;
   const flash = clamp01(num(pose.flash));
-  const { a, bird, hull } = anchorsOf(look.body, p, seed);
+  const { a, bird, hull } = anchorsOf(look.body, p, seed, look.gait ?? 0.5);
   return {
     look,
     p,
@@ -113,7 +114,7 @@ function birdFrame(p: Pose, seed: number, spec: BirdSpec): { a: Anchors; bird: B
   return { a, bird: f, hull: f.hull };
 }
 
-function anchorsOf(body: ChickenBody, p: Pose, seed: number): { a: Anchors; bird: BirdFrame | null; hull: number[] } {
+function anchorsOf(body: ChickenBody, p: Pose, seed: number, gait: number): { a: Anchors; bird: BirdFrame | null; hull: number[] } {
   if (isBird(body)) return birdFrame(p, seed, BIRD_SPECS[body]);
   if (body === 'ghost') {
     // 넋은 느리게 오르내리고, 떠갈 때 앞으로 숙인다(chicken/odd.ts drawGhost 와 같은 셈)
@@ -123,13 +124,9 @@ function anchorsOf(body: ChickenBody, p: Pose, seed: number): { a: Anchors; bird
     return r;
   }
   if (body === 'egg') {
-    // chicken/odd.ts drawEgg 와 같은 셈
-    const crouch = p.crouch * 0.085;
-    const cx = p.bodyX + p.headX * 0.35;
-    const cy = -0.6 + p.bodyY + crouch + p.headY * 0.3;
-    const rot = p.pitch * 0.9 + p.headRot * 0.28;
-    const wide = 0.62 * (1 + p.puff * 0.1);
-    const hull = baseKit.jitter(eggPts(cx, cy, wide, 0.84, 0.66, rot), 0.005, seed + 2);
+    // chicken/odd.ts drawEgg 와 같은 셈(다리는 덧그림이 쓰지 않는다)
+    const { cx, cy, rot, wide, h } = eggGeo(p, gait);
+    const hull = baseKit.jitter(eggPts(cx, cy, wide, h, 0.66, rot), 0.005, seed + 2);
     const head: HeadGeo = { x: cx + Math.sin(rot) * 0.2, y: cy - Math.cos(rot) * 0.2, r: 0.215, rot };
     const a: Anchors = {
       head,

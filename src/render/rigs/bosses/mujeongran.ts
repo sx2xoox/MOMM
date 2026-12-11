@@ -9,6 +9,7 @@
  */
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
+import { eggGeo } from '../chicken/odd';
 import { kit as baseKit } from '../kit';
 import type { DrawKit } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
@@ -36,9 +37,8 @@ interface EggFrame {
 
 function eggOf(f: BodyFrame): EggFrame {
   const p = f.p;
-  const cx = p.bodyX + p.headX * 0.35;
-  const cy = -0.6 + p.bodyY + p.crouch * 0.085 + p.headY * 0.3;
-  const rot = p.pitch * 0.9 + p.headRot * 0.28;
+  // chicken/odd.ts drawEgg 와 같은 셈
+  const { cx, cy, rot } = eggGeo(p, f.look.gait ?? 0.5);
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   const at = (u: number, v: number): [number, number] => [cx + u * c - v * s, cy + u * s + v * c];

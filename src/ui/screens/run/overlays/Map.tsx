@@ -25,7 +25,7 @@ import { uiSound } from '../../../sound';
 import { deckle, isNarrow } from '../../../theme';
 import { mapHint, WishMarks } from '../coop/parts';
 import { ORDER, defineOverlay } from '../overlay';
-import { brushPath, choiceOrder, layoutMap, linkState } from './night/logic';
+import { bossIdsOf, bossNodeName, brushPath, choiceOrder, layoutMap, linkState } from './night/logic';
 import type { LinkState, MapAxis, Spot } from './night/logic';
 import { BuildStrip, actName, calm, useFirstFocus, useSize } from './night/parts';
 import './Map.css';
@@ -105,10 +105,7 @@ function NodeGlyph({ kind }: { kind: MapNode['kind'] }) {
 /** scout = 망루(특전) 단계: 1 이면 우두머리의 이름을, 2 면 사냥의 정예와 사건 이름까지 미리 보인다 */
 function nodeName(n: MapNode, scout = 0): string {
   const kind = t(`night.map.kind.${n.kind}` as UiKey);
-  if (n.kind === 'boss') {
-    const def = n.bossId ? Bosses.find(n.bossId) : undefined;
-    return def && (scout >= 1 || meta.hasSeen(def.id)) ? tx(def.name) : kind;
-  }
+  if (n.kind === 'boss') return bossNodeName(n, scout, (id) => meta.hasSeen(id), kind);
   if (scout >= 2 && n.kind === 'hunt' && n.eliteId) {
     const elite = Enemies.find(n.eliteId);
     if (elite) return `${kind} · ${tx(elite.name)}`;
@@ -129,6 +126,7 @@ function endsInBatchim(word: string): boolean {
 
 function nodeLine(n: MapNode): string {
   if (n.kind === 'boss') {
+    if (bossIdsOf(n).length > 1) return t('night.map.line.bossPair');
     const def = n.bossId ? Bosses.find(n.bossId) : undefined;
     if (!def) return t('night.map.line.boss');
     const title = tx(def.title);
@@ -265,7 +263,15 @@ function MapChart({ m, axis }: { m: MapView; axis: MapAxis }) {
             const cls = `rnode rnode--${n.kind} is-${state} ${hot === n.id ? 'is-hot' : ''}`;
             const face =
               n.kind === 'boss' ? (
-                <span class="rnode__boss">{n.bossId && <SubjectCanvas subject={{ kind: 'boss', id: n.bossId }} class={(m.scout ?? 0) >= 1 ? 'rnode__seen' : 'rnode__shade'} />}</span>
+                // 우두머리 둘: 둘째가 첫째 뒤 어깨 너머로 보인다
+                <span class={`rnode__boss ${bossIdsOf(n).length > 1 ? 'is-pair' : ''}`}>
+                  {bossIdsOf(n)
+                    .slice()
+                    .reverse()
+                    .map((id) => (
+                      <SubjectCanvas key={id} subject={{ kind: 'boss', id }} class={(m.scout ?? 0) >= 1 ? 'rnode__seen' : 'rnode__shade'} />
+                    ))}
+                </span>
               ) : (
                 <span class="rnode__stamp">
                   <NodeGlyph kind={n.kind} />

@@ -178,4 +178,16 @@ export function spreadTicks(xs: ArrayLike<number>, n: number, gap: number, lo: n
     if (first < lo) first = lo;
     for (let k = 0; k < cnt; k++) out[spreadOrder[spreadStart[c]! + k]!] = first + k * gap;
   }
+  // 끝으로 밀린 무리가 이웃 무리에 닿았으면 오른쪽으로 한 번, 넘쳤으면 hi 에서 왼쪽으로 한 번 더 민다
+  for (let k = 1; k < m; k++) {
+    const a = out[spreadOrder[k - 1]!]!;
+    if (out[spreadOrder[k]!]! < a + gap) out[spreadOrder[k]!] = a + gap;
+  }
+  if (m > 0 && out[spreadOrder[m - 1]!]! > hi) {
+    out[spreadOrder[m - 1]!] = hi;
+    for (let k = m - 2; k >= 0; k--) {
+      const b = out[spreadOrder[k + 1]!]!;
+      if (out[spreadOrder[k]!]! > b - gap) out[spreadOrder[k]!] = Math.max(lo, b - gap);
+    }
+  }
 }

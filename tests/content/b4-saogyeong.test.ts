@@ -220,9 +220,11 @@ describe('B4 사경 · 오경 우두머리: 문지기', () => {
     expect(m.attacks).toHaveLength(1);
     expect(m.attacks![0]).toMatchObject({ kind: 'script', cooldown: 2.6, range: [90, 240], windup: 0.55, recover: 0.5 });
     const t = Enemies.get('ttari');
-    expect(t).toMatchObject({ tier: 'heavy', hp: 60, speed: 360, radius: 30, mass: 1000000, touch: 12, xp: 0, flying: true, noLeader: true });
+    expect(t).toMatchObject({ tier: 'heavy', hp: 60, speed: 360, radius: 30, mass: 1000000, touch: 12, xp: 0, noLeader: true });
+    // 땅에 엎드린 몸이다(그림이 뜨지 않는다)
+    expect(t.flying).not.toBe(true);
     expect([...(t.immune ?? [])].sort()).toEqual(['freeze', 'slow', 'stun']);
-    expect(t.look).toEqual({ body: 'egg', size: 58, palette: { body: P.henRust, mark: P.persimmon }, pattern: 'laced', gait: 0 });
+    expect(t.look).toEqual({ body: 'egg', size: 96, palette: { body: P.henRust, mark: P.persimmon }, pattern: 'laced', gait: 0 });
     const cr = Projectiles.get('eb.crescent');
     expect(cr.radius).toBe(40);
     expect(cr.motion).toEqual({ kind: 'linear' });
@@ -642,7 +644,7 @@ describe('계룡: 똬리', () => {
     // 마지막 마디는 enter 가 끝날 즈음 돋아 0.6초 동안 땅에서 솟는다
     hold(world, player, 0, 0, sec(0.8));
     const segs = segments(world);
-    for (const e of segs) expect(['fly', 'windup', 'attack']).toContain(e.anim);
+    for (const e of segs) expect(['idle', 'windup', 'attack']).toContain(e.anim);
     const cut = segs.find((e) => e.data[TT.k] === 8)!;
     smash(player, cut);
     force(boss, 'dulle');

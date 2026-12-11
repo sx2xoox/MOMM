@@ -21,7 +21,7 @@ export default defineProjectile({
       knockback: 160,
       status: [{ id: 'burn', power: 4, duration: 3 }],
     });
-    ctx.fx('explode', p.x, p.y, { s: r, c: P.wisp });
+    ctx.fx('explode', p.x, p.y, { s: r, c: P.wisp, n: 0 });
     if (ctx.awakened) daljip(ctx, p.x, p.y);
   },
 });

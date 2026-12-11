@@ -234,9 +234,8 @@ function ladle(ctx: BossCtx, x: number, y: number): void {
   const hh = ctx.arena.h / 2 - 30;
   const tx = Math.max(-hw, Math.min(hw, x));
   const ty = Math.max(-hh, Math.min(hh, y));
-  ctx.zone(b, { x: tx, y: ty, shape: { kind: 'circle', r: BROTH_SPLASH }, visual: 'telegraph', delay: BROTH_AIRTIME, duration: 0, damage: 0 });
   const far = Math.hypot(tx - b.x, ty - b.y);
-  ctx.shoot(b, { proj: 'eb.broth', x: b.x, y: b.y - b.radius * 0.6, angle: Math.atan2(ty - b.y, tx - b.x), speed: Math.max(60, far / BROTH_AIRTIME), damage: 9, tx, ty });
+  ctx.shoot(b, { proj: 'eb.broth', x: b.x, y: b.y - b.radius * 0.6, angle: Math.atan2(ty - b.y, tx - b.x), speed: Math.max(60, far / BROTH_AIRTIME), damage: 9, tx, ty, tell: BROTH_SPLASH });
 }
 
 /** 국물 뿌리기: 표적 자리 하나 + 둘레 150 의 네 귀. 뚜껑이 없으면 둘레 일곱 */

@@ -4,14 +4,19 @@ import { ko, t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
 import { accountLevelInfo, accountXpAt } from '@/meta/account';
 import type { MapNode, NodeKind } from '@/sim/types';
+import { tx } from '@/i18n';
+import { Bosses, Mutators } from '@/sim/registry';
 import {
   accountLegs,
+  bossIdsOf,
+  bossNodeName,
   brushPath,
   choiceOrder,
   clock,
   conditionalLines,
   countAt,
   countDuration,
+  depthOpenedTip,
   isAnyKey,
   layoutMap,
   legAt,
@@ -278,5 +283,37 @@ describe('밤길 덧판의 말 (night.ts)', () => {
     expect([...ko.night.results.again].length).toBeLessThanOrEqual(4);
     expect([...ko.night.pause.resume].length).toBeLessThanOrEqual(4);
     expect([...ko.night.pause.giveUpYes].length).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('망루: 우두머리 둘이면 지도의 우두머리 길목에 둘 다 보인다', () => {
+  it('scout ≥ 1 이면 두 이름을 잇고, 모르는 쪽은 「우두머리」로 남긴다', () => {
+    const [a, b] = Bosses.all().filter((d) => d.act === 1);
+    const kind = '우두머리';
+    const never = (): boolean => false;
+    expect(bossIdsOf({ bossId: a.id })).toEqual([a.id]);
+    expect(bossIdsOf({ bossId: a.id, bossNext: b.id })).toEqual([a.id, b.id]);
+    expect(bossNodeName({ bossId: a.id }, 1, never, kind)).toBe(tx(a.name));
+    expect(bossNodeName({ bossId: a.id, bossNext: b.id }, 1, never, kind)).toBe(`${tx(a.name)} · ${tx(b.name)}`);
+    // 망루 없이: 본 적 있는 것만 이름, 하나도 모르면 「우두머리」 하나
+    expect(bossNodeName({ bossId: a.id, bossNext: b.id }, 0, never, kind)).toBe(kind);
+    expect(bossNodeName({ bossId: a.id, bossNext: b.id }, 0, (id) => id === b.id, kind)).toBe(`${kind} · ${tx(b.name)}`);
+  });
+});
+
+describe('결과의 「깊이 n 열림」 풍선', () => {
+  it('새 깊이의 이름과 한 줄을 보이고, 자세한 것은 더 보기에 둔다', () => {
+    const depths = Mutators.all().filter((m) => m.kind === 'depth');
+    expect(depths.length).toBeGreaterThan(0);
+    for (const d of depths) {
+      const tip = depthOpenedTip(d.depth!);
+      expect(tip.name).toBe(t('depart.depthName', { n: d.depth!, name: tx(d.name) }));
+      expect(tip.desc).toBe(tx(d.desc));
+      expect(tip.detail).toEqual((d.detail ?? []).map((l) => tx(l)));
+    }
+  });
+
+  it('그 깊이의 변덕이 없으면 「깊이 n」 과 도장의 글', () => {
+    expect(depthOpenedTip(999)).toEqual({ name: t('night.map.depth', { n: 999 }), desc: t('night.results.depth', { n: 999 }) });
   });
 });

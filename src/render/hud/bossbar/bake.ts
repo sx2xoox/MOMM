@@ -173,6 +173,13 @@ function bakePaper(G: Geo, M: Material, dpr: number, seed: number): PaperOut {
   g.fillStyle = M.shadow;
   g.fill(path);
   g.restore();
+  // 둘레를 얇게 어둡게 두른다: 해 뜬 싸움터(첫닭의 끝 단계, 울음의 새벽빛)처럼 바닥이 밝아도 종이 끝이 보인다
+  g.strokeStyle = M.shadow;
+  g.globalAlpha = 0.6;
+  g.lineWidth = 1.5 * s;
+  g.lineJoin = 'round';
+  g.stroke(path);
+  g.globalAlpha = 1;
   g.fillStyle = M.paper;
   g.fill(path);
 

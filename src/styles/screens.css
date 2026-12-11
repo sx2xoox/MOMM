@@ -289,18 +289,6 @@
   color: var(--u-text-muted);
 }
 
-/* 함께하기: 아직은 두 줄뿐이다 */
-.lobby {
-  max-width: 30rem;
-  padding-top: 0.5rem;
-  font-family: var(--font-read);
-  font-size: var(--fs-lead);
-  line-height: var(--lh-read);
-}
-.lobby p + p {
-  color: var(--u-text-muted);
-}
-
 /* ── 좁은 화면(세로로 든 전화기) ──────────────────────────────────────────── */
 
 @media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {

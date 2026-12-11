@@ -279,6 +279,24 @@ button.rnode {
   filter: brightness(0);
   opacity: 0.86;
 }
+/* 우두머리 둘: 둘째(뒤)는 오른쪽 위에 작게, 첫째(앞)는 왼쪽 아래에 */
+.rnode__boss.is-pair {
+  position: relative;
+}
+.rnode__boss.is-pair > .subject-canvas {
+  position: absolute;
+  width: 78%;
+  height: 78%;
+}
+.rnode__boss.is-pair > .subject-canvas:first-child {
+  top: 0;
+  right: -6%;
+  opacity: 0.85;
+}
+.rnode__boss.is-pair > .subject-canvas:last-child {
+  bottom: 0;
+  left: -6%;
+}
 .rnode--boss.is-ahead,
 .rnode--boss.is-behind {
   opacity: 0.8;

@@ -64,6 +64,16 @@ export function whimBounty(whims: ReadonlyArray<Pick<MutatorDef, 'id' | 'bounty'
   return Math.round(sum * 100) / 100;
 }
 
+/** 변덕의 갈래: 깃털을 더 주는 것(어렵게) · 주고받는 것 없는 것(다르게) · 깃털을 덜 주는 것(쉽게) */
+export type WhimGroup = 'hard' | 'side' | 'easy';
+
+/** 변덕을 깃털 보상의 부호로 가른다. 갈래 안에서는 받은 차례 그대로, 빈 갈래는 뺀다 */
+export function whimGroups<W extends Pick<MutatorDef, 'bounty'>>(whims: readonly W[]): Array<{ key: WhimGroup; whims: W[] }> {
+  const of = (w: W): WhimGroup => ((w.bounty ?? 0) > 0 ? 'hard' : (w.bounty ?? 0) < 0 ? 'easy' : 'side');
+  const keys: WhimGroup[] = ['hard', 'side', 'easy'];
+  return keys.map((key) => ({ key, whims: whims.filter((w) => of(w) === key) })).filter((g) => g.whims.length > 0);
+}
+
 /** +45% / −20% 꼴 */
 export function signedPercent(v: number): string {
   const n = Math.round(v * 100);

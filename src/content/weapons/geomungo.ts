@@ -105,13 +105,18 @@ export default defineWeapon({
     if (thick) status.push(STUN);
     if (lv >= 5) status.push(SHOCK);
     const { x, y, angle } = ev;
+    // 줄 판정은 쏜 이의 자리에서 총구를 지나 끝까지 간다: 총구 안쪽에 바싹 붙은 닭도 줄에 걸린다(그림은 총구에서)
+    const pl = ctx.player;
+    const sx = pl.x;
+    const sy = pl.y;
+    const reach = len + Math.hypot(x - sx, y - sy);
     // 각성: 줄 위의 대장닭을 줄이 치기 전에 본다(줄에 쓰러져도 벼락은 그 자리에 떨어진다)
-    const head = ctx.awakened ? headOnString(ctx, x, y, angle, len, width) : null;
-    ctx.hitLine(x, y, angle, len, width, { damage, element: 'shock', knockback: 30, status: status.length > 0 ? status : undefined });
+    const head = ctx.awakened ? headOnString(ctx, sx, sy, angle, reach, width) : null;
+    ctx.hitLine(sx, sy, angle, reach, width, { damage, element: 'shock', knockback: 30, status: status.length > 0 ? status : undefined });
     ctx.fx('beam', x, y, { a: angle, s: len, c: P.violet, n: thick ? 24 : 9 });
     if (lv >= 2) {
       later(ctx, ECHO_AT, (c) => {
-        c.hitLine(x, y, angle, len, width, { damage: damage * ECHO_MUL, element: 'shock' });
+        c.hitLine(sx, sy, angle, reach, width, { damage: damage * ECHO_MUL, element: 'shock' });
         c.fx('beam', x, y, { a: angle, s: len, c: P.violet, n: thick ? 12 : 4 });
       });
     }

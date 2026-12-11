@@ -197,9 +197,8 @@ export default defineEnemy({
       ly = Math.max(-h, Math.min(h, b.y + ay * r));
       if (!ctx.world.blocked(lx, ly, LID_MARK.r)) break;
     }
-    ctx.zone(e, { x: lx, y: ly, shape: { kind: 'circle', r: LID_BLAST }, visual: 'telegraph', delay: LID_AIRTIME, duration: 0, damage: 0 });
     const far = Math.hypot(lx - e.x, ly - e.y);
-    ctx.shoot(e, { proj: 'eb.lid', x: e.x, y: e.y, angle: Math.atan2(ly - e.y, lx - e.x), speed: Math.max(60, far / LID_AIRTIME), damage: LID_DAMAGE, tx: lx, ty: ly });
+    ctx.shoot(e, { proj: 'eb.lid', x: e.x, y: e.y, angle: Math.atan2(ly - e.y, lx - e.x), speed: Math.max(60, far / LID_AIRTIME), damage: LID_DAMAGE, tx: lx, ty: ly, tell: LID_BLAST });
     ctx.zone(null, {
       x: lx,
       y: ly,

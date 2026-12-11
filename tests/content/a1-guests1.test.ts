@@ -9,10 +9,11 @@ import type { ChickenLook } from '@/render/look';
 import { P } from '@/render/palette';
 import { hurtPlayer } from '@/sim/damage';
 import type { SimPlayer } from '@/sim/internal';
-import { Allies, Characters, Weapons, defineEnemy, defineSkill } from '@/sim/registry';
+import { Allies, Characters, Weapons, defineCard, defineEnemy, defineSkill } from '@/sim/registry';
 import {
   chargeShot,
   countFx,
+  giveCard,
   giveSkill,
   holdStill,
   makeTestWorld,
@@ -697,10 +698,29 @@ function party(ids: readonly string[], seed: number): { world: World; kills: num
   return { world, kills, wiped: () => wiped };
 }
 
+/** 밤손님마다 닭에 들어간 피해 (넷이 함께 싸우는 시험이 센다) */
+const dealt = [0, 0, 0, 0];
+defineCard({
+  id: 'a1.dealt',
+  name: { ko: '피해 세는 패' },
+  desc: { ko: '들어간 피해를 센다.' },
+  suit: 'luck',
+  rank: 'pi',
+  icon: { motif: 'test' },
+  hooks: {
+    onHit(ctx, ev) {
+      dealt[ctx.player.slot] = (dealt[ctx.player.slot] ?? 0) + ev.damage;
+    },
+  },
+});
+
 describe('A1 밤손님 ㄱ: 넷이 함께', () => {
-  it('족제비 · 여우 · 부엉이 · 삵이 한 판에서 함께 싸우면 저마다 제 버릇과 고유 재주를 낸다', () => {
+  // 씨앗 몇 개로 돌린다: 누가 몇 마리를 잡는지는 씨앗마다 다르니, 씨앗을 타지 않는 것만 본다
+  it.each([2, 5, 10])('족제비 · 여우 · 부엉이 · 삵이 한 판에서 함께 싸우면 저마다 제 버릇과 고유 재주를 낸다 (씨앗 %i)', (seed) => {
     const ids = ['jokjebi', 'yeou', 'bueongi', 'sak'] as const;
-    const { world, kills, wiped } = party(ids, 5);
+    const { world, kills, wiped } = party(ids, seed);
+    dealt.fill(0);
+    for (const p of world.players) giveCard(p, 'a1.dealt');
     const frames: Array<InputFrame | null> = [];
     const actives = ids.map(() => 0);
     const last = world.players.map((p) => p.activeCd);
@@ -715,8 +735,14 @@ describe('A1 밤손님 ㄱ: 넷이 함께', () => {
           const me = f[p.slot];
           if (!me) continue;
           const t = world.nearestEnemy(p.x, p.y);
-          me.skill = t !== null && Math.hypot(t.x - p.x, t.y - p.y) < (p.charId === 'bueongi' ? 900 : 260);
-          if (p.weapon.defId === 'hwal') me.fire = me.fire && (i + p.slot * 13) % 66 < 54;
+          const d = t === null ? Infinity : Math.hypot(t.x - p.x, t.y - p.y);
+          me.skill = d < (p.charId === 'bueongi' ? 900 : 260);
+          // 여우는 한 번 회피한다(분신이 남는다). 삵은 딱총이 닿는 데까지 붙는다(길잡이 봇은 멀찍이 돈다)
+          if (p.charId === 'yeou' && i === 90) me.dash = true;
+          if (p.charId === 'sak' && t !== null && d > 140) {
+            me.mx = (t.x - p.x) / d;
+            me.my = (t.y - p.y) / d;
+          }
         }
         return f;
       },
@@ -730,13 +756,17 @@ describe('A1 밤손님 ㄱ: 넷이 함께', () => {
         return wiped() || world.combat.cleared;
       },
     );
+    // 넷이 함께 길목을 지켰다: 아무도 쓰러지지 않았다
     expect(wiped()).toBe(false);
+    expect(world.combat.cleared).toBe(true);
     expect(world.players.every((p) => p.alive)).toBe(true);
-    // 넷 다 닭을 잡고 고유 재주를 썼다
+    // 넷 다 닭을 치고 고유 재주를 썼다. 잡은 수는 멀리서 쏘는 족제비와 부엉이만 본다(씨앗을 타지 않는다)
     for (const k of ids.keys()) {
-      expect(kills[k]).toBeGreaterThan(0);
-      expect(actives[k]).toBeGreaterThanOrEqual(1);
+      expect(dealt[k], ids[k]).toBeGreaterThan(0);
+      expect(actives[k], ids[k]).toBeGreaterThanOrEqual(1);
     }
+    expect(kills[0]).toBeGreaterThan(0);
+    expect(kills[2]).toBeGreaterThan(0);
     // 족제비의 독 구름, 여우의 분신과 꼬리, 부엉이의 밤 사냥, 삵의 피바람
     expect(poisonCloud).toBe(true);
     expect(clones).toBeGreaterThan(0);
@@ -761,3 +791,4 @@ describe('A1 밤손님 ㄱ: 다른 연장을 들어도 버릇이 돈다', () => 
     expect(hits(world, e)[0]).toBeCloseTo(plain * 1.7);
   });
 });
+

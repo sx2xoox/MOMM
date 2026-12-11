@@ -44,7 +44,7 @@ export default defineCard({
       for (let n = 0; n < PER_TICK && q.length > 0 && q[0].at <= now; n++) {
         const b = q.shift()!;
         ctx.hitCircle(b.x, b.y, b.r, { damage: b.d, element: 'fire', knockback: 120 });
-        ctx.fx('explode', b.x, b.y, { s: b.r, c: P.wisp });
+        ctx.fx('explode', b.x, b.y, { s: b.r, c: P.wisp, n: 0 });
       }
     },
   },

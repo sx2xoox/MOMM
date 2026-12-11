@@ -521,6 +521,15 @@ function* hollow(ctx: BossCtx): Script {
   ctx.fx('ink', b.x, b.y - 40, { s: 1.4, n: 8, c: P.inkSoft });
   ctx.fx('sfx', b.x, b.y, { str: 'egg_crack' });
   ctx.setAnim(b, 'burrow');
+  yield 0.3;
+  // 식은 헛것이 가까운 것부터 차례로 꺼진다(처치도 낟알도 아니다). 손님 쪽에도 같은 틱에 사라진다
+  const cold = decoys(ctx).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
+  const gap = cold.length > 0 ? Math.min(0.18, 0.9 / cold.length) : 0;
+  for (const h of cold) {
+    if (h.dead) continue;
+    ctx.expire(h);
+    yield gap;
+  }
   const left = 2.6 - (ctx.time - t0);
   if (left > 0) yield left;
 }

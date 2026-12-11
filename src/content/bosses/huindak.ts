@@ -146,6 +146,8 @@ function layBands(ctx: BossCtx, phi: number, off: number): void {
         tick: BAND_HURT.tick,
         damage: BAND_HURT.damage,
         slow: BAND_HURT.slow,
+        // 흰닭이 쓰러져도 띠는 제 수명대로 걷힌다(힘은 그때 멎는다)
+        outlive: true,
       });
     }
   }
@@ -654,7 +656,8 @@ export default defineBoss({
   phases: [
     { until: 0.6, enter: alight, patterns: table(P0), rest: [0.05, 0.05], move: { kind: 'static' } },
     { until: 0.25, enter: shake, patterns: table(P1, NUN), rest: [0.05, 0.05], move: { kind: 'static' } },
-    { until: 0, enter: moult, patterns: table(P1, NUN), rest: [0.05, 0.05], move: { kind: 'static' } },
+    // 깃이 반쯤 빠져 몸이 여위었다
+    { until: 0, enter: moult, patterns: table(P1, NUN), rest: [0.05, 0.05], move: { kind: 'static' }, look: { size: 132 } },
   ],
   intro: [{ ko: '흰 닭이 가지 위에서 내려다본다.' }, { ko: '깃이 날린다. 눈은 아니다.' }],
   outro: { ko: '바람이 잤다. 깃만 쌓였다.' },

@@ -348,6 +348,19 @@
   font-size: var(--fs-body);
   line-height: 1.4;
 }
+/* 재주 바꿔 들기: 그림 아래에 내려놓는 재주를 붓으로 그어 적는다 */
+.tb-slip__gives,
+.tb-pick__gives {
+  font-size: var(--fs-label);
+  line-height: 1.2;
+  color: var(--c-ink-soft);
+  text-decoration: line-through;
+  text-decoration-color: var(--u-seal);
+  text-decoration-thickness: 2px;
+}
+.tb-slip__gives {
+  margin-bottom: calc(var(--w) * 0.03);
+}
 /* 각성·비기: 치자빛 바탕 (광패처럼 귀하다) */
 .tb-slip.is-bright .tb-slip__art,
 .tb-tile.is-bright .tile__face {

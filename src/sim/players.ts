@@ -244,7 +244,11 @@ function fire(w: World, p: SimPlayer): void {
   ev.shot = wp.shots;
   ev.x = p.x + Math.cos(p.aim) * MUZZLE_DIST;
   ev.y = p.y + Math.sin(p.aim) * MUZZLE_DIST;
-  def.fire(b.weaponCtx, ev);
+  // 연장이 이 발을 물렀다(구슬이 아직 나가 있다 따위): 소리도, 발 수도, onFire 도 없다
+  if (def.fire(b.weaponCtx, ev) === false) {
+    wp.shots--;
+    return;
+  }
   p.recoil = 1;
   w.emit('sfx', ev.x, ev.y, undefined, undefined, undefined, p.slot, undefined, def.sound ?? def.id);
   if (b.lists.onFire.length > 0) {

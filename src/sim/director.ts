@@ -438,7 +438,7 @@ export function scatterEscorts(w: World): void {
 }
 
 /** 우두머리 둘: 첫 우두머리가 쓰러진 뒤 둘째가 서기까지(초). 그동안은 첫째의 쓰러짐 연출처럼 밤손님이 다치지 않는다 */
-export const NEXT_BOSS_WAIT = 1.5;
+export const NEXT_BOSS_WAIT = 2;
 
 /** 우두머리 둘: 둘째 우두머리를 세운다. 첫째가 쓰러지며 건 휴전을 풀고, 호위 시계를 다시 건다 */
 function raiseNextBoss(w: World, d: DirectorState): void {

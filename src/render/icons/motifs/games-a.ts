@@ -77,7 +77,8 @@ function top(g: IconG, k: MotifKit, c: string): void {
   const P = k.P;
   k.put(g, [k.part(k.disc(0, 17.5, 2.4), P.ash, 0), k.part(k.blob([-14, -7, 14, -7, 13, 2, 3, 16, -3, 16, -13, 2], 0.35), P.ochre, 1)]);
   k.put(g, [k.part(k.oval(0, -7, 14.5, 5.4), P.paperLit, 0)]);
-  k.put(g, [k.part(k.oval(0, -7, 9.5, 3.4), c, 0), k.part(k.oval(0, -7, 4, 1.5), P.cinnabar, 0)], k.w * 0.5);
+  // 가운데 꼭지는 쪽빛: 밤손님의 재주 그림이라 닭의 붉은빛을 쓰지 않는다
+  k.put(g, [k.part(k.oval(0, -7, 9.5, 3.4), c, 0), k.part(k.oval(0, -7, 4, 1.5), P.indigo, 0)], k.w * 0.5);
   k.hair(g, [-11.5, 3, 0, 5.5, 11.5, 3], 1.5, 1.2, { profile: 'swell' });
 }
 

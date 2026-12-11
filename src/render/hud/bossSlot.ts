@@ -70,6 +70,11 @@ export interface BossBarEnv {
   fonts: Readonly<FontSet>;
   /** 소리를 내 달라고 알린다. 예: sfx('ui_stamp') — 인장이 찍힐 때 */
   sfx(name: string): void;
+  /**
+   * 우두머리의 몸(발에서 볏까지)이 이 자리(rect) 밑에 든 몫 0..1. 싸움터 위쪽으로 간 우두머리를 가리지 않게
+   * 체력바가 옅어진다. 카메라를 모르면 0
+   */
+  under?: number;
 }
 
 /** `src/render/hud/bossbar.ts` 가 지켜야 할 꼴 */
@@ -103,6 +108,40 @@ export interface BossBarSlotOptions {
 const LINGER_MAX = 6;
 
 const blankSkin: BossBarSkin = { paper: '#d6c59c', ink: '#b3261c', seal: '닭', edge: 'ember' };
+
+/**
+ * 우두머리의 몸이 화면의 rect 밑에 든 몫 0..1 (몸 상자 넓이에 대한 겹친 넓이).
+ * 몸 상자는 발 자리에서 위로 둘레의 2.7배(볏 끝), 아래로 0.4배, 옆으로 1.1배 (게임의 등장 화면 담기와 같은 어림)
+ */
+export function underRect(e: Pick<Enemy, 'x' | 'y' | 'radius'>, rect: Rect, cam: Readonly<{ scale: number; tx: number; ty: number }>, dpr: number): number {
+  const k = cam.scale / dpr;
+  const ox = cam.tx / dpr;
+  const oy = cam.ty / dpr;
+  const r = e.radius;
+  const x0 = (e.x - r * 1.1) * k + ox;
+  const x1 = (e.x + r * 1.1) * k + ox;
+  const y0 = (e.y - r * 2.7) * k + oy;
+  const y1 = (e.y + r * 0.4) * k + oy;
+  const w = Math.max(0, Math.min(x1, rect.x + rect.w) - Math.max(x0, rect.x));
+  const h = Math.max(0, Math.min(y1, rect.y + rect.h) - Math.max(y0, rect.y));
+  const area = (x1 - x0) * (y1 - y0);
+  return area > 1e-6 ? Math.min(1, (w * h) / area) : 0;
+}
+
+/**
+ * 우두머리와, 그만한 덩치의 닭(반반의 튀긴 쪽 · 헛첫닭처럼 우두머리와 함께 싸우는 큰 몸) 가운데
+ * 칸 밑에 가장 많이 든 몫
+ */
+function underBoss(world: WorldView, boss: Enemy, rect: Rect, cam: Readonly<{ scale: number; tx: number; ty: number }>, dpr: number): number {
+  let best = underRect(boss, rect, cam, dpr);
+  const big = boss.radius * 0.7;
+  for (const o of world.enemies) {
+    if (o === boss || o.dead || o.radius < big) continue;
+    const k = underRect(o, rect, cam, dpr);
+    if (k > best) best = k;
+  }
+  return best;
+}
 
 /** BossBarLayer 를 HUD 의 우두머리 자리에 맞는 꼴로 감싼다 */
 export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions = {}): BossBarSlot & { readonly layer: BossBarLayer } {
@@ -139,6 +178,7 @@ export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions 
     painter: null as unknown as TextPainter,
     fonts: null as unknown as FontSet,
     sfx: (name) => opts.sfx?.(name),
+    under: 0,
   };
   const fontSet: FontSet = { display: '', read: '', ui: '', num: '' };
   let fontVersion = -1;
@@ -214,6 +254,7 @@ export function createBossBarSlot(layer: BossBarLayer, opts: BossBarSlotOptions 
         return;
       }
       env.rect = rect;
+      env.under = e && slot.cam ? underBoss(world, e, rect, slot.cam, slot.dpr) : 0;
       env.u = slot.u;
       env.dpr = slot.dpr;
       env.uiScale = slot.uiScale;

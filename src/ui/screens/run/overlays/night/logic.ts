@@ -8,7 +8,45 @@ import { PAD_LABEL } from '@/input/pad';
 import type { InputDevice } from '@/input/types';
 import { accountLevelInfo } from '@/meta';
 import type { Settings } from '@/meta';
+import { tx } from '@/i18n';
+import { t } from '@/i18n/ko';
+import { Bosses, Mutators } from '@/sim/registry';
 import type { MapNode, RunResult } from '@/sim/types';
+
+// ── 새로 열린 깊이 ──────────────────────────────────────────────────────────
+
+/**
+ * 결과의 「깊이 n 열림」 도장에 올린 풍선: 새 깊이의 이름과 한 줄(출발 장의 깊이 풍선과 같은 꼴), 자세한 것은 더 보기.
+ * 그 깊이의 변덕이 없으면 「깊이 n」 과 도장의 글을 그대로 쓴다.
+ */
+export function depthOpenedTip(n: number): { name: string; desc: string; detail?: string[] } {
+  const def = Mutators.all().find((m) => m.kind === 'depth' && m.depth === n);
+  if (!def) return { name: t('night.map.depth', { n }), desc: t('night.results.depth', { n }) };
+  return { name: t('depart.depthName', { n, name: tx(def.name) }), desc: tx(def.desc), detail: (def.detail ?? []).map((l) => tx(l)) };
+}
+
+// ── 우두머리 길목 ────────────────────────────────────────────────────────────
+
+/** 우두머리 길목에 서는 우두머리 id. 우두머리 둘(bossNext)이면 둘째까지 */
+export function bossIdsOf(n: Pick<MapNode, 'bossId' | 'bossNext'>): string[] {
+  const out: string[] = [];
+  if (n.bossId) out.push(n.bossId);
+  if (n.bossNext && n.bossNext !== n.bossId) out.push(n.bossNext);
+  return out;
+}
+
+/**
+ * 우두머리 길목의 이름. 망루(scout ≥ 1)가 있거나 본 적 있는 우두머리는 그 이름, 아니면 kind(「우두머리」).
+ * 우두머리 둘이면 둘을 「 · 」로 잇는다. 하나도 모르면 kind 하나.
+ */
+export function bossNodeName(n: Pick<MapNode, 'bossId' | 'bossNext'>, scout: number, seen: (id: string) => boolean, kind: string): string {
+  const names = bossIdsOf(n).map((id) => {
+    const def = Bosses.find(id);
+    return def && (scout >= 1 || seen(id)) ? tx(def.name) : null;
+  });
+  if (names.every((x) => x === null)) return kind;
+  return names.map((x) => x ?? kind).join(' · ');
+}
 
 // ── 길목 지도의 자리 ─────────────────────────────────────────────────────────
 

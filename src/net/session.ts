@@ -15,6 +15,7 @@ import { signal, type ReadonlySignal } from '@preact/signals';
 import type { StartOptions } from '@/game/bridge';
 import { activeSession, adoptSession, linkRunHooks, RunSession, sessionPorts } from '@/game/session';
 import { notify } from '@/game/state';
+import coopText from '@/i18n/run/coop';
 import { Characters } from '@/sim/registry';
 import type { LText, RunConfig } from '@/sim/types';
 import { CoopGuest, CoopHost, continueSolo, type Handoff } from './coop';
@@ -23,11 +24,18 @@ import type { NetData, Transport } from './transport';
 
 export type { LobbySeat, LobbySettings, SeatKit } from './protocol';
 
-/** 함께하기가 화면에 내는 글 */
+/** 함께하기가 화면에 내는 글 (글은 src/i18n/run/coop.ts 의 toast) */
 export const NET_TEXT = {
-  hostLeft: { ko: '방장이 나갔다. 이 길목부터 혼자 이어 간다.' },
-  peerLeft: { ko: '손님 하나가 방을 나갔다.' },
-  lost: { ko: '중계와 끊겼다. 혼자 마저 간다.' },
+  /** [손님] 방장이 나갔다 */
+  hostLeft: { ko: coopText.toast.hostLeft },
+  /** [손님] 판을 하는 중에 중계와 끊겼다 (방장은 남아 있을 수 있다) */
+  relayLost: { ko: coopText.toast.relayLost },
+  peerLeft: { ko: coopText.toast.peerLeft },
+  /** [방장] 중계와 끊겼다 · [손님] 결과를 보는 중에 끊겼다 */
+  lost: { ko: coopText.toast.lost },
+  /** [손님] 싸우는 동안 방장의 편지가 끊겼다 · 다시 온다 */
+  hostAway: { ko: coopText.toast.hostAway },
+  hostBack: { ko: coopText.toast.hostBack },
 } as const satisfies Record<string, LText>;
 
 export const LOBBY_MAX = 4;
@@ -430,6 +438,8 @@ export interface CoopView {
   }>;
   /** 자리 → 바라는 길목 */
   wishes: Record<number, number>;
+  /** [손님] 싸우는 동안 방장의 편지가 끊겼다 (방장의 탭이 오래 가려졌거나 길이 막혔다) */
+  hostAway: boolean;
 }
 
 /** 지금 함께하기 판의 겉모습 (혼자 판이면 null) */
@@ -453,14 +463,19 @@ export function startNetRun(b: NetBegin): NetRun {
   const here = b.config.players.map(() => true);
 
   const events = {
-    hostLeft: (h: Handoff) => {
+    hostLeft: (h: Handoff, why: 'left' | 'lost' = 'left') => {
       stop();
       const soloLink = linkRunHooks(p.meta);
       const solo = continueSolo(h, soloLink.hooks);
       const s = new RunSession(solo, p, { link: soloLink, start: b.start });
       adoptSession(s);
       coopView.value = null;
-      notify(NET_TEXT.hostLeft.ko);
+      notify(why === 'lost' ? NET_TEXT.relayLost.ko : NET_TEXT.hostLeft.ko);
+    },
+    hostAway: (away: boolean) => {
+      // 비운 동안은 덧판의 부축 알림 자리에 한 줄이 남는다 (coopView.hostAway). 돌아오면 쪽지로
+      if (!away) notify(NET_TEXT.hostBack.ko);
+      publish();
     },
     peerLeft: (slot: number) => {
       here[slot] = false;
@@ -513,6 +528,7 @@ export function startNetRun(b: NetBegin): NetRun {
         };
       }),
       wishes: { ...wishes },
+      hostAway: coop instanceof CoopGuest && coop.hostAway,
     };
     // 지도를 떠나면 바람은 지운다
     if (coop.run.phase !== 'map') v.wishes = {};

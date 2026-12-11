@@ -509,7 +509,7 @@ export class BarModel {
     this.tearT += dt;
     if (this.tearT > TEAR_HOLD) this.tearGoal = Math.max(0, this.tearGoal - dt / TEAR_FADE);
     // 넓어질 때는 두세 프레임 안에, 좁아질 때는 tearGoal 그대로 (이미 천천히 내린다)
-    this.tear = this.tearGoal > this.tear ? this.tear + (this.tearGoal - this.tear) * Math.min(1, dt / 0.04) : this.tearGoal;
+    this.tear = this.tearGoal > this.tear ? this.tear + (this.tearGoal - this.tear) * Math.min(1, dt / 0.02) : this.tearGoal;
     if (this.mode === MODE_PAINT) {
       this.paintT += dt;
       const p = this.paintT / this.paintDur;

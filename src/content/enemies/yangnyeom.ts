@@ -33,9 +33,8 @@ function* fling(e: Enemy, ctx: EnemyCtx): Script {
     { x: clamp(t.x + dx, -hw, hw), y: clamp(t.y + dy, -hh, hh) },
   ];
   for (const s of spots) {
-    ctx.zone(e, { x: s.x, y: s.y, shape: { kind: 'circle', r: MARK_R }, visual: 'telegraph', delay: FALL, duration: 0, damage: 0 });
     const far = Math.hypot(s.x - e.x, s.y - e.y);
-    ctx.shoot(e, { proj: 'eb.sauce', angle: Math.atan2(s.y - e.y, s.x - e.x), speed: far / FALL, damage: 6, tx: s.x, ty: s.y });
+    ctx.shoot(e, { proj: 'eb.sauce', angle: Math.atan2(s.y - e.y, s.x - e.x), speed: far / FALL, damage: 6, tx: s.x, ty: s.y, tell: MARK_R, airtime: FALL });
   }
 }
 

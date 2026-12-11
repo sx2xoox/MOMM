@@ -10,11 +10,15 @@ import { DEPTH_FEATHERS } from '@/sim/run';
 import type { CharacterDef, MutatorDef } from '@/sim/types';
 import { Button, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
 import type { TipContent } from '../../components';
-import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, whimBounty } from '../../logic/depart';
+import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, whimBounty, whimGroups } from '../../logic/depart';
+import type { WhimGroup } from '../../logic/depart';
 import { meta } from '../../meta';
 import { departMode } from '../../state';
 
 const MODES = ['story', 'endless', 'daily'] as const;
+
+/** 변덕 갈래의 머리 */
+const WHIM_HEADS: Record<WhimGroup, UiKey> = { hard: 'depart.whimHard', side: 'depart.whimSide', easy: 'depart.whimEasy' };
 
 const lines = (d?: ReadonlyArray<{ ko: string; en?: string }>): string[] => (d ?? []).map((l) => tx(l));
 
@@ -268,27 +272,34 @@ export function Depart() {
               )}
             </h3>
             <ul class="depart__whims scroll">
-              {whimDefs.map((w) => {
-                const open = meta.isUnlocked(w);
-                return (
-                  <li key={w.id}>
-                    <Toggle
-                      checked={shownWhims.includes(w.id)}
-                      onChange={(on) => toggleWhim(w.id, on)}
-                      disabled={daily !== null || !open}
-                      label={tx(w.name)}
-                      note={w.bounty ? signedPercent(w.bounty) : undefined}
-                      tip={
-                        daily !== null
-                          ? { name: tx(w.name), desc: daily.includes(w.id) ? t('depart.whimDaily') : tx(w.desc), detail: lines(w.detail) }
-                          : open
-                            ? { name: tx(w.name), desc: tx(w.desc), detail: lines(w.detail) }
-                            : whimLockedTip(w)
-                      }
-                    />
-                  </li>
-                );
-              })}
+              {whimGroups(whimDefs).map((g) => (
+                <li key={g.key} class="depart__whimgroup">
+                  <h4 class="depart__whimhead">{t(WHIM_HEADS[g.key])}</h4>
+                  <ul>
+                    {g.whims.map((w) => {
+                      const open = meta.isUnlocked(w);
+                      return (
+                        <li key={w.id}>
+                          <Toggle
+                            checked={shownWhims.includes(w.id)}
+                            onChange={(on) => toggleWhim(w.id, on)}
+                            disabled={daily !== null || !open}
+                            label={tx(w.name)}
+                            note={w.bounty ? signedPercent(w.bounty) : undefined}
+                            tip={
+                              daily !== null
+                                ? { name: tx(w.name), desc: daily.includes(w.id) ? t('depart.whimDaily') : tx(w.desc), detail: lines(w.detail) }
+                                : open
+                                  ? { name: tx(w.name), desc: tx(w.desc), detail: lines(w.detail) }
+                                  : whimLockedTip(w)
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              ))}
             </ul>
           </div>
         )}

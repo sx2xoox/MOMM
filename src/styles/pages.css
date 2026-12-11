@@ -264,9 +264,30 @@
   flex: 1 1 0;
   min-height: 0;
   padding-right: 0.5rem;
+  /*
+   * 더 있다는 표(scrollCue, 높이 0.6rem)는 글이 지나가지 않는 아래위 띠에 찍는다: 반쯤 걸린 줄을 덮지 않게.
+   * 띠는 투명한 테두리라 밀어도 줄이 그 밑으로 들어가지 않는다
+   */
+  border-block: 0.8rem solid transparent;
+  margin-block: -0.5rem -0.3rem;
+  background-origin: border-box;
 }
-.depart__whims li + li {
+.depart__whims ul > li + li {
   border-top: var(--ln-hair) solid var(--u-rule);
+}
+.depart__whims .toggle {
+  padding: 0.22rem 0;
+}
+.depart__whimgroup + .depart__whimgroup {
+  margin-top: 0.45rem;
+}
+.depart__whimhead {
+  margin: 0;
+  padding-bottom: 0.1rem;
+  font-size: var(--fs-label);
+  font-weight: 400;
+  color: var(--u-text-muted);
+  border-bottom: var(--ln-hair) solid var(--u-rule);
 }
 .depart__gate {
   font-family: var(--font-read);

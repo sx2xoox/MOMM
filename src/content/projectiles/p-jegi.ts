@@ -73,7 +73,8 @@ export default defineProjectile({
       drop(ctx, p.x, p.y, k, lim);
       return;
     }
-    ctx.fx('text', p.x, p.y - 18, { str: String(k), c: P.white });
+    // 찬 수는 옥빛(밤손님의 것): 흰 글은 머리 위 말(소색)과 나란히 서면 갈리지 않는다
+    ctx.fx('text', p.x, p.y - 18, { str: String(k), c: P.celadon });
     const full = lim > 0 && k >= lim;
     // 4단계: 한도째 발(비기면 아홉째 발마다도)은 세게 차서 터진다
     if (lv >= 4 && (full || (ctx.awakened && k % 9 === 0))) {
