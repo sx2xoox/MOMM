@@ -482,7 +482,6 @@ function* light(ctx: BossCtx): Script {
   else setLid(ctx, LID_FRONT);
   ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
   yield 0.6;
-  yield* sinkAway(ctx);
 }
 
 /** 단계 1 에 들 때(2.2초): 제자리에서 세 번 덜컹 → 밑불이 확 번진다 → 「불 좀 더 때라.」 → 뚜껑잡이가 없으면 새로 세운다 */
@@ -513,7 +512,7 @@ function* stoke(ctx: BossCtx): Script {
   yield 0.6;
 }
 
-/** 쓰러질 때(2.4초): 밑불이 꺼지고 → 솥이 기울어 국물이 쏟아진다 → 뚜껑 내려놓는 소리 */
+/** 쓰러질 때(3.1초): 밑불이 꺼지고 → 솥이 기울어 국물이 쏟아진다 → 뚜껑 내려놓는 소리 → 식은 솥이 땅에 잠긴다(0.9초) */
 function* cool(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);
@@ -525,7 +524,8 @@ function* cool(ctx: BossCtx): Script {
   ctx.fx('ink', b.x + Math.cos(a) * (b.radius + 40), b.y + 18, { s: 2.4, n: 9, c: P.persimmon });
   yield 0.8;
   ctx.fx('sfx', b.x, b.y, { str: 'kk_gaet' });
-  yield 0.8;
+  yield 0.6;
+  yield* sinkAway(ctx);
 }
 
 const GUKJA: BossPattern = { id: 'gukja', weight: 3, cooldown: 3, range: [0, 260], run: gukja };

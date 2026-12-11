@@ -161,25 +161,25 @@ function expected(n: number): RunMods {
   const on = (d: number, f: () => void): void => {
     if (n >= d) f();
   };
-  on(1, () => (m.eliteChance += 0.25));
-  on(2, () => (m.crowSpeed *= 1.15));
-  on(3, () => (m.spawnRate *= 1.2));
+  on(1, () => (m.eliteChance += 0.35));
+  on(2, () => (m.crowSpeed *= 1.2));
+  on(3, () => (m.spawnRate *= 1.25));
   on(4, () => (m.flags.extraHunt = true));
   on(5, () => (m.extraAffixes += 1));
-  on(6, () => (m.healing *= 0.7));
-  on(7, () => (m.enemyDamage *= 1.25));
+  on(6, () => (m.healing *= 0.5));
+  on(7, () => (m.enemyDamage *= 1.6));
   on(8, () => (m.flags.crowStubborn = true));
-  on(9, () => (m.coins *= 0.8));
+  on(9, () => (m.coins *= 0.7));
   on(10, () => (m.flags.bossEscort = true));
-  on(11, () => m.playerMods.push({ stat: 'dashCooldown', pct: 0.3 }));
+  on(11, () => m.playerMods.push({ stat: 'dashCooldown', pct: 0.4 }));
   on(12, () => (m.flags.dawnLingers = true));
   on(13, () => (m.flags.eliteRaid = true));
   on(14, () => (m.flags.costlyShop = true));
   on(15, () => (m.flags.bossCrows = true));
   on(16, () => (m.flags.quickHeir = true));
   on(17, () => {
-    m.enemyHp *= 1.35;
-    m.bossHp *= 1.35;
+    m.enemyHp *= 2;
+    m.bossHp *= 2;
   });
   on(18, () => (m.flags.dawnQuick = true));
   on(19, () => (m.flags.noRestHeal = true));
@@ -217,8 +217,8 @@ describe('깊이 20 · 정의와 쌓임', () => {
 
   it('깊이 20 은 걸음 스물이 다 켜진 판이다: 체력만 올리는 걸음은 17 하나다', () => {
     const m = at(20);
-    expect(m.enemyHp).toBeCloseTo(1.35);
-    expect(m.bossHp).toBeCloseTo(1.35);
+    expect(m.enemyHp).toBeCloseTo(2);
+    expect(m.bossHp).toBeCloseTo(2);
     expect(m.enemySpeed).toBe(1);
     expect(m.xp).toBe(1);
     expect(Object.keys(m.flags).sort()).toEqual(
@@ -240,7 +240,7 @@ describe('깊이 20 · 정의와 쌓임', () => {
 // ── 걸음마다 ────────────────────────────────────────────────────────────────
 
 describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
-  it('깊이 1 · 대장 기질: 연출가가 보낸 무리의 대장닭 넷에 하나꼴로 수식어를 달고 온다', () => {
+  it('깊이 1 · 대장 기질: 연출가가 보낸 무리의 대장닭 셋에 하나꼴로 수식어를 달고 온다', () => {
     const share = (depth: number): { leaders: number; marked: number } => {
       let leaders = 0;
       let marked = 0;
@@ -268,11 +268,11 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(off.leaders).toBeGreaterThan(30);
     expect(off.marked).toBe(0);
     expect(on.leaders).toBeGreaterThan(30);
-    expect(on.marked / on.leaders).toBeGreaterThan(0.12);
-    expect(on.marked / on.leaders).toBeLessThan(0.4);
+    expect(on.marked / on.leaders).toBeGreaterThan(0.2);
+    expect(on.marked / on.leaders).toBeLessThan(0.5);
   });
 
-  it('깊이 2 · 이른 울음: 울음이 15% 빨리 차서 울음닭이 더 일찍 다 운다', () => {
+  it('깊이 2 · 이른 울음: 울음이 20% 빨리 차서 울음닭이 더 일찍 다 운다', () => {
     const crow = (depth: number): { rate: number; took: number } => {
       const { world, crier: c } = crier(depth);
       untouchable(world);
@@ -285,8 +285,8 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const slow = crow(1);
     const quick = crow(2);
     expect(slow.rate).toBeCloseTo(1 / 6, 6);
-    expect(quick.rate / slow.rate).toBeCloseTo(1.15, 6);
-    expect(quick.took).toBeCloseTo(slow.took / 1.15, 1);
+    expect(quick.rate / slow.rate).toBeCloseTo(1.2, 6);
+    expect(quick.took).toBeCloseTo(slow.took / 1.2, 1);
   });
 
   it('깊이 2 · 이른 울음: 우두머리의 울음도 같은 배율을 탄다', () => {
@@ -294,16 +294,16 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const { world, boss } = bossFight(15);
     runTicks(world, ticks(BOSS_CROW_EVERY + 20), undefined, () => boss.crowing && boss.crowRadius === BOSS_CROW.radius);
     expect(boss.crowing).toBe(true);
-    expect(boss.crowRate).toBeCloseTo(1.15 / BOSS_CROW.charge, 6);
+    expect(boss.crowRate).toBeCloseTo(1.2 / BOSS_CROW.charge, 6);
   });
 
-  it('깊이 3 · 떼거리: 무리 하나의 예산이 20% 커지고, 같은 싸움에 닭이 더 나온다', () => {
+  it('깊이 3 · 떼거리: 무리 하나의 예산이 25% 커지고, 같은 싸움에 닭이 더 나온다', () => {
     let fewer = 0;
     let more = 0;
     for (let i = 0; i < 6; i++) {
       const a = firstFight(2, `gipi03/${i}`);
       const b = firstFight(3, `gipi03/${i}`);
-      expect(b.world.spec!.budget / a.world.spec!.budget).toBeCloseTo(1.2, 9);
+      expect(b.world.spec!.budget / a.world.spec!.budget).toBeCloseTo(1.25, 9);
       for (const run of [a, b]) {
         untouchable(run.world);
         for (let t = 0; t < ticks(12); t++) run.step([EMPTY_INPUT]);
@@ -343,7 +343,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(heir(5).affixes.length).toBe(2);
   });
 
-  it('깊이 6 · 덜 익은 홍시: 무엇으로 낫든 30% 덜 낫는다', () => {
+  it('깊이 6 · 덜 익은 홍시: 무엇으로 낫든 50% 덜 낫는다', () => {
     const healed = (depth: number): number => {
       const { player } = fight(depth);
       simP(player).hp = 40;
@@ -351,7 +351,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
       return player.hp - 40;
     };
     expect(healed(5)).toBeCloseTo(30);
-    expect(healed(6)).toBeCloseTo(21);
+    expect(healed(6)).toBeCloseTo(15);
   });
 
   it('깊이 6 · 덜 익은 홍시: 싸움터에서 주운 홍시도 덜 채운다', () => {
@@ -365,13 +365,13 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     };
     const ripe = ate(5);
     expect(ripe).toBeGreaterThan(10);
-    expect(ate(6) / ripe).toBeCloseTo(0.7, 2);
+    expect(ate(6) / ripe).toBeCloseTo(0.5, 2);
   });
 
-  it('깊이 7 · 날 선 부리: 닭이 주는 피해가 25% 는다', () => {
+  it('깊이 7 · 날 선 부리: 닭이 주는 피해가 60% 는다', () => {
     const bite = (depth: number): number => {
       const { world, player } = fight(depth);
-      expect(world.threat).toBeCloseTo(depth >= 7 ? 1.25 : 1, 9);
+      expect(world.threat).toBeCloseTo(depth >= 7 ? 1.6 : 1, 9);
       spawnTestEnemy(world, 'amtak', player.x + 20, player.y);
       runTicks(world, ticks(10), undefined, () => player.hp < player.maxHp);
       expect(player.hp).toBeLessThan(player.maxHp);
@@ -379,7 +379,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     };
     const dull = bite(6);
     const sharp = bite(7);
-    expect(sharp / dull).toBeCloseTo(1.25, 6);
+    expect(sharp / dull).toBeCloseTo(1.6, 6);
   });
 
   it('깊이 8 · 끈질긴 울음: 맞은 울음닭의 울음이 반만 깎인다', () => {
@@ -395,7 +395,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(CROW_SHAVE_STUBBORN / CROW_SHAVE).toBe(0.5);
   });
 
-  it('깊이 9 · 빈 주머니: 주운 엽전이 20% 준다', () => {
+  it('깊이 9 · 빈 주머니: 주운 엽전이 30% 준다', () => {
     const picked = (depth: number): number => {
       const { world, player, log } = fight(depth);
       spawnPickup(world, 'coin', player.x + 10, player.y, 10, 0);
@@ -405,7 +405,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
       return log.coins;
     };
     expect(picked(8)).toBe(10);
-    expect(picked(9)).toBe(8);
+    expect(picked(9)).toBe(7);
   });
 
   it('깊이 10 · 우두머리 호위: 우두머리 싸움 15초에 대장 있는 그 경의 무리가 온다', () => {
@@ -501,11 +501,11 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(watch('eomi')).toEqual({ mimic: false, escort: false });
   });
 
-  it('깊이 11 · 무거운 발: 회피가 30% 더디게 찬다', () => {
+  it('깊이 11 · 무거운 발: 회피가 40% 더디게 찬다', () => {
     const recharge = (depth: number): number => {
       const { world, player } = fight(depth);
       const p = simP(player);
-      expect(player.stats.get('dashCooldown')).toBeCloseTo(depth >= 11 ? 1.3 : 1, 9);
+      expect(player.stats.get('dashCooldown')).toBeCloseTo(depth >= 11 ? 1.4 : 1, 9);
       const full = p.dashCharges;
       runTicks(world, 1, { dash: true });
       expect(p.dashCharges).toBe(full - 1);
@@ -514,7 +514,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const light = recharge(10);
     const heavy = recharge(11);
     expect(light * DT).toBeCloseTo(1.6, 1);
-    expect(heavy / light).toBeCloseTo(1.3, 1);
+    expect(heavy / light).toBeCloseTo(1.4, 1);
   });
 
   it('깊이 12 · 새벽 그을음: 다 운 자리에 둘레 110 의 새벽빛 불길이 4초 남는다', () => {
@@ -566,9 +566,9 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(hits.length).toBe(4);
     expect(hits[0].age).toBeGreaterThanOrEqual(z.delay);
     for (let i = 1; i < hits.length; i++) expect(hits[i].age - hits[i - 1].age).toBeCloseTo(DAWN_LINGER.tick, 1);
-    // 깊이 12 는 날 선 부리(×1.25)를 품는다
+    // 깊이 12 는 날 선 부리(×1.6)를 품는다
     for (const h of hits) expect(h.lost).toBeCloseTo(DAWN_LINGER.damage * world.threat, 6);
-    expect(world.threat).toBeCloseTo(1.25, 9);
+    expect(world.threat).toBeCloseTo(1.6, 9);
   });
 
   it('깊이 13 · 정예 마실: 셋째 길목부터 여느 싸움의 40% 에 경의 정예가 무리를 끌고 온다', () => {
@@ -663,10 +663,10 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(quick.promote).toBeCloseTo(QUICK_PROMOTE_DELAY, 1);
   });
 
-  it('깊이 17 · 질긴 살: 닭과 우두머리의 체력이 35% 는다', () => {
+  it('깊이 17 · 질긴 살: 닭과 우두머리의 체력이 두 배가 된다', () => {
     const a = firstFight(16, 'gipi17');
     const b = firstFight(17, 'gipi17');
-    expect(b.world.spec!.hpMul / a.world.spec!.hpMul).toBeCloseTo(1.35, 9);
+    expect(b.world.spec!.hpMul / a.world.spec!.hpMul).toBeCloseTo(2, 9);
     for (const run of [a, b]) {
       untouchable(run.world);
       for (let t = 0; t < ticks(8) && run.world.enemies.length === 0; t++) run.step([EMPTY_INPUT]);
@@ -674,7 +674,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const [x] = a.world.enemies;
     const [y] = b.world.enemies;
     expect(y.defId).toBe(x.defId);
-    expect(y.maxHp / x.maxHp).toBeCloseTo(1.35, 6);
+    expect(y.maxHp / x.maxHp).toBeCloseTo(2, 6);
     // 우두머리: 판이 주문서에 넣는 체력 배율, 그리고 그 배율로 선 새벽잡이
     const order = (depth: number) =>
       combatSpec({ seed: 'g', serial: 0, biomeId: 'chogyeong', act: 1, nodeIndex: 7, nodeId: 20, kind: 'boss', objective: 'boss', bossId: 'saebyeokjabi', mods: at(depth), players: 1, depth: 7 });
@@ -682,8 +682,8 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
       const { world } = fight(depth, { idle: false, spec: order(depth) });
       return world.getEnemy(world.combat.bossId)!.maxHp;
     };
-    expect(order(17).hpMul / order(16).hpMul).toBeCloseTo(1.35, 9);
-    expect(boss(17) / boss(16)).toBeCloseTo(1.35, 6);
+    expect(order(17).hpMul / order(16).hpMul).toBeCloseTo(2, 9);
+    expect(boss(17) / boss(16)).toBeCloseTo(2, 6);
   });
 
   it('깊이 18 · 이른 새벽: 울음 끊기 싸움에서 다 운 울음 둘이면 거짓 새벽이 온다', () => {
@@ -719,8 +719,8 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     if (a === null || a.kind !== 'rest' || b === null || b.kind !== 'rest') throw new Error('쉼터가 아니다');
     const maxHp = warm.world.players[0].maxHp;
     expect(a.canHeal).toBe(true);
-    // 깊이 18 은 덜 익은 홍시(×0.7)를 품는다
-    expect(a.heal).toBe(Math.round(Math.min(maxHp * 0.6, maxHp * REST_HEAL * 0.7)));
+    // 깊이 18 은 덜 익은 홍시(×0.5)를 품는다
+    expect(a.heal).toBe(Math.round(Math.min(maxHp * 0.6, maxHp * REST_HEAL * 0.5)));
     expect(b.canHeal).toBe(false);
     expect(b.heal).toBeUndefined();
     expect(b.canTrain).toBe(a.canTrain);
@@ -757,7 +757,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
 // ── 함께 켜진 걸음 ──────────────────────────────────────────────────────────
 
 describe('깊이 20 · 걸음이 함께 켜졌을 때', () => {
-  it('우두머리 싸움: 호위(10)가 붙고, 우두머리의 울음이 1.15배로 차며(2 · 15), 다 운 자리에 둘레 160 의 그을음(12)이 남는다', () => {
+  it('우두머리 싸움: 호위(10)가 붙고, 우두머리의 울음이 1.2배로 차며(2 · 15), 다 운 자리에 둘레 160 의 그을음(12)이 남는다', () => {
     const { world, boss } = bossFight(20);
     const d = world.director!;
     let rate = 0;
@@ -772,7 +772,7 @@ describe('깊이 20 · 걸음이 함께 켜졌을 때', () => {
     expect(countFx(world, 'crowRelease')).toBe(1);
     expect(world.time).toBeGreaterThan(ESCORT_FIRST);
     expect(d.escorts.size).toBeGreaterThan(0);
-    expect(rate).toBeCloseTo(1.15 / charge, 6);
+    expect(rate).toBeCloseTo(1.2 / charge, 6);
     const lingers = world.zones.filter((z) => z.team === 1 && z.color === P.dawn && z.shape.kind === 'circle');
     expect(lingers.length).toBe(1);
     expect(lingers[0].shape).toEqual({ kind: 'circle', r: DAWN_LINGER.bossRadius });

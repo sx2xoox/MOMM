@@ -5,6 +5,7 @@
  *  over   단계 0–1 눈가리개: 흰 천이 눈을 덮고, 뒤통수 매듭에서 두 가닥이 나부낀다(검은 몸에서 가장 먼저 보인다).
  *         자세(windup) 때 두 가닥이 멎는다. 기절(stun) 때 칼깃 하나를 땅에 꽂고 기댄다.
  *         자세를 풀 때(hurt) 그 칼깃을 고쳐 쥔다: 아래로 꽂혀 있던 칼이 어깨 위로 돌아 올라간다.
+ *         쓰러진 뒤(엔진의 표시 'down') 가라앉는 동안(burrow)도 눈가리개는 몸과 함께 잠기고, 꽂힌 칼은 옅어진다.
  *  단계 1 눈가리개가 조금 흘러내렸고 한 가닥 끝이 해졌다(곧 푼다).
  *  단계 2 눈가리개가 없다. 붉은 눈이 보이고, 움직일 때 눈빛이 뒤로 끌린다.
  * under 에 자세의 먹 원은 그리지 않는다(장판으로 깐다. 모든 화면에 같이 보여야 한다).
@@ -15,7 +16,7 @@ import { kit as baseKit } from '../kit';
 import type { DrawKit, Part } from '../kit';
 import { toGround } from './huindak';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, headPt, headPts, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, downed, headPt, headPts, lerp, onBody, onGround, phaseOf, sinkFade, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 
@@ -263,10 +264,19 @@ const rig: BossOverlayRig = {
     const f = bodyFrame(look, pose);
     const ph = phaseOf(phase, LAST_PHASE);
     const anim = pose.anim;
-    if (anim === 'stun') plantedBlade(g, k, f);
+    const down = downed(f);
+    if (anim === 'stun' || (anim === 'burrow' && down)) {
+      // 쓰러져 가라앉는 동안(down)은 꽂힌 칼이 몸과 함께 옅어진다
+      const a = sinkFade(f);
+      g.save();
+      if (a < 1) g.globalAlpha *= a;
+      plantedBlade(g, k, f);
+      g.restore();
+    }
     onBody(g, f, () => {
       if (anim === 'hurt') regrip(g, k, f);
-      if (anim === 'burrow') return;
+      // 땅을 파고 들 때는 눈가리개를 그리지 않는다. 쓰러져 가라앉을 때(down)는 몸과 함께 잠긴다
+      if (anim === 'burrow' && !down) return;
       if (ph <= 1) blindfold(g, k, f, ph);
       else redEye(g, k, f);
     });

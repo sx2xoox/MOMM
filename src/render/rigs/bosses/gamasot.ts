@@ -6,6 +6,7 @@
  *         crow 게이지만큼 국물이 차오르고 거품이 늘며, 다 차면 테 밖으로 넘친다.
  *         windup 국자를 든 팔이 국물에서 나온다 · attack(구르기) 솥이 옆으로 누워 구른다 · stun 김이 한꺼번에 빠진다.
  *  단계 1 옆구리에 붉은 금이 가고 국물이 검붉다.
+ *  쓰러지면(엔진의 표시 'down') 밑불이 잦아들어 꺼지고, 앞으로 기운 아가리에서 국물이 쏟아져 땅에 고인다.
  */
 import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
@@ -391,7 +392,8 @@ const rig: BossOverlayRig = {
     });
   },
   over(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
+    // 쓰러진 솥이 가라앉는 동안(down, burrow)은 솥전과 아가리도 함께 땅에 잠긴다(onBody 가 땅금에서 자른다)
+    if (pose.anim === 'burrow' && bossLookMark(look) !== 'down') return;
     const f = bodyFrame(look, pose);
     const ph = phaseOf(phase, LAST_PHASE);
     if (pose.anim === 'attack') {

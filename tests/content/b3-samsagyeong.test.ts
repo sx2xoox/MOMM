@@ -73,7 +73,8 @@ function bossWorld(bossId: string, act: number, seed = 7): { world: World; playe
   player.iframes = 1e9;
   const boss = world.getEnemy(world.combat.bossId)!;
   expect(boss.defId).toBe(bossId);
-  runTicks(world, sec(8), {}, () => !boss.boss!.invuln && runOf(boss).mode === M_REST);
+  // 들어서는 연출이 끝나고 첫 쉼에 들 때까지. 막기가 있는 우두머리는 그 쉼에도 무적일 수 있다(막기와 무적이 같은 것을 말한다)
+  runTicks(world, sec(8), {}, () => runOf(boss).mode === M_REST);
   expect(runOf(boss).mode).toBe(M_REST);
   return { world, player, boss };
 }
@@ -638,9 +639,10 @@ describe('무정란: 틈', () => {
     const shell = shellOf(world, 0);
     expect(shell.every((g) => g !== null)).toBe(true);
     for (const g of shell) expect(Math.hypot(g!.x - boss.x, g!.y - boss.y)).toBeCloseTo(SHELL_R, -1);
-    // 들어서는 연출 뒤 엔진이 무적을 풀어 두는 쉼(0.6초)에도 막기가 막는다
+    // 들어서는 연출 뒤의 쉼(0.6초): 막기가 막으면 무적도 켜 둔다. 체력 띠가 거짓 틈을 보이지 않는다
     expect(runOf(boss).mode).toBe(M_REST);
-    expect(boss.boss!.invuln).toBe(false);
+    expect(boss.boss!.invuln).toBe(true);
+    expect(runOf(boss).def.guard!(boss, 100, null, 'phys', world)).toBe(0);
     const hp0 = boss.hp;
     playerCtx(player).hit(boss, { damage: 100, raw: true });
     expect(boss.hp).toBe(hp0);
@@ -657,8 +659,8 @@ describe('무정란: 틈', () => {
 
   it('진짜 탄: 다 닫혀 있으면 곁알을 꿰뚫은 탄도 알을 못 깎는다. 그 곁알을 탄으로 깨면 열린 칸으로 든 탄이 알을 깎는다', () => {
     const { world, player, boss, px, py } = egg(13);
-    // 들어선 뒤의 쉼: 엔진이 무적을 풀어 둔다. 꿰뚫는 탄이 곁알을 지나 알에 닿아도 막기가 막는다
-    expect(boss.boss!.invuln).toBe(false);
+    // 들어선 뒤의 쉼: 다 닫혀 있어 무적이다. 꿰뚫는 탄이 곁알을 지나 알에 닿아도 깎이지 않는다
+    expect(boss.boss!.invuln).toBe(true);
     const hp0 = boss.hp;
     const out = (a: number, r: number): [number, number] => [boss.x + Math.cos(a) * r, boss.y + Math.sin(a) * r];
     const a0 = Math.atan2(py - boss.y, px - boss.x) + 0.2;

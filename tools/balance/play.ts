@@ -1,12 +1,12 @@
 /**
- * 봇이 하는 판과 억지로 세운 싸움.
+ * 손(profile.ts: 사람 · 솜씨꾼 · 눈썰미 n 의 봇)이 하는 판과 억지로 세운 싸움.
  *
- *  - playRun: tests/bot 과 같은 방식으로 판 하나를 끝까지 돈다(싸움은 tools/bot 의 봇, 싸움 밖은 pilotStep).
+ *  - playRun: tests/bot 과 같은 방식으로 판 하나를 끝까지 돈다(싸움은 그 손, 싸움 밖은 pilotStep). 길목 싸움마다 길이를 적는다.
  *    hpFloor 를 주면 체력이 그 몫 아래로 내려가지 않게 채운다 — "공정한 구성"을 얻으려고 끝까지 가게 할 때 쓴다.
  *    경마다 들머리와 우두머리 앞에서 구성을 찍어 둔다.
  *  - forcedFight: 판을 열어 그 경까지 건너뛴 뒤(dev.ts ?force 와 같은 길: 앞 경의 끝 길목을 쉼터로 바꿔 지나간다)
  *    길목 하나를 바꿔 끼워(우두머리 · 사냥 · 싸움) 찍어 둔 구성으로 들어간다.
- *    봇이 싸우거나(mode 'bot'), 맞아도 쓰러지지 않는 봇이 우두머리를 정확히 겨눠 쏜다(mode 'aim', 잡는 데 드는 시간).
+ *    그 손이 싸우거나(mode 'bot'), 맞아도 쓰러지지 않는 솜씨꾼이 우두머리를 정확히 겨눠 쏜다(mode 'aim', 잡는 데 드는 시간).
  */
 import { giveCard, restoreBuild } from '@/sim';
 import { Bosses, Enemies } from '@/sim/registry';

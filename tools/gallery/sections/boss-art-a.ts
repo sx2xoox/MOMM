@@ -82,7 +82,7 @@ export const BOSS_LOOKS = {
     eye: 'none',
     beak: 'none',
     pattern: 'solid',
-    aura: { kind: 'shadow', color: P.inkSoft },
+    aura: { kind: 'glow', color: P.bone },
     gait: 0.2,
   },
   mujeongran: {

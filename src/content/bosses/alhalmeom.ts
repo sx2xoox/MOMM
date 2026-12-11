@@ -324,7 +324,7 @@ function* rummage(ctx: BossCtx): Script {
   ctx.setAnim(b, 'idle');
 }
 
-/** 쓰러질 때(2.2초): 주저앉는다 → 남은 알이 한꺼번에 떤다. 그 뒤 엔진이 남은 알을 깬다(아무것도 나오지 않는다) */
+/** 쓰러질 때(3.1초): 주저앉는다 → 남은 알이 한꺼번에 떨고 걷힌다(아무것도 나오지 않는다) → 누운 몸이 둥지째 땅에 잠긴다(0.9초) */
 function* slump(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'hurt');

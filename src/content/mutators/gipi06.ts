@@ -7,8 +7,8 @@ export default defineMutator({
   depth: 6,
   name: { ko: '덜 익은 홍시' },
   desc: { ko: '무엇으로 낫든 덜 낫는다.' },
-  detail: [{ ko: '모든 회복 -40%' }],
+  detail: [{ ko: '모든 회복 -50%' }],
   apply(mods) {
-    mods.healing *= 0.6;
+    mods.healing *= 0.5;
   },
 });

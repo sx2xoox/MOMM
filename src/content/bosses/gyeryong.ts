@@ -666,7 +666,7 @@ function* tighten(ctx: BossCtx): Script {
   yield* hold(ctx, Math.max(DT, 2.2 - (ctx.time - t0)), () => ctx.stop(b));
 }
 
-/** 쓰러짐(3.0초): 머리가 늘어진다 → 꼬리부터 마디가 0.08초 간격으로 내려앉는다(마디마다 흙먼지) */
+/** 쓰러짐(3.3초): 머리가 늘어진다 → 꼬리부터 마디가 0.08초 간격으로 내려앉는다(마디마다 흙먼지) → 머리가 땅에 잠긴다(0.9초) */
 function* unwind(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);

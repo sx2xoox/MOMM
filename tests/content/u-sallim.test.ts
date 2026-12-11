@@ -51,7 +51,7 @@ const SPEC: Row[] = [
   { id: 'sotttukkeong', at: [3, 0], currency: 'feathers', cost: [600, 1800, 4500], requires: ['toenmaru', 1], mods: [{ stat: 'armor', add: 3 }], motif: 'potlid' },
   { id: 'doroni', at: [4, 0], currency: 'feathers', cost: [1200, 2600, 5000], requires: ['sotttukkeong', 1], mods: [{ stat: 'evade', add: 0.03 }], motif: 'reed' },
   { id: 'yaktanggi', at: [5, 0], currency: 'feathers', cost: [2000, 6000], requires: ['doroni', 1], perk: 'actHeal', motif: 'peach' },
-  { id: 'samsinsang', at: [7, 0], currency: 'eggs', cost: [30, 120], requires: ['yaktanggi', 1], mods: [{ stat: 'revives', add: 2 }], motif: 'incense' },
+  { id: 'samsinsang', at: [7, 0], currency: 'eggs', cost: [200, 450], requires: ['yaktanggi', 1], mods: [{ stat: 'revives', add: 2 }], motif: 'incense' },
   // 1줄 · 손
   { id: 'sutdol', at: [0, 1], currency: 'feathers', cost: [25, 40, 55, 85, 125, 190, 285, 425, 640, 960, 1440, 2160], mods: [{ stat: 'damage', pct: 0.12 }], motif: 'crossedtools' },
   { id: 'meokjul', at: [1, 1], currency: 'feathers', cost: [60, 130, 280, 600, 1300], requires: ['sutdol', 2], mods: [{ stat: 'critChance', add: 0.05 }], motif: 'brush' },
@@ -324,11 +324,11 @@ describe('살림 32 · 정의가 meta.md §3 표와 같다', () => {
     expect(of('dongwe')).toEqual(curve(35, 1.9, 6));
   });
 
-  it('값의 합: 깃털 170,835 · 황금알 600 · 단계 124, 줄마다 깃털이 표와 같다', () => {
+  it('값의 합: 깃털 170,835 · 황금알 1,100 · 단계 124, 줄마다 깃털이 표와 같다', () => {
     const all = MetaUpgrades.all();
     const total = (d: MetaUpgradeDef): number => sum(Array.from({ length: d.maxRank }, (_, r) => stepCost(d, r)!));
     expect(sum(all.filter((d) => d.currency === 'feathers').map(total))).toBe(170_835);
-    expect(sum(all.filter((d) => d.currency === 'eggs').map(total))).toBe(600);
+    expect(sum(all.filter((d) => d.currency === 'eggs').map(total))).toBe(1_100);
     expect(sum(all.map((d) => d.maxRank))).toBe(124);
     const rows = [32_715, 57_870, 12_585, 38_215, 29_450];
     for (let row = 0; row < 5; row++) {
@@ -410,11 +410,11 @@ describe('살림 32 · 굴에서 산다', () => {
     expect(meta.canBuyUpgrade('ssamjitdon')).toBe(true);
     // 깃털이 남아돌아도 황금알 없이는 삼신상을 못 산다
     own(meta, 'yaktanggi', 1);
-    expect(meta.upgradeCost('samsinsang')).toBe(30);
+    expect(meta.upgradeCost('samsinsang')).toBe(200);
     expect(meta.canBuyUpgrade('samsinsang')).toBe(false);
   });
 
-  it('왼쪽부터 다 사면 깃털 170,835 · 황금알 600 이 들고, 굴은 124 단계를 들고 있다', () => {
+  it('왼쪽부터 다 사면 깃털 170,835 · 황금알 1,100 이 들고, 굴은 124 단계를 들고 있다', () => {
     const meta = den();
     const spent = { feathers: 0, eggs: 0 };
     const order = [...MetaUpgrades.all()].sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);
@@ -426,7 +426,7 @@ describe('살림 32 · 굴에서 산다', () => {
       }
       expect(meta.upgradeCost(d.id)).toBeNull();
     }
-    expect(spent).toEqual({ feathers: 170_835, eggs: 600 });
+    expect(spent).toEqual({ feathers: 170_835, eggs: 1_100 });
     expect(meta.save.value.counters['max:upgrades']).toBe(124);
   });
 
@@ -465,12 +465,12 @@ describe('살림 32 · 굴에서 산다', () => {
     };
     // 10시간: 다섯 줄 왼쪽 셋이 반쯤. 툇마루 · 코뚜레 1 · 쌈짓돈 · 체 1 · 빗자루 1 · 봇짐 1
     const h10 = { jangdokdae: 5, yaksuteo: 3, toenmaru: 1, sutdol: 6, meokjul: 2, kotturae: 1, mituri: 3, galkwi: 3, duiju: 4, dongwe: 3, ssamjitdon: 2, che: 1, bitjaru: 1, botjim: 1 };
-    // 30시간: 줄마다 넷째 칸까지 첫 단계. 대님 · 망루 1 · 주판 둘. 삼신상 1 · 뒷문 (삼신상의 앞 칸 약탕기 1 도 이때 든다)
-    const h30 = { ...h10, sotttukkeong: 1, doroni: 1, yaktanggi: 1, aguni: 1, daenim: 1, mangnu: 1, bokjori: 1, jupan: 2, samsinsang: 1, dwitmun: 1 };
+    // 30시간: 줄마다 넷째 칸까지 첫 단계. 대님 · 망루 1 · 주판 둘. 뒷문 (삼신상의 앞 칸 약탕기 1 도 이때 든다)
+    const h30 = { ...h10, sotttukkeong: 1, doroni: 1, yaktanggi: 1, aguni: 1, daenim: 1, mangnu: 1, bokjori: 1, jupan: 2, dwitmun: 1 };
     // 70시간: 약탕기 1 · 글방 1 · 곗돈 1 · 대장간. 사랑방
     const h70 = { ...h30, meongseok: 1, sogo: 1, geulbang: 1, gyetdon: 1, daejanggan: 1, sarangbang: 1 };
-    // 130시간: 다락 · 큰 단계 대부분(끝 단계 하나씩만 남는다). 반닫이 · 삼신상 2
-    const h130: Record<string, number> = { ...h70, bandaji: 1, samsinsang: 2 };
+    // 130시간: 다락 · 큰 단계 대부분(끝 단계 하나씩만 남는다). 반닫이 · 삼신상 1 (삼신상 2 는 190시간 안팎)
+    const h130: Record<string, number> = { ...h70, bandaji: 1, samsinsang: 1 };
     for (const d of MetaUpgrades.all()) if (d.currency === 'feathers') h130[d.id] = Math.max(1, d.maxRank - 1);
     const all = Object.fromEntries(MetaUpgrades.all().map((d) => [d.id, d.maxRank]));
     // [깃털 누계, 황금알 누계, 그때 든 것, 다음 때의 것]
@@ -486,20 +486,24 @@ describe('살림 32 · 굴에서 산다', () => {
     }
     // 황금알도 다음 때의 것은 아직 못 산다
     expect(afford(1e6, 140, { samsinsang: 1, dwitmun: 1, sarangbang: 1 })).toBe(false);
-    expect(afford(1e6, 400, { samsinsang: 2, dwitmun: 1, sarangbang: 1, bandaji: 1 })).toBe(false);
-    // 180시간(171,000)이면 다 찬다
-    expect(afford(171_000, 750, all)).toBe(true);
+    expect(afford(1e6, 400, { samsinsang: 1, dwitmun: 1, sarangbang: 1 })).toBe(false);
+    expect(afford(1e6, 750, { samsinsang: 2, dwitmun: 1, sarangbang: 1, bandaji: 1 })).toBe(false);
+    // 180시간(171,000)이면 깃털 살림이 다 차고, 황금알 살림은 200시간(1,150)이면 다 찬다
+    expect(afford(171_000, 1_150, all)).toBe(true);
   });
 
-  it('언제 무엇을 사나: 황금알 살림은 그때의 황금알 누계 안에 든다 (30시간 140 · 70시간 400 · 130시간 750)', () => {
+  it('언제 무엇을 사나: 황금알 살림은 그때의 황금알 누계 안에 든다 (30시간 140 · 70시간 400 · 130시간 750 · 200시간 1,150)', () => {
     const egg = (id: string, n: number): number => sum(SPEC.find((r) => r.id === id)!.cost.slice(0, n));
-    const at30 = egg('samsinsang', 1) + egg('dwitmun', 1);
+    const at30 = egg('dwitmun', 1);
     const at70 = at30 + egg('sarangbang', 1);
-    const at130 = at70 + egg('bandaji', 1) + (egg('samsinsang', 2) - egg('samsinsang', 1));
+    const at130 = at70 + egg('bandaji', 1) + egg('samsinsang', 1);
+    const at200 = at130 + (egg('samsinsang', 2) - egg('samsinsang', 1));
     expect(at30).toBeLessThanOrEqual(140);
     expect(at70).toBeLessThanOrEqual(400);
     expect(at130).toBeLessThanOrEqual(750);
-    expect(at130).toBe(600);
+    expect(at200).toBeLessThanOrEqual(1_150);
+    expect(at130).toBe(650);
+    expect(at200).toBe(1_100);
   });
 });
 
@@ -1155,7 +1159,7 @@ describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
     expect(arena(pre, { mods: whim('mukkinbalmok') }).player.dashMax).toBe(0);
   });
 
-  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.3 → 1.22)', () => {
+  it('깊이 11 · 대님: 더디게 차던 회피가 4단계만큼 덜 더디다 (1.4 → 1.32)', () => {
     const recharge = (c: RunConfig, mods: RunMods): number => {
       const { world, player } = arena(c, { mods });
       const full = player.dashCharges;
@@ -1164,8 +1168,8 @@ describe('살림 32 · 변덕 · 깊이와 맞물릴 때', () => {
     };
     const [pre, four] = pair('daenim', 4);
     const slow = recharge(pre, whim('gipi11'));
-    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.3, 1);
-    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.22 / 1.3, 1);
+    expect(slow / recharge(pre, baseRunMods())).toBeCloseTo(1.4, 1);
+    expect(recharge(four, whim('gipi11')) / slow).toBeCloseTo(1.32 / 1.4, 1);
   });
 
   it('굶는 밤 · 약수터 · 삼신상: 약수터는 차지 않고, 삼신상은 그대로 50%로 일으킨다', () => {

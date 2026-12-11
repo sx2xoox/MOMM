@@ -46,6 +46,6 @@ describe('저울', () => {
     const { md } = await runBalance(parseArgs(['runs', '--quick', '--only', '0', '--threads', '0']));
     checkText(md);
     expect(checkTables(md)).toBeGreaterThanOrEqual(3);
-    expect(md).toMatch(/\| 0 \| 0 \| 0\.5 \| [01]\/1 \|/);
+    expect(md).toMatch(/\| 0 \| 0 \| 사람 \| [01]\/1 \|/);
   }, 60_000);
 });

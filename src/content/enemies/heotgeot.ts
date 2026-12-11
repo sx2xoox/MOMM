@@ -27,7 +27,8 @@ export const GWISIN_LOOK: ChickenLook = {
   eye: 'none',
   beak: 'none',
   pattern: 'solid',
-  aura: { kind: 'shadow', color: P.inkSoft },
+  // 오골의 먹빛 그림자와 가르려고, 알 껍데기 빛으로 희미하게 번진다
+  aura: { kind: 'glow', color: P.bone },
   gait: 0.2,
 };
 
@@ -209,7 +210,12 @@ export function seekStep(ctx: EnemyCtx, e: Enemy, d: Record<string, number>, slo
   }
   if (mode === MODE.SEARCH) {
     const p = slotPos(d, slot, t);
-    const moving = go(ctx, e, p.x, p.y, 360, false);
+    const far = Math.hypot(p.x - e.x, p.y - e.y);
+    go(ctx, e, p.x, p.y, 360, false);
+    // 걷는 그림은 자리가 흐르는 빠르기로 정한다: 틱마다 따라잡았는지로 정하면 천천히 흐르는 자리에서 걷기와 서기가
+    // 한 틱씩 번갈아 몸이 떤다
+    const q = slotPos(d, slot, t + 0.2);
+    const moving = far > 10 || Math.hypot(q.x - p.x, q.y - p.y) > 2.4;
     const turn = turnOf(d, slot, t);
     const fired = me.dg_fs === sid && (me.dg_fc ?? -1) >= turn.cyc;
     let pose: 'walk' | 'idle' | 'windup' | 'attack' = moving ? 'walk' : 'idle';

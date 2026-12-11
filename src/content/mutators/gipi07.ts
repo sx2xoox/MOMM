@@ -7,8 +7,8 @@ export default defineMutator({
   depth: 7,
   name: { ko: '날 선 부리' },
   desc: { ko: '닭이 더 아프게 쫀다.' },
-  detail: [{ ko: '닭과 우두머리가 주는 피해 +40%' }],
+  detail: [{ ko: '닭과 우두머리가 주는 피해 +60%' }],
   apply(mods) {
-    mods.enemyDamage *= 1.4;
+    mods.enemyDamage *= 1.6;
   },
 });

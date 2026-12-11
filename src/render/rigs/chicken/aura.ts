@@ -1,6 +1,7 @@
 /**
  * 닭을 두른 기운 7가지. 몸 뒤(auraBack)와 몸 앞(auraFront)에 나눠 그린다.
  * 빛은 평평한 면 몇 겹으로 낸다(계단 바림). 피격 번쩍임은 몸에만 걸리고 기운은 제 색을 지킨다.
+ * 땅에 묻힌 만큼 옅어지고(burrow · 솟기), 쓰러진 우두머리(down)에게는 두르지 않는다.
  */
 import type { AuraKind, ChickenLook } from '../../look';
 import { P } from '../../palette';
@@ -40,9 +41,46 @@ function coreOf(look: ChickenLook): Core {
   }
 }
 
+/**
+ * 땅에 묻힌 만큼 기운이 옅어진다(sink 0.35 에서 다 꺼진다). 기운은 몸과 함께 땅금에서 잘리므로,
+ * 그대로 두면 파고들거나 솟는 동안 넓은 기운이 땅금에서 곧게 잘린 판으로 보인다
+ */
+const AURA_SINK = 0.35;
+
+function sinkAlpha(rc: Rc): number {
+  const s = rc.pose.sink;
+  if (!(s > 0.002)) return 1;
+  const u = Math.min(1, s / AURA_SINK);
+  return 1 - u * u * (3 - 2 * u);
+}
+
+/** 기운 하나를 땅에 묻힌 만큼 옅게 그린다. 쓰러진 뒤(down)는 그리지 않는다 */
+function faded(rc: Rc, draw: (rc: Rc) => void): void {
+  if (!rc.look.aura || isDown(rc.look)) return;
+  const a = sinkAlpha(rc);
+  if (a <= 0.01) return;
+  if (a >= 1) {
+    draw(rc);
+    return;
+  }
+  const g = rc.g;
+  g.save();
+  g.globalAlpha *= a;
+  draw(rc);
+  g.restore();
+}
+
 export function auraBack(rc: Rc): void {
+  faded(rc, backOf);
+}
+
+export function auraFront(rc: Rc): void {
+  faded(rc, frontOf);
+}
+
+function backOf(rc: Rc): void {
   const aura = rc.look.aura;
-  if (!aura || isDown(rc.look)) return;
+  if (!aura) return;
   const { g, pose: p, w } = rc;
   const c = coreOf(rc.look);
   const color = aura.color;
@@ -209,9 +247,9 @@ export function auraBack(rc: Rc): void {
   }
 }
 
-export function auraFront(rc: Rc): void {
+function frontOf(rc: Rc): void {
   const aura = rc.look.aura;
-  if (!aura || isDown(rc.look)) return;
+  if (!aura) return;
   const { g, pose: p, w } = rc;
   const c = coreOf(rc.look);
   const color = aura.color;

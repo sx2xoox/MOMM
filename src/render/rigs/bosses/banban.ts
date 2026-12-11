@@ -4,6 +4,7 @@
  *  under  걷는 동안 발 뒤로 늘어지는 양념 자국 세 줄.
  *  over   배 밑으로 흘러내리는 양념 방울, 등의 깨, 가슴께에 쥔 양념 솔.
  *         windup 솔을 단지에 담근다 · attack 솔질(옷 입히기) · stun 솔을 떨어뜨린다.
+ *         쓰러진 뒤(엔진의 표시 'down') 가라앉는 동안(burrow)도 몸의 것은 함께 잠기고, 떨군 솔은 옅어진다.
  *  단계 0 작은 단지를 허리에 찼다.
  *  단계 1 머리에 튀김 부스러기가 묻고, 단지를 등에 멨다.
  *  단계 2 양념이 벗겨져 맨살이 군데군데 보인다.
@@ -13,7 +14,7 @@ import type { BossOverlayRig, G } from '../api';
 import { kit as baseKit } from '../kit';
 import type { DrawKit, Part } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, headPts, hullPathOf, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, downed, headPts, hullPathOf, lerp, onBody, onGround, phaseOf, sinkFade, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 
@@ -278,8 +279,10 @@ const rig: BossOverlayRig = {
     onGround(g, f, () => trails(g, k, f));
   },
   over(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
     const f = bodyFrame(look, pose);
+    const down = downed(f);
+    // 땅을 파고 들 때는 그리지 않는다. 쓰러져 가라앉을 때(down)는 단지와 깨도 몸과 함께 잠긴다
+    if (pose.anim === 'burrow' && !down) return;
     const ph = phaseOf(phase, LAST_PHASE);
     const j = jarOf(f, ph);
     const bp = brushPose(f, j);
@@ -297,7 +300,13 @@ const rig: BossOverlayRig = {
       }
       if (ph < 1 || dipping) jarBody(g, k, f, j, ph >= 1);
     });
-    if (pose.anim === 'stun') onGround(g, f, () => droppedBrush(g, k, f));
+    if (pose.anim === 'stun' || (pose.anim === 'burrow' && down)) {
+      const a = sinkFade(f);
+      onGround(g, f, () => {
+        if (a < 1) g.globalAlpha *= a;
+        droppedBrush(g, k, f);
+      });
+    }
   },
 };
 

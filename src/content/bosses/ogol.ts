@@ -301,7 +301,7 @@ function* unveil(ctx: BossCtx): Script {
   yield* hold(ctx, 2.0, () => ctx.stop(b));
 }
 
-/** 쓰러짐(2.6초): 칼을 땅에 꽂고 기댄다 → 그 옆에 눕는다. 앉아 있던 문하생은 엔진이 붙들어 고개를 숙인 채 둔다 */
+/** 쓰러짐(3.1초): 칼을 땅에 꽂고 기댄다 → 그 옆에 눕는다 → 누운 몸이 땅에 잠긴다(0.9초). 앉아 있던 문하생은 엔진이 붙들어 고개를 숙인 채 둔다 */
 function* fall(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.stop(b);

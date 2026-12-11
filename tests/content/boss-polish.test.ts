@@ -1,13 +1,15 @@
 /**
  * 우두머리 다듬기: 쓰러진 뒤에도 남는 자리(outlive), 쓰러질 때 걷히는 곁닭(expire), 계룡 꼬리 채찍의 대신 무늬,
- * 첫닭의 단계 빠르기, 단계마다 다른 생김새(BossPhase.look)와 덧그림 신호(돌진 전조 · 쓰러짐), 알 몸의 땅 닿음.
+ * 첫닭의 단계 빠르기, 단계마다 다른 생김새(BossPhase.look)와 덧그림 신호(돌진 전조 · 쓰러짐), 알 몸의 땅 닿음,
+ * 우두머리의 옅은 맞은 번쩍임, 쓰러진 몸이 눕고 가라앉는 그림.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/content';
 import { tailOf } from '@/content/bosses/gyeryong';
 import { EGG_LEGS_GAIT, eggGeo } from '@/render/rigs/chicken/odd';
-import { BIG_EGG, poseOf, spawnStyleOf } from '@/render/rigs/chicken/pose';
-import { beginBossDeath, bossLookMark } from '@/sim/boss';
+import { BIG_EGG, animFrame, poseOf, spawnStyleOf } from '@/render/rigs/chicken/pose';
+import { BOSS_FLASH, hitFlash } from '@/render/rigs/chicken/rc';
+import { beginBossDeath, bossLookMark, isBossLook } from '@/sim/boss';
 import type { SimEnemy, SimZone } from '@/sim/internal';
 import { Bosses } from '@/sim/registry';
 import { countFx, makeTestWorld, removeSkill, runTicks, spawnTestEnemy } from '@/sim/testkit';
@@ -279,6 +281,86 @@ describe('단계마다의 생김새와 덧그림 신호', () => {
     die(world, boss);
     runTicks(world, 1);
     expect(bossLookMark(boss.def.look)).toBe('down');
+  });
+});
+
+describe('맞은 번쩍임과 쓰러지는 그림', () => {
+  it('우두머리는 맞아도 옅게만 번쩍이고, 전조 · 울음 동안은 번쩍이지 않는다(공격의 예고를 덮지 않는다)', () => {
+    const { boss } = bossWorld('saebyeokjabi', 1);
+    const look = boss.def.look;
+    expect(isBossLook(look)).toBe(true);
+    expect(hitFlash(look, 'idle', 1)).toBeCloseTo(BOSS_FLASH, 9);
+    expect(hitFlash(look, 'walk', 0.5)).toBeCloseTo(0.5 * BOSS_FLASH, 9);
+    expect(hitFlash(look, 'windup', 1)).toBe(0);
+    expect(hitFlash(look, 'crow', 1)).toBe(0);
+    const plain = { ...look };
+    expect(isBossLook(plain)).toBe(false);
+    expect(hitFlash(plain, 'windup', 1)).toBe(1);
+  });
+
+  it('쓰러진 몸은 누워 있고(stun), 가라앉는 동안(burrow) 그림 장이 앞으로만 가며 땅에 잠긴다', () => {
+    const { world, boss } = bossWorld('saebyeokjabi', 1);
+    const stand = poseOf(boss.def.look, 'stun', 0.6);
+    die(world, boss);
+    runTicks(world, 1);
+    const look = boss.def.look;
+    expect(bossLookMark(look)).toBe('down');
+    const lying = poseOf(look, 'stun', 0.6);
+    expect(lying.sink).toBeGreaterThan(stand.sink);
+    expect(Math.abs(lying.rot) + Math.abs(lying.pitch)).toBeGreaterThan(Math.abs(stand.rot) + Math.abs(stand.pitch));
+    let frame = -1;
+    let sink = -1;
+    for (let t = 0; t <= 1.2; t += 0.05) {
+      const f = animFrame(look, 'burrow', t);
+      expect(f, `t=${t}`).toBeGreaterThanOrEqual(frame);
+      frame = f;
+      const p = poseOf(look, 'burrow', t);
+      expect(p.sink, `t=${t}`).toBeGreaterThanOrEqual(sink - 1e-9);
+      sink = p.sink;
+    }
+    expect(sink).toBeGreaterThan(0.8);
+  });
+
+  const SINKERS: Array<[string, number]> = [
+    ['saebyeokjabi', 1],
+    ['alhalmeom', 1],
+    ['banban', 2],
+    ['gamasot', 2],
+    ['huindak', 4],
+    ['ogol', 4],
+    ['gyeryong', 5],
+    ['gajjabonghwang', 5],
+    ['cheotdak', 5],
+  ];
+  for (const [id, act] of SINKERS) {
+    it(`${id}: 쓰러진 몸은 걷히기 전에 땅에 가라앉는다(툭 사라지지 않는다)`, () => {
+      const { world, boss } = bossWorld(id, act);
+      die(world, boss);
+      let last = boss.anim;
+      let sinking = 0;
+      runTicks(world, sec(14), {}, () => {
+        if (!boss.dead) {
+          last = boss.anim;
+          sinking = last === 'burrow' ? sinking + DT : 0;
+        }
+        return boss.dead;
+      });
+      expect(boss.dead).toBe(true);
+      expect(last).toBe('burrow');
+      expect(sinking).toBeGreaterThanOrEqual(0.5);
+    });
+  }
+
+  it('반반의 짝은 반반이 가라앉기 시작할 때 부스러져 걷힌다(넋 놓은 채 남았다가 툭 사라지지 않는다)', () => {
+    const { world, boss } = bossWorld('banban', 2);
+    const mates = (): number => alive(world, 'twiginjjok').length + alive(world, 'beoseunjjok').length;
+    expect(mates()).toBeGreaterThan(0);
+    die(world, boss);
+    runTicks(world, sec(6), {}, () => boss.anim === 'burrow');
+    expect(boss.anim).toBe('burrow');
+    runTicks(world, 1);
+    expect(mates()).toBe(0);
+    expect(boss.dead).toBe(false);
   });
 });
 

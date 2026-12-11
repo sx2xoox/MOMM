@@ -4,7 +4,7 @@ import { defineMetaUpgrade } from '@/sim/registry';
  * 삼신상 · 몸 줄의 끝(황금알). 되살아나기 +1 씩. 일으키는 몫은 엔진이 정한다(REVIVE_SHARE 0.5, 2초 안 맞음).
  * 칸 6 은 비워 두고 7 에 선다. 이음줄은 빈칸 위로 지난다.
  */
-const COST = [150, 300];
+const COST = [200, 450];
 
 export default defineMetaUpgrade({
   id: 'samsinsang',

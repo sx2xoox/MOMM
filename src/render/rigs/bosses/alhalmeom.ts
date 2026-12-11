@@ -4,6 +4,7 @@
  *  under  엉덩이 밑에 끼고 다니는 납작한 짚 둥지.
  *  over   둥지 앞 테(둥지에 앉은 채 다닌다), 머릿수건과 뒤통수 매듭, 날개 밑에 낀 왕란.
  *         전조(windup) 때 엉덩이 밑으로 알 하나가 반쯤 나온다. 숨 고르기(stun) 때 날개를 들어 얼굴에 부채질한다.
+ *  쓰러진 뒤(엔진의 표시 'down') 누운 몸에서는 부채질하지 않고, 가라앉는 동안(burrow) 둥지가 몸과 함께 옅어진다.
  *  단계 1 머릿수건이 풀려 뒤로 밀리고 한 자락이 늘어진다. 둥지 짚이 삐져나온다.
  *  단계 2 날개 밑 왕란 자리가 비었다(눌린 자리와 솜털만 남았다).
  */
@@ -12,7 +13,7 @@ import type { BossOverlayRig, G } from '../api';
 import type { HeadGeo } from '../chicken/rc';
 import type { DrawKit } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, headPathOf, headPt, headPts, hullPathOf, onBody, onGround, outside, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, downed, headPathOf, headPt, headPts, hullPathOf, onBody, onGround, outside, phaseOf, sinkFade, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 
@@ -246,28 +247,44 @@ function underWing(g: G, k: DrawKit, f: BodyFrame, empty: boolean): void {
   }
 }
 
+/** 땅의 둥지를 그린다. 쓰러져 가라앉는 동안은 몸과 함께 옅어진다 */
+function nest(g: G, f: BodyFrame, draw: () => void): void {
+  const a = sinkFade(f);
+  if (a <= 0.01) return;
+  onGround(g, f, () => {
+    if (a < 1) g.globalAlpha *= a;
+    draw();
+  });
+}
+
 const rig: BossOverlayRig = {
   under(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
     const f = bodyFrame(look, pose);
+    // 땅을 파고 들 때는 둥지째 사라진다. 쓰러져 가라앉을 때(down)는 둥지가 남아 함께 옅어진다
+    if (pose.anim === 'burrow' && !downed(f)) return;
     const ph = phaseOf(phase, LAST_PHASE);
-    onGround(g, f, () => nestBack(g, k, f, ph >= 1));
+    nest(g, f, () => nestBack(g, k, f, ph >= 1));
   },
   over(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
     const f = bodyFrame(look, pose);
+    const down = downed(f);
+    if (pose.anim === 'burrow' && !down) return;
     const ph = phaseOf(phase, LAST_PHASE);
     onBody(g, f, () => {
       if (pose.anim === 'windup') layingEgg(g, k, f);
       underWing(g, k, f, ph >= 2);
       kerchief(g, k, f, ph >= 1);
-      if (pose.anim === 'stun') fanning(g, k, f);
+      // 숨 고르기의 부채질. 쓰러져 누운 뒤에는 하지 않는다
+      if (pose.anim === 'stun' && !down) fanning(g, k, f);
     });
-    onGround(g, f, () => nestFront(g, k, f, ph >= 1));
+    nest(g, f, () => nestFront(g, k, f, ph >= 1));
   },
 };
 
 export default rig;
 
-/** 동작마다의 몸 둘레 밖으로 더 쓰는 자리: 발 앞으로 지나가는 둥지 테와 짚 */
-export const reach: OverlayReach = [0, 0, 0, 0.1];
+/**
+ * 동작마다의 몸 둘레 밖으로 더 쓰는 자리: 발 앞으로 지나가는 둥지 테와 짚.
+ * 몸 둘레의 아래는 자루(0.06)까지만 재므로, 둥지 테가 그 밑으로 나가는 만큼을 여기 적는다(가짜 캔버스로 잰 값)
+ */
+export const reach: OverlayReach = [0, 0, 0, 0.17];

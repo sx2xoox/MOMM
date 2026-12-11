@@ -14,7 +14,7 @@ import { decodeFrame, encodeFrame, KIND_HOST, type Frame } from '@/net/protocol'
 import { HostReplica, PREDICT_TICKS, predictTicksFor } from '@/net/replica';
 import { World } from '@/sim';
 import { bossLookMark, spawnBoss } from '@/sim/boss';
-import { damageEnemy } from '@/sim/damage';
+import { applyStatus, damageEnemy } from '@/sim/damage';
 import type { SimEnemy, SimProjectile, SimZone } from '@/sim/internal';
 import type { NetZone } from '@/sim/net';
 import { Bosses } from '@/sim/registry';
@@ -378,6 +378,35 @@ describe('8. 손님의 우두머리 막대', () => {
     // 받지 않은 뒤 한동안(holdOff) 미리 깎지 않는다: 3초를 쳐도 세 번 넘게 내려가지 않는다 (holdOff 가 없으면 다섯 번)
     expect(dips).toBeLessThanOrEqual(3);
     expect(Math.abs(gb.hp - keep)).toBeLessThan(1e-6);
+  });
+
+  it('저주 걸린 우두머리: 손님은 저주의 세기를 모르니, 미리 깎는 피해가 방장이 실제로 깎는 것보다 크지 않다', () => {
+    const p = pair('later-curse', 60, 10);
+    const { hb, gb } = lastPhase(p, 'dalgyalgwisin', 0.6);
+    // 방장의 우두머리에 약한 저주 (받는 피해 +20%). 손님에게는 "걸렸다"는 비트만 간다
+    applyStatus(p.hw, hb, 'curse', 0.2, 10, 1, 0);
+    expect(hb.statuses.curse!.t).toBeGreaterThan(0);
+    expect(p.rig.until(() => (gb.statuses.curse?.t ?? 0) > 0, 60)).toBe(true);
+    const before = hb.hp;
+    const dmg = 0.05 * hb.maxHp;
+    let n = 0;
+    onStep = (m) => {
+      if (m === p.guest && n++ === 0) playerCtx(p.gw.bySlot[1]!).hit(gb, { damage: dmg, raw: true });
+    };
+    let lowest = Infinity;
+    for (let i = 0; i < 60 * 2; i++) {
+      guard(p);
+      // 숨바꼭질(무적)이 끼어 방장이 타격을 받지 않는 일이 없게
+      hb.boss!.invuln = false;
+      p.rig.tick();
+      lowest = Math.min(lowest, gb.hp);
+    }
+    onStep = null;
+    // 방장은 저주만큼 더 깎았다 (세기 0.2)
+    expect(before - hb.hp).toBeCloseTo(dmg * 1.2, 3);
+    // 손님의 막대는 방장이 깎은 것보다 내려가지 않았다 (예전: 세기 1 로 보아 곱절을 미리 깎았다)
+    expect(lowest).toBeGreaterThanOrEqual(hb.hp - 1e-6);
+    expect(Math.abs(gb.hp - hb.hp)).toBeLessThan(1e-6);
   });
 });
 

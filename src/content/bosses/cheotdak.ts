@@ -956,7 +956,7 @@ function* enter3(ctx: BossCtx): Script {
   yield* wait(ctx, 1.6, keepEnter);
 }
 
-/** 쓰러질 때 (3.0초): 홰에서 떨어져 날개를 한 번 펴고 엎드린다. 울지 않는다 */
+/** 쓰러질 때 (3.5초): 홰에서 떨어져 날개를 한 번 펴고 엎드린다 → 엎드린 몸이 땅에 잠긴다(0.9초). 울지 않는다 */
 function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'stun');

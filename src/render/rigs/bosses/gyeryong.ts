@@ -6,6 +6,7 @@
  *  over   코끝에서 뒤로 나부끼는 수염 두 가닥, 가지 친 뿔 둘.
  *         불을 모을 때(windup) 목 아래가 감색으로 달아오르고 입가에 불티가 인다.
  *         어지러울 때(stun) 갈라진 혀를 늘어뜨린다(꼬리 물기와 어지럼이 같은 그림이다).
+ *  쓰러진 뒤(엔진의 표시 'down') 가라앉는 동안(burrow)도 갈기 · 뿔 · 수염을 그린다(몸과 함께 땅금에서 잠긴다).
  *  단계 1 목 뒤에 세모 비늘이 일어선다.
  *  단계 2 가까운 뿔이 부러져 밑동만 남았다(비늘은 그대로 서 있다).
  *
@@ -18,7 +19,7 @@ import type { HeadGeo } from '../chicken/rc';
 import { kit as baseKit } from '../kit';
 import type { DrawKit, Part } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, clamp01, flat, headPt, headPts, lerp, onBody, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, clamp01, downed, flat, headPt, headPts, lerp, onBody, phaseOf, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 
@@ -321,7 +322,7 @@ function neckScales(g: G, k: DrawKit, f: BodyFrame, s: Serp): void {
 const rig: BossOverlayRig = {
   under(g, look, pose, k) {
     const f = bodyFrame(look, pose);
-    if (f.p.anim === 'burrow') return;
+    if (f.p.anim === 'burrow' && !downed(f)) return;
     const s = serpentOf(k, f.p);
     onBody(g, f, () => {
       mane(g, k, f, s);
@@ -331,7 +332,7 @@ const rig: BossOverlayRig = {
   },
   over(g, look, pose, k, phase) {
     const f = bodyFrame(look, pose);
-    if (f.p.anim === 'burrow') return;
+    if (f.p.anim === 'burrow' && !downed(f)) return;
     const ph = phaseOf(phase, LAST_PHASE);
     const s = serpentOf(k, f.p);
     const anim = f.p.anim;

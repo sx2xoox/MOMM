@@ -185,6 +185,17 @@ export function onGround(g: G, f: BodyFrame, draw: () => void): void {
   g.restore();
 }
 
+/** 쓰러진 뒤인가(엔진의 표시 'down': 쓰러지는 연출 동안의 stun · burrow 는 눕는 자세다) */
+export const downed = (f: BodyFrame): boolean => bossLookMark(f.look) === 'down';
+
+/**
+ * 쓰러진 몸이 가라앉는 동안(down 의 burrow, 0.95초) 땅에 놓인 덧그림의 진하기: 1 에서 0 으로.
+ * 몸은 onBody 가 땅금에서 자르며 잠기므로, 땅의 것(둥지 · 떨군 솔 · 꽂힌 칼)만 툭 사라지지 않게 함께 옅게 한다
+ */
+export function sinkFade(f: BodyFrame): number {
+  return f.p.anim === 'burrow' && downed(f) ? 1 - smooth(f.t / 0.95) : 1;
+}
+
 /** 머리 좌표(r = 1, x 앞, y 아래) → 그림 좌표 */
 export function headPts(h: HeadGeo, local: readonly number[]): number[] {
   return baseKit.place(local, h.x, h.y, h.rot, h.r, h.r);

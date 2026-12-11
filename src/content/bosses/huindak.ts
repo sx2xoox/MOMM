@@ -610,7 +610,7 @@ function* moult(ctx: BossCtx): Script {
   yield 1.4;
 }
 
-/** 쓰러질 때(2.4초): 남은 깃이 전부 내려앉는다 → 깃 무더기 위에 눕는다 */
+/** 쓰러질 때(2.8초): 남은 깃이 전부 내려앉는다 → 깃 무더기 위에 눕는다 → 무더기 속으로 잠긴다(0.9초) */
 function* settle(ctx: BossCtx): Script {
   const b = ctx.boss;
   const t0 = ctx.time;

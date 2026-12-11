@@ -25,6 +25,11 @@ const MAX_FLOCK = 36;
 const CLEAR_TIME = 1.2;
 const FLEE_TIME = 0.9;
 const PURGE_WAIT = 14;
+/**
+ * 사냥 표적(정예)의 체력에 더 곱하는 몫. 길목 닭의 경 배율(CHICKEN_HP)이 가팔라진 만큼 정예 하나가 끝없이 버티지 않게
+ * 덜어 낸다(저울 fights: 공정한 구성이 사냥 하나를 90–170초에 걸으며 체력을 거의 다 잃었다)
+ */
+export const MARK_HP = 0.65;
 const DAWN_STEP = 1 / 3;
 /** 이른 새벽(dawnQuick, 깊이 18): 울음 끊기 길목의 새벽이 다 운 울음 둘에 온다 */
 const DAWN_STEP_QUICK = 1 / 2;
@@ -521,6 +526,8 @@ function placeMark(w: World, spec: CombatSpec): void {
   const mark = f.members[0];
   mark.elite = true;
   mark.leader = true;
+  mark.maxHp *= MARK_HP;
+  mark.hp *= MARK_HP;
   addRandomAffixes(w, mark, 2);
   announceSpawn(w, mark);
   d.markId = mark.id;

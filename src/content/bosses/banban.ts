@@ -565,7 +565,7 @@ function* drench(ctx: BossCtx): Script {
   yield 0.8;
 }
 
-/** 쓰러질 때(2.4초): 바른 쪽이 솔을 떨어뜨리고 짝 곁으로 비틀비틀 가서 나란히 눕는다 */
+/** 쓰러질 때(3.3초): 바른 쪽이 솔을 떨어뜨리고 짝 곁으로 비틀비틀 가서 나란히 눕는다 → 짝이 부스러지고 누운 몸이 땅에 잠긴다(0.9초) */
 function* fall(ctx: BossCtx): Script {
   const b = ctx.boss;
   const t0 = ctx.time;
@@ -586,6 +586,13 @@ function* fall(ctx: BossCtx): Script {
   if (mate !== null) ctx.fx('shell', (b.x + mate.x) / 2, (b.y + mate.y) / 2 - 20, { n: 10, c: P.batter });
   const left = 2.4 - (ctx.time - t0);
   if (left > 0) yield left;
+  // 짝도 함께 간다: 넋을 놓고 선 채 남았다가 몸을 걷을 때 툭 사라지지 않게, 가라앉기 시작할 때 옷이 부스러져 흩어진다.
+  // 반반이 쓰러지는 중이라 짝의 onDeath 는 아무것도 세우지 않는다
+  if (mate !== null && !mate.dead) {
+    ctx.fx('shell', mate.x, mate.y - 20, { n: 14, c: P.batter });
+    ctx.fx('dust', mate.x, mate.y + 10, { s: 1.4, c: P.batter });
+    ctx.expire(mate);
+  }
   yield* sinkAway(ctx);
 }
 

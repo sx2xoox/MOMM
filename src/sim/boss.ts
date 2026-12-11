@@ -302,8 +302,9 @@ function pickPattern(w: World, e: SimEnemy): number {
 }
 
 /**
- * 막기(BossDef.guard)가 지금 어떤 맞음이든 다 막는가. 무늬 밖(쉬는 동안)의 무적을 막기와 맞춘다:
- * 막는데 무적이 꺼져 있으면 체력 띠가 열렸다가 다시 닫혀 거짓 틈으로 읽힌다. 막기는 순수 함수라 밤손님 없이 물어도 된다
+ * 막기(BossDef.guard)가 지금 어떤 맞음이든 다 막는가. 들어서는 연출이 끝날 때 한 번 물어 그 뒤 쉼의 무적을 막기와 맞춘다:
+ * 막는데 무적이 꺼져 있으면 체력 띠가 열렸다가 다시 닫혀 거짓 틈으로 읽힌다. 쉬는 동안 다시 묻지는 않는다
+ * (막기는 맞을 때마다 도는 것이라, 틱마다 물으면 막기를 세는 쪽이 헷갈린다). 무늬 안의 무적은 스크립트가 맞춘다
  */
 function guardShut(w: World, e: SimEnemy): boolean {
   const guard = e.bossRun!.def.guard;
@@ -496,7 +497,6 @@ function stepBoss(w: World, e: SimEnemy, held: boolean): void {
       }
       break;
     case M_REST: {
-      if (run.def.guard !== undefined) b.invuln = guardShut(w, e);
       const ph = phases[b.phase];
       presetMove(w, e, ph.move, ph.speedMul ?? 1);
       setAnim(e, e.animHoldT > 0 ? e.animHold : e.wantX !== 0 || e.wantY !== 0 ? 'walk' : 'idle');

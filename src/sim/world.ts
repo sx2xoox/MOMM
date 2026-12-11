@@ -736,14 +736,19 @@ export class World implements WorldView {
       else delete e.data[hk];
     }
     if (e.afflicted !== s.afflicted) {
-      // 그리는 쪽은 statuses 를 읽는다: 비트에 맞춰 "걸려 있다 / 없다"만 맞춰 둔다
+      // 그리는 쪽은 statuses 를 읽는다: 비트에 맞춰 "걸려 있다 / 없다"만 맞춰 둔다.
+      // 세기는 모르므로 0 이다: 이 기기의 미리 깎기(저주의 피해 배율 · 감전의 번개)가 방장이 실제로 깎는 것보다 크면
+      // 우두머리 막대가 방장의 체력 아래에 머문다 (세기 1 이면 저주 걸린 닭에 피해가 곱절로 보였다)
       e.afflicted = s.afflicted;
       for (const id of STATUS_IDS) {
         const on = (s.afflicted & STATUS_BIT[id]) !== 0;
         const st = e.statuses[id];
         if (on) {
-          if (st === undefined) e.statuses[id] = { t: 1, power: 1, stacks: 1, by: -1 };
-          else if (st.t <= 0) st.t = 1;
+          if (st === undefined) e.statuses[id] = { t: 1, power: 0, stacks: 1, by: -1 };
+          else if (st.t <= 0) {
+            st.t = 1;
+            st.power = 0;
+          }
         } else if (st !== undefined) {
           st.t = 0;
         }

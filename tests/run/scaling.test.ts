@@ -103,8 +103,8 @@ describe('경마다 세진다', () => {
   });
 
   it('조율한 값 (docs/plan/enemies.md §0 · bosses.md §0): 길목 닭의 경 배율, 우두머리 체력 · 피해 몫, 경마다 피해', () => {
-    expect(CHICKEN_HP).toEqual([4, 9, 24, 70, 220]);
-    expect(ACT_DAMAGE).toEqual([1, 1.4, 1.8, 2.4, 3.1]);
+    expect(CHICKEN_HP).toEqual([4, 9, 24, 70, 260]);
+    expect(ACT_DAMAGE).toEqual([1, 1.4, 1.9, 2.7, 3.6]);
     expect(BOSS_HP).toBe(2);
     expect(BOSS_DAMAGE).toBe(1.3);
     // 길목 닭은 경마다 가파르게, 끝없는 밤은 오경 뒤로 ×1.5

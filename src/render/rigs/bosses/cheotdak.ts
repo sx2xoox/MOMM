@@ -8,6 +8,7 @@
  *  under  울 때(crow) 떠오르는 붉은 해. 박차기(돌진) 전조 때만 발톱으로 세 번 긁은 자국(0 / 0.3 / 0.6초).
  *         주저앉을 때(stun) 먼 날개를 퍼덕인다.
  *  over   울 때 빛줄 셋과 동쪽 가장자리의 새벽빛. 주저앉을 때 가까운 날개를 퍼덕이고, 빠진 깃이 떨어지고, 먼지가 인다.
+ *         쓰러진 뒤(엔진의 표시 'down') 가라앉는 동안(burrow)도 몸의 것은 그린다(몸과 함께 땅금에서 잠긴다).
  *  단계 1 꼬리깃 하나가 빠져 덜렁인다.
  *  단계 2 볏 끝이 해졌다(찢긴 금과 늘어진 조각).
  *  단계 3 물려받은 닭: 몸빛이 한 톤 밝고(henRust 쪽) 다리에 붉은 끈을 맸다. 이 단계의 spawn 만은 단계 2 모습이다.
@@ -19,7 +20,7 @@ import { kit as baseKit } from '../kit';
 import type { DrawKit } from '../kit';
 import { fanWing, looseFeather, silhouetteOf } from './huindak';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { bodyFrame, flat, headPathOf, headPt, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
+import { bodyFrame, downed, flat, headPathOf, headPt, lerp, onBody, onGround, phaseOf, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 3;
 
@@ -338,7 +339,8 @@ const rig: BossOverlayRig = {
   over(g, look, pose, k, phase) {
     const f = bodyFrame(look, pose);
     const anim = f.p.anim;
-    if (anim === 'burrow') return;
+    // 땅을 파고 들 때는 그리지 않는다. 쓰러져 가라앉을 때(down)는 몸의 것이 몸과 함께 잠긴다
+    if (anim === 'burrow' && !downed(f)) return;
     const ph = phaseFor(phase, anim);
     const facing = Number.isFinite(pose.facing) && pose.facing < 0 ? -1 : 1;
     if (anim === 'stun') onGround(g, f, () => dust(g, k, f));

@@ -187,7 +187,7 @@ function* rouse(ctx: BossCtx): Script {
   yield 0.75;
 }
 
-/** 쓰러질 때(2.0초): 목을 길게 뺀다(소리 없는 울음 몸짓) → 옆으로 눕는다 */
+/** 쓰러질 때(2.7초): 목을 길게 뺀다(소리 없는 울음 몸짓) → 옆으로 눕는다 → 누운 몸이 땅에 잠긴다(0.9초) */
 function* fall(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'crow');

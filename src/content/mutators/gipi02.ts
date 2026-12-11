@@ -7,8 +7,8 @@ export default defineMutator({
   depth: 2,
   name: { ko: '이른 울음' },
   desc: { ko: '울음닭이 더 빨리 운다.' },
-  detail: [{ ko: '울음이 차는 빠르기 +15%' }, { ko: '우두머리의 울음도 같다' }],
+  detail: [{ ko: '울음이 차는 빠르기 +20%' }, { ko: '우두머리의 울음도 같다' }],
   apply(mods) {
-    mods.crowSpeed *= 1.15;
+    mods.crowSpeed *= 1.2;
   },
 });
