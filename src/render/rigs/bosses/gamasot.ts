@@ -34,15 +34,19 @@ interface Rim {
   rot: number;
 }
 
-/** 아가리: 등 위, 몸이 기운 만큼 같이 기운다 */
+/**
+ * 아가리: 등 위, 몸이 기운 만큼 같이 기운다. 다만 울 때(crow)는 몸을 젖혀도 아가리는 수평 그대로다.
+ * 끓어 넘치는 국물 낯이 기울면 솥이 쏟아지는 것처럼 읽힌다. 젖힌 만큼 테 자리를 앞으로 돌려 등 꼭대기에 둔다
+ */
 function rimOf(f: BodyFrame): Rim {
   const b = f.bird;
   if (!b) {
     const a = f.a.body;
     return { x: a.x - 0.08, y: a.y - a.ry * 0.8, rx: 0.3, ry: 0.075, rot: 0 };
   }
-  const [x, y] = b.ell(102, 0.8);
-  return { x, y, rx: 0.31, ry: 0.08, rot: -b.tilt };
+  const back = f.p.anim === 'crow' ? Math.max(0, -f.p.pitch) : 0;
+  const [x, y] = b.ell(102 - (back * 180) / Math.PI, 0.8);
+  return { x, y, rx: 0.31, ry: 0.08, rot: -(b.tilt - back) };
 }
 
 function rimPt(r: Rim, u: number, v: number): [number, number] {

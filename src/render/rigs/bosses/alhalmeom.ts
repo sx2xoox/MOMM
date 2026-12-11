@@ -152,7 +152,7 @@ function kerchief(g: G, k: DrawKit, f: BodyFrame, loose: boolean): void {
   const tails: Part[] = [];
   for (let s = 0; s < 2; s++) {
     // 풀린 쪽 자락은 어깨까지 늘어진다(제 크기에서 단계가 바뀐 것이 이것으로 보인다)
-    const long = loose && s === 0 ? 3.4 : 1;
+    const long = loose && s === 0 ? 2.4 : 1;
     const line: number[] = [];
     for (let j = 0; j <= 5; j++) {
       const u = j / 5;
@@ -197,17 +197,32 @@ function underWing(g: G, k: DrawKit, f: BodyFrame, empty: boolean): void {
     g.ellipse(ex + 0.03, ey + 0.02, 0.026, 0.045, tilt, 0, TAU);
     g.fill();
   } else {
-    // 왕란이 빠지고 눌린 자리: 깃이 움푹 꺼졌다
-    spot = k.egg(ex, ey - 0.01, 0.2, 0.2, 0.5, tilt);
-    g.fillStyle = f.tone(k.mix(P.henCream, P.ink, 0.38));
-    g.fill(spot);
+    // 왕란이 빠진 자리: 알과 같은 꼴의 검은 구멍이 날개 밑에 그대로 남았다.
+    // 바닥에는 눌려 납작해진 솜털, 테에는 껍데기 부스러기. 알이 있던 때와 꼴이 같아서 "비었다"가 한눈에 읽힌다
+    spot = k.egg(ex, ey, 0.22, 0.27, 0.6, tilt);
+    const hole = f.tone(k.mix(P.henBrown, P.ink, 0.82));
+    k.group(g, [{ path: spot, fill: hole }], f.w * 1.2, ink);
     k.clipped(g, spot, () => {
-      g.fillStyle = f.tone(k.mix(P.henCream, P.ink, 0.58));
+      // 눌린 솜털 바닥: 구멍 아래쪽에 비친다
+      g.fillStyle = f.tone(k.mix(P.henCream, P.ink, 0.45));
       g.beginPath();
-      g.ellipse(ex - 0.03, ey + 0.035, 0.08, 0.045, 0, 0, TAU);
+      g.ellipse(ex, ey + 0.15, 0.13, 0.05, 0, 0, TAU);
       g.fill();
+      for (let i = 0; i < 4; i++) {
+        const x = ex - 0.08 + i * 0.05;
+        const y = ey + 0.11 + 0.015 * Math.sin(i * 1.7);
+        k.stroke(g, [x, y, x + 0.025, y + 0.03], f.w * 0.8, f.w * 0.3, { color: hole, smooth: false, seed: f.seed + 381 + i });
+      }
     });
-    k.dashes(g, k.sample(k.ring(ex, ey - 0.01, 0.1, 0.1, 10, 0), true, 3), f.w * 0.9, 0.045, 0.03, { color: ink, seed: f.seed + 380 });
+    // 알이 있던 둘레를 따라 눌린 깃 자국
+    k.dashes(g, k.sample(k.ring(ex, ey, 0.13, 0.16, 12, tilt - Math.PI / 2), true, 3), f.w * 1.1, 0.04, 0.026, { color: f.tone(P.paperLit), seed: f.seed + 380 });
+    // 껍데기 부스러기 둘
+    for (let i = 0; i < 2; i++) {
+      const sx = ex - 0.1 + i * 0.17;
+      const sy = ey + 0.13 - i * 0.03;
+      const bit = k.poly([sx, sy, sx + 0.05, sy - 0.015, sx + 0.03, sy + 0.035]);
+      k.group(g, [{ path: bit, fill: f.tone(P.paperLit) }], f.w * 0.8, ink);
+    }
   }
   if (folded) {
     // 날개 아랫단을 알 위에 다시 덮는다
@@ -231,7 +246,7 @@ function underWing(g: G, k: DrawKit, f: BodyFrame, empty: boolean): void {
       const u = (f.t * 0.35 + i * 0.5) % 1;
       const x = ex - 0.05 + i * 0.1 + Math.sin(f.t * 2.4 + i * 2) * 0.03;
       const y = ey + 0.06 + u * 0.22;
-      const down = k.feather(x, y, 0.06, 0.03, 1.2 + Math.sin(f.t * 3 + i) * 0.5, 0.6);
+      const down = k.feather(x, y, 0.08, 0.04, 1.2 + Math.sin(f.t * 3 + i) * 0.5, 0.6);
       k.group(g, [{ path: down, fill: f.tone(P.henWhite) }], f.w * 0.7, ink);
     }
   }

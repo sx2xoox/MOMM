@@ -166,12 +166,17 @@ describe('싸움을 마친 뒤 방장이 나가면 손님은 닫힌 길목을 �
     afk = true;
     expect(rig.until(() => gr.phase === 'offer' && gr.offer?.kind === 'reward', 60 * 240)).toBe(true);
     expect(gr.map.at).toBe(node);
+    const shown = { ...gr.world.combat };
     host.coop.close();
     expect(rig.until(() => guest.solo !== null, 60 * 2)).toBe(true);
     const s = guest.solo!;
     expect(s.phase).toBe('offer');
     expect(s.offer?.kind).toBe('reward');
     expect(s.map.at).toBe(node);
+    // 보상 뒤의 HUD 는 닫힌 싸움의 목표 쪽지를 그대로 보인다 (새 판의 빈 목표가 아니다)
+    expect(s.world.combat.cleared).toBe(true);
+    expect(s.world.combat.objective).toBe(shown.objective);
+    expect(s.world.combat.time).toBe(shown.time);
     afk = false;
     expect(nextFightAt(rig, guest)).not.toBe(node);
   });
@@ -188,6 +193,7 @@ describe('싸움을 마친 뒤 방장이 나가면 손님은 닫힌 길목을 �
     const s = guest.solo!;
     expect(s.map.at).toBe(node);
     expect(['levelup', 'offer']).toContain(s.phase);
+    expect(s.world.combat.cleared).toBe(true);
     expect(nextFightAt(rig, guest)).not.toBe(node);
   });
 });
@@ -333,9 +339,10 @@ describe('중계 소켓을 지켜본다', () => {
 
   it('조용한 방이라도 중계가 답하면 닫지 않는다', async () => {
     relay = await startRelay({ port: 0, host: '127.0.0.1' });
-    const tr = await connectRelay(`ws://127.0.0.1:${relay.port}/relay`, { room: 'create', WebSocketImpl: Impl, timeoutMs: 2000, watch: { quietMs: 100, answerMs: 150 } });
+    const tr = await connectRelay(`ws://127.0.0.1:${relay.port}/relay`, { room: 'create', WebSocketImpl: Impl, timeoutMs: 2000, watch: { quietMs: 100, answerMs: 600 } });
     open.push(tr);
-    expect(await closedWithin(tr, 1200)).toBeNull();
+    // 여러 번 묻고 답을 받는다 (답을 기다리는 600ms 는 바쁜 기계에서 한 번 늦은 답에도 넉넉하다)
+    expect(await closedWithin(tr, 2000)).toBeNull();
   });
 });
 

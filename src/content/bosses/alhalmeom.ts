@@ -376,7 +376,8 @@ export default defineBoss({
     eye: 'sleepy',
     beak: 'short',
     pattern: 'speckled',
-    extras: [{ kind: 'scarf', color: P.paperAged }, { kind: 'eggBelt' }, { kind: 'sack', amount: 0.7 }],
+    // 머리 둘레는 덧그림의 머릿수건이 맡는다. 목도리는 빼고 멱주머니는 작게 둬서 머리가 어지럽지 않다
+    extras: [{ kind: 'eggBelt' }, { kind: 'sack', amount: 0.2 }],
     gait: 0.15,
   },
   overlay: 'alhalmeom',

@@ -15,6 +15,7 @@ import { DT } from '../types';
 import type {
   CardStack,
   CombatSpec,
+  CombatState,
   KillEvent,
   LText,
   MapNode,
@@ -234,6 +235,8 @@ export interface RunResume {
   hurt: number;
   /** 끝 우두머리가 다 운 울음 수 */
   crows: number;
+  /** 싸움터의 목표 쪽지 (되살린 판의 HUD 도 닫힌 싸움의 목표 · 시간 · 다 함을 그대로 보인다) */
+  combat?: CombatState;
 }
 
 const NO_HOOKS: RunHooks = {
@@ -1653,9 +1656,10 @@ export class Run implements RunState {
     let level = this.level;
     let crows = this.world.bossCrowsDone;
     let cleared = false;
+    const combat: CombatState = { ...this.world.combat, bossId: -1, flocks: 0 };
     if (phase === 'offer') {
       if (!this.leavesAfter) return null;
-      return { phase: 'offer', queues: [], chests: [], level, levels: 0, reward: false, from: this.combatFrom, bosses: [], hurt: 0, crows };
+      return { phase: 'offer', queues: [], chests: [], level, levels: 0, reward: false, from: this.combatFrom, bosses: [], hurt: 0, crows, combat };
     }
     if (phase === 'combat') {
       // 방장의 싸움은 닫혔고 (싸움의 모습으로 왔다) 그 말(step)만 아직 닿지 않았다
@@ -1684,6 +1688,7 @@ export class Run implements RunState {
       bosses: this.combatBosses.slice(),
       hurt: Math.max(0, this.damageTaken() - this.hurtAtStart),
       crows,
+      combat: { ...combat, cleared: true },
     };
   }
 
@@ -1702,6 +1707,7 @@ export class Run implements RunState {
     this.combatBosses = r.bosses.slice();
     this.hurtAtStart = this.damageTaken() - r.hurt;
     this.world.bossCrowsDone = r.crows;
+    if (r.combat !== undefined) Object.assign(this.world.combat, r.combat);
     this.flagCleared = r.reward;
     this.leavesAfter = !r.reward;
     if (r.reward) {
