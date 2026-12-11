@@ -10,7 +10,7 @@ import type { Flock, SimEnemy } from './internal';
 import { blockedAt, bossStart } from './arena';
 import { dispatch } from './build';
 import { hurtPlayer, vanishEnemy } from './damage';
-import { announceSpawn, endCrow, spawnEnemy } from './enemies';
+import { announceSpawn, crowerCap, endCrow, spawnEnemy } from './enemies';
 import { addRandomAffixes, joinFlock, newFlock } from './flocks';
 import { collectAllNow, pullAllPickups } from './pickups';
 import { clearEnemyShots } from './projectiles';
@@ -265,6 +265,17 @@ export function findSpawnPoint(w: World, minDist = SPAWN_MIN_DIST, avoid?: Reado
 }
 
 /**
+ * 호위처럼 다른 길목의 체력(w.hpMul × hpScale)으로 세울 때 그 닭에 넘길 몫. 우는 닭은 spawnEnemy 가 길목 배율을
+ * 상한(crowerCap)으로 자르므로, 자른 뒤에도 바라는 체력이 상한을 넘지 않게 몫을 고쳐 준다.
+ */
+function scaleFor(w: World, enemyId: string, hpScale: number): number {
+  if (hpScale === 1) return 1;
+  const cap = crowerCap(w, enemyId);
+  if (cap === Infinity) return hpScale;
+  return Math.min(w.hpMul * hpScale, cap) / Math.min(w.hpMul, cap);
+}
+
+/**
  * 무리를 한 자리에 모아 내보낸다. members 의 첫 항목이 대장 감이다(대장이 될 수 없는 닭이면 대장 없는 무리).
  * tracked = true 면 연출가의 섬멸 진행도에 잡힌다.
  */
@@ -288,7 +299,7 @@ export function spawnFlock(
       // 해바라기 씨처럼 둥글게 모아 놓는다
       const r = i === 0 ? 0 : 16 + 13 * Math.sqrt(i);
       const a = turn + i * 2.39996;
-      const e = spawnEnemy(w, m.enemy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, { spawnT: Math.min(1.4, 0.6 + i * 0.03), hpMul: hpScale });
+      const e = spawnEnemy(w, m.enemy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, { spawnT: Math.min(1.4, 0.6 + i * 0.03), hpMul: scaleFor(w, m.enemy, hpScale) });
       if (e === null) break;
       joinFlock(f, e);
       if (m.heir === true && heirAt < 0 && i > 0) heirAt = i;

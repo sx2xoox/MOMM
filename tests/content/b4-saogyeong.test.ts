@@ -550,7 +550,7 @@ describe('오골: 단계 2 — 눈가리개를 푼다', () => {
     expect(own(world, boss, 'ink', 'cone')[0]!.duration).toBeCloseTo(STANCE.hold2, 5);
   });
 
-  it('쓰러짐: 칼을 꽂고(stun) 눕는다. 앉아 있던 문하생도 고개를 숙인다', () => {
+  it('쓰러짐: 칼을 꽂고 기댔다가(hurt) 눕는다(stun). 앉아 있던 문하생도 고개를 숙인다', () => {
     const { world, player, boss } = bossWorld('ogol', 4, 17);
     toPhase(world, boss, 1);
     hold(world, player, 0, 0, sec(2));
@@ -559,8 +559,11 @@ describe('오골: 단계 2 — 눈가리개를 푼다', () => {
     expect(ms.length).toBeGreaterThan(0);
     smash(player, boss);
     hold(world, player, 0, 0, 3);
+    expect(boss.anim).toBe('hurt');
+    hold(world, player, 0, 0, sec(0.5));
+    for (const m of ms) expect(m.anim).toBe('hurt');
+    hold(world, player, 0, 0, sec(0.7));
     expect(boss.anim).toBe('stun');
-    for (const m of ms) expect(m.anim).toBe('stun');
     hold(world, player, 0, 0, sec(4), () => boss.dead);
     expect(boss.dead).toBe(true);
   });

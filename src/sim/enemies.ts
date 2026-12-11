@@ -176,17 +176,23 @@ function isCrower(def: EnemyDef): boolean {
 }
 
 /**
+ * 그 싸움에서 이 닭의 체력 배율 상한. 우는 닭이면 crowerHpMul(scaling.ts CROWER_HP), 아니면 Infinity.
+ * 울음 규칙: 우는 닭은 그 경의 공정한 구성이 울음 안에 잡아 끊을 수 있는 체력을 넘지 않는다.
+ */
+export function crowerCap(w: World, defId: string): number {
+  const spec = w.spec;
+  if (spec === null || !isCrower(Enemies.get(defId))) return Infinity;
+  return crowerHpMul(spec.act, spec.nodeIndex, spec.mods, w.players.length);
+}
+
+/**
  * 닭 한 마리를 내보낸다 (방장). 한도(maxEnemies)를 넘으면 null.
- * 체력에는 길목 배율이, 속도에는 속도 배율이 곱해진다.
+ * 체력에는 길목 배율(우는 닭은 crowerCap 을 넘지 않게)과 opts.hpMul 이, 속도에는 속도 배율이 곱해진다.
  */
 export function spawnEnemy(w: World, defId: string, x: number, y: number, opts?: SpawnOpts): SimEnemy | null {
   if (!w.isHost || w.liveEnemies >= w.maxEnemies) return null;
   const def = Enemies.get(defId);
-  let mul = w.hpMul * (opts?.hpMul ?? 1);
-  // 울음 규칙: 우는 닭은 그 경의 공정한 구성이 울음 안에 잡아 끊을 수 있는 체력을 넘지 않는다 (scaling.ts CROWER_HP)
-  const spec = w.spec;
-  if (spec !== null && isCrower(def)) mul = Math.min(mul, crowerHpMul(spec.act, spec.nodeIndex, spec.mods, w.players.length));
-  const hp = def.hp * mul;
+  const hp = def.hp * Math.min(w.hpMul, crowerCap(w, defId)) * (opts?.hpMul ?? 1);
   const e = makeEnemy(w, def, x, y, hp, opts?.spawnT ?? DEFAULT_SPAWN_T, opts?.elite ?? def.tier === 'elite');
   if (!e.flying) pushOutOfProps(w, e, e.radius);
   clampToArena(w.arena, e, e.radius);

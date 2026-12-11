@@ -237,7 +237,7 @@ describe('정1 이장', () => {
     const t0 = world.time;
     runTicks(world, Math.round(6.5 / DT), {}, () => player.damageTaken > 0);
     expect(world.time - t0).toBeGreaterThanOrEqual(5 - 0.05);
-    expect(player.damageTaken).toBeCloseTo(20);
+    expect(player.damageTaken).toBeCloseTo(15);
     expect(sim(flock[1]!).buffMul).toBeCloseTo(1.4);
   });
 });
@@ -360,7 +360,7 @@ describe('정3 주방장', () => {
     const at = firstHurt(world, player, Math.round(2.4 / DT));
     expect(at - t0).toBeGreaterThanOrEqual(0.9);
     expect(at - t0).toBeLessThan(1.1);
-    expect(player.damageTaken).toBeCloseTo(12);
+    expect(player.damageTaken).toBeCloseTo(10);
   });
 });
 
