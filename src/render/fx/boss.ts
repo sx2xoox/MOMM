@@ -24,7 +24,8 @@ const REMAINS_WATCH = 10;
 
 /**
  * 남는 자국: 엔진이 쓰러진 몸을 걷는 순간 그 자리에 바닥 자국을 남긴다(몸이 사라진 뒤에도 무엇이 쓰러졌는지 보이게).
- * 몸은 그 전에 땅에 가라앉는다(콘텐츠의 sinkAway). 어미는 쓰러지지 않고 도로 앉으므로 남기지 않는다
+ * 몸은 그 전에 땅에 가라앉는다(콘텐츠의 sinkAway). 어미는 쓰러지지 않고 도로 앉으므로 자국 대신, 앉은 자리에
+ * 날개 밑의 빛이 한 번 천천히 번졌다 사그라들고 솜털 몇 올이 내려앉는다(몸이 툭 꺼지는 것이 빛에 묻힌다)
  */
 function remains(fx: FxApi, bossId: string, x: number, y: number, R: number, facing: number, body: Color, wing: Color, egg: boolean): void {
   const spot = (n: number, kind: 'feather' | 'shell' | 'ash', color: Color, spread: number, size: [number, number]): void => {
@@ -36,6 +37,8 @@ function remains(fx: FxApi, bossId: string, x: number, y: number, R: number, fac
   };
   switch (bossId) {
     case 'eomi':
+      fx.light(x, y - R * 0.3, R * 5, P.dawn, 0.6, 1.6);
+      feathers(fx, x, y - R * 0.8, fx.count(6, 3), P.henCream, 0.9, 0.6);
       return;
     case 'gajjabonghwang':
       fx.decal(x, y, 'scorch', { size: R * 0.9 });

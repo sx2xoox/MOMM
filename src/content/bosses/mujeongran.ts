@@ -2,7 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import type { BossCtx, BossPattern, Enemy, LText, Script, WorldView } from '@/sim/types';
 import { GA, SHELL_R, SLOT_ARC, SLOTS, phiOf, shellOf, spin, spotOf, sprout } from '../enemies/gyeotal';
-import { daze, first, hold, step } from './_kit';
+import { daze, first, hold, sinkAway, step } from './_kit';
 
 /**
  * 무정란 — 삼경의 우두머리, 아무도 품지 않은 알 (docs/plan/bosses.md 7장). 틈 내기다.
@@ -573,8 +573,8 @@ function* splitting(ctx: BossCtx): Script {
 }
 
 /**
- * 쓰러질 때(3.6초): spawn 동작(덧그림이 2.5초 동안 금을 번지게 한다) → 0.3초 간격으로 남은 곁알 자리마다 fx shell →
- * 알이 위아래로 갈라진다(flash, shake 0.8) → 1.0초 조용하다 → 먼지. 안에는 아무것도 없다.
+ * 쓰러질 때(3.9초): spawn 동작(덧그림이 2.5초 동안 금을 번지게 한다) → 0.3초 간격으로 남은 곁알 자리마다 fx shell →
+ * 알이 위아래로 갈라진다(flash, shake 0.8) → 0.5초 조용하다 → 먼지 → 열린 두 쪽이 빈 잔째 땅에 잠긴다(0.9초). 안에는 아무것도 없다.
  */
 function* emptyOut(ctx: BossCtx): Script {
   const b = ctx.boss;
@@ -596,10 +596,10 @@ function* emptyOut(ctx: BossCtx): Script {
   ctx.fx('shake', b.x, b.y, { s: 0.8 });
   ctx.fx('shell', b.x, b.y - 80, { n: 16, s: 2.4, c: P.bone });
   ctx.fx('sfx', b.x, b.y, { str: 'egg_crack' });
-  yield 1.0;
-  ctx.fx('dust', b.x, b.y + 30, { s: 3, c: P.paperShade });
-  const end = 3.6 - (ctx.time - t0);
-  if (end > 0) yield end;
+  // 갈라진 두 쪽이 한동안 그대로 있다가, 빈 잔째 땅에 잠긴다(덧그림이 burrow 동안 두 쪽을 그대로 그린다)
+  yield 0.5;
+  ctx.fx('dust', b.x, b.y + 30, { s: 2.2, c: P.paperShade });
+  yield* sinkAway(ctx);
 }
 
 export default defineBoss({

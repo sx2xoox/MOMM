@@ -17,7 +17,7 @@ import { Affixes } from './registry';
 import { patternTime, startPattern } from './patterns';
 import { hitProp } from './projectiles';
 import { createEnemyZone, CROW_RING_MIN } from './zones';
-import { syncTruceLook, truceMarked, updateBoss } from './boss';
+import { isCompanion, syncTruceLook, truceMarked, updateBoss } from './boss';
 import { directorOnCrow } from './director';
 import { devWarn } from './dev';
 import { hasFlag } from './mods';
@@ -1175,8 +1175,9 @@ export function updateEnemies(w: World): void {
       // 굳어 있는 동안에는 공격의 시계가 멈춘다. 전조도 함께 멈춰야 한다 —
       // 안 그러면 전조만 먼저 끝나고, 풀린 뒤에 표시 없이 터진다(자폭의 도화선)
       else if (e.state === ST_EXEC && e.teleZone !== null && !e.teleZone.dead) e.teleZone.age -= DT;
-      // 휴전 동안의 동작은 휴전이 시작될 때 한 번 정했다(settleForTruce). 그 뒤로는 쓰러지는 연출이 바꾼 동작을 덮지 않는다
-      if (!e.crowing && !truce) setAnim(e, 'stun');
+      // 휴전 동안 곁닭의 동작은 휴전이 시작될 때 한 번 정했다(settleForTruce). 그 뒤로는 쓰러지는 연출이 바꾼 동작을
+      // 덮지 않는다. 보통 닭은 휴전이 끝날 때까지 넋을 놓고 있는다(기절이 풀려도 일어나지 않는다)
+      if (!e.crowing && !(truce && isCompanion(e.def))) setAnim(e, 'stun');
     } else {
       think(w, e);
       if (e.dead) continue;

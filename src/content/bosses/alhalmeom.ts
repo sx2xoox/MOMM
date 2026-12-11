@@ -324,7 +324,10 @@ function* rummage(ctx: BossCtx): Script {
   ctx.setAnim(b, 'idle');
 }
 
-/** 쓰러질 때(3.1초): 주저앉는다 → 남은 알이 한꺼번에 떨고 걷힌다(아무것도 나오지 않는다) → 누운 몸이 둥지째 땅에 잠긴다(0.9초) */
+/**
+ * 쓰러질 때(3.2초 안팎): 주저앉는다 → 남은 알이 한꺼번에 떤다 → 둥지에 가까운 알부터 차례로 금 가며 걷힌다(껍데기만 흩고
+ * 아무것도 나오지 않는다, 다 해서 0.5초 안) → 누운 몸이 둥지째 땅에 잠긴다(0.9초)
+ */
 function* slump(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'hurt');
@@ -332,15 +335,23 @@ function* slump(ctx: BossCtx): Script {
   ctx.setAnim(b, 'stun');
   ctx.fx('dust', b.x, b.y + 10, { s: 1.8, c: P.paperAged });
   yield 0.4;
-  // 남은 알이 한꺼번에 떤다: 움찔(hurt)과 가만히(idle)를 번갈아 0.7초씩 두 번
+  // 남은 알이 한꺼번에 떤다: 움찔(hurt)과 가만히(idle)를 번갈아 0.6초씩 두 번
   for (let k = 0; k < 2; k++) {
     for (const id of EGG_IDS) for (const e of mates(ctx.world, id)) ctx.fx('dust', e.x, e.y, { s: 0.5 });
-    yield* hold(ctx, 0.7, (t) => {
+    yield* hold(ctx, 0.6, (t) => {
       const on = Math.floor(t / 0.1) % 2 === 0;
       for (const id of EGG_IDS) for (const e of mates(ctx.world, id)) ctx.setAnim(e, on ? 'hurt' : 'idle');
     });
   }
-  // 남은 알은 처치가 아니다: 엔진이 남은 닭을 쓰러뜨리기 전에 거둔다
+  // 남은 알은 처치가 아니다: 엔진이 남은 닭을 쓰러뜨리기 전에 거둔다. 한꺼번에 툭 사라지지 않게 가까운 것부터 차례로
+  const near = (e: Enemy): number => Math.hypot(e.x - b.x, e.y - b.y);
+  const eggs = EGG_IDS.flatMap((id) => mates(ctx.world, id)).sort((p, q) => near(p) - near(q));
+  const gap = Math.min(0.1, 0.5 / Math.max(1, eggs.length));
+  for (const e of eggs) {
+    if (e.dead) continue;
+    ctx.expire(e);
+    yield gap;
+  }
   expireEggs(ctx);
   yield* sinkAway(ctx);
 }

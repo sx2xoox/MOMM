@@ -7,6 +7,7 @@
  *         windup 국자를 든 팔이 국물에서 나온다 · attack(구르기) 솥이 옆으로 누워 구른다 · stun 김이 한꺼번에 빠진다.
  *  단계 1 옆구리에 붉은 금이 가고 국물이 검붉다.
  *  쓰러지면(엔진의 표시 'down') 밑불이 잦아들어 꺼지고, 앞으로 기운 아가리에서 국물이 쏟아져 땅에 고인다.
+ *  불이 꺼지면 무쇠도 식는다: 몸의 불씨 결(charred)과 붉은 금 위로 재빛이 천천히 덮여 검게 가라앉는다.
  */
 import { bossLookMark } from '@/sim/boss';
 import { P } from '../../palette';
@@ -302,6 +303,24 @@ function redCrack(g: G, k: DrawKit, f: BodyFrame): void {
   });
 }
 
+/** 식은 무쇠의 재빛이 몸을 덮는 진하기(쓰러진 뒤). 밑불이 잦아든 뒤 1.6초에 걸쳐 차오른다 */
+const COOL_MAX = 0.55;
+function coolness(f: BodyFrame): number {
+  if (f.p.anim === 'burrow') return COOL_MAX;
+  return COOL_MAX * smooth((f.t - 0.4) / 1.6);
+}
+
+/** 식은 무쇠: 몸 테두리 안을 재빛으로 옅게 덮는다(불씨 결 · 붉은 금 · 국물이 함께 어두워진다) */
+function cooled(g: G, k: DrawKit, f: BodyFrame, a: number): void {
+  if (a <= 0.01) return;
+  const hull = hullPathOf(k, f);
+  g.save();
+  g.globalAlpha *= a;
+  g.fillStyle = f.tone(P.ashDark);
+  g.fill(hull);
+  g.restore();
+}
+
 /** 구르기: 솥이 옆으로 누워 아가리가 이쪽을 본다. 다리 셋과 솥전이 돌아간다 */
 function rolling(g: G, k: DrawKit, f: BodyFrame, ph: number): void {
   const ink = f.tone(P.ink);
@@ -405,7 +424,9 @@ const rig: BossOverlayRig = {
       flange(g, k, f);
       mouth(g, k, f, ph);
       if (pose.anim === 'windup') ladleArm(g, k, f, ph);
-      steam(g, k, f, pose.anim === 'stun' && bossLookMark(look) !== 'down');
+      const down = bossLookMark(look) === 'down';
+      if (down) cooled(g, k, f, coolness(f));
+      steam(g, k, f, pose.anim === 'stun' && !down);
     });
   },
 };

@@ -6,6 +6,7 @@
  *         windup 금이 벌어지고 먼지가 샌다 · crow 게이지만큼 겹고리(소리)가 알 둘레에 선다 · stun 껍질 조각이 떨어진다.
  *  spawn  단계 2 에서만(쓰러질 때): 금이 2.5초 동안 번진 뒤 윗쪽이 뒤로 젖혀 열리고 빈 속이 보인다.
  *         단계 0 의 spawn 은 등장이므로 평소대로 그린다.
+ *  burrow 쓰러진 뒤(표시 down)에는 열린 두 쪽이 그대로 남은 채 땅에 잠기고, 짚 똬리와 바닥 금은 함께 옅어진다.
  */
 import { P } from '../../palette';
 import type { BossOverlayRig, G } from '../api';
@@ -13,7 +14,7 @@ import { eggGeo } from '../chicken/odd';
 import { kit as baseKit } from '../kit';
 import type { DrawKit } from '../kit';
 import type { BodyFrame, OverlayReach } from './saebyeokjabi';
-import { TAU, bodyFrame, flat, hullPathOf, lerp, onBody, onGround, outside, phaseOf, smooth } from './saebyeokjabi';
+import { TAU, bodyFrame, downed, flat, hullPathOf, lerp, onBody, onGround, outside, phaseOf, sinkFade, smooth } from './saebyeokjabi';
 
 const LAST_PHASE = 2;
 /** 쓰러질 때 금이 다 번지는 데 걸리는 시간(초). 이 뒤에 껍질이 열린다 */
@@ -350,19 +351,35 @@ const GROUND_CRACKS = [2, 4, 7] as const;
 
 const rig: BossOverlayRig = {
   under(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
     const f = bodyFrame(look, pose);
+    const sunk = pose.anim === 'burrow' && downed(f);
+    if (pose.anim === 'burrow' && !sunk) return;
     const ph = phaseOf(phase, LAST_PHASE);
+    const a = sinkFade(f);
+    if (a <= 0.01) return;
     onGround(g, f, () => {
+      if (a < 1) g.globalAlpha *= a;
       groundCracks(g, k, f, GROUND_CRACKS[ph]!);
       coilBack(g, k, f);
     });
   },
   over(g, look, pose, k, phase) {
-    if (pose.anim === 'burrow') return;
     const f = bodyFrame(look, pose);
     const ph = phaseOf(phase, LAST_PHASE);
     const e = eggOf(f);
+    if (pose.anim === 'burrow') {
+      if (!downed(f)) return;
+      // 쓰러진 뒤: 열린 두 쪽이 그대로 남은 채(몸과 함께 땅금에서 잘리며) 잠기고, 똬리는 함께 옅어진다
+      onBody(g, f, () => split(g, k, f, e, 1));
+      const a = sinkFade(f);
+      if (a > 0.01) {
+        onGround(g, f, () => {
+          if (a < 1) g.globalAlpha *= a;
+          coilFront(g, k, f);
+        });
+      }
+      return;
+    }
     const dying = pose.anim === 'spawn' && ph >= 2;
     onBody(g, f, () => {
       if (dying) {

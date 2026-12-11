@@ -672,7 +672,13 @@ function* enter3(ctx: BossCtx): Script {
   b.data[KE.rotHold] = 0;
 }
 
-/** 도로 앉기 (4.0초): 해알이 서고, 어미가 곁까지 걸어가(2.0초 안) 날개를 내려 덮고 앉는다 */
+/** 도로 앉을 때 어미의 발이 해알 밑동보다 앞(아래)으로 오는 거리(px) */
+const SIT_OVER_DY = 10;
+
+/**
+ * 도로 앉기 (4.0초): 해알이 서고, 어미가 해알 자리까지 걸어가(2.0초 안) 해알 위에 날개를 내려 덮고 앉는다.
+ * 어미의 발이 해알 밑동보다 조금 앞(아래)에 오게 앉아, 부푼 몸과 내린 날개가 해알을 덮는다(그리는 차례가 해알 뒤다)
+ */
 function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
   const t0 = ctx.time;
@@ -680,14 +686,11 @@ function* death(ctx: BossCtx): Script {
   b.data[KE.rotHold] = 1;
   const egg = eggOf(ctx);
   if (egg !== null) {
-    const a = Math.atan2(b.y - egg.y, b.x - egg.x);
-    const gap = b.radius + HAEAL_RADIUS + 8;
-    const tx = egg.x + Math.cos(a) * gap;
-    const ty = egg.y + Math.sin(a) * gap;
-    // 2.0초 안에 곁까지 간다: 멀면 그만큼 서두른다
+    const tx = egg.x;
+    const ty = egg.y + SIT_OVER_DY;
+    // 2.0초 안에 해알 자리까지 간다: 멀면 그만큼 서두른다. 해알은 무거워 밀리지 않고, 우두머리는 밀어내기를 받지 않는다
     const hurry = Math.max(1.5, Math.hypot(tx - b.x, ty - b.y) / (SPEED * 1.8));
     yield* ctx.moveTo(tx, ty, hurry, 2.0);
-    ctx.moveTo(egg.x, egg.y, 0.01, ctx.dt).next();
   }
   ctx.stop(b);
   ctx.setAnim(b, 'spawn');
@@ -696,6 +699,8 @@ function* death(ctx: BossCtx): Script {
     ctx.stop(b);
     // 날개 밑으로 빛이 든다: 0.6초부터 0.2초 간격으로 아주 작게 셋
     for (let k = 0; k < 3; k++) if (Math.abs(t - 0.6 - 0.2 * k) < ctx.dt / 2) ctx.fx('dust', b.x + (k - 1) * 40, b.y + 16, { s: 0.4, c: P.dawn });
+    // 흩어진 껍데기는 어미가 앉고 나면 땅에 잠긴다(엔진이 걷을 때 툭 사라지지 않게. 껍데기는 처치가 아니다)
+    if (Math.abs(t - 0.8) < ctx.dt / 2) for (const s of mates(ctx.world, 'haekkeopdegi')) ctx.setAnim(s, 'burrow');
   });
 }
 

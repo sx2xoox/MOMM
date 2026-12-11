@@ -37,12 +37,16 @@ const GILT_SHADE = baseKit.mix(P.dawn, P.persimmon, 0.55);
 // 재 무더기
 // ═══════════════════════════════════════════════════════════════════
 
+/** 쓰러진 뒤 재 무더기가 내려앉는 몫 */
+const MOUND_SETTLE = 0.6;
+
 /** 재 무더기가 얼마나 쌓였나 0..1 */
 function moundOf(f: BodyFrame): number {
   const anim = f.p.anim;
   if (anim === 'stun') return smooth((f.t - 0.3) / 0.6);
-  // 쓰러진 뒤(엔진의 표시 'down') 재가 되는 동안: 몸은 무더기 속으로 가라앉고 무더기는 그대로 남는다
-  if (anim === 'burrow' && bossLookMark(f.look) === 'down') return 1;
+  // 쓰러진 뒤(엔진의 표시 'down') 재가 되는 동안: 몸은 무더기 속으로 가라앉고, 불씨가 진 뒤 무더기도 낮게 내려앉는다
+  // (death 는 burrow 2.2초 뒤에 끝난다. 몸이 걷히는 자리에는 그을음과 재 자국이 남으므로 무더기가 툭 꺼지지 않는다)
+  if (anim === 'burrow' && bossLookMark(f.look) === 'down') return 1 - MOUND_SETTLE * smooth((f.t - 1.2) / 1.0);
   if (anim === 'spawn') return 1 - smooth((f.t - 0.08) / 0.4);
   return 0;
 }

@@ -2,6 +2,7 @@ import { P } from '@/render/palette';
 import { defineBoss } from '@/sim/registry';
 import { DT } from '@/sim/types';
 import type { BossCtx, BossPattern, Enemy, LText, Script } from '@/sim/types';
+import { EGG_IDS } from '../enemies/_egg';
 import { GA, SLOT_ARC, SLOTS, phiOf, shellOf, spin, sprout } from '../enemies/gyeotal';
 import { CHEOTDAK_BLURB, CHEOTDAK_LOOK, CHEOTDAK_NAME, CHEOTDAK_RADIUS, HC, TURN } from '../enemies/heotcheotdak';
 import { LID, LID_FRONT, LID_ORBIT, LID_REACH } from '../enemies/ttukkeongjabi';
@@ -956,11 +957,17 @@ function* enter3(ctx: BossCtx): Script {
   yield* wait(ctx, 1.6, keepEnter);
 }
 
-/** 쓰러질 때 (3.5초): 홰에서 떨어져 날개를 한 번 펴고 엎드린다 → 엎드린 몸이 땅에 잠긴다(0.9초). 울지 않는다 */
+/**
+ * 쓰러질 때 (3.5초): 홰에서 떨어져 날개를 한 번 펴고 엎드린다 → 엎드린 몸이 땅에 잠긴다(0.9초). 울지 않는다.
+ * 엎드린 뒤 남은 알은 가까운 것부터 금 가 껍데기만 흩고, 헛첫닭은 깃으로 흩어진다(처치가 아니다). 나머지 곁닭은 엎드렸다가
+ * 첫닭을 따라 땅에 잠긴다(엔진). 동쪽 볕은 제 수명대로 걷힌다
+ */
 function* death(ctx: BossCtx): Script {
   const b = ctx.boss;
   ctx.setAnim(b, 'stun');
   ctx.fx('feathers', b.x, b.y - 20, { n: 14, c: P.henRust });
+  let queue: Enemy[] = [];
+  let gap = 0.08;
   // 쓰러진 몸의 stun 은 엎드린 자세, fly 는 엎드린 채 날개를 한 번 편다(리그)
   yield* hold(ctx, 2.6, (t) => {
     ctx.stop(b);
@@ -971,8 +978,16 @@ function* death(ctx: BossCtx): Script {
     if (at(t, 1.3)) {
       ctx.setAnim(b, 'stun');
       ctx.fx('dust', b.x, b.y + 12, { s: 1.0 });
+      const near = (e: Enemy): number => Math.hypot(e.x - b.x, e.y - b.y);
+      queue = [...EGG_IDS, 'heotcheotdak'].flatMap((id) => mates(ctx.world, id)).sort((p, q) => near(p) - near(q));
+      gap = Math.min(0.08, 1.0 / Math.max(1, queue.length));
+    }
+    if (t > 1.3 && queue.length > 0 && beat(t - 1.3, gap)) {
+      const o = queue.shift()!;
+      if (!o.dead) ctx.expire(o);
     }
   });
+  for (const o of queue) if (!o.dead) ctx.expire(o);
   yield* sinkAway(ctx);
 }
 
