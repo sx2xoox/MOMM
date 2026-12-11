@@ -14,10 +14,13 @@ export const ACT_HP: readonly number[] = [1, 1.7, 2.7, 4.2, 6.4];
 const ENDLESS_HP_STEP = 1.5;
 /**
  * 경마다 닭이 주는 피해의 배율 (초경 = 1). 뒤 경일수록 가파르다: 살림을 갖춘 구성이 늦은 경을 그냥 걷지 않게.
- * (조율 전에는 경마다 +0.22 로 곧았다: 1 · 1.22 · 1.44 · 1.66 · 1.88)
+ * (조율 전에는 경마다 +0.22 로 곧았다: 1 · 1.22 · 1.44 · 1.66 · 1.88. 조율 2차 1 · 1.4 · 2.1 · 3.3 · 4.4.
+ * 조율 3차에서 사경 · 오경을 더 올렸다: 130 · 200시간의 살림은 깊이 15 · 20 에서도 사경 · 오경을 거의 다치지 않고 걸었고,
+ * 진 판은 다 초경 · 이경에서 났다. 깊이가 초경을 더 세게 때리지 않게 늦은 경에서 물게 했다)
  */
-export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2.2, 3.7, 5.2];
-const ENDLESS_DAMAGE_STEP = 1.2;
+export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2.2, 4.4, 7];
+const ENDLESS_DAMAGE_STEP = 2.8;
+/** 경마다 닭이 빨라지는 몫 (조율 3차 0.02 → 0.035: 오경 ×1.14) */
 const ACT_SPEED_STEP = 0.035;
 const SPEED_CAP = 1.25;
 /** 밤손님이 하나 늘 때마다: 무리의 예산 · 닭의 체력 · 우두머리의 체력 */
@@ -46,9 +49,11 @@ export const CROWER_HP: readonly number[] = [1.6, 2.5, 5, 12, 24];
 /**
  * 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (경마다. 우두머리 · 그 곁닭 · 호위. 끝없는 밤은 오경 값).
  * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다(처음에는 경마다 1.3).
- * 조율 2차에서 삼경부터 ACT_DAMAGE 를 올리면서 그만큼 덜었다: 우두머리 싸움의 피해(ACT_DAMAGE × 이 값)는 1.3 일 때와 거의 같다.
+ * 조율 2차에서 삼경부터 ACT_DAMAGE 를 올리면서 그만큼 덜었다. 조율 3차에서 삼경 · 사경 · 오경의 우두머리 싸움 피해
+ * (ACT_DAMAGE × 이 값)를 처음의 1.9 · 2.7 · 3.6 × 1.3 보다 15% · 38% · 20% 올렸다: 사람 손이 흰닭 · 오골에 10–14%,
+ * 가짜 봉황 · 계룡에 23–25% 만 잃었다. 초경 · 이경은 그대로 둔다(처음 굴의 초심 손이 알할멈 · 가마솥에 이미 55% 넘게 잃는다).
  */
-export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.15, 0.95, 0.9];
+export const BOSS_DAMAGE: readonly number[] = [1.3, 1.3, 1.3, 1.1, 0.8];
 
 export function actHpMul(act: number): number {
   const a = Math.max(1, Math.floor(act));
@@ -71,9 +76,18 @@ export function actSpeedMul(act: number): number {
   return Math.min(SPEED_CAP, 1 + ACT_SPEED_STEP * (Math.max(1, Math.floor(act)) - 1));
 }
 
+/**
+ * 무리 예산에 경마다 더하는 몫 (초경 = 0). 끝없는 밤은 오경 뒤로 경마다 9.
+ * (조율 전에는 9 × (경 − 1) 로 곧았다. 조율 3차에서 사경 · 오경을 늘렸다: 오경 섬멸이 공정한 구성에 59초로 짧았고, 늦은 경이 물지 않았다)
+ */
+export const ACT_BUDGET: readonly number[] = [0, 9, 18, 29, 42];
+const ENDLESS_BUDGET_STEP = 9;
+
 /** 무리 하나의 위협 예산 */
 export function flockBudget(act: number, nodeIndex: number, mods: RunMods, players: number): number {
-  const base = 10 + 3 * nodeIndex + 9 * (Math.max(1, act) - 1);
+  const a = Math.max(1, Math.floor(act));
+  const step = a <= LAST_ACT ? ACT_BUDGET[a - 1] : ACT_BUDGET[LAST_ACT - 1] + ENDLESS_BUDGET_STEP * (a - LAST_ACT);
+  const base = 10 + 3 * nodeIndex + step;
   return base * mods.spawnRate * (1 + CROWD_FLOCK * (Math.max(1, players) - 1));
 }
 

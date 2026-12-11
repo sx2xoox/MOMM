@@ -162,7 +162,7 @@ function expected(n: number): RunMods {
     if (n >= d) f();
   };
   on(1, () => (m.eliteChance += 0.35));
-  on(2, () => (m.crowSpeed *= 1.2));
+  on(2, () => (m.crowSpeed *= 1.3));
   on(3, () => (m.spawnRate *= 1.25));
   on(4, () => (m.flags.extraHunt = true));
   on(5, () => (m.extraAffixes += 1));
@@ -272,7 +272,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     expect(on.marked / on.leaders).toBeLessThan(0.5);
   });
 
-  it('깊이 2 · 이른 울음: 울음이 20% 빨리 차서 울음닭이 더 일찍 다 운다', () => {
+  it('깊이 2 · 이른 울음: 울음이 30% 빨리 차서 울음닭이 더 일찍 다 운다', () => {
     const crow = (depth: number): { rate: number; took: number } => {
       const { world, crier: c } = crier(depth);
       untouchable(world);
@@ -285,8 +285,8 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const slow = crow(1);
     const quick = crow(2);
     expect(slow.rate).toBeCloseTo(1 / 6, 6);
-    expect(quick.rate / slow.rate).toBeCloseTo(1.2, 6);
-    expect(quick.took).toBeCloseTo(slow.took / 1.2, 1);
+    expect(quick.rate / slow.rate).toBeCloseTo(1.3, 6);
+    expect(quick.took).toBeCloseTo(slow.took / 1.3, 1);
   });
 
   it('깊이 2 · 이른 울음: 우두머리의 울음도 같은 배율을 탄다', () => {
@@ -294,7 +294,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
     const { world, boss } = bossFight(15);
     runTicks(world, ticks(BOSS_CROW_EVERY + 20), undefined, () => boss.crowing && boss.crowRadius === BOSS_CROW.radius);
     expect(boss.crowing).toBe(true);
-    expect(boss.crowRate).toBeCloseTo(1.2 / BOSS_CROW.charge, 6);
+    expect(boss.crowRate).toBeCloseTo(1.3 / BOSS_CROW.charge, 6);
   });
 
   it('깊이 3 · 떼거리: 무리 하나의 예산이 25% 커지고, 같은 싸움에 닭이 더 나온다', () => {
@@ -757,7 +757,7 @@ describe('깊이 20 · 걸음마다 판이 실제로 바뀐다', () => {
 // ── 함께 켜진 걸음 ──────────────────────────────────────────────────────────
 
 describe('깊이 20 · 걸음이 함께 켜졌을 때', () => {
-  it('우두머리 싸움: 호위(10)가 붙고, 우두머리의 울음이 1.2배로 차며(2 · 15), 다 운 자리에 둘레 160 의 그을음(12)이 남는다', () => {
+  it('우두머리 싸움: 호위(10)가 붙고, 우두머리의 울음이 1.3배로 차며(2 · 15), 다 운 자리에 둘레 160 의 그을음(12)이 남는다', () => {
     const { world, boss } = bossFight(20);
     const d = world.director!;
     let rate = 0;
@@ -772,7 +772,7 @@ describe('깊이 20 · 걸음이 함께 켜졌을 때', () => {
     expect(countFx(world, 'crowRelease')).toBe(1);
     expect(world.time).toBeGreaterThan(ESCORT_FIRST);
     expect(d.escorts.size).toBeGreaterThan(0);
-    expect(rate).toBeCloseTo(1.2 / charge, 6);
+    expect(rate).toBeCloseTo(1.3 / charge, 6);
     const lingers = world.zones.filter((z) => z.team === 1 && z.color === P.dawn && z.shape.kind === 'circle');
     expect(lingers.length).toBe(1);
     expect(lingers[0].shape).toEqual({ kind: 'circle', r: DAWN_LINGER.bossRadius });
