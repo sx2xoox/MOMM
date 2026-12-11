@@ -8,6 +8,10 @@
  *  - 회피: 봇은 닿기 직전에 정확히 피한다. 사람은 그 때를 0–dashJitter 초 사이로 늦게 누른다(때를 맞추는 손의 어긋남).
  *  - 고유 재주: 봇이 쓰려는 때보다 SKILL_LATE 초 늦게 누른다(그동안 사정이 풀리면 누르지 않는다).
  *  - 눈썰미(care): 봇의 care 를 그대로 받는다. 너무 북적일 때 몇몇 위협을 아예 못 보는 몫이다.
+ *  - 생각의 박자(decide): 0 이면 틱마다 새로 정한다. 0 보다 크면 그 간격으로만 새로 정하고, 사이에는 정한 걸음 · 겨눔 · 쏘기를 그대로 둔다
+ *    (회피와 고유 재주 누르기도 정하는 때에만 한다).
+ * 손은 둘이다. HUMAN(사람)은 손에 익은 사람이다: 곡선과 표시는 이 손으로 단다. NOVICE(초심)는 처음 쥔 사람이다:
+ * 늦게 보고(0.35초), 앞질러 겨누지 않고, 0.11초마다 생각하고, 재주를 한참 늦게 쓴다. 둘이 실제 손의 위아래를 감싼다.
  * 난수는 씨앗으로 돈다. 같은 씨앗 · 같은 세계면 같은 조작이 나온다.
  */
 import type { InputFrame } from '@/input/types';
@@ -32,6 +36,11 @@ export interface HumanOpts {
   aimDist: number;
   /** 흔들림이 흐르는 시간(초). 작을수록 한 발마다 따로 튄다 */
   aimTau: number;
+  /** 새로 정하는 간격(초). 0 이면 틱마다 */
+  decide: number;
+  /** 표적 고르기: 거리에서 빼는 몫. 우는 닭 · 대장닭을 얼마나 먼저 노리는가 (봇은 520 · 140) */
+  crowBias: number;
+  leaderBias: number;
 }
 
 export const HUMAN: Readonly<HumanOpts> = Object.freeze({
@@ -44,6 +53,28 @@ export const HUMAN: Readonly<HumanOpts> = Object.freeze({
   aimSpeed: 3,
   aimDist: 1.5,
   aimTau: 0.3,
+  decide: 0,
+  crowBias: 520,
+  leaderBias: 140,
+});
+
+/**
+ * 초심: 키보드와 마우스를 처음 쥔 사람. 봇 위에 짠 거친 손(가장 가까운 닭을 앞지르지 않고 겨누고 0.11초마다 정하는 손)이
+ * 새벽잡이를 184초에 잡으며 체력 52% 를 잃었다(사람 손은 65초 · 10%). 그 손을 흉내 낸다.
+ */
+export const NOVICE: Readonly<HumanOpts> = Object.freeze({
+  care: 0.7,
+  react: 0.35,
+  skillLate: 1.5,
+  dashJitter: 0.2,
+  lead: 0,
+  aimBase: 3,
+  aimSpeed: 5,
+  aimDist: 2.5,
+  aimTau: 0.25,
+  decide: 0.11,
+  crowBias: 200,
+  leaderBias: 0,
 });
 
 const SPEED_REF = 250;
@@ -69,15 +100,15 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-/** 봇이 표적을 고르는 규칙과 같다(tools/bot pickTarget): 우는 닭 · 대장닭을 먼저, 그다음 가까운 순 */
-function preferred(w: WorldView, x: number, y: number): Enemy | null {
+/** 봇이 표적을 고르는 규칙과 같다(tools/bot pickTarget): 우는 닭 · 대장닭을 먼저(손의 crowBias · leaderBias 만큼), 그다음 가까운 순 */
+function preferred(w: WorldView, x: number, y: number, o: HumanOpts): Enemy | null {
   let best: Enemy | null = null;
   let bs = Infinity;
   for (const e of w.enemies) {
     if (e.dead || e.spawnT > 0) continue;
     let score = Math.hypot(e.x - x, e.y - y);
-    if (e.leader) score -= 140;
-    if (e.crow > 0) score -= 520;
+    if (e.leader) score -= o.leaderBias;
+    if (e.crow > 0) score -= o.crowBias;
     if (score < bs) {
       bs = score;
       best = e;
@@ -181,6 +212,9 @@ export class HumanHand {
   private dashX = 0;
   private dashY = 0;
   private lastTime = -1;
+  /** 생각의 박자: 다음에 새로 정할 때와 그때까지 쥐고 있는 조작 */
+  private nextDecide = -1;
+  private readonly held: InputFrame = { mx: 0, my: 0, aim: 0, aimDist: 200, fire: false, dash: false, skill: false, interact: false };
 
   constructor(seed: string, opts: Partial<HumanOpts> = {}) {
     this.o = { ...HUMAN, ...opts };
@@ -202,9 +236,26 @@ export class HumanHand {
       this.want = -1;
       this.skillAt = -1;
       this.dashAt = -1;
+      this.nextDecide = -1;
       this.late.reset();
     }
     this.lastTime = world.time;
+    if (this.o.decide > 0) {
+      // 정한 사이에는 쥔 조작 그대로 (누르는 것은 다시 누르지 않는다)
+      if (this.nextDecide >= 0 && world.time < this.nextDecide - 1e-9) {
+        this.held.dash = false;
+        this.held.skill = false;
+        this.held.interact = false;
+        return { ...this.held };
+      }
+      this.nextDecide = world.time + this.o.decide;
+    }
+    const out = this.think(world, slot);
+    if (this.o.decide > 0) Object.assign(this.held, out);
+    return out;
+  }
+
+  private think(world: WorldView, slot: number): InputFrame {
     this.late.update(world);
     const out = botInput(this.view, slot, this.o.care);
     const p = world.getPlayer(slot);
@@ -212,11 +263,11 @@ export class HumanHand {
     const now = world.time;
 
     // ── 흔들림: 오른슈타인-울렌벡 과정, 정규값 ──
-    const k = DT / this.o.aimTau;
+    const k = Math.min(1, (this.o.decide > 0 ? this.o.decide : DT) / this.o.aimTau);
     this.wobble += -this.wobble * k + Math.sqrt(2 * k) * this.gauss();
 
     // ── 표적: 봇이 고른 것으로 REACT 늦게 옮긴다. 쓰러진 표적에서 다음으로 옮길 때도 ──
-    const pick = world.combat.cleared ? null : preferred(world, p.x, p.y);
+    const pick = world.combat.cleared ? null : preferred(world, p.x, p.y, this.o);
     const pickId = pick === null ? -1 : pick.id;
     if (pickId === this.cur) this.want = pickId;
     else {

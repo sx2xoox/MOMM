@@ -297,16 +297,16 @@ describe('불꽃놀이', () => {
     expect(sparks.length).toBe(6);
   });
 
-  it('비기 낙화놀이(화약 주머니): 큰 것이 떨어진 뒤 4초 동안 불티가 스무 번 내린다', () => {
+  it('비기 낙화놀이(화약 주머니): 큰 것이 떨어진 뒤 4초 동안 불티가 열 번 내린다', () => {
     const { world } = setup('bulkkonnori', 5, 'hwayak');
     const es = [hen(world, 150, 0), hen(world, 180, 40), hen(world, 200, -30)];
     world.fx.length = 0;
     runTicks(world, sec(7));
     const drops = world.fx.filter((f) => f.kind === 'snow' && f.c === P.wisp);
-    expect(drops.length).toBe(20);
+    expect(drops.length).toBe(10);
     // 불티마다 피해 3. 이미 불타던 닭 위에서는 톡 터져(둘레 40, 피해 3) 곁의 닭까지 맞는다
     const threes = es.reduce((n, e) => n + hitsOf(world, e, 3), 0);
-    expect(threes).toBeGreaterThan(20);
+    expect(threes).toBeGreaterThan(10);
   });
 });
 
@@ -404,12 +404,12 @@ describe('고싸움', () => {
       expect(g.size).toBeCloseTo(1.6, 6);
     }
     runTicks(world, sec(1));
-    // 맞부딪친 불(21)에 줄패장이 뛰어내린 한 방(30)이 더해진다. 곁의 병아리는 불만 맞는다
-    expect(hitsOf(world, lead, 21)).toBe(1);
-    expect(hitsOf(world, lead, 30)).toBe(1);
+    // 맞부딪친 불(5단계 26)에 줄패장이 뛰어내린 한 방(60)이 더해진다. 곁의 병아리는 불만 맞는다
+    expect(hitsOf(world, lead, 26)).toBe(1);
+    expect(hitsOf(world, lead, 60)).toBe(1);
     for (const e of flock.slice(1)) {
-      expect(hitsOf(world, e, 21)).toBeLessThanOrEqual(1);
-      expect(hitsOf(world, e, 30)).toBe(0);
+      expect(hitsOf(world, e, 26)).toBeLessThanOrEqual(1);
+      expect(hitsOf(world, e, 60)).toBe(0);
     }
     for (const e of crowd) expect(e.hp).toBe(e.maxHp);
   });

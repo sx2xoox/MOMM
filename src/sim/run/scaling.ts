@@ -16,7 +16,7 @@ const ENDLESS_HP_STEP = 1.5;
  * 경마다 닭이 주는 피해의 배율 (초경 = 1). 뒤 경일수록 가파르다: 살림을 갖춘 구성이 늦은 경을 그냥 걷지 않게.
  * (조율 전에는 경마다 +0.22 로 곧았다: 1 · 1.22 · 1.44 · 1.66 · 1.88)
  */
-export const ACT_DAMAGE: readonly number[] = [1, 1.4, 1.9, 2.7, 3.6];
+export const ACT_DAMAGE: readonly number[] = [1, 1.4, 2, 3, 4.2];
 const ENDLESS_DAMAGE_STEP = 1;
 const ACT_SPEED_STEP = 0.02;
 const SPEED_CAP = 1.25;
@@ -29,13 +29,20 @@ const CROWD_BOSS = 0.7;
  * 저울(tools/balance bosses)에서 공정한 구성이 정확히 겨눠 60–110초(첫닭 110–150초)에 잡게 잡았다.
  * 사경 · 오경은 2 에서 흰닭 · 오골 · 계룡이 130초를 넘고 첫닭이 170초를 넘었다.
  */
-export const BOSS_HP: readonly number[] = [2, 2, 2, 1.6, 1.6];
+export const BOSS_HP: readonly number[] = [2, 2, 2, 1.6, 1.8];
 /**
  * 길목의 닭 체력 배율 (경마다. 우두머리와 그 곁닭은 ACT_HP · BOSS_HP 를 따른다).
  * 콘텐츠의 체력(enemies.md 의 단계 기준)은 그대로 두고, 길목 하나의 길이를 여기서 맞춘다:
  * 그 경에 맞는 구성(저울의 공정한 구성)이 여느 섬멸 길목을 60–100초에 걷게. 밤손님이 경마다 크는 만큼 가파르다.
  */
-export const CHICKEN_HP: readonly number[] = [4, 13, 34, 80, 260];
+export const CHICKEN_HP: readonly number[] = [4, 12, 38, 95, 380];
+/**
+ * 우는 닭(울음을 가진 닭. 정예는 빼고)의 경 체력 배율 상한. 울음 규칙(DESIGN.md 「울음」)을 지키는 곡선이다:
+ * 그 경의 공정한 구성이 우는 닭 하나에 몰아 쏘면 울음이 다 차는 시간의 절반쯤에 잡혀 끊겨야 한다.
+ * 그래서 무리를 쓸어 내는 힘을 따르는 CHICKEN_HP 가 아니라, 공정한 구성이 한 마리에 넣는 피해(저울로 잰 경마다의 몰아 쏘기)를 따른다.
+ * 길목 · 깊이 · 인원 몫은 다른 닭과 같이 탄다(crowerHpMul). 싸움의 배율이 이보다 낮으면(우두머리 싸움) 그 배율을 쓴다.
+ */
+export const CROWER_HP: readonly number[] = [2, 2.5, 5, 12, 24];
 /**
  * 우두머리 싸움에서 닭 쪽 피해에 더 곱하는 몫 (우두머리 · 그 곁닭 · 호위).
  * 길어진 싸움이 물기도 하게: 사람 손이 이긴 싸움에서 체력을 30–70% 잃는 쪽으로 잡았다.
@@ -69,6 +76,18 @@ export function chickenActHp(act: number): number {
   const a = Math.max(1, Math.floor(act));
   if (a <= LAST_ACT) return CHICKEN_HP[a - 1];
   return CHICKEN_HP[LAST_ACT - 1] * Math.pow(ENDLESS_HP_STEP, a - LAST_ACT);
+}
+
+/** 우는 닭의 경 배율 (CROWER_HP). 끝없는 밤은 오경 뒤로 ENDLESS_HP_STEP 씩 */
+export function crowerActHp(act: number): number {
+  const a = Math.max(1, Math.floor(act));
+  if (a <= LAST_ACT) return CROWER_HP[a - 1];
+  return CROWER_HP[LAST_ACT - 1] * Math.pow(ENDLESS_HP_STEP, a - LAST_ACT);
+}
+
+/** 우는 닭의 체력 배율 상한: 경 × 길목 × 깊이·변덕 × 인원 (spawnEnemy 가 싸움의 배율과 견주어 낮은 쪽을 쓴다) */
+export function crowerHpMul(act: number, nodeIndex: number, mods: RunMods, players: number): number {
+  return crowerActHp(act) * (1 + 0.05 * nodeIndex) * mods.enemyHp * (1 + CROWD_HP * (Math.max(1, players) - 1));
 }
 
 /**

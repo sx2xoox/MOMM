@@ -9,9 +9,9 @@ const AIR = 0.7;
 const SCATTER = 20;
 const GAP = 0.15;
 const BIG_AT = 0.6;
-/** 낙화놀이: 큰 것이 떨어진 뒤 0.2초마다 스무 번 */
-const RAIN_EVERY = 0.2;
-const RAIN_DROPS = 20;
+/** 낙화놀이: 큰 것이 떨어진 뒤 0.4초마다 열 번(4초) */
+const RAIN_EVERY = 0.4;
+const RAIN_DROPS = 10;
 const RAIN_REACH = 300;
 const RAIN_BURN: StatusApply[] = [{ id: 'burn', power: 2.5, duration: 2 }];
 

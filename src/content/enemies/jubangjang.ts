@@ -57,7 +57,7 @@ function cut(e: Enemy, ctx: EnemyCtx, cx: number, cy: number, a: number, along: 
     visual: 'slam',
     delay,
     duration: 0,
-    damage: 12,
+    damage: 10,
   });
 }
 

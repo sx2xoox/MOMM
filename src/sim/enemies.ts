@@ -22,6 +22,7 @@ import { directorOnCrow } from './director';
 import { devWarn } from './dev';
 import { hasFlag } from './mods';
 import type { World } from './world';
+import { crowerHpMul } from './run/scaling';
 
 export const MIN_WINDUP = 0.35;
 const KDECAY = Math.exp(-8 * DT);
@@ -167,6 +168,13 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
   return e;
 }
 
+/** 우는 닭: 울음 공격을 가진 정예 아닌 닭. 정예의 울음은 체력이 커서 쏘아 끊기보다 고리 밖으로 나가는 것이 기본이다 */
+function isCrower(def: EnemyDef): boolean {
+  if (def.tier === 'elite' || def.attacks === undefined) return false;
+  for (const a of def.attacks) if (a.kind === 'crow') return true;
+  return false;
+}
+
 /**
  * 닭 한 마리를 내보낸다 (방장). 한도(maxEnemies)를 넘으면 null.
  * 체력에는 길목 배율이, 속도에는 속도 배율이 곱해진다.
@@ -174,7 +182,11 @@ export function makeEnemy(w: World, def: EnemyDef, x: number, y: number, hp: num
 export function spawnEnemy(w: World, defId: string, x: number, y: number, opts?: SpawnOpts): SimEnemy | null {
   if (!w.isHost || w.liveEnemies >= w.maxEnemies) return null;
   const def = Enemies.get(defId);
-  const hp = def.hp * w.hpMul * (opts?.hpMul ?? 1);
+  let mul = w.hpMul * (opts?.hpMul ?? 1);
+  // 울음 규칙: 우는 닭은 그 경의 공정한 구성이 울음 안에 잡아 끊을 수 있는 체력을 넘지 않는다 (scaling.ts CROWER_HP)
+  const spec = w.spec;
+  if (spec !== null && isCrower(def)) mul = Math.min(mul, crowerHpMul(spec.act, spec.nodeIndex, spec.mods, w.players.length));
+  const hp = def.hp * mul;
   const e = makeEnemy(w, def, x, y, hp, opts?.spawnT ?? DEFAULT_SPAWN_T, opts?.elite ?? def.tier === 'elite');
   if (!e.flying) pushOutOfProps(w, e, e.radius);
   clampToArena(w.arena, e, e.radius);

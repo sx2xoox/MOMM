@@ -15,6 +15,7 @@ import { P, SUIT_COLOR } from '@/render/palette';
 import { skillSlots } from '@/sim/build';
 import { spawnFlock } from '@/sim/director';
 import { beginCrow, endCrow } from '@/sim/enemies';
+import { createEnemyZone } from '@/sim/zones';
 import { ST_CROW, ST_MOVE } from '@/sim/internal';
 import type { SimEnemy, SimPlayer } from '@/sim/internal';
 import { baseRunMods } from '@/sim/mods';
@@ -663,6 +664,21 @@ describe('SET3 이름 족보: 삼광', () => {
     expect(near.hp).toBeLessThan(near.maxHp);
     expect(near.statuses.stun?.t ?? 0).toBeGreaterThan(0.8);
     expect(near.statuses.stun?.t ?? 0).toBeLessThanOrEqual(1);
+  });
+
+  it('우두머리가 공격으로 까는 새벽 빛(더운 볕살 · 볕 띠)은 울음이 아니다: 달빛이 터지지 않는다', () => {
+    const { world, player } = setWorld();
+    standUp(player, 'samgwang');
+    runTicks(world, 1);
+    const caster = dummy(world, 'amtak', 400, 0, 50);
+    const near = dummy(world, 'amtak', 300, 200, 50);
+    world.fx.length = 0;
+    // 어미의 볕살(줄) · 첫닭의 볕 띠(네모): 닭 쪽 · visual 'dawn' · P.dawnHot
+    createEnemyZone(world, caster as SimEnemy, { x: 400, y: 0, angle: 0, shape: { kind: 'line', len: 300, width: 40 }, visual: 'dawn', color: P.dawnHot, delay: 0.3, duration: 0, damage: 5 });
+    createEnemyZone(world, null, { x: -400, y: 0, angle: 0, shape: { kind: 'rect', w: 200, h: 400 }, visual: 'dawn', color: P.dawnHot, delay: 0.3, duration: 1, damage: 5 });
+    runTicks(world, ticks(1.5));
+    expect(fxOf(world, 'ring', P.moon)).toBe(0);
+    expect(near.hp).toBe(near.maxHp);
   });
 
   it('울음 끊기 길목의 새벽이 싸움터를 덮을 때: 나는 다치지 않고 내 둘레 900 의 닭이 맞는다', () => {

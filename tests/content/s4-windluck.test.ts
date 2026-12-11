@@ -810,7 +810,7 @@ describe('제기차기', () => {
     expect(player.coins).toBe(coins + 2);
   });
 
-  it('비기 「헐랭이」: 열두 번까지 찬다. 다섯째 발마다 엽전(길목마다 8닢까지), 피해는 열다섯째 발에서 멈춘다', () => {
+  it('비기 「헐랭이」: 열두 번까지 찬다. 다섯째 발마다 엽전(길목마다 8닢까지), 열두째 발이 가장 세다', () => {
     const { world, player } = skillWorld();
     const s = learn(player, 'jegichagi', 5, true);
     const a = foe(world, 's4t.grunt', 150, 0, 100);
@@ -823,18 +823,24 @@ describe('제기차기', () => {
     expect(said(world, '13')).toBe(0);
     const ctx = skillCtx(player, 'jegichagi');
     const kick = (k: number): void => {
-      ctx.shoot({ proj: 'p.jegi', x: player.x, y: player.y, angle: 0, speed: 0, damage: 0, tx: a.x, ty: a.y, args: [k, 25] });
+      ctx.shoot({ proj: 'p.jegi', x: player.x, y: player.y, angle: 0, speed: 0, damage: 0, tx: a.x, ty: a.y, args: [k, 12] });
       runTicks(world, ticks(0.41));
       for (const p of live(world, 'p.jegi')) p.dead = true;
     };
-    // 한도를 25 로 준 제기의 스무째 발: 피해 5 + 1.5 × 14 = 26 (멈춘 값). 다섯째 발이라 엽전 1
+    // 열째 발: 피해 5 + 1.5 × 9 = 18.5. 다섯째 발마다라 엽전 1
     const m = memOf<{ coins?: number }>(player, 'jegichagi');
     m.coins = 0;
     let hp = a.hp;
     let coins = player.coins;
-    kick(20);
-    expect(hp - a.hp).toBeCloseTo(26, 6);
+    kick(10);
+    expect(hp - a.hp).toBeCloseTo(18.5, 6);
     expect(player.coins).toBe(coins + 1);
+    // 열두째 발(한도): 5 + 1.5 × 11 = 21.5 에 4단계의 터짐 18, 5단계라 다 찬 엽전 둘
+    hp = a.hp;
+    coins = player.coins;
+    kick(12);
+    expect(hp - a.hp).toBeCloseTo(21.5 + 18, 6);
+    expect(player.coins).toBe(coins + 2);
     // 길목에 8닢을 채웠으면 더 주지 않는다
     m.coins = 8;
     coins = player.coins;

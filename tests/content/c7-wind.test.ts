@@ -314,27 +314,27 @@ describe('C7 바람 패: 훅 패', () => {
     expect(far.stun).toBe(true);
   });
 
-  it('풍비박산: 대장닭이 쓰러지면 남은 무리가 바람 피해 12를 받고 사방으로 날려 간다', () => {
+  it('풍비박산: 대장닭이 쓰러지면 남은 무리가 바람 피해 8을 받고 사방으로 날려 간다', () => {
     // 엔진도 대장이 쓰러지면 무리를 조금 튕긴다(150). 패 없이는 0.5초에 20 도 못 간다
     expect(Math.max(...usurp([]).moved)).toBeLessThan(20);
     const { player, mates, moved, ring, leaf } = usurp(['pungbibaksan']);
-    const per = 12 * player.stats.get('damage') * player.stats.get('dmgWind');
+    const per = 8 * player.stats.get('damage') * player.stats.get('dmgWind');
     for (const e of mates) expect(lost(e)).toBeCloseTo(per * res(e, 'wind'), 4);
     expect(ring).toBe(1);
     expect(leaf).toBe(1);
     for (const d of moved) expect(d).toBeGreaterThan(30);
   });
 
-  it('풍비박산: 장마다 피해 +12. 대장이 아닌 닭이 쓰러질 때는 아무 일도 없다', () => {
+  it('풍비박산: 장마다 피해 +8. 대장이 아닌 닭이 쓰러질 때는 아무 일도 없다', () => {
     const { world, player } = windWorld();
     for (let i = 0; i < 3; i++) giveCard(player, 'pungbibaksan');
-    // 피해 36 을 버티는 장닭(체력 44)으로 세운다
+    // 피해 24 를 버티는 장닭(체력 44)으로 세운다
     const fl = spawnTestFlock(world, [{ enemy: 'jangdak', count: 1 }, { enemy: 'jangdak', count: 3 }], player.x + 320, player.y);
     for (const e of fl) holdStill(e);
     playerCtx(player).hit(fl[1]!, { damage: 1e6, raw: true });
     expect(lost(fl[2]!)).toBe(0);
     playerCtx(player).hit(fl[0]!, { damage: 1e6, raw: true });
-    const per = 36 * player.stats.get('damage') * player.stats.get('dmgWind');
+    const per = 24 * player.stats.get('damage') * player.stats.get('dmgWind');
     expect(lost(fl[2]!)).toBeCloseTo(per * res(fl[2]!, 'wind'), 4);
   });
 

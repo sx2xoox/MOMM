@@ -2,7 +2,8 @@
  * 5. 우두머리: 진짜 우두머리 길목에서 싸운다(play.ts forcedFight).
  *  (가) 잡는 데 드는 시간: 공정한 구성(fair.ts)을 든 봇이 쓰러지지 않고(체력을 채운다) 우두머리를 정확히 겨눠 쏜다. 피하기는 봇(눈썰미 1)이 한다.
  *  (나) 손마다(기본: 사람, 솜씨꾼) · 공정한 구성 · 10시간의 굴: 이긴 몫, 걸린 시간, 잃은 체력, 가장 아프게 한 공격.
- *  (다) 첫째 손 · 같은 구성 · 빈 굴(살림 · 밤눈 없음).
+ *  (다) 초심(손에 있으면, 없으면 첫째 손) · 같은 구성 · 빈 굴(살림 · 밤눈 없음): 처음 하는 사람이 그 우두머리 앞에 섰을 때.
+ *      초경 · 이경 우두머리는 초심이 가끔은(다섯에 하나 넘게) 150초 안쪽에 잡아야 한다(거의 반드시 지는 싸움이 없게).
  * 첫째 손이 이긴 싸움에서 잃은 체력은 30–70% 를 겨눈다(길기만 하고 이빨이 없는 싸움을 가린다).
  * 끝 우두머리(첫닭)와 숨은 우두머리(어미)는 오경의 끝 길목에서, 구성은 오경 우두머리 앞의 것을 쓴다.
  * 설계서(bosses.md §0)의 싸움 길이: 60–110초, 첫닭 110–150초, 어미 150–180초.
@@ -10,10 +11,10 @@
 import { Bosses } from '@/sim/registry';
 import { fairBuilds, fairSeeds, fairTable, FAIR_HOURS, FAIR_PILOT, snapFor } from '../fair';
 import { forcedFight, type FightOpts, type FightOut } from '../play';
-import { pilotLabel, type Pilot } from '../profile';
+import { NOVICE_PILOT, pilotLabel, type Pilot } from '../profile';
 import type { Section, SectionCtx, SectionOut } from '../section';
 import { flagRow, judge, num, share, table, type FlagRow } from '../table';
-import { BOSS_HP_LOST, BOSS_TIME, BOSS_TIME_DEFAULT } from '../targets';
+import { BOSS_HP_LOST, BOSS_TIME, BOSS_TIME_DEFAULT, NOVICE_EARLY_BOSS_SECONDS, NOVICE_EARLY_WIN } from '../targets';
 
 const MAX_SECONDS = 360;
 
@@ -68,6 +69,7 @@ export const bossesSection: Section = {
       .sort((a, b) => bossAct(a) - bossAct(b) || (Bosses.get(a).act === 0 ? 1 : 0) - (Bosses.get(b).act === 0 ? 1 : 0) || (a === 'cheotdak' ? 1 : 0) - (b === 'cheotdak' ? 1 : 0) || (a < b ? -1 : 1));
     const pilots = ctx.pilots;
     const head = pilots[0];
+    const freshPilot: Pilot = pilots.includes(NOVICE_PILOT) ? NOVICE_PILOT : head;
     const jobs: FightOpts[] = [];
     /** 일 하나가 어느 칸인가: 'aim' · 손 번호 · 'fresh' */
     const slot: Array<'aim' | 'fresh' | number> = [];
@@ -82,7 +84,7 @@ export const bossesSection: Section = {
           jobs.push({ ...base, hours: FAIR_HOURS, pilot, mode: 'bot' });
           slot.push(k);
         });
-        jobs.push({ ...base, hours: null, pilot: head, mode: 'bot' });
+        jobs.push({ ...base, hours: null, pilot: freshPilot, mode: 'bot' });
         slot.push('fresh');
       }
     }
@@ -129,6 +131,13 @@ export const bossesSection: Section = {
         return [`${won}/${fs.length}`, num(mean(fs.map((f) => f.time))), wl === null ? '—' : share(wl)];
       };
       t2.push([r.name, ...r.fair.flatMap((fs) => line(fs))]);
+      if (r.act <= 2) {
+        // 처음 하는 사람(빈 굴)이 초경 · 이경 우두머리 앞에서 거의 반드시 지지 않는가, 이기면 150초 안쪽인가
+        const fw = r.fresh.filter((f) => f.won);
+        const who = pilotLabel(freshPilot);
+        flags.push(flagRow('우두머리', `${r.name} ${who} · 빈 굴 이긴 몫`, (100 * fw.length) / Math.max(1, r.fresh.length), { range: [NOVICE_EARLY_WIN * 100, 100] }, '%'));
+        flags.push(flagRow('우두머리', `${r.name} ${who} · 빈 굴 이긴 길이`, fw.length > 0 ? mean(fw.map((f) => f.time)) : null, { range: [0, NOVICE_EARLY_BOSS_SECONDS] }, '초'));
+      }
       t3.push([r.name, topAttack(r.fair[0]), ...line(r.fresh), topAttack(r.fresh)]);
     }
     const md = [
@@ -144,7 +153,7 @@ export const bossesSection: Section = {
       '',
       table(['우두머리', ...pilots.flatMap((p) => [`${pilotLabel(p)} 이김`, `${pilotLabel(p)} 초`, `${pilotLabel(p)} 잃은 체력`])], t2),
       '',
-      `(다) ${pilotLabel(head)} · 같은 구성 · 빈 굴. 가장 아픈 것 = 받은 피해에서 가장 큰 몫의 무늬(씨앗 평균).`,
+      `(다) ${pilotLabel(freshPilot)} · 같은 구성 · 빈 굴(살림 · 밤눈 없음). 가장 아픈 것 = 받은 피해에서 가장 큰 몫의 무늬(씨앗 평균). 초경 · 이경 우두머리는 이긴 몫 ${share(NOVICE_EARLY_WIN)} 이상, 이긴 길이 ${NOVICE_EARLY_BOSS_SECONDS}초 안쪽을 겨눈다.`,
       '',
       table(['우두머리', `(나) 가장 아픈 것`, '(다) 이김', '(다) 초', '(다) 이긴 싸움 잃은 체력', '(다) 가장 아픈 것'], t3),
       '',

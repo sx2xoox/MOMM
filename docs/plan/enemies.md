@@ -210,7 +210,7 @@
 - 수치: hp 34 · speed 58 · radius 14 · mass 1 · touch 6 · xp 3 · cost 3
 - move: keepRange (min 300, max 460) — 옆걸음 없이 뒷걸음만 친다. 울음의 기본형이라 쫓기 쉽게 둔다.
 - attacks: **울음** — crow · cooldown 9 · warmup 2.5 · windup 0.6 · charge 6.0 · radius 300 · damage 16 · buff 0.3.
-- 울음: 초경의 울음 끊기 길목에 서는 닭이다(표의 첫 울음닭). 체력이 낮아 몇 발이면 게이지가 다 깎인다.
+- 울음: 초경의 울음 끊기 길목에 서는 닭이다(표의 첫 울음닭). 체력이 낮아 몇 발이면 게이지가 다 깎인다(우는 닭의 체력 상한 `CROWER_HP`, §여정 쪽 수).
 
 ### 6. 씨암탉 `ssiamtak`
 - 이름: 「씨암탉」
@@ -754,7 +754,7 @@
 - 수치: hp 420 · speed 64 · radius 24 · mass 4 · touch 12 · xp 40
 - move: keepRange (min 220, max 360, strafe)
 - attacks:
-  1. **아침 방송** — crow · cooldown 14 · warmup 6 · range [0, 620] · windup 0.7 · charge 5.0 · radius 380 · damage 20 · buff 0.4.
+  1. **아침 방송** — crow · cooldown 14 · warmup 6 · range [0, 620] · windup 0.7 · charge 5.0 · radius 380 · damage 15 · buff 0.4. (조율: 20 → 15. 저울 fights 의 초심 손이 빈 굴로 이장 사냥을 1/5 만 이겼고, 받은 피해의 71% 가 이 울음이었다)
   2. **소집** — summon · enemy byeongari · count 5 · max 10 · cooldown 10 · warmup 2 · windup 0.6 · recover 0.4.
   3. **확성**(글로 읽는 공격) — script · cooldown 6.5 · warmup 1 · range [0, 560] · windup 0.6 · weight 2.
      ① pattern aimed · eb.pellet · count 7 · spread 0.9 · speed 190 · damage 7 → `yield 0.55`
@@ -809,7 +809,7 @@
   3. **도마질**(글로 읽는 공격) — script · cooldown 8 · warmup 3 · range [0, 520] · windup 0.8 · recover 0.9.
      a = `ctx.aim(e)`, u = (cos a, sin a), n = (−sin a, cos a), C = 표적이 선 자리. 전부 이때 굳힌다.
      ① 칼금 다섯(i = 0..4): 선 장판 — 시작점 C + u × (−168 + 84 i) − n × 180 · angle a + π/2 · len 360 · width 30 ·
-        visual slam · delay 0.6 + 0.16 i · duration 0 · damage 12. 다섯 줄을 한꺼번에 깔고, 터지는 것은 주방장 쪽부터 차례로다.
+        visual slam · delay 0.6 + 0.16 i · duration 0 · damage 10(조율: 12 → 10. 초심 손이 빈 굴로 주방장 사냥을 0/5 이겼다). 다섯 줄을 한꺼번에 깔고, 터지는 것은 주방장 쪽부터 차례로다.
      ② 다섯째가 터지는 틱(1.24초)에 칼금 넷(j = 0..3)을 깐다: 시작점 C + u × (−126 + 84 j) − n × 180 · 그 밖은 같다 ·
         delay 0.5 + 0.16 j. 첫 다섯 줄의 사이사이를 썬다. `yield` 는 1.24 → 0.98, 모두 2.2초.
      칼금 사이 빈 띠는 너비 54 다. 첫 판에서 띠에 서 있었다면 둘째 판에서는 그 자리가 칼금이다. 반 칸(42) 옮기면 된다.
@@ -1273,6 +1273,10 @@ drop 은 항목마다 따로 굴린다. 낟알의 value 는 낟알 몇 알어치
   우두머리와 그 곁닭은 [1, 1.7, 2.7, 4.2, 6.4] × [2, 2, 2, 1.6, 1.6] 을 따른다(bosses.md §0).
   사냥 길목의 표적 정예는 체력에 0.5 를 더 곱한다(`director.ts` 의 `MARK_HP`): 가팔라진 배율로 정예 하나가 170초를 버텼다.
   사경 · 오경의 배율은 더 올리지 않았다: 95 · 340 에서 그 경의 쓸어내기와 정예(파루 · 삼족계)가 다섯에 둘 남짓만 이겼다.
+  우는 닭(울음을 가진 졸개 · 대장. 정예는 빼고)은 경 배율이 `CROWER_HP` [2, 2.5, 5, 12, 24] 를 넘지 않는다(길목 · 깊이 · 인원 몫은 같이 탄다).
+  `CHICKEN_HP` 를 그대로 타면 이경부터 울음이 거의 끊기지 않았다(호객꾼 598, 선소리 13156: 공정한 구성이 몰아 쏴도 울음이 다 찼다).
+  울음 규칙(DESIGN.md 「울음」)이 서려면 우는 닭이 그 경의 공정한 구성에게 울음 시간의 절반쯤에 잡혀야 하므로, 이 곡선은 무리를 쓸어 내는 힘이 아니라
+  한 마리에 몰아 넣는 피해를 따른다. 저울로 잰 값: 경마다 우는 닭 하나를 울기 시작한 때부터 겨눠 잡는 데 울음 시간의 35–60%, 울음 끊기 길목 11–26초.
 - **기록(meta)에 남는 수** — `kill:<닭 id>`(도감의 lore 열기), `usurps`(대장 자리를 물려받은 횟수), `crowCuts`(울음 끊기). 이 문서의 닭은 엔진이 세는 대로 둔다.
 - **우두머리 문서** — 달걀귀신(dalgyalgwisin)과 민얼굴, 흰닭(huindak)과 홰치기, 계룡(gyeryong)과 덜된용, 오골(ogol)과 오골계,
   반반(banban)과 후라이드·양념, 알할멈(alhalmeom)과 씨암탉은 lore 가 서로를 가리킨다. 우두머리가 부르는 닭은 이 문서의 id 에서 고른다.

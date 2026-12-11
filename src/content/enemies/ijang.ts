@@ -54,7 +54,7 @@ export default defineEnemy({
   move: { kind: 'keepRange', min: 220, max: 360, strafe: true },
   attacks: [
     // 아침 방송
-    { kind: 'crow', cooldown: 14, warmup: 6, range: [0, 620], windup: 0.7, charge: 5, radius: 380, damage: 20, buff: 0.4 },
+    { kind: 'crow', cooldown: 14, warmup: 6, range: [0, 620], windup: 0.7, charge: 5, radius: 380, damage: 15, buff: 0.4 },
     // 소집: 병아리는 이장의 무리에 들어, 이장이 쓰러지면 한꺼번에 흩어진다
     { kind: 'summon', enemy: 'byeongari', count: 5, max: 10, cooldown: 10, warmup: 2, windup: 0.6, recover: 0.4 },
     // 확성 (글로 읽는 공격)

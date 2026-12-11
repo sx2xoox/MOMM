@@ -695,7 +695,7 @@ describe('C3 벼락 패: 동작', () => {
     expect(three).toBeLessThan(0.35);
   });
 
-  it('비광: 내 타격마다 0.8초 뒤 그 자리 둘레 70에 그 피해의 35% 천둥', () => {
+  it('비광: 내 타격마다 0.8초 뒤 그 자리 둘레 70에 그 피해의 25% 천둥', () => {
     const { world, player } = shockWorld();
     giveCard(player, 'bigwang');
     const a = dummy(world, 200, 0);
@@ -709,8 +709,8 @@ describe('C3 벼락 패: 동작', () => {
     runTicks(world, ticks(0.7));
     expect(b.hp).toBe(hb); // 번개가 먼저, 천둥은 나중
     runTicks(world, ticks(0.15));
-    expect(ha - a.hp).toBeCloseTo(35, 6);
-    expect(hb - b.hp).toBeCloseTo(35, 6);
+    expect(ha - a.hp).toBeCloseTo(25, 6);
+    expect(hb - b.hp).toBeCloseTo(25, 6);
     expect(c.hp).toBe(c.maxHp);
     expect(violet(world, 'ring')).toBe(ring0 + 1);
     expect(sfx(world, 'kk_gaeng')).toBe(1);
@@ -723,7 +723,7 @@ describe('C3 벼락 패: 동작', () => {
     w.hit(a, { damage: 100 });
     const hc = c.hp;
     runTicks(world, ticks(0.85));
-    expect(hc - c.hp).toBeCloseTo(35, 6);
+    expect(hc - c.hp).toBeCloseTo(25, 6);
   });
 
   it('비광: 기다리는 천둥은 80개까지, 넘치면 가까운 천둥에 피해를 더한다(잃지 않는다). 소리는 1초에 8번까지', () => {
@@ -738,7 +738,7 @@ describe('C3 벼락 패: 동작', () => {
     const hb = b.hp;
     runTicks(world, ticks(0.85));
     expect(violet(world, 'ring') - ring0).toBe(80);
-    expect(hb - b.hp).toBeCloseTo(100 * 0.35, 6);
+    expect(hb - b.hp).toBeCloseTo(100 * 0.25, 6);
     expect(sfx(world, 'kk_gaeng') - snd0).toBe(8);
   });
 });

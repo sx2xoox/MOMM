@@ -228,7 +228,8 @@ describe('숨바꼭질', () => {
     expect(said(world, '못 찾겠다 꾀꼬리.')).toBe(1);
     expect(said(world, '들켰다.')).toBe(0);
     expect(decoy!.dead).toBe(true);
-    expect(lost(w)).toBeCloseTo(14, 0);
+    // 1단계 터짐은 5(5단계 14)
+    expect(lost(w)).toBeCloseTo(5, 0);
     expect(curse(w)).toBeCloseTo(0.2);
     // 숨은 동안의 보정이 걷혔다
     expect(player.stats.get('critChance')).toBeCloseTo(crit0);

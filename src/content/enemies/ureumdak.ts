@@ -1,7 +1,10 @@
 import { P } from '@/render/palette';
 import { defineEnemy } from '@/sim/registry';
 
-/** 울음닭. 서서 운다. 울음의 기본형이라 쫓기 쉽게 뒷걸음만 친다. 체력이 낮아 몇 발이면 게이지가 깎인다. */
+/**
+ * 울음닭. 서서 운다. 울음의 기본형이라 쫓기 쉽게 뒷걸음만 친다. 체력이 낮아 몇 발이면 게이지가 깎인다:
+ * 우는 닭의 체력은 경마다 CROWER_HP 상한을 넘지 않아(scaling.ts), 그 경의 구성이 몰아 쏘면 울음이 다 차기 전에 잡힌다.
+ */
 export default defineEnemy({
   id: 'ureumdak',
   name: { ko: '울음닭' },

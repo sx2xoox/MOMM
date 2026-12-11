@@ -1,6 +1,6 @@
 import { P } from '@/render/palette';
 import { defineSet } from '@/sim/registry';
-import type { PlayerCtx } from '@/sim/types';
+import type { PlayerCtx, Zone } from '@/sim/types';
 import { lv } from '../cards/_lib';
 import { stood } from './_ireum';
 
@@ -20,6 +20,15 @@ interface Mem {
   broke?: boolean;
 }
 
+/**
+ * 다 운 울음이 퍼뜨리는 거짓 새벽 고리인가 (enemies.ts crowRelease: 닭 쪽 · 'dawn' · 고리 · P.dawn).
+ * 우두머리가 공격으로 까는 새벽 빛(첫닭의 볕 띠와 날 밝는 줄 · 어미의 볕살, 더운 P.dawnHot 의 줄 · 네모)은 울음이 아니다.
+ * 그것까지 세면 볕살 한 번에 장판 여럿이 깔려, 어미 싸움 피해의 거의 전부를 이 족보가 넣었다.
+ */
+function falseDawn(z: Zone): boolean {
+  return z.team === 1 && z.visual === 'dawn' && z.shape.kind === 'ring' && z.color === P.dawn;
+}
+
 /** 새벽 빛이 달빛으로 뒤집힌다: 그 자리를 중심으로 싸움터의 닭이 맞고 1초 멎는다 */
 function turn(ctx: PlayerCtx, x: number, y: number): void {
   ctx.fx('flash', x, y, { c: P.moon, s: 0.4 });
@@ -31,7 +40,7 @@ function turn(ctx: PlayerCtx, x: number, y: number): void {
 /**
  * 삼광 (cards.md §14). 공산명월 · 비광 · 불씨 단지. 거짓 새벽이 나 대신 닭을 태운다.
  *  - 새벽 빛(다 운 울음이 퍼뜨리는 고리 · 새벽 게이지가 차서 싸움터를 덮는 새벽)에 피해를 받지 않는다(modifyHurt 의 kind 'dawn').
- *  - 새 새벽 빛 고리(닭 쪽 장판, visual 'dawn')가 보일 때마다 그 자리에서, 싸움터를 덮는 새벽이 올 때마다 내 자리에서
+ *  - 새 거짓 새벽 고리(falseDawn)가 보일 때마다 그 자리에서, 싸움터를 덮는 새벽이 올 때마다 내 자리에서
  *    둘레 900 의 닭에게 lv(150) 달 피해와 기절 1초.
  * 싸움터를 덮는 새벽은 게이지가 1 에 닿는 그 틱에 0 으로 돌아가서 게이지를 지켜봐서는 잡히지 않는다.
  * 그 새벽은 이 기기의 밤손님 모두를 kind 'dawn' · 때린 닭 없음(-1)으로 치므로 modifyHurt 에서 그 순간을 적어 둔다.
@@ -59,7 +68,7 @@ export default defineSet({
       const now: number[] = [];
       const fresh: Array<{ x: number; y: number }> = [];
       for (const z of ctx.world.zones) {
-        if (z.dead || z.team !== 1 || z.visual !== 'dawn') continue;
+        if (z.dead || !falseDawn(z)) continue;
         now.push(z.id);
         if (was.indexOf(z.id) < 0) fresh.push({ x: z.x, y: z.y });
       }

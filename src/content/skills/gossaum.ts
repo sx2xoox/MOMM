@@ -1,6 +1,6 @@
 import { P } from '@/render/palette';
 import { defineSkill } from '@/sim/registry';
-import { densest, due, soon } from './_lib';
+import { densest, due, lead, soon } from './_lib';
 
 const COOLDOWN = 9;
 const REACH = 340;
@@ -44,9 +44,11 @@ export default defineSkill({
       soon(ctx, 0.5, COOLDOWN);
       return;
     }
-    const cx = c.x;
-    const cy = c.y;
     const far = chief !== null ? FAR_CHIEF : FAR;
+    // 줄패장의 고는 멀리서 와(0.76초) 그동안 대장닭이 걸어간다: 대장닭이 그때 있을 자리에서 부딪친다
+    const at = chief !== null ? lead(chief, far / SPEED) : c;
+    const cx = at.x;
+    const cy = at.y;
     // 축: 밤손님 → 가운데에 수직. 고는 밤손님이 보기에 왼쪽과 오른쪽에서 온다
     const toC = Math.hypot(cx - pl.x, cy - pl.y) > 1 ? Math.atan2(cy - pl.y, cx - pl.x) : pl.aim;
     const from = [toC + Math.PI / 2, toC - Math.PI / 2];

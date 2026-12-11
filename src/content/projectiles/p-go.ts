@@ -14,7 +14,7 @@ function clash(ctx: PlayerCtx, cx: number, cy: number, chiefId: number): void {
   // 3단계: 이미 불붙어 있던 닭은 불똥에 더 다친다. 이번 불이 붙기 전에 골라 둔다
   const hot: Enemy[] = [];
   if (lv >= 3) for (const e of ctx.enemiesIn(cx, cy, r)) if (!e.dead && hasStatus(e, 'burn')) hot.push(e);
-  ctx.hitCircle(cx, cy, r, { damage: lv >= 5 ? 21 : 15, element: 'fire', knockback: 120, status: BURN });
+  ctx.hitCircle(cx, cy, r, { damage: lv >= 5 ? 26 : 15, element: 'fire', knockback: 120, status: BURN });
   ctx.fx('explode', cx, cy, { s: r, c: P.wisp });
   ctx.fx('shake', cx, cy, { s: 3 });
   if (lv >= 3) {
@@ -22,10 +22,10 @@ function clash(ctx: PlayerCtx, cx: number, cy: number, chiefId: number): void {
     bulti(ctx, cx, cy);
   }
   if (ctx.awakened && chiefId >= 0) {
-    // 줄패장이 고 위에서 뛰어내려 대장닭을 친다
+    // 줄패장이 고 위에서 뛰어내려 대장닭을 친다(저울: 30 → 60, 고를 대장닭 하나에 쓰는 값)
     const chief = alive(ctx, chiefId);
     if (chief !== null) {
-      ctx.hit(chief, { damage: 30, element: 'fire' });
+      ctx.hit(chief, { damage: 60, element: 'fire' });
       ctx.fx('slash', chief.x, chief.y - 10, { a: Math.PI / 2, s: 40, c: P.wisp });
     }
   }

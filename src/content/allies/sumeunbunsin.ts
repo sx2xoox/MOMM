@@ -49,7 +49,8 @@ function caught(ally: Ally, ctx: PlayerCtx, it: Enemy): void {
 function giveUp(ally: Ally, ctx: PlayerCtx): void {
   ally.data.found = 2;
   const r = ar(ctx, 80);
-  ctx.hitCircle(ally.x, ally.y, r, { damage: 14, element: 'shadow', status: BURST });
+  // 터짐은 1단계 5 에서 5단계 14 로 는다(저울: 1단계 닭 셋 1, 5단계 3)
+  ctx.hitCircle(ally.x, ally.y, r, { damage: 5 + 2.25 * (ctx.level - 1), element: 'shadow', status: BURST });
   ctx.fx('ring', ally.x, ally.y, { s: r, c: P.shade });
   ctx.fx('ink', ally.x, ally.y, { s: 1.4, c: P.shade });
   ctx.say({ ko: '못 찾겠다 꾀꼬리.' });

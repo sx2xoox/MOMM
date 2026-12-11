@@ -88,6 +88,13 @@ export const BOSS_TIME: Record<string, [number, number]> = {
 export const BOSS_TIME_DEFAULT: [number, number] = [60, 110];
 /** 사람 손이 이긴 우두머리 싸움에서 잃는 체력의 몫 (길기만 하고 이빨이 없는 싸움을 가린다) */
 export const BOSS_HP_LOST: [number, number] = [0.3, 0.7];
+/**
+ * 초심(처음 쥔 사람, 빈 굴)이 초경 · 이경 싸움(우두머리 · 정예 · 사건 · 울음 끊기)에서 이기는 몫의 바닥.
+ * 다섯에 하나 이하면 "거의 반드시 지는 싸움"이다. 초심이 늘 이길 필요는 없다(배우는 싸움이다).
+ */
+export const NOVICE_EARLY_WIN = 0.3;
+/** 초심이 이긴 초경 · 이경 우두머리 싸움의 길이 상한(초): 처음 하는 사람의 첫 우두머리가 150초를 넘기지 않게 */
+export const NOVICE_EARLY_BOSS_SECONDS = 150;
 
 /** docs/plan/meta.md §0: 꾸준히 하는 사람. 시간 → [깃털 누계(업적 더함), 황금알 누계] (사이는 곧게 잇는다) */
 export const META_CURVE: Array<{ hours: number; feathers: number; eggs: number }> = [

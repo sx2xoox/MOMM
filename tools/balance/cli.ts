@@ -7,8 +7,8 @@
  *   npm run balance -- weapons --out x.md 표를 파일로도
  *   npm run balance -- weapons --only saechong,hwal   그 콘텐츠만 (구역이 받는 것만)
  *   npm run balance -- runs --threads 0   일꾼 없이 이 자리에서 (기본 3)
- *   npm run balance -- runs --human       사람 손만 (기본은 사람 + 솜씨꾼)
- *   npm run balance -- runs --profile human,expert,0.35,0.5,0.7   손을 골라서 (숫자는 봇의 눈썰미)
+ *   npm run balance -- runs --human       사람 손만 (기본은 사람 + 초심 + 솜씨꾼)
+ *   npm run balance -- runs --profile human,novice,expert,0.35,0.5,0.7   손을 골라서 (숫자는 봇의 눈썰미)
  *   npm run balance -- runs --seeds 16    판 구역의 씨앗 수
  *
  * 같은 커밋 · 같은 인자면 표가 글자 하나까지 같다(맨 끝 "걸린 시간" 줄만 다르다). 진행 상황은 stderr 로 나간다.
@@ -17,7 +17,7 @@ import { writeFileSync } from 'node:fs';
 import { loadContent } from './content';
 import { Pool, MAX_THREADS } from './pool';
 import { registerProbes } from './probe';
-import { EXPERT_PILOT, HUMAN_PILOT, parsePilot, pilotLabel, type Pilot } from './profile';
+import { EXPERT_PILOT, HUMAN_PILOT, NOVICE_PILOT, parsePilot, pilotLabel, type Pilot } from './profile';
 import type { Section, SectionCtx } from './section';
 import { headline, type FlagRow } from './table';
 
@@ -31,8 +31,8 @@ export interface CliArgs {
   seeds?: number;
 }
 
-/** 손을 따로 고르지 않으면: 사람(표시를 다는 손)과 솜씨꾼(천장) */
-export const DEFAULT_PILOTS: Pilot[] = [HUMAN_PILOT, EXPERT_PILOT];
+/** 손을 따로 고르지 않으면: 사람(표시를 다는 손), 초심(바닥), 솜씨꾼(천장) */
+export const DEFAULT_PILOTS: Pilot[] = [HUMAN_PILOT, NOVICE_PILOT, EXPERT_PILOT];
 
 export function parseArgs(argv: string[]): CliArgs {
   const a: CliArgs = { sections: [], quick: false, out: null, threads: MAX_THREADS, pilots: DEFAULT_PILOTS };

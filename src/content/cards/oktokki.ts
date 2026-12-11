@@ -34,7 +34,7 @@ export default defineCard({
   id: 'oktokki',
   name: { ko: '옥토끼' },
   desc: { ko: '보름마다 절굿공이가 닭 무리에 떨어진다.' },
-  detail: [{ ko: '둘레 150에 달 피해 70과 기절 0.8초' }, { ko: '닭이 가장 몰린 곳을 고른다' }, { ko: '장마다 피해 +70' }],
+  detail: [{ ko: '둘레 150에 달 피해 50과 기절 0.8초' }, { ko: '닭이 가장 몰린 곳을 고른다' }, { ko: '장마다 피해 +50' }],
   suit: 'moon',
   rank: 'tti',
   icon: { motif: 'fullmoon', variant: 0, tint: P.moon },
@@ -54,7 +54,7 @@ export default defineCard({
         color: P.moon,
         delay: DROP,
         duration: 0,
-        damage: lv(ctx, 70) * ctx.level,
+        damage: lv(ctx, 50) * ctx.level,
         element: 'moon',
         status: [{ id: 'stun', power: 1, duration: 0.8 }],
       });

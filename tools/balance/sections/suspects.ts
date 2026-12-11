@@ -4,7 +4,8 @@
  */
 import { giveCard, upgradeSkill } from '@/sim';
 import { Bosses, Skills } from '@/sim/registry';
-import { actHpMul } from '@/sim/run';
+import { baseRunMods } from '@/sim';
+import { combatSpec } from '@/sim/run';
 import { makeTestWorld, spawnTestEnemy } from '@/sim/testkit';
 import type { InputFrame } from '@/input/types';
 import type { Enemy } from '@/sim/types';
@@ -80,9 +81,13 @@ export function echoJob(a: { d: number; react: number; speed: number }): { hit: 
   return { hit: player.damageTaken > before, speed: player.stats.get('moveSpeed') };
 }
 
-/** 고도리 하나만 쥔 밤손님 둘레 300 에 울음닭 넷. 쏘지 않는다. 울음닭이 쓰러지는 때와, 한 번에 쓰러졌는가 */
+/**
+ * 고도리 하나만 쥔 밤손님 둘레 300 에 울음닭 넷. 쏘지 않는다. 울음닭이 쓰러지는 때와, 한 번에 쓰러졌는가.
+ * 싸움은 그 경의 울음 끊기 길목(길목 3) 주문서 그대로다(목표만 섬멸로 두어 울음닭이 저절로 서지 않게): 닭 체력(우는 닭 상한 CROWER_HP 포함)과 패의 lv 배율이 판과 같다.
+ */
 export function godoriJob(a: { act: number }): { deaths: number[]; outright: number; crowingAtDeath: number; n: number } {
-  const { world, player } = makeTestWorld({ seed: 43, charId: NEUTRAL_GUEST, spec: { act: a.act, budget: 0 } });
+  const spec = combatSpec({ seed: 'balance-godori', serial: 0, biomeId: 'chogyeong', act: a.act, nodeIndex: 3, nodeId: 10, kind: 'fight', objective: 'silence', mods: baseRunMods(), players: 1, depth: 0 });
+  const { world, player } = makeTestWorld({ seed: 43, charId: NEUTRAL_GUEST, spec: { ...spec, seed: 43, budget: 0, objective: 'purge' } });
   for (const c of setCards('godori')) giveCard(player, c);
   player.stats.setMods('meta', [{ stat: 'maxHp', add: 10000 }]);
   world.levelUp(10);
@@ -90,7 +95,7 @@ export function godoriJob(a: { act: number }): { deaths: number[]; outright: num
   const foes: Enemy[] = [];
   for (let i = 0; i < 4; i++) {
     const ang = (i / 4) * Math.PI * 2;
-    foes.push(spawnTestEnemy(world, 'ureumdak', Math.cos(ang) * 300, Math.sin(ang) * 300, { hpMul: actHpMul(a.act) }));
+    foes.push(spawnTestEnemy(world, 'ureumdak', Math.cos(ang) * 300, Math.sin(ang) * 300));
   }
   const hitsTaken = new Map<number, number>();
   const lastHp = new Map<number, number>(foes.map((e) => [e.id, e.hp]));
@@ -221,7 +226,7 @@ export const suspectsSection: Section = {
       const per = godori.map((g, i) => `${[1, 3, 5][i]}경: ${g.deaths.length}/${g.n} 쓰러짐, 한 번에 ${g.outright}, 울다가 ${g.crowingAtDeath}, 마지막 ${g.deaths.length === g.n ? `${num(g.deaths[g.n - 1])}초` : '—'}`);
       const acts = godori.map((g, i) => (g.outright > 0 ? [1, 3, 5][i] : 0)).filter((x) => x > 0);
       const verdict = acts.length === godori.length ? '참' : acts.length === 0 ? '거짓' : `${acts.join(' · ')}경에서만 참`;
-      rows.push(['고도리의 솔개가 우는 울음닭을 한 번에 채 간다', verdict, `과녁 아닌 진짜 울음닭 넷(그 경 체력), 쏘지 않음, 단계 10: ${per.join(' · ')}`]);
+      rows.push(['고도리의 솔개가 우는 울음닭을 한 번에 채 간다', verdict, `과녁 아닌 진짜 울음닭 넷(그 경 울음 끊기 길목의 체력), 쏘지 않음, 단계 10: ${per.join(' · ')}`]);
       const t = (fs: FightOut[]): string => `${fs.filter((f) => f.won).length}/${fs.length} 끊음, ${num(mean(fs.filter((f) => f.won).map((f) => f.time)))}초`;
       const fastG = mean(silenceG.filter((f) => f.won).map((f) => f.time));
       rows.push(['울음 끊기 길목에서 고도리가 있으면 10초 안쪽에 끝난다', tf(Number.isFinite(fastG) && fastG <= 12), `이경 공정한 구성: 고도리 없이 ${t(silence)} · 고도리를 더해 ${t(silenceG)}`]);

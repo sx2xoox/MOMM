@@ -16,9 +16,8 @@ const HEAD = 16;
 /** 3단계: 내 곁(110 안)에 떨어지면 받아서 320 안의 닭에게 다시 찬다 */
 const CATCH = 110;
 const RECATCH = 320;
-/** 비기: 길목마다 엽전 8닢까지 · 발마다 느는 피해는 열다섯째 발에서 멈춘다(비기 한도 12 로는 닿지 않지만, 한도가 늘어도 넘지 않게 둔다) */
+/** 비기: 길목마다 엽전 8닢까지. 발마다 느는 피해는 한도(비기 12)가 멈춘다 */
 const COIN_CAP = 8;
-const RAMP_CAP = 15;
 
 /** 다음 발. 제기는 떨어질 자리(닭이 0.4초 뒤에 있을 자리)로 날아간다 */
 function kick(ctx: PlayerCtx, x: number, y: number, t: Enemy, k: number, lim: number): void {
@@ -71,7 +70,7 @@ export default defineProjectile({
     const r = ar(ctx, HEAD);
     // 맞은 닭을 떠 둔다: 건너갈 닭이 없으면 방금 맞은 닭에게 다시 찬다
     const struck = ctx.enemiesIn(p.x, p.y, r).slice();
-    const n = ctx.hitCircle(p.x, p.y, r, { damage: 5 + 1.5 * (Math.min(k, RAMP_CAP) - 1), element: 'phys', knockback: 40 });
+    const n = ctx.hitCircle(p.x, p.y, r, { damage: 5 + 1.5 * (k - 1), element: 'phys', knockback: 40 });
     if (n === 0) {
       drop(ctx, p.x, p.y, k, lim);
       return;

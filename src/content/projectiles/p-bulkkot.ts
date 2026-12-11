@@ -4,7 +4,7 @@ import type { HitSpec, PlayerCtx, StatusApply } from '@/sim/types';
 import { ar, hasStatus, later } from '../skills/_lib';
 
 const SMALL: HitSpec = { damage: 7, element: 'fire', knockback: 90, status: [{ id: 'burn', power: 2, duration: 3 }] };
-const BIG: HitSpec = { damage: 10, element: 'fire', knockback: 200, status: [{ id: 'burn', power: 3, duration: 3 }] };
+const BIG: HitSpec = { damage: 6, element: 'fire', knockback: 200, status: [{ id: 'burn', power: 2, duration: 3 }] };
 const AFTERGLOW: StatusApply[] = [{ id: 'burn', power: 2, duration: 2 }];
 const SPARK: StatusApply[] = [{ id: 'burn', power: 2, duration: 2 }];
 

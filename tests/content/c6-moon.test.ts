@@ -284,7 +284,7 @@ describe('C6 달 패: 달을 따르는 패', () => {
     expect(said(world, '보름.')).toBe(1);
   });
 
-  it('옥토끼: 보름에 닭이 가장 몰린 곳에 0.7초 전조 뒤 달 피해 70 × 장수와 기절 0.8초', () => {
+  it('옥토끼: 보름에 닭이 가장 몰린 곳에 0.7초 전조 뒤 달 피해 50 × 장수와 기절 0.8초', () => {
     const { world, player } = moonWorld();
     giveCard(player, 'oktokki');
     const crowd = [dummy(world, 300, 0), dummy(world, 330, 25), dummy(world, 320, -30)];
@@ -297,7 +297,7 @@ describe('C6 달 패: 달을 따르는 패', () => {
     const zs = moonZones(world);
     expect(zs.length).toBe(1);
     const z = zs[0]!;
-    expect(z.damage).toBeCloseTo(lv(playerCtx(player), 70), 6);
+    expect(z.damage).toBeCloseTo(lv(playerCtx(player), 50), 6);
     expect(z.delay).toBeCloseTo(0.7, 6);
     expect(Math.hypot(z.x - 316, z.y)).toBeLessThan(40);
     expect(crowd.map((e) => e.hp)).toEqual(hp0);
@@ -312,7 +312,7 @@ describe('C6 달 패: 달을 따르는 패', () => {
     expect(lone.hp).toBe(lone0);
     expect(hasStatus(lone, 'stun')).toBe(false);
     // 들어간 피해는 같은 세기의 달 타격과 같다
-    const control = weaponHit(player, lone, 70, 'moon');
+    const control = weaponHit(player, lone, 50, 'moon');
     expect(hp0[0]! - crowd[0]!.hp).toBeCloseTo(control, 4);
     expect(fxOf(world, 'shake', (s) => s === 0.3)).toBe(shakes + 1);
     expect(fxOf(world, 'dust')).toBeGreaterThan(0);
@@ -321,13 +321,13 @@ describe('C6 달 패: 달을 따르는 패', () => {
     expect(moonZones(world).length).toBe(0);
   });
 
-  it('옥토끼: 장마다 피해 +70, 닭이 없으면 건너뛴다', () => {
+  it('옥토끼: 장마다 피해 +50, 닭이 없으면 건너뛴다', () => {
     const { world, player } = moonWorld();
     give(player, 'oktokki', 2);
     dummy(world, 200, 0);
     world.combat.time = 11.9;
     moonTicks(world, ticks(0.2));
-    expect(moonZones(world)[0]!.damage).toBeCloseTo(140, 6);
+    expect(moonZones(world)[0]!.damage).toBeCloseTo(100, 6);
 
     const w2 = moonWorld();
     giveCard(w2.player, 'oktokki');
