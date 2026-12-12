@@ -1,0 +1,7 @@
+/* 화면 틀의 모양 전부. src/main.ts 가 이 파일 하나만 읽는다. */
+@import './fonts.css';
+@import './tokens.css';
+@import './base.css';
+@import './components.css';
+@import './screens.css';
+@import './pages.css';

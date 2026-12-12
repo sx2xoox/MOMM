@@ -1,0 +1,191 @@
+/*
+ * 장터: 가진 것 한 줄 · 패 넷 · 늘 있는 일 셋 · 떠나는 인장. 패 버리기는 종이 한 장이 위에 더 깔린다.
+ */
+
+.shop__purse {
+  gap: 0.4rem 2.2rem;
+}
+.shop__k {
+  font-weight: 400;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.shop__hp b {
+  font-weight: 600;
+  font-size: var(--fs-body);
+}
+.shop__meter {
+  width: 6.5rem;
+}
+
+.shop__goods {
+  gap: 1.9rem;
+}
+/* 팔 것이 다 떨어진 장: 빈 줄 대신 한 줄 */
+.shop__bare {
+  margin: 0;
+  padding: 2.4rem 0;
+  color: var(--u-text-muted);
+  font-size: var(--fs-body);
+}
+.shop__price b {
+  font-size: var(--fs-lead);
+}
+.shop__price.is-poor b {
+  color: var(--u-text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--ln);
+}
+.shop__price.is-poor .tb-coins__icon {
+  opacity: 0.45;
+}
+
+/* 샀다: 패 한가운데에 비스듬히 찍힌다 */
+.shop__sold {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.tb-pick--row .shop__sold {
+  left: auto;
+  right: 3.2rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* 늘 있는 일: 도장 칸 + 이름 + 값 */
+.shop__services {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1.1rem;
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.shop__svc {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.9rem;
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  color: var(--c-ink);
+  cursor: pointer;
+}
+.shop__svc .tile__face {
+  transition: transform var(--t-quick) var(--e-out);
+}
+.shop__svc:hover .tile__face,
+.shop__svc:focus-visible .tile__face {
+  transform: translate(calc(var(--lift-1) * -1), calc(var(--lift-2) * -1));
+  box-shadow: var(--lift-2) var(--lift-3) 0 var(--ink-a30);
+}
+.shop__svc.is-dim {
+  cursor: default;
+}
+.shop__svc.is-dim:hover .tile__face,
+.shop__svc.is-dim:focus-visible .tile__face {
+  transform: none;
+  box-shadow: none;
+}
+.shop__svc.is-dim .tile__icon,
+.shop__svc.is-dim .shop__svctext,
+.shop__svc.is-dim .shop__price:not(.is-poor) {
+  opacity: 0.5;
+}
+.shop__svctext {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.shop__svctext strong {
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  line-height: 1.25;
+}
+.shop__svctext span {
+  font-size: var(--fs-label);
+  line-height: 1.35;
+  color: var(--u-text-muted);
+}
+.shop__svcsold {
+  margin-right: 0.3rem;
+}
+
+.shop__acts {
+  align-items: center;
+}
+
+/* ── 패 버리기 ───────────────────────────────────────────────────────────── */
+
+/* 장터 판이 스크롤되어 있어도(좁은 화면) 화면 한가운데에 깔린다 */
+.shop__discard {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: var(--night-a70);
+  animation: tb-fade var(--t-quick) ease-out;
+}
+.shop__discardsheet {
+  width: min(40rem, 100%);
+  transform: rotate(-0.4deg);
+}
+.shop__discardbody {
+  padding: 1.3rem 1.5rem 1rem;
+  border-top: var(--ln-frame) solid var(--c-ink);
+}
+.shop__discardtitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: var(--fs-head);
+  line-height: 1.2;
+}
+.shop__hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.1rem 0.9rem;
+  max-height: 55vh;
+  margin-top: 1rem;
+  padding: 0.6rem 0.4rem 1.1rem;
+  overflow: auto;
+}
+.shop__hand.is-narrow {
+  gap: 0.9rem 0.7rem;
+}
+.shop__discardacts {
+  gap: 0.6rem 1.1rem;
+}
+
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .shop__goods {
+    gap: 0.7rem;
+  }
+  .shop__services {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+  .shop__purse {
+    gap: 0.4rem 1.4rem;
+  }
+  .shop__meter {
+    width: 4.5rem;
+  }
+  .shop__discard {
+    padding: 0.75rem 0.6rem;
+  }
+  .shop__discardbody {
+    padding: 1rem 1rem 0.8rem;
+  }
+}

@@ -287,7 +287,19 @@ export interface Player extends Body {
   kills: number;
   damageDealt: number;
   damageTaken: number;
+  /**
+   * 콘텐츠가 쓰고 HUD 가 그리는 작은 눈금(여우 꼬리 점, 범 일격 눈금, 부싯돌 열기…). key 는 출처가 정한다.
+   * PlayerCtx.gauge 로만 쓴다. 출처를 내려놓으면 함께 지워진다(setMods 와 같은 수명).
+   */
+  gauges: Record<string, PlayerGauge>;
   input: InputFrame;
+}
+
+/** Player.gauges 한 칸. pips = 점 value 개(최대 max), bar = 막대 value/max */
+export interface PlayerGauge {
+  value: number;
+  max: number;
+  style: 'pips' | 'bar';
 }
 
 export interface EnemyStatus {
@@ -346,6 +358,16 @@ export interface Enemy extends Body {
   crow: number;
   /** 피격 번쩍임 남은 시간 */
   flashT: number;
+  /**
+   * 지속 피해(화상·독)의 틱에 맞은 뒤 남은 시간. 틱은 flashT 를 켜지 않는다 — 불붙은 무리가 쉴 새 없이 번쩍이지 않게.
+   * 렌더는 큰 닭에만 아주 옅게 비춘다
+   */
+  dotT?: number;
+  /**
+   * 우두머리·정예의 기절·빙결 내성 남은 시간(초). 0 = 없음.
+   * 기절·빙결이 풀리면 2초가 잡히고, 그동안 새 기절·빙결은 'resist' 연출만 내고 걸리지 않는다.
+   */
+  lockImmune: number;
   scale: number;
   /** 날아다님(장애물 무시) */
   flying: boolean;
@@ -517,7 +539,7 @@ export const CORE_FX = [
   'crit', // 치명타. n = 피해
   'kill', // 닭 쓰러짐 (깃털이 날린다). s = 크기
   'killBig', // 정예·대장닭
-  'explode', // 폭발. s = 반지름
+  'explode', // 폭발. s = 반지름. n = 0 이면 바닥에 그을음을 남기지 않는다 (잦은 작은 터짐)
   'wallHit',
   'dash',
   'dashEnd',
@@ -542,6 +564,7 @@ export const CORE_FX = [
   'statusShock',
   'statusPoison',
   'statusCurse',
+  'resist', // 기절·빙결을 버텼다(우두머리·정예의 기절 틈). s = 크기, id = 닭
   'chain', // 감전 연쇄. x,y → a 방향 s 거리
   'propBreak',
   'chest',
@@ -549,7 +572,7 @@ export const CORE_FX = [
   'bossPhase',
   'bossDeath',
   'objective', // 길목 목표 달성
-  'text', // 떠오르는 글자. str
+  'text', // 떠오르는 글자. str · s = 크기 배율(기본 1, 0.6~2.2) · c = 색 · id = 따라다닐 밤손님의 자리
   'shake', // 화면 흔들림. s = 세기
   'flash', // 화면 번쩍. c = 색, s = 세기
   'feathers', // 깃털만 흩날림. n = 개수
@@ -560,7 +583,7 @@ export const CORE_FX = [
   'beam', // 순간 광선. a = 각도, s = 길이, c = 색
   'spark',
   'ink', // 먹물 튐
-  'ember',
+  'ember', // 불티. a = 날아갈 쪽(없으면 제자리에서 피어오른다)
   'snow',
   'leaf',
   'sfx', // 소리만. str = 소리 이름
@@ -676,6 +699,8 @@ export interface ShootSpec {
   ty?: number;
   /** true 면 스탯(피해·속도·사거리·관통)을 적용하지 않는다 */
   raw?: boolean;
+  /** 엔진이 채운다: 이 발사의 출처. modifyShot 훅이 "연장으로 쏜 것만" 같은 갈래를 탈 때 읽는다 */
+  source?: SourceRef;
 }
 
 /** 한 번에 여러 발. multishot 스탯이 count 에 더해진다. */
@@ -705,6 +730,8 @@ export interface HitSpec {
   noProc?: boolean;
   /** 치명타 확률 가산 */
   critAdd?: number;
+  /** 엔진이 채운다: 이 피해의 출처. modifyHit 훅이 읽는다 */
+  source?: SourceRef;
 }
 
 export interface ZoneSpec {
@@ -735,6 +762,11 @@ export interface ZoneSpec {
   slow?: number;
   /** area/duration 스탯 미적용 */
   raw?: boolean;
+  /**
+   * 닭의 장판만: 우두머리가 쓰러져도 걷히지 않고 제 수명대로 꺼진다(그림만 남는다: 피해 · 둔화 · 밀기는 그때 멎는다).
+   * 전조 중이던 것은 그래도 걷힌다. 우두머리의 단계가 바뀔 때는 여느 장판과 같다
+   */
+  outlive?: boolean;
 }
 
 export interface FxOpts {
@@ -744,6 +776,16 @@ export interface FxOpts {
   c?: Color;
   str?: string;
   id?: number;
+}
+
+/**
+ * 막기(guard)에 넘어가는, 피해가 어디서 왔는가. x,y = 탄·범위의 중심(때린 자리), dir = 날아온 방향(rad, 진행 방향).
+ * 탄이면 탄의 자리와 진행 방향, 범위 피해면 범위 중심과 중심 → 닭 방향, 그 밖에는 때린 밤손님 → 닭 방향.
+ */
+export interface HitFrom {
+  x: number;
+  y: number;
+  dir: number;
 }
 
 /** 훅에 전달되는 사건들 */
@@ -770,21 +812,35 @@ export interface HitEvent {
 export interface KillEvent {
   /** 쓰러진 닭의 정의 id */
   defId: string;
+  /** 쓰러진 닭의 번호 (이미 쓰러졌으므로 world.getEnemy 로는 찾지 못한다) */
+  enemyId: number;
+  /** 속해 있던 무리. -1 = 무리 없음. 남은 무리는 Enemy.flockId 가 이 값인 닭들이다 */
+  flockId: number;
   x: number;
   y: number;
   elite: boolean;
   leader: boolean;
   boss: boolean;
-  /** 대장닭이었다면 그 무리에서 몇 번째 찬탈인가 (1부터). 아니면 0 */
+  /** 대장닭이었다면 그 무리에서 몇 대째 대장인가 (1부터: 처음 선 대장이 1, 물려받은 닭이 2 …. twoLeaders 로 함께 선 두 대장은 같은 대). 아니면 0 */
   usurp: number;
   maxHp: number;
   source: SourceRef;
   /** 쓰러질 때 걸려 있던 상태이상 */
   statuses: StatusId[];
+  /** 깨지기 전의 알(낳기 공격)이 깨졌다. defId 는 그 알에서 나올 닭의 id 다 */
+  egg?: boolean;
 }
+/**
+ * 밤손님이 무엇에 맞았는가.
+ *  touch 닭의 몸 · bullet 닭의 탄 · zone 닭의 장판 · strike 돌진·내려찍기·자폭 같은 한 방
+ *  dawn 거짓 새벽(다 모인 울음) · env 그 밖
+ */
+export type HurtKind = 'touch' | 'bullet' | 'zone' | 'strike' | 'dawn' | 'env';
+
 export interface HurtEvent {
   /** 실제로 받은 피해 */
   damage: number;
+  kind: HurtKind;
   /** 가해 닭 id (-1 = 환경) */
   attackerId: number;
   x: number;
@@ -809,6 +865,21 @@ export interface PlayerCtx {
   readonly rng: Rng;
   readonly time: number;
   readonly dt: number;
+  /** 지금 경 (1부터) */
+  readonly act: number;
+  /** 지금 길목의 닭 체력 배율 (경·깊이·인원). 고정 피해를 닭의 체력에 맞춰 키울 때 읽는다 */
+  readonly hpMul: number;
+  /**
+   * 고정 수치가 기준으로 삼는 체력 배율 (scaling.ts flatBaseHp). hpMul ÷ baseHpMul 은 닭이 설계(cards.md §1)보다
+   * 더 질겨진 몫이다: 깊이 · 변덕 · 인원 · 길목, 그리고 경 곡선이 설계보다 가파른 몫. 패의 lv 가 이것으로 나눈다
+   */
+  readonly baseHpMul: number;
+  /**
+   * 한 우물(skillEcho)의 메아리로 다시 나간 cast 안에서만 true.
+   * 메아리 안에서는 refund · refundSelf · addCoins · count 가 아무 일도 하지 않는다(두 번 셈하지 않는다).
+   * 그 밖에 한 번만 일어나야 할 것(mem 의 셈 따위)은 이 값을 보고 건너뛴다
+   */
+  readonly echo: boolean;
 
   stat(id: StatId): number;
 
@@ -816,13 +887,24 @@ export interface PlayerCtx {
   shoot(spec: ShootSpec): Projectile | null;
   /** 여러 발. multishot 적용. */
   volley(spec: VolleySpec): void;
-  /** 장판을 깐다. area/duration 적용. */
+  /**
+   * 장판을 깐다. area/duration 적용.
+   * 돌려받은 장판은 틱을 넘겨 쥐어도 된다(장판 객체는 다시 쓰지 않는다): 끝났는지는 z.dead 로 본다.
+   * z.id 는 함께하기의 모든 기기에서 같다. 일찍 걷으려면 ctx.endZone(z).
+   */
   zone(spec: ZoneSpec): Zone;
+  /** 이 밤손님이 깐 장판을 바로 걷는다(다른 기기의 복제본도). 이미 끝났거나 남의 것이면 아무 일도 없다. id 로 줘도 된다 */
+  endZone(z: Zone | number): void;
   /** 아군을 부른다 */
   summon(allyId: string, x: number, y: number, life?: number): Ally | null;
 
   /** 닭 하나에게 직접 피해 */
   hit(target: Enemy, spec: HitSpec): void;
+  /**
+   * hit 과 같고, 이 타격으로 쓰러졌으면 true 를 돌려준다(우두머리는 쓰러지는 연출에 들어갔으면,
+   * 함께하기 손님 기기에서는 쓰러지리라 미리 본 것이면). 들어간 피해가 필요하면 부르기 전후의 target.hp 를 본다
+   */
+  hitKilled(target: Enemy, spec: HitSpec): boolean;
   /** 원 범위 피해. 맞힌 수를 돌려준다 */
   hitCircle(x: number, y: number, r: number, spec: HitSpec): number;
   /** 부채꼴 범위 피해 (근접 휘두르기) */
@@ -837,8 +919,21 @@ export interface PlayerCtx {
   addShield(amount: number): void;
   addIframes(seconds: number): void;
   addCoins(n: number): void;
-  /** 재주·고유 재주의 남은 쿨다운을 줄인다(초). skillId 생략 시 전부 */
+  /** 재주·고유 재주의 남은 쿨다운을 줄인다(초). skillId 생략 시 전부. cast 안에서 불러도 듣는다(메아리 안에서는 듣지 않는다) */
   refund(seconds: number, skillId?: string): void;
+  /** 이 출처(부른 재주·고유 재주) 하나의 남은 쿨다운만 줄인다(초). 재주·고유 재주가 아닌 출처에서는 아무 일도 없다 */
+  refundSelf(seconds: number): void;
+  /** 회피 횟수를 n(기본 1) 채운다. 최대치를 넘지 않는다 */
+  addDash(n?: number): void;
+  /**
+   * HUD 에 작은 눈금을 띄운다(이 출처 + key 로 한 칸). null 이면 지운다.
+   * style 기본 'pips'. 출처를 내려놓으면 함께 지워진다. 판 결과·저장에는 남지 않는다.
+   */
+  gauge(key: string, g: { value: number; max: number; style?: 'pips' | 'bar' } | null): void;
+  /** 판 통계 카운터를 올린다(업적·도감이 읽는다). n 기본 1. 판 진행 층이 붙어 있지 않으면 아무 일도 없다 */
+  count(key: string, n?: number): void;
+  /** 원 안에 있는 닭의 탄을 지운다(터지지 않고 사라진다). 지운 수를 돌려준다 */
+  clearBullets(x: number, y: number, r: number): number;
 
   nearestEnemy(x?: number, y?: number, maxDist?: number, filter?: (e: Enemy) => boolean): Enemy | null;
   enemiesIn(x: number, y: number, r: number): Enemy[];
@@ -854,6 +949,17 @@ export interface PlayerCtx {
   counter(key: string, delta?: number): number;
   /** seconds 마다 한 번 true (onTick 안에서 주기 효과를 낼 때) */
   every(key: string, seconds: number): boolean;
+  /**
+   * 이 출처가 스스로 거는 보정치. 판이 끝날 때까지 남고(저장에도 실린다), 같은 key 로 다시 부르면 덮어쓴다.
+   * 빈 배열을 주면 걷는다. 주인(그 패·족보·재주·연장)을 내려놓으면 함께 걷힌다.
+   * 예: 닭을 잡을 때마다 자라는 최대 체력 — ctx.setMods('grow', [{ stat: 'maxHp', add: ctx.counter('n', 1) }])
+   */
+  setMods(key: string, mods: readonly StatMod[]): void;
+  /**
+   * seconds 동안만 드는 보정치. 같은 key 로 다시 걸면 값과 시간이 새로 잡힌다. 길목이 바뀌면 풀린다.
+   * 예: 회피 뒤 2초 동안 피해 +30% — ctx.buff('keen', [{ stat: 'damage', pct: 0.3 }], 2)
+   */
+  buff(key: string, mods: readonly StatMod[], seconds: number): void;
 
   fx(kind: string, x: number, y: number, opts?: FxOpts): void;
   /** 머리 위에 짧은 글을 띄운다 */
@@ -875,6 +981,10 @@ export interface EnemyShootSpec {
   args?: number[];
   tx?: number;
   ty?: number;
+  /** lob: 떨어질 자리(tx, ty)에 깔 전조 원의 반지름. 정의의 lobTell 대신 쓴다. 0 이면 깔지 않는다 */
+  tell?: number;
+  /** lob: 이 한 발의 체공 시간(초). 정의의 airtime 대신 쓴다(전조 원도 이 시간에 맞춘다) */
+  airtime?: number;
 }
 
 /**
@@ -940,8 +1050,13 @@ export interface EnemyCtx {
 
   shoot(e: Enemy, spec: EnemyShootSpec): void;
   pattern(e: Enemy, spec: PatternSpec): void;
-  /** 닭의 장판. 전조(delay)는 최소 0.45초가 강제된다 */
+  /**
+   * 닭의 장판. 전조(delay)는 최소 0.45초가 강제된다.
+   * 돌려받은 장판은 틱을 넘겨 쥐어도 된다(z.dead 로 끝났는지 본다). z.id 를 e.data 에 적어 두었다가 찾아도 된다.
+   */
   zone(e: Enemy | null, spec: ZoneSpec): Zone;
+  /** 닭의 장판을 바로 걷는다(손님 기기의 복제본도). 이미 끝났거나 밤손님의 장판이면 아무 일도 없다. id 로 줘도 된다 */
+  endZone(z: Zone | number): void;
   spawn(enemyId: string, x: number, y: number, opts?: SpawnOpts): Enemy | null;
 
   /** 이번 틱의 이동 의도를 정한다. speedMul 은 정의의 speed 에 곱해진다 */
@@ -954,6 +1069,24 @@ export interface EnemyCtx {
   impulse(e: Enemy, dirX: number, dirY: number, speed: number): void;
 
   setAnim(e: Enemy, anim: Anim): void;
+  /**
+   * seconds 동안 걷기·서기 몸짓 대신 anim 을 보인다. 엔진의 think 가 틱마다 덮지 않으므로 onTick 에서 한 번 부르면 된다
+   * (같은 anim 으로 다시 불러도 처음부터 돌리지 않는다). 공격의 전조·기절·울음은 그대로 앞선다. seconds ≤ 0 이면 푼다.
+   */
+  holdAnim(e: Enemy, anim: Anim, seconds: number): void;
+  /**
+   * seconds 동안 엔진이 바라보는 쪽(facing)을 표적 쪽으로 돌리지 않는다. 각도가 굳은 공격(서서 뿜는 불)을 하는 동안
+   * 등 뒤로 돈 밤손님을 몸이 따라 돌지 않게. facing 을 주면 그쪽으로 돌려 세운다. seconds ≤ 0 이면 푼다.
+   */
+  lockFacing(e: Enemy, seconds: number, facing?: 1 | -1): void;
+  /**
+   * 닭이 스스로 끝난다(알이 깨어남 · 제 할 일을 마침). onDeath 는 불리고(알이면 거기서 새끼를 내놓는다),
+   * 'kill' · 'explode' 연출, 낟알, 처치 셈, 맞는 판정은 없다(밤손님에게 '흘렸다'도 modifyHurt 도 가지 않는다).
+   * 연출은 부른 쪽이 ctx.fx 로 낸다. 우두머리에는 듣지 않는다
+   */
+  expire(e: Enemy): void;
+  /** 엔진이 낳은 알(공격 'lay')을 지금 깨운다: 껍데기가 흩어지고 그 자리에 닭이 나온다. 알이 아니면 아무 일도 없다 */
+  hatchNow(e: Enemy): void;
   fx(kind: string, x: number, y: number, opts?: FxOpts): void;
   /** 가까운 밤손님에게 접촉형 피해 (돌진·내려찍기 판정) */
   hurtPlayersIn(e: Enemy | null, x: number, y: number, r: number, damage: number, status?: StatusApply[]): void;
@@ -982,8 +1115,11 @@ export interface BossCtx extends EnemyCtx {
   crow(opts: { charge: number; damage: number; radius?: number; cut?: number }): Generator<number, boolean, void>;
   /** 탄막 무늬를 다 뿌릴 때까지 기다린다 */
   patternAndWait(spec: PatternSpec): Script;
-  /** 지금 서 있는 닭 무리를 부른다 */
-  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): void;
+  /**
+   * 지금 서 있는 닭 무리를 부른다. 불려 나온 닭을 서열 순으로 돌려준다(0 이 대장. 무리 번호는 [0].flockId).
+   * 자리가 차서 하나도 못 나오면 빈 배열. 돌려받은 배열은 부른 쪽 것이다(엔진이 다시 쓰지 않는다)
+   */
+  summonFlock(members: Array<{ enemy: string; count: number }>, around?: { x: number; y: number; r: number }): Enemy[];
   /** 체력바 위 한 줄 대사 */
   bark(text: LText, seconds?: number): void;
   setInvuln(on: boolean): void;
@@ -1019,6 +1155,18 @@ export interface ProjectileDef {
   /** 벽·장애물을 통과 (기본 false) */
   ghost?: boolean;
   /**
+   * 닭이 던지는 탄(motion 'lob'): 떨어질 자리에 엔진이 전조 원을 깐다. 값은 반지름이고, 원은 체공 시간 동안 차오른다.
+   * 원의 주인(ownerId)은 쏜 닭이다. 탄이 떨어지기 전에 지워지면(밤손님이 탄을 걷으면) 원도 함께 걷힌다.
+   * 쏜 닭이 쓰러지거나 우두머리의 단계가 바뀌어도(그 닭의 장판이 걷힐 때도) 이 원은 남는다 — 탄은 그래도 떨어진다.
+   * 쏘는 쪽이 EnemyShootSpec.tell 로 한 발마다 바꿀 수 있다. 생략하면 깔지 않는다(쏘는 쪽이 직접 깐다).
+   */
+  lobTell?: number;
+  /**
+   * 같은 닭을 다시 맞히기까지의 간격(초). 생략하면 한 닭을 한 번만 맞힌다
+   * (orbit · boomerang 은 생략해도 0.25초마다 다시 맞힌다).
+   */
+  rehit?: number;
+  /**
    * 움직임 뒤에 매 틱 호출. 복제본에서도 돈다 → p 와 world 읽기만으로 결정적이어야 하며
    * 피해·생성 같은 부작용은 금지(그건 onHit/onExpire 에서).
    */
@@ -1027,7 +1175,10 @@ export interface ProjectileDef {
   onHit?(p: Projectile, target: Enemy, ctx: PlayerCtx): void | false;
   /** 주인 기기에서만. 수명 끝·벽·관통 소진으로 사라질 때 (밤손님의 탄) */
   onExpire?(p: Projectile, ctx: PlayerCtx): void;
-  /** 방장에서만. 닭의 탄이 사라질 때 (쪼개지는 탄, 떨어져 터지는 알) */
+  /**
+   * 방장에서만. 닭의 탄이 사라질 때 (쪼개지는 탄, 떨어져 터지는 알).
+   * 닭의 탄의 p.damage 는 쏜 쪽이 적은 기본 피해다(배율 전) — ctx.hurtPlayersIn / ctx.shoot 에 그대로 넘긴다.
+   */
   onExpireEnemy?(p: Projectile, ctx: EnemyCtx): void;
 }
 
@@ -1052,16 +1203,28 @@ export interface WeaponDef extends Described {
   mode?: 'auto' | 'charge';
   /** charge: 끝까지 모으는 데 걸리는 시간(초) */
   chargeTime?: number;
+  /** charge: 단계·각성에 따라 달라지는 모으는 시간(초). 있으면 chargeTime 대신 쓴다 (chargeTimeAt(1, false) 는 chargeTime 과 같게) */
+  chargeTimeAt?(level: number, awakened: boolean): number;
   /** 단계 2..5 의 설명 (길이 4) */
   levels: [WeaponLevel, WeaponLevel, WeaponLevel, WeaponLevel];
   /** 각성: 5단계 + requires 패를 가지고 있으면 고를 수 있다 */
   awaken?: { requires: string; name: LText; desc: LText };
   /** 해금 조건(업적 id). 없으면 처음부터 */
   unlock?: string;
-  /** charge 모드에서는 ctx.player.weapon.charge(0..1) 를 읽어 세기를 정한다 */
-  fire(ctx: PlayerCtx, ev: FireEvent): void;
+  /**
+   * charge 모드에서는 ctx.player.weapon.charge(0..1) 를 읽어 세기를 정한다.
+   * false 를 돌려주면 이 발은 없던 일이다: 발사음 · 발 수(shots) · 반동 · onFire 훅이 없다 (재사용은 그대로 돈다)
+   */
+  fire(ctx: PlayerCtx, ev: FireEvent): void | boolean;
   /** 매 틱 (들고만 있어도). 광선·회전 연장용 */
   update?(ctx: PlayerCtx): void;
+  /** 단계·각성에 따라 달라지는 발사 횟수(초당). 있으면 rate 대신 쓴다 (rate 는 고르기 화면의 기준값으로 남는다) */
+  rateAt?(level: number, awakened: boolean): number;
+  /**
+   * 이 연장을 들고 있는 동안 도는 훅. ctx 는 fire/update 와 같은 것(mem·level 을 함께 쓴다).
+   * 훅은 내 모든 타격에 온다 — 연장으로 낸 것만 보려면 ev.source.kind === 'weapon' 으로 가른다.
+   */
+  hooks?: PlayerHooks;
   /** 발사음 이름 (src/audio 의 소리). 생략 시 기본 */
   sound?: string;
 }
@@ -1086,6 +1249,8 @@ export interface SkillDef extends Described {
   update?(ctx: PlayerCtx): void;
   /** 처음 얻었을 때 / 길목에 들어설 때마다 */
   onEnter?(ctx: PlayerCtx): void;
+  /** 이 재주를 쥐고 있는 동안 도는 훅. ctx 는 cast/update 와 같은 것(mem·level 을 함께 쓴다) */
+  hooks?: PlayerHooks;
 }
 
 /** 패·족보·캐릭터 패시브가 거는 훅. 전부 선택. */
@@ -1121,8 +1286,11 @@ export interface PlayerHooks {
   modifyHit?(ctx: PlayerCtx, spec: HitSpec, target: Enemy): void;
   /** 발사 직전. spec 을 고쳐 쓴다 (예: 다섯 번째 발은 크게) */
   modifyShot?(ctx: PlayerCtx, spec: ShootSpec): void;
-  /** 받을 피해를 고쳐 돌려준다 */
-  modifyHurt?(ctx: PlayerCtx, damage: number, attackerId: number): number;
+  /**
+   * 받을 피해를 고쳐 돌려준다. 0 을 돌려주면 맞지 않은 것이 된다.
+   * through = true 면 무적·흘리기·방어(armor)를 무시하는 피해다(새벽이 싸움터를 덮을 때). damage 는 방어를 빼기 전 값이다
+   */
+  modifyHurt?(ctx: PlayerCtx, damage: number, attackerId: number, kind: HurtKind, through: boolean): number;
 }
 
 /**
@@ -1138,6 +1306,8 @@ export interface CardDef extends Described {
   maxStacks?: number;
   mods?: (stacks: number) => StatMod[];
   hooks?: PlayerHooks;
+  /** modifyHit·modifyShot·modifyHurt 를 다른 출처가 다 돈 뒤에 돌린다 (남이 고친 값을 읽어야 하는 패) */
+  modifyLast?: boolean;
   unlock?: string;
   /** 고르기에 나오지 않는다 (사건·우두머리 전용) */
   special?: boolean;
@@ -1150,6 +1320,8 @@ export interface SetDef extends Described {
   need: { suit: Suit; count: number } | { cards: string[] };
   mods?: StatMod[];
   hooks?: PlayerHooks;
+  /** CardDef.modifyLast 와 같다 */
+  modifyLast?: boolean;
 }
 
 export interface AllyDef {
@@ -1162,6 +1334,10 @@ export interface AllyDef {
   life: number;
   /** 닭의 눈길을 끄는가 (허수아비) */
   taunt?: boolean;
+  /** 눈길을 끄는 거리 (기본 260) */
+  tauntRange?: number;
+  /** 이 닭의 눈길도 끄는가. 방장에서 돈다 — e 만 읽고 정한다. 생략하면 우두머리가 아닌 닭 전부 */
+  tauntFilter?(e: Enemy): boolean;
   hp?: number;
   /** 주인 기기에서 매 틱. 위치는 ally.x/y 를 직접 고친다 */
   brain(ally: Ally, ctx: PlayerCtx): void;
@@ -1180,8 +1356,10 @@ export interface CharacterDef {
   base?: Partial<Record<StatId, number>>;
   /** 들고 시작하는 연장 */
   weapon: string;
-  /** 숙련도로 풀리는 다른 시작 연장 */
+  /** 숙련도로 풀리는 다른 시작 연장 (최대 셋. 숙련 3 · 6 · 9 에 하나씩: altWeaponSlots) */
   altWeapons?: string[];
+  /** 숙련 12 · 15 · 20 의 칭호 (줄마다 ≤ 14자). 이름 옆 epithet 자리에 가장 높은 것이 선다 */
+  titles?: [LText, LText, LText];
   startSkill?: string;
   startCards?: string[];
   passive: Described & { mods?: StatMod[]; hooks?: PlayerHooks };
@@ -1251,13 +1429,36 @@ interface AttackBase {
  */
 export type AttackSpec =
   | (AttackBase & { kind: 'shoot'; pattern: PatternSpec })
-  | (AttackBase & { kind: 'charge'; speed: number; dist: number; damage: number })
+  | (AttackBase & {
+      kind: 'charge';
+      speed: number;
+      dist: number;
+      damage: number;
+      /** 돌진 판정의 폭(기본 몸 지름). 맞는 반지름은 width / 2 + 4. 전조 선도 이 폭이다 */
+      width?: number;
+    })
   | (AttackBase & { kind: 'leap'; airtime: number; radius: number; damage: number; maxDist?: number })
   | (AttackBase & { kind: 'slam'; radius: number; damage: number; status?: StatusApply[] })
   | (AttackBase & { kind: 'summon'; enemy: string; count: number; max?: number })
   | (AttackBase & { kind: 'crow'; charge: number; radius: number; damage: number; buff?: number })
-  | (AttackBase & { kind: 'lay'; enemy: string; hatch: number; max?: number })
-  | (AttackBase & { kind: 'burst'; fuse: number; radius: number; damage: number; status?: StatusApply[] })
+  | (AttackBase & {
+      kind: 'lay';
+      enemy: string;
+      /** 알이 깨어나기까지(초) */
+      hatch: number;
+      max?: number;
+      /** 알의 체력 (기본: 나올 닭 체력의 30%, 길목 배율이 곱해진다) */
+      eggHp?: number;
+    })
+  | (AttackBase & {
+      kind: 'burst';
+      fuse: number;
+      radius: number;
+      damage: number;
+      status?: StatusApply[];
+      /** true 면 다 차도 맞히지 않고 'explode' 연출도 없이 쓰러지기만 한다(알이 깨어나는 시계처럼 전조 원만 빌려 쓸 때) */
+      quiet?: boolean;
+    })
   | (AttackBase & { kind: 'zone'; zone: Omit<ZoneSpec, 'x' | 'y'>; at: 'self' | 'target' })
   | (AttackBase & { kind: 'script'; run: (e: Enemy, ctx: EnemyCtx) => Script });
 
@@ -1290,6 +1491,10 @@ export interface EnemyDef {
   immune?: StatusId[];
   /** 대장닭이 될 수 없다 (알, 구조물 등) */
   noLeader?: boolean;
+  /** true 면 쓰러질 때 엔진이 'kill'·'killBig' 연출을 내지 않는다 (자폭 뒤, 알 깨짐처럼 스스로 연출을 내는 닭) */
+  quietDeath?: boolean;
+  /** e.data 의 이 키 값을 렌더러가 머리 위에 작은 숫자로 그린다 (정수로 내림, 0 이하면 안 그린다) */
+  headNumber?: string;
   /** 방장에서만 */
   onSpawn?(e: Enemy, ctx: EnemyCtx): void;
   onDeath?(e: Enemy, ctx: EnemyCtx): void;
@@ -1297,6 +1502,15 @@ export interface EnemyDef {
   onHurt?(e: Enemy, ctx: EnemyCtx, damage: number): void;
   /** 매 틱 추가 행동 (move/attacks 와 함께 돈다) */
   onTick?(e: Enemy, ctx: EnemyCtx): void;
+  /**
+   * 막기. 직접 맞은 피해(기운 저항까지 곱한 값)를 받아 실제로 들어갈 피해를 돌려준다. 0 = 다 막았다.
+   * by = 때린 밤손님(환경이면 null). 정면 방패는 by 의 자리와 e.facing 을 견줘 만든다.
+   * 화상·중독·감전 같은 상태이상의 피해는 여기를 거치지 않는다(막는 닭을 푸는 길이다).
+   * 손님 기기의 복제본에서도 돈다(맞힌 것을 미리 보여 주려고) → e·by·world 읽기만으로 정하고 부작용을 내지 않는다.
+   * e.data 는 복제되지 않으니 e.anim · e.facing · 자리 · 체력으로 가른다.
+   * from = 피해가 온 자리와 방향(직접 맞은 것만). 뒤에서 맞은 것을 가를 때는 by 대신 from 을 쓴다.
+   */
+  guard?(e: Enemy, damage: number, by: Player | null, element: Element, world: WorldView, from?: HitFrom): number;
 }
 
 /** 정예 수식어. 대장을 물려받은 닭과 정예에게 붙는다. 이름 앞에 붙는 말: "날쌘 싸움닭" */
@@ -1314,6 +1528,8 @@ export interface AffixDef {
   onTick?(e: Enemy, ctx: EnemyCtx): void;
   onHurt?(e: Enemy, ctx: EnemyCtx, damage: number): void;
   onDeath?(e: Enemy, ctx: EnemyCtx): void;
+  /** EnemyDef.guard 와 같다. 닭의 것 뒤에 수식어의 것이 붙은 순서대로 돈다 */
+  guard?(e: Enemy, damage: number, by: Player | null, element: Element, world: WorldView, from?: HitFrom): number;
   /** 이 깊이(누적 길목 수)부터 나온다 */
   minDepth?: number;
 }
@@ -1342,7 +1558,15 @@ export interface BossPhase {
   /** 무늬 사이의 걸음새 */
   move: MoveSpec;
   speedMul?: number;
+  /**
+   * 이 단계의 몸 그림이 BossDef.look 과 다른 점(볏 · 크기 · 걸음새…). 단계마다 BossDef.look 에 바로 덮는다(앞 단계 것은 쌓이지 않는다).
+   * 이 단계에서 `spawn` 동작인 동안은 앞 단계 모습으로 그린다(물려받기 · 쓰러짐 연출). 덧그림은 바뀐 look 을 받는다
+   */
+  look?: BossLookDelta;
 }
+
+/** 단계별 몸 그림의 차이(BossPhase.look). palette 는 칸마다 덮는다 */
+export type BossLookDelta = Partial<Omit<ChickenLook, 'palette' | 'body'>> & { palette?: Partial<ChickenLook['palette']> };
 
 /** 우두머리 체력바의 생김새. 부적 한 장 — 주사로 쓴 획이 체력이다. */
 export interface BossBarSkin {
@@ -1380,6 +1604,11 @@ export interface BossDef {
   blurb: LText;
   lore?: LText[];
   resist?: Partial<Record<Element, number>>;
+  /**
+   * 막기. EnemyDef.guard 와 같은 규칙(직접 맞은 피해만, 순수 함수, b.data 를 읽지 않는다).
+   * 수식어의 guard 보다 먼저 돈다. 단계는 b.boss.phase, 지금 무늬는 b.anim 으로 가른다.
+   */
+  guard?(b: Enemy, damage: number, by: Player | null, element: Element, world: WorldView, from?: HitFrom): number;
   /** 쓰러질 때 연출 (없으면 기본) */
   death?(ctx: BossCtx): Script;
   /** 등장 조건(업적 id). 없으면 처음부터 */
@@ -1403,6 +1632,33 @@ export interface PropDef {
   hp?: number;
   /** 부서지면 떨어뜨리는 것 */
   drop?: Array<{ kind: PickupKind; chance: number; value?: number }>;
+  /** 방장에서만. 부서진 직후 (drop·burst 뒤) */
+  onBreak?(prop: Prop, ctx: EnemyCtx): void;
+  /**
+   * 부서지면 터진다. 닭은 그 자리에서 곧바로 맞고(enemyDamage, 스탯 미적용),
+   * 밤손님에게는 0.45초 전조 원 뒤에 playerDamage 가 들어간다. zone 이 있으면 그 자리에 닭의 장판을 남긴다
+   * (zone 의 x·y 는 무시하고 부서진 자리에 깐다).
+   */
+  burst?: {
+    radius: number;
+    /** 닭에게 곧바로 (초경 기준. 길목의 닭 체력 배율이 곱해진다) */
+    enemyDamage: number;
+    /** 밤손님에게 전조 0.45초 뒤 (초경 기준. 길목 위협 배율이 곱해진다) */
+    playerDamage: number;
+    /** 닭이 맞는 피해의 기운 (기본 phys) */
+    element?: Element;
+    /** 닭에게 거는 상태이상 (스탯 미적용) */
+    status?: StatusApply[];
+    zone?: Omit<ZoneSpec, 'x' | 'y'> & {
+      x?: number;
+      y?: number;
+      /**
+       * 남은 장판이 닭도 친다: 틱마다 이만큼(초경 기준. 길목의 닭 체력 배율이 곱해진다, 스탯 없음, 기운은 zone.element).
+       * 쓰러진 닭은 소품을 부순 밤손님이 잡은 것으로 친다. 생략하면 밤손님만 맞는다
+       */
+      enemyDamage?: number;
+    };
+  };
 }
 
 export interface SpawnEntry {
@@ -1414,6 +1670,8 @@ export interface SpawnEntry {
   nodes?: [number, number];
   /** 무리의 대장으로만 / 졸개로만 */
   role?: 'leader' | 'minion';
+  /** 'heir' = 무리를 세울 때 서열 1(대장 바로 아래, 다음 대장감)에 선다 */
+  rank?: 'heir';
 }
 
 /** 한 경(更)의 무대. */
@@ -1424,10 +1682,15 @@ export interface BiomeDef {
   name: LText;
   /** 경 이름 옆 한 줄. 예: "닭장 마을" */
   place: LText;
+  /** 지도의 경 이름표 아래 한 줄 (≤ 34자). 없으면 화면이 그 경(baseAct)의 기본 줄을 쓴다 */
+  line?: LText;
   /** 바닥 그림 (src/render/ground 의 이름) */
   ground: string;
-  /** 화면 분위기 색 */
-  ambient: { night: Color; fog: Color; light: Color };
+  /**
+   * 화면 분위기 색. night 는 어둠의 빛깔만 정하고 깊이는 모든 경이 같다(약 44%).
+   * depth 를 적으면 그 깊이로 가라앉는다(0.3~0.62, 클수록 어둡다): 가장 어두운 경처럼 일부러 정할 때만
+   */
+  ambient: { night: Color; fog: Color; light: Color; depth?: number };
   props: Array<{ prop: string; density: number }>;
   spawns: SpawnEntry[];
   /** 사냥 길목의 정예 (EnemyDef id, tier 'elite') */
@@ -1454,8 +1717,13 @@ export type EventOutcome =
   | { type: 'mods'; mods: StatMod[]; note: LText }
   | { type: 'feathers'; add: number }
   | { type: 'lore'; id: string }
-  | { type: 'fight'; elite?: boolean }
-  | { type: 'chance'; p: number; win: EventOutcome[]; lose: EventOutcome[] };
+  /**
+   * 사건 뒤에 싸움이 붙는다. elite 면 그 경의 정예 하나를 사냥한다.
+   * enemy 를 주면 그 닭(EnemyDef id)을 사냥감으로 집어 부른다 (elite 와 상관없이 사냥이 된다).
+   */
+  | { type: 'fight'; elite?: boolean; enemy?: string }
+  /** p 의 확률로 win, 아니면 lose. winAfter · loseAfter 를 주면 걸린 쪽의 한 줄이 EventChoice.after 를 대신한다 */
+  | { type: 'chance'; p: number; win: EventOutcome[]; lose: EventOutcome[]; winAfter?: LText; loseAfter?: LText };
 
 export interface EventChoice {
   /** 고를 말 (≤ 16자) */
@@ -1464,6 +1732,8 @@ export interface EventChoice {
   hint?: LText;
   /** 엽전이 이만큼 있어야 고를 수 있다 */
   cost?: number;
+  /** 'card' = 쥔 패가 한 장도 없으면 고를 수 없다 (화면은 흐리게) */
+  needs?: 'card';
   outcome: EventOutcome[];
   /** 고른 뒤 한 줄 */
   after?: LText;
@@ -1492,6 +1762,8 @@ export interface StoryDef {
    */
   when: string;
   lines: LText[];
+  /** 도감에 놓이는 순서 (작을수록 앞). 없으면 id 순으로 그 뒤에 */
+  order?: number;
 }
 
 /** 도감의 이야기 조각. 조건을 채우면 열린다. */
@@ -1501,6 +1773,8 @@ export interface LoreDef {
   lines: LText[];
   /** 여는 조건: 통계 카운터가 값 이상 */
   when: { counter: string; gte: number };
+  /** 도감에 놓이는 순서 (작을수록 앞). 없으면 id 순으로 그 뒤에 */
+  order?: number;
 }
 
 /** 판 전체에 걸리는 수치 조정 (난이도·변덕) */
@@ -1535,6 +1809,11 @@ export interface MutatorDef extends Described {
   depth?: number;
   /** whim: 켜면 깃털 보상 배율에 더해지는 값. 불리한 규칙은 +, 유리한 규칙은 − */
   bounty?: number;
+  /**
+   * whim: 여는 업적 id. 풀리기 전에는 굴의 변덕 고르기에 자물쇠로 보인다(오늘 밤 판에는 잠긴 채로도 나온다).
+   * 없으면 처음부터 열려 있다. kind 'depth' 는 쓰지 않는다(깊이는 max:depthWon 으로 연다)
+   */
+  unlock?: string;
   apply(mods: RunMods): void;
 }
 
@@ -1563,6 +1842,8 @@ export interface AchievementDef extends Described {
   /** 통계 카운터가 값 이상이면 달성 */
   goal: { counter: string; gte: number };
   reward?: { feathers?: number; eggs?: number };
+  /** 업적 장부에 놓이는 순서 (작을수록 앞). 없으면 id 순으로 그 뒤에 */
+  order?: number;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1570,6 +1851,42 @@ export interface AchievementDef extends Described {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type NodeKind = 'fight' | 'hunt' | 'event' | 'shop' | 'rest' | 'chest' | 'boss';
+
+/**
+ * 싸움 한 번의 주문서. 판 진행 층이 만들어 World.beginCombat 에 넘긴다.
+ * hpMul·damageMul·speedMul·budget 은 깊이·경·인원수를 이미 곱한 값이다 — 엔진은 그대로 쓴다.
+ * mods 가운데 enemyDamage · enemySpeed · crowSpeed · xp · coins · healing · extraAffixes · eliteChance · playerMods 는
+ * 엔진이 직접 읽어 곱한다(위 배율에 미리 곱해 넣지 않는다). enemyHp · bossHp · spawnRate 는 판 진행 층이 hpMul·budget 에 넣는다.
+ */
+export interface CombatSpec {
+  seed: number;
+  biomeId: string;
+  act: number;
+  /** 이 경 안에서 몇 번째 길목인가 (0부터). SpawnEntry.nodes 판정에 쓴다 */
+  nodeIndex: number;
+  kind: 'fight' | 'hunt' | 'boss';
+  objective: ObjectiveKind;
+  bossId?: string;
+  eliteId?: string;
+  hpMul: number;
+  /**
+   * 고정 수치가 기준으로 삼는 체력 배율 (scaling.ts flatBaseHp). PlayerCtx.baseHpMul 로 보인다.
+   * 생략하면 경 배율(actHpMul)을 쓴다 — 시험용 싸움터가 그렇다(hpMul 1 이 초경 닭 그대로)
+   */
+  baseHpMul?: number;
+  damageMul: number;
+  speedMul: number;
+  /** 무리 하나에 쓰는 위협 예산 (SpawnEntry.cost 단위) */
+  budget: number;
+  mods: RunMods;
+  /** 판 전체에서 지나온 길목 수. AffixDef.minDepth 판정에 쓴다. 생략 시 (act − 1) × 8 + nodeIndex */
+  depth?: number;
+  /**
+   * 우두머리 둘(doubleBoss): 첫 우두머리가 쓰러지면 같은 싸움터에 이 우두머리가 잇달아 선다.
+   * 싸움은 둘째까지 쓰러져야 끝난다(사이에 회복 · 보상 없음)
+   */
+  bossNext?: string;
+}
 
 export interface MapNode {
   id: number;
@@ -1583,6 +1900,12 @@ export interface MapNode {
   objective?: ObjectiveKind;
   /** boss: 미리 정해진 우두머리 */
   bossId?: string;
+  /** boss: 우두머리 둘(doubleBoss) 일 때 같은 싸움에 잇달아 서는 둘째 */
+  bossNext?: string;
+  /** hunt: 지도를 지을 때 씨앗으로 미리 정한 사냥감 (EnemyDef id). 없으면 들어설 때 고른다 */
+  eliteId?: string;
+  /** event: 지도를 지을 때 씨앗으로 미리 정한 사건 (EventDef id). 없거나 이미 나온 것이면 들어설 때 고른다 */
+  eventId?: string;
   visited: boolean;
 }
 
@@ -1597,11 +1920,13 @@ export type RunMode = 'story' | 'endless' | 'daily' | 'custom';
 
 /** 고를 것 하나. UI 는 kind/id 로 정의를 찾아 그린다. */
 export interface UpgradeOption {
-  kind: 'card' | 'skill' | 'skillUp' | 'weaponUp' | 'awakenWeapon' | 'awakenSkill' | 'weaponSwap' | 'boon';
+  kind: 'card' | 'skill' | 'skillUp' | 'weaponUp' | 'awakenWeapon' | 'awakenSkill' | 'weaponSwap' | 'skillSwap' | 'boon';
   /** 정의 id (boon 은 'heal' | 'coins' | 'maxHp') */
   id: string;
   /** 고르면 될 단계/장수 */
   level: number;
+  /** skillSwap: 내려놓는 재주 id (그 자리에 id 가 그 단계 그대로 들어선다) */
+  from?: string;
 }
 
 export interface ShopItem {
@@ -1610,13 +1935,70 @@ export interface ShopItem {
   sold: boolean;
 }
 
+/**
+ * 길목에서 실제로 일어난 일 한 가지. 사건을 고른 뒤 화면이 결과 줄로 보여 준다
+ * (확률이 걸린 사건, 무작위로 받은 패처럼 고르기 전에는 알 수 없는 것들).
+ *  n 은 실제로 바뀐 양(회복한 체력, 잃은 체력, 늘어난 최대 체력, 엽전, 깃털), id 는 정의 id.
+ */
+export type RunGain =
+  | { type: 'heal' | 'hurt' | 'maxHp' | 'coins' | 'feathers'; n: number }
+  | { type: 'card' | 'loseCard' | 'skillUp' | 'weaponUp' | 'lore'; id: string }
+  | { type: 'mods'; note: LText }
+  | { type: 'fight'; elite: boolean };
+
 /** 지금 이 기기의 밤손님이 골라야 하는 것 */
 export type Offer =
-  | { kind: 'levelup'; options: UpgradeOption[]; rerolls: number; banishes: number; pending: number }
-  | { kind: 'reward'; options: UpgradeOption[]; coins: number; from: NodeKind }
-  | { kind: 'shop'; items: ShopItem[]; rerollPrice: number }
-  | { kind: 'event'; eventId: string; resolved: number | null; after: LText | null }
-  | { kind: 'rest'; canHeal: boolean; canTrain: boolean };
+  | {
+      kind: 'levelup';
+      options: UpgradeOption[];
+      rerolls: number;
+      banishes: number;
+      pending: number;
+      /** 엎어 둔 패(blindCards): 패는 뒷면(기운 색 · 급 테두리)만 보인다 */
+      blind?: boolean;
+    }
+  | {
+      kind: 'reward';
+      options: UpgradeOption[];
+      coins: number;
+      from: NodeKind;
+      /** 우두머리를 잡고 실제로 회복한 체력 */
+      heal?: number;
+      /** 이 싸움이 판 결과에 보탠 황금알 */
+      eggs?: number;
+      /** 아무것도 챙기지 않고 넘기면(skipOffer) 받는 엽전 (배율 적용 뒤) */
+      skipCoins?: number;
+      /** 엎어 둔 패(blindCards): 패는 뒷면(기운 색 · 급 테두리)만 보인다 */
+      blind?: boolean;
+      /** 판을 열 때 받는 것 (특전 startKkut: 열끗 셋 가운데 하나. 넘길 수 있다) */
+      opening?: boolean;
+    }
+  | {
+      kind: 'shop';
+      items: ShopItem[];
+      rerollPrice: number;
+      /** 장에 들면서 받은 것 (특전 interest: 곗돈 엽전) */
+      gains?: RunGain[];
+    }
+  | {
+      kind: 'event';
+      eventId: string;
+      /** 말마다 지금 고를 수 있는가 (엽전 cost · 패 needs). 없으면 화면이 엽전만 본다 */
+      open?: boolean[];
+      resolved: number | null;
+      after: LText | null;
+      /** 고른 뒤 실제로 일어난 일 (resolved 가 정해진 뒤에만) */
+      gains?: RunGain[];
+    }
+  | {
+      kind: 'rest';
+      canHeal: boolean;
+      canTrain: boolean;
+      /** 단련을 고르면 오르는 것 (연장, 연장이 다 올랐으면 재주 하나). 올릴 것이 없으면 null */
+      train?: UpgradeOption | null;
+      /** 쉬면 실제로 채워지는 체력 (canHeal 일 때만) */
+      heal?: number;
+    };
 
 export type RunPhase =
   | 'map' // 길목 고르기
@@ -1630,6 +2012,13 @@ export interface RunResult {
   won: boolean;
   /** 어디서 끝났나 */
   act: number;
+  /**
+   * 실제로 나아간 만큼: 넘긴 경의 수 + 지금 경에서 끝낸 길목의 몫(0 이상 1 미만). 숙련은 이것으로 센다.
+   * 이경에 막 들어서 쓰러지면 1, 이경 한가운데면 1.5 남짓. 없으면(예전 결과) act - 1 로 본다
+   */
+  reach?: number;
+  /** 길목 하나도 끝내지 않고 스스로 그만둔 판. 굴에 아무것도 남기지 않는다(시작하자마자 접어 숙련·깃털·판 수를 쌓지 못하게) */
+  idle?: boolean;
   depth: number;
   time: number;
   kills: number;

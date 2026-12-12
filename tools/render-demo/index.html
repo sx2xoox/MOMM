@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>첫닭 · 렌더 시연장</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #080b14;
+        overflow: hidden;
+      }
+      #stage {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      #readout {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        margin: 0;
+        padding: 8px 10px;
+        font: 12px/1.5 'Cheotdak UI', system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        color: #e9dfc8;
+        background: #15110f;
+        border: 1px solid #57524a;
+        white-space: pre;
+        pointer-events: none;
+      }
+      #grounds {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        display: flex;
+        gap: 6px;
+        font: 12px/1 'Cheotdak UI', system-ui, sans-serif;
+      }
+      #grounds a {
+        padding: 6px 9px;
+        color: #e9dfc8;
+        background: #15110f;
+        border: 1px solid #57524a;
+        text-decoration: none;
+      }
+      #grounds a[aria-current='true'] {
+        color: #15110f;
+        background: #e9dfc8;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <pre id="readout"></pre>
+    <nav id="grounds"></nav>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

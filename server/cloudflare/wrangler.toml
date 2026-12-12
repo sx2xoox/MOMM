@@ -1,0 +1,22 @@
+# 첫닭 — 함께하기 중계와 게임을 Cloudflare Workers 하나로 내준다.
+# 쓰는 법은 README.md. 이 폴더에서 `npx --yes wrangler@4 dev` (먼저 저장소 뿌리에서 `npm run build`).
+name = "cheotdak"
+main = "worker.ts"
+compatibility_date = "2025-09-01"
+
+# dist 의 정적 파일. 없는 길(확장자 없는 길)은 index.html 로.
+# /relay · /health 만 Worker 가 먼저 받는다. 나머지 파일 요청은 Worker 를 거치지 않는다.
+[assets]
+directory = "../../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/relay", "/relay/", "/health"]
+
+# 방마다 Durable Object 하나 (방 번호로 고른다). SQLite 바탕이라 무료 요금제에서도 쓴다.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayRoom"]

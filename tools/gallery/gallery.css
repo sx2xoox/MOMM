@@ -1,0 +1,143 @@
+/* 그림 미리보기. 개발용 화면이지만 게임과 같은 틀을 쓴다: 누런 종이 위 먹글씨, 싸움터만 어둡다. */
+:root {
+  --ink: #15110f;
+  --ink-soft: #2a2420;
+  --paper: #e9dfc8;
+  --paper-aged: #d6c59c;
+  --paper-shade: #b9a67d;
+  --night: #0f1524;
+  --cinnabar: #b3261c;
+  font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+#bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px;
+  background: var(--paper);
+  border-bottom: 2px solid var(--ink);
+}
+
+#bar h1 {
+  margin: 0 14px 0 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+#bar a,
+#bar button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 3px 9px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#bar a:hover,
+#bar button:hover {
+  border-color: var(--ink);
+}
+
+#bar a[aria-current='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+#bar .gap {
+  flex: 1;
+}
+
+#bar button[aria-pressed='true'] {
+  background: var(--cinnabar);
+  color: var(--paper);
+}
+
+#gallery {
+  padding: 4px 16px 48px;
+}
+
+section.sheet {
+  margin-top: 22px;
+}
+
+section.sheet > h2 {
+  margin: 0 0 2px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+section.sheet > p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.stage {
+  position: relative;
+  display: block;
+  border: 2px solid var(--ink);
+  overflow: hidden;
+  line-height: 0;
+}
+
+.stage canvas {
+  display: block;
+}
+
+.stage .cap {
+  position: absolute;
+  font-size: 11px;
+  line-height: 1.15;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #c9c0aa;
+}
+
+.stage .cap.dim {
+  color: #7c7868;
+  font-weight: 500;
+}
+
+.stage .cap.head {
+  font-size: 12px;
+  font-weight: 800;
+  color: #e9dfc8;
+}
+
+.stage .cap.ink {
+  color: var(--ink);
+}
+
+.stage .cap.center {
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+/* 자리 재기: 넘친 곳 목록 */
+.spills {
+  margin: 8px 0 0;
+  font: 500 12px/1.5 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  color: var(--cinnabar);
+  white-space: pre-wrap;
+}

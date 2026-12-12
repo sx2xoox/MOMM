@@ -1,0 +1,95 @@
+/*
+ * 밤길 덧판이 함께 쓰는 조각: 구성 띠.
+ * 칸·패·인장의 모양은 부품(components.css) 그대로이고, 여기서는 늘어놓는 법과 크기만 정한다.
+ */
+
+.nbuild {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.6rem 1.1rem;
+  color: var(--c-ink);
+}
+.nbuild__kit {
+  display: flex;
+  gap: 0.4rem;
+  flex: none;
+}
+.nbuild__slot {
+  position: relative;
+  display: inline-flex;
+}
+/* 각성: 칸 오른쪽 위 귀퉁이에 작은 주문 인장 */
+.nbuild__awake {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.4rem;
+  z-index: 1;
+}
+.nbuild__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.3rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+.nbuild__card {
+  display: inline-flex;
+}
+.nbuild--sm .hwatu {
+  --w: 2.35rem;
+}
+.nbuild--sm .hwatu__tally {
+  left: 2%;
+  top: 2%;
+  padding: 0 1px;
+}
+.nbuild--md .hwatu {
+  --w: 3.1rem;
+}
+.nbuild__none {
+  align-self: center;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  color: var(--u-text-muted);
+}
+.nbuild__sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  flex-basis: 100%;
+}
+.nbuild__sets li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  line-height: 1.2;
+}
+.nbuild__notes {
+  flex-basis: 100%;
+  padding-top: 0.5rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.nbuild__notes h4 {
+  margin: 0 0 0.25rem;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--u-text-muted);
+}
+.nbuild__notes li {
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+.nbuild__notes li::before {
+  content: '';
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-right: 0.5rem;
+  vertical-align: 0.15em;
+  background: var(--c-ink);
+}
