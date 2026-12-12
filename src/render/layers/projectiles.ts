@@ -251,6 +251,9 @@ export function createProjectileLayer(sh: Shared): ProjectileLayer {
     const look = list[0]!.def.look;
     const ours = list[0]!.team === 0;
     const kind = look.trail;
+    // 닭의 탄은 nudge 를 부르지 않는다: 앞서 그린 내 탄의 당김이 남아 있으면 닭의 탄이 내가 쏠 때마다 옆으로 튄다
+    nx = 0;
+    ny = 0;
     if (kind && kind !== 'none') {
       // 꼬리 (월드 단위)
       g.setTransform(s, 0, 0, s, cam.tx, cam.ty);
