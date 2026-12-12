@@ -38,6 +38,26 @@ npx --yes wrangler@4 deploy
 처음 올리면 `cheotdak.<계정>.workers.dev` 주소가 나온다. 그 주소를 동무에게 알리면 된다.
 이름을 바꾸려면 `wrangler.toml` 의 `name` 을 고친다.
 
+### 정적 파일 올리기가 막힐 때: 묶어 올리기
+
+`wrangler deploy` 는 정적 파일을 따로 올리는데, 이 단계는 Cloudflare 가 내준 일회용 키(`Authorization: Bearer <jwt>`)를 쓴다.
+요청의 `Authorization` 을 계정 토큰으로 바꿔 끼우는 프록시 뒤에서는 이 단계가 `401 Unauthorized` 로 실패한다.
+그때는 `dist/` 를 Worker 코드 안에 묶어 올린다. 이름(`cheotdak`)과 Durable Object(`RelayRoom`, 이주 `v1`)가 같아서 두 길을 오가도 된다.
+
+```sh
+npm run build
+node server/cloudflare/bundle.mjs                     # server/cloudflare/.bundle/ 을 만든다 (.gitignore 에 있다)
+cd server/cloudflare
+npx --yes wrangler@4 deploy -c .bundle/wrangler.toml
+```
+
+묶은 판의 크기는 압축해 1.2 MB 남짓이다(무료 요금제 한도 3 MB). 해시가 붙은 `assets/` 는 한 해 동안 캐시하고, 나머지는 매번 묻는다.
+토큰에는 **계정 › Workers Scripts › 편집** 권한이 있어야 한다.
+
+## 지금 올라가 있는 곳
+
+`https://cheotdak.pixlab.workers.dev` (묶어 올리기로 올렸다). 같은 주소의 `/relay` 가 함께하기 중계다.
+
 ## 무엇이 어디서 도는가
 
 | 길 | 하는 일 |
