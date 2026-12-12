@@ -283,7 +283,10 @@ describe('멈춤 · 그만두기 · 결과 · 다시', () => {
     expect(r.accountXpBefore).toBe(xpBefore);
     expect(meta.save.value.account.xp).toBe(xpBefore + r.rewards.accountXp);
     expect(r.seed).toBe(s.run.config.seed);
-    expect(meta.save.value.counters.runs).toBe(runsBefore + 1);
+    // 첫 길목의 싸움 가운데서 접었다: 아무 길목도 끝내지 않은 빈 판이라 판 수에 들지 않고 새벽의 토막도 없다
+    expect(r.result.idle).toBe(true);
+    expect(r.storyId).toBeNull();
+    expect(meta.save.value.counters.runs ?? 0).toBe(runsBefore);
     expect(meta.savedRun()).toBeNull();
     // 끝난 판에서는 멈출 수도, 고를 수도 없다
     expect(session.pause()).toBe(false);

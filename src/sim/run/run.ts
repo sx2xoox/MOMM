@@ -2087,9 +2087,12 @@ export class Run implements RunState {
       if (whims > 0) c['max:whimsWon'] = whims;
       if (config.players.length >= 2) c.coopWins = 1;
     }
+    const idle = this.quitting && !won && this.depth === 0;
     this.result = {
       won,
       act: this.act,
+      reach: this.reach(won),
+      idle,
       depth: config.depth,
       time: this.time,
       kills: this.kills,
@@ -2097,6 +2100,7 @@ export class Run implements RunState {
       killedBy,
       level: this.level,
       feathers: feathersFor({
+        nodes: this.depth,
         nodeFeathers: this.nodeFeathers,
         bonusFeathers: this.bonusFeathers,
         bossKills: this.bossKills.length,
@@ -2111,6 +2115,24 @@ export class Run implements RunState {
     };
     this.setPhase('ended');
     if (this.live) this.hooks.ended(this.result);
+  }
+
+  /**
+   * 실제로 나아간 만큼 (RunResult.reach): 넘긴 경 + 지금 경에서 끝낸 길목 ÷ 경의 열 수.
+   * 서 있는 길목은 끝내야 센다(지도에 돌아와 있을 때만 끝낸 것이다). finish 안에서, 국면을 'ended' 로 바꾸기 전에 부른다
+   */
+  private reach(won: boolean): number {
+    // 이겼거나 숨은 우두머리 길목에 섰다: 지금 경은 이미 넘긴 경에 들어 있다
+    if (won || this.actsCleared >= this.act) return this.actsCleared;
+    const m = this.map;
+    let done = 0;
+    let cols = 1;
+    for (const n of m.nodes) {
+      if (n.visited) done++;
+      if (n.col + 1 > cols) cols = n.col + 1;
+    }
+    if (m.at >= 0 && this._phase !== 'map') done--;
+    return this.actsCleared + Math.min(cols - 1, Math.max(0, done)) / cols;
   }
 
   /** 이 판에 켠 변덕의 수 (등록된 whim 만, 겹친 것은 한 번) */

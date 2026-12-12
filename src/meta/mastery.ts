@@ -42,13 +42,16 @@ export function masteryLevelInfo(xp: number): LevelInfo {
 }
 
 /**
- * 한 판이 주는 숙련. 간 데까지 경마다 30, 이기면 60 더, 깊이 하나에 10%씩 더.
- * 깊이 0 에서 이경에 쓰러지면 60, 오경까지 이기면 210.
+ * 한 판이 주는 숙련. 실제로 나아간 만큼(넘긴 경 + 지금 경에서 끝낸 길목의 몫)에 30, 이기면 60 더, 깊이 하나에 10%씩 더.
+ * 깊이 0 에서 이경에 막 들어서 쓰러지면 30, 이경 한가운데면 45 남짓, 오경까지 이기면 210.
+ * 시작하자마자 접은 판은 0 이다(나아간 것이 없다). reach 가 없는 예전 결과는 act - 1 경을 넘긴 것으로 본다.
  */
-export function masteryGain(run: { act: number; won: boolean }, depth: number): number {
+export function masteryGain(run: { act: number; won: boolean; reach?: number; idle?: boolean }, depth: number): number {
+  if (run.idle === true) return 0;
   const act = Number.isFinite(run.act) ? Math.max(0, run.act) : 0;
+  const reach = typeof run.reach === 'number' && Number.isFinite(run.reach) ? Math.max(0, run.reach) : Math.max(0, act - (run.won ? 0 : 1));
   const d = Number.isFinite(depth) ? Math.max(0, depth) : 0;
-  return Math.round((act * 30 + (run.won ? 60 : 0)) * (1 + d * 0.1));
+  return Math.round((reach * 30 + (run.won ? 60 : 0)) * (1 + d * 0.1));
 }
 
 /** 그 숙련 단계에서 풀려 있는 다른 시작 연장의 수 (3 · 6 · 9 에 하나씩. CharacterDef.altWeapons 는 셋까지다) */

@@ -159,6 +159,36 @@ describe('길목 하나', () => {
     expect(run.phase).toBe('map');
   });
 
+  it('시작하자마자 접은 판은 빈 판이다: 나아간 것도, 나설 때의 깃털도 없다', () => {
+    const now = Run.create(config(), quiet);
+    now.abandon();
+    expect(now.result!.idle).toBe(true);
+    expect(now.result!.reach).toBe(0);
+    expect(now.result!.feathers).toBe(0);
+
+    // 첫 싸움 가운데서 접어도 같다 (서 있는 길목은 끝내야 센다)
+    const mid = Run.create(config(), quiet);
+    mid.pickNode(mid.choices()[0].id);
+    for (let i = 0; i < 30; i++) mid.step([null]);
+    mid.abandon();
+    expect(mid.result!.idle).toBe(true);
+    expect(mid.result!.reach).toBe(0);
+  });
+
+  it('길목 하나를 끝내고 접으면 그만큼 나아간 판이다', () => {
+    const run = Run.create(config(), quiet);
+    run.pickNode(run.choices()[0].id);
+    winFight(run);
+    expect(run.skipOffer()).toBe(true);
+    expect(run.phase).toBe('map');
+    run.abandon();
+    const r = run.result!;
+    expect(r.idle).toBe(false);
+    // 경 하나는 끝 우두머리까지 MAP_COLS + 1 열
+    expect(r.reach).toBeCloseTo(1 / (MAP_COLS + 1), 6);
+    expect(r.feathers).toBeGreaterThan(0);
+  });
+
   it('쓰러지면 판이 끝난다: 날이 밝았다', () => {
     const { hooks, trace } = tracedHooks(seenAll);
     const run = Run.create(config(), hooks);
@@ -177,8 +207,10 @@ describe('길목 하나', () => {
     expect(r.counters.wins).toBeUndefined();
     expect(r.counters['char:r.char']).toBe(1);
     expect(r.counters['max:depthWon']).toBeUndefined();
-    expect(r.feathers).toBeGreaterThan(0);
-    expect(r.feathers).toBeLessThan(20);
+    // 첫 길목에서 쓰러졌다: 끝낸 길목이 없으니 나설 때의 깃털도, 나아간 만큼도 없다. 스스로 접은 것이 아니니 빈 판은 아니다
+    expect(r.feathers).toBe(0);
+    expect(r.reach).toBe(0);
+    expect(r.idle).toBe(false);
     expect(r.eggs).toBe(0);
     expect(r.build.charId).toBe('r.char');
     expect(trace.ended).toBe(1);

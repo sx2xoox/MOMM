@@ -2012,6 +2012,13 @@ export interface RunResult {
   won: boolean;
   /** 어디서 끝났나 */
   act: number;
+  /**
+   * 실제로 나아간 만큼: 넘긴 경의 수 + 지금 경에서 끝낸 길목의 몫(0 이상 1 미만). 숙련은 이것으로 센다.
+   * 이경에 막 들어서 쓰러지면 1, 이경 한가운데면 1.5 남짓. 없으면(예전 결과) act - 1 로 본다
+   */
+  reach?: number;
+  /** 길목 하나도 끝내지 않고 스스로 그만둔 판. 굴에 아무것도 남기지 않는다(시작하자마자 접어 숙련·깃털·판 수를 쌓지 못하게) */
+  idle?: boolean;
   depth: number;
   time: number;
   kills: number;

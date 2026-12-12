@@ -278,11 +278,45 @@ describe('깊이', () => {
 });
 
 describe('숙련', () => {
-  it('간 데까지 경마다 30, 이기면 60 더, 깊이 하나에 10%씩 더', () => {
-    expect(masteryGain({ act: 2, won: false }, 0)).toBe(60);
+  it('나아간 만큼(넘긴 경 + 지금 경의 몫)에 30, 이기면 60 더, 깊이 하나에 10%씩 더', () => {
+    expect(masteryGain({ act: 2, won: false, reach: 1 }, 0)).toBe(30);
+    expect(masteryGain({ act: 2, won: false, reach: 1.5 }, 0)).toBe(45);
+    expect(masteryGain({ act: 5, won: true, reach: 5 }, 0)).toBe(210);
+    expect(masteryGain({ act: 5, won: true, reach: 5 }, 10)).toBe(420);
+    expect(masteryGain({ act: 3, won: false, reach: 2.5 }, 5)).toBe(113);
+    // reach 가 없는 예전 결과: 진 판은 act - 1 경, 이긴 판은 act 경을 넘긴 것으로 본다
+    expect(masteryGain({ act: 2, won: false }, 0)).toBe(30);
     expect(masteryGain({ act: 5, won: true }, 0)).toBe(210);
-    expect(masteryGain({ act: 5, won: true }, 10)).toBe(420);
-    expect(masteryGain({ act: 3, won: false }, 5)).toBe(135);
+  });
+
+  it('시작하자마자 접은 판은 숙련을 주지 않는다', () => {
+    expect(masteryGain({ act: 1, won: false, reach: 0 }, 20)).toBe(0);
+    expect(masteryGain({ act: 1, won: false, reach: 0, idle: true }, 20)).toBe(0);
+  });
+
+  it('빈 판(길목 하나도 끝내지 않고 접은 판)은 판 수 · 새벽 · 숙련 · 오늘 밤에 들지 않는다. 그 싸움에서 한 일은 남는다', () => {
+    const { meta } = rig();
+    const idle = (): ReturnType<typeof result> => result({
+      act: 1,
+      reach: 0,
+      idle: true,
+      feathers: 0,
+      kills: 3,
+      time: 20,
+      counters: { runs: 1, dawns: 1, 'char:t.jok': 1, 'max:act': 1, kills: 3, 'kill:t.hen': 3, playSeconds: 20 },
+    });
+    for (let i = 0; i < 50; i++) meta.applyRunResult(idle(), { mode: 'daily', depth: 20, seed: 'daily-2026-12-12' });
+    const c = meta.save.value.counters;
+    expect(c.runs ?? 0).toBe(0);
+    expect(c.dawns ?? 0).toBe(0);
+    expect(c['char:t.jok'] ?? 0).toBe(0);
+    expect(c['max:dailyStreak'] ?? 0).toBe(0);
+    expect(meta.save.value.daily).toEqual([]);
+    expect(meta.save.value.mastery['t.jok']).toBeUndefined();
+    expect(meta.masteryInfo('t.jok').level).toBe(1);
+    // 잡은 닭과 논 시간은 남는다
+    expect(c.kills).toBe(150);
+    expect(c.playSeconds).toBe(1000);
   });
 
   it('20단계까지 오르고 거기서 멈춘다', () => {

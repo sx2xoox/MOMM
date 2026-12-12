@@ -153,10 +153,18 @@ export function seenIn(result: RunResult, delta: Record<string, number>): string
 }
 
 /**
+ * 길목 하나도 끝내지 않고 접은 판(RunResult.idle)이 세지 않는 카운터: "한 판을 했다"는 기록들.
+ * 시작하자마자 접기를 되풀이해 판 수 · 새벽 업적을 채우지 못하게 한다. 그 싸움에서 실제로 한 일(잡은 닭, 맞춘 족보)은 남는다
+ */
+const IDLE_DROPS = new Set(['runs', 'wins', 'dawns', 'daily', 'max:act', 'max:level', 'max:depthWon']);
+const isIdleDrop = (key: string): boolean => IDLE_DROPS.has(key) || key.startsWith('char:') || key.startsWith('win:') || key.startsWith('lostTo:');
+
+/**
  * 판 결과를 사본 d 에 반영하고 결과 화면에 보여 줄 것을 돌려준다.
  * info 는 그 판의 방식·깊이. at 은 지금 시각(ms).
  */
 export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: number): RunRewards {
+  const idle = result.idle === true;
   const reported = result.counters ?? {};
   const charId = isId(result.build?.charId) ? result.build.charId : d.last.charId;
   const ceilingBefore = depthCeiling(d.counters);
@@ -166,8 +174,10 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
   for (const key of Object.keys(reported)) delta[key] = reported[key]!;
   // 이긴 판만 깊이를 연다
   if (!result.won) delete delta['max:depthWon'];
+  // 아무 길목도 끝내지 않고 접은 판: 판 수에 들지 않는다
+  if (idle) for (const key of Object.keys(delta)) if (isIdleDrop(key)) delete delta[key];
   // 진 판: 누구에게 졌는가 (lostTo:<id>)
-  if (!result.won && isId(result.killedBy)) delta[`lostTo:${result.killedBy}`] = (delta[`lostTo:${result.killedBy}`] ?? 0) + 1;
+  if (!result.won && !idle && isId(result.killedBy)) delta[`lostTo:${result.killedBy}`] = (delta[`lostTo:${result.killedBy}`] ?? 0) + 1;
   // 놀이 시간은 addPlayTime 이 이미 센 만큼을 빼고 더한다
   const played = typeof delta.playSeconds === 'number' ? delta.playSeconds : result.time;
   delete delta.playSeconds;
@@ -196,23 +206,25 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
   d.account.xp = Math.min(ACCOUNT_XP_MAX, d.account.xp + accountXp);
   d.account.level = accountLevelAt(d.account.xp);
 
-  // 숙련
+  // 숙련 (아무 길목도 끝내지 않고 접은 판은 숙련의 판 수에도 들지 않는다)
   const before = d.mastery[charId] ?? freshMastery();
-  const xp = before.xp + masteryGain(result, info.depth);
-  d.mastery[charId] = {
-    xp,
-    level: masteryLevelAt(xp),
-    runs: before.runs + 1,
-    wins: before.wins + (result.won ? 1 : 0),
-    bestDepth: result.won ? Math.max(before.bestDepth, info.depth) : before.bestDepth,
-  };
+  if (!idle) {
+    const xp = before.xp + masteryGain(result, info.depth);
+    d.mastery[charId] = {
+      xp,
+      level: masteryLevelAt(xp),
+      runs: before.runs + 1,
+      wins: before.wins + (result.won ? 1 : 0),
+      bestDepth: result.won ? Math.max(before.bestDepth, info.depth) : before.bestDepth,
+    };
+  }
   // max:roster · max:setKinds 는 아래 settle(stampOwn)이 적는다 (예전 저장을 불러올 때도 같은 셈)
 
   // 도감
   for (const id of seenIn(result, delta)) d.codex.seen[id] = true;
 
-  // 오늘 밤
-  if (info.mode === 'daily') {
+  // 오늘 밤 (아무 길목도 끝내지 않고 접은 판은 그날 한 것으로 치지 않는다: 연속 기록을 거저 잇지 못하게)
+  if (info.mode === 'daily' && !idle) {
     const date = DAILY_SEED.exec(info.seed ?? '')?.[1] ?? localDate(new Date(at));
     const prev = d.daily.find((r) => r.date === date);
     const record = {
@@ -239,7 +251,7 @@ export function applyResult(d: SaveData, result: RunResult, info: RunInfo, at: n
     unlocks: gains.unlocks,
     lore: gains.lore,
     masteryBefore: before.level,
-    masteryAfter: d.mastery[charId]!.level,
+    masteryAfter: (d.mastery[charId] ?? before).level,
     firstKills,
   };
   const ceiling = depthCeiling(d.counters);

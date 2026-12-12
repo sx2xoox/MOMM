@@ -748,7 +748,8 @@ export class RunSession {
     for (let lv = rewards.levelBefore + 1; lv <= rewards.levelAfter; lv++) gains.push(...meta.accountGainLines(lv));
     const counters = meta.save.value.counters;
     const when = result.won ? `win:${counters.wins ?? 1}` : `dawn:${counters.dawns ?? 1}`;
-    const storyId = storyDue(when, (id) => meta.storySeen(id));
+    // 아무 길목도 끝내지 않고 접은 판은 새벽으로 세지 않는다: 새벽의 토막도 없다
+    const storyId = result.idle === true ? null : storyDue(when, (id) => meta.storySeen(id));
     S.results.value = {
       won: result.won,
       result: copy(result),

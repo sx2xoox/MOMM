@@ -83,7 +83,8 @@ function PauseOverlay() {
     const won = giveUpKeepsWin(run?.config.mode, run?.map.nodes);
     const ok = await askConfirm({
       title: t('night.pause.giveUp'),
-      body: t(won ? 'night.pause.giveUpWon' : 'night.pause.giveUpBody'),
+      // 길목 하나도 끝내지 않았으면 굴에 남는 것이 없다 (Run.finish 의 idle 과 같은 조건)
+      body: t(won ? 'night.pause.giveUpWon' : run !== undefined && run.depth === 0 ? 'night.pause.giveUpIdle' : 'night.pause.giveUpBody'),
       confirm: t('night.pause.giveUpYes'),
       cancel: t('night.pause.stay'),
     });

@@ -334,10 +334,22 @@ function drive(s: RunSession, shown: Shown[], stop: () => boolean = () => false)
   throw new Error('판이 끝나지 않았다');
 }
 
-/** 판을 열어 첫 지도까지 가서 그만둔다: 날이 밝은 판 하나 */
+/** 첫 지도에서 길목 하나(쉼터로 바꾼 것)를 지난다. 아무 길목도 끝내지 않고 접은 판은 새벽으로 세지 않는다 (RunResult.idle) */
+function passOne(s: RunSession): void {
+  const id = s.run.choices()[0]!.id;
+  s.run.map.nodes.find((n) => n.id === id)!.kind = 'rest';
+  expect(session.pickNode(id)).toBe(true);
+  expect(session.leaveOffer() || session.restChoose('heal') || session.skipOffer()).toBe(true);
+  expect(s.run.phase).toBe('map');
+  expect(s.run.depth).toBe(1);
+}
+
+/** 판을 열어 첫 지도에서 길목 하나를 지나고 그만둔다: 날이 밝은 판 하나 */
 function loseOne(meta: Meta, seed: string): { shown: Shown[]; storyId: string | null } {
   const s = open(meta, seed);
   const shown: Shown[] = [];
+  drive(s, shown, () => true);
+  passOne(s);
   drive(s, shown, () => true);
   session.giveUp();
   expect(s.run.phase).toBe('ended');

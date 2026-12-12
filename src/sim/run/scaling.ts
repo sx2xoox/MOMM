@@ -380,6 +380,8 @@ export const WIN_FEATHERS = 60;
 export const DEPTH_FEATHERS = 0.12;
 
 export interface Tally {
+  /** 끝낸 길목 수. 하나도 없으면 나설 때의 깃털(START_FEATHERS)도 없다 */
+  nodes?: number;
   /** 길목을 넘기며 쌓인 깃털 (nodeFeathers 의 합) */
   nodeFeathers: number;
   /** 사건·줍기로 얻은 깃털 */
@@ -393,7 +395,7 @@ export interface Tally {
 }
 
 export function feathersFor(t: Tally): number {
-  const base = START_FEATHERS + t.nodeFeathers + BOSS_FEATHERS * t.bossKills + (t.won ? WIN_FEATHERS : 0);
+  const base = (t.nodes === 0 ? 0 : START_FEATHERS) + t.nodeFeathers + BOSS_FEATHERS * t.bossKills + (t.won ? WIN_FEATHERS : 0);
   const mul = (1 + DEPTH_FEATHERS * Math.max(0, t.depth)) * Math.max(0.1, 1 + t.bounty);
   return Math.max(0, Math.round(base * mul + t.bonusFeathers));
 }
