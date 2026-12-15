@@ -14,7 +14,7 @@ import type { Lobby as NetLobby, LobbyPlayer, LobbyState } from '@/net';
 import { ELEMENT_COLOR } from '@/render/palette';
 import { Characters, Mutators, Weapons } from '@/sim/registry';
 import type { CharacterDef } from '@/sim/types';
-import { Button, Glyph, IconTile, Seal, Toggle, toast, tipProps } from '../components';
+import { Button, Glyph, IconTile, Seal, markOf, Toggle, toast, tipProps } from '../components';
 import type { TipContent } from '../components';
 import { extrasOpen, signedPercent, whimGroups } from '../logic/depart';
 import { meta } from '../meta';
@@ -445,6 +445,7 @@ function Picker({ lobby, me }: { lobby: NetLobby; me: LobbyPlayer }) {
                   size="xs"
                   label={tool.open ? tx(def.name) : t('depart.toolLockedName')}
                   band={ELEMENT_COLOR[def.element]}
+                  mark={markOf(def.element)}
                   locked={!tool.open}
                   selected={tool.id === weaponId}
                   dim={locked && tool.id !== weaponId}

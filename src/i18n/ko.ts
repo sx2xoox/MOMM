@@ -237,6 +237,11 @@ const base = {
     wind: '바람',
     luck: '복',
   },
+  /** 풍선의 이름 옆 꼬리표: 기운 표 뒤에 붙는다 */
+  markTag: {
+    tool: '{suit} 기운',
+    card: '{suit} 기운 · {rank}',
+  },
   rank: {
     pi: '피',
     tti: '띠',

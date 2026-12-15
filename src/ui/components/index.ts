@@ -7,6 +7,8 @@ export { VTitle, Upright, VLine } from './VTitle';
 export { TooltipLayer, tipProps, hideTip } from './Tooltip';
 export type { TipContent } from './Tooltip';
 export { HwatuCard } from './HwatuCard';
+export { SuitBadge, SuitGlyph, markOf, markName, markTag } from './SuitMark';
+export type { MarkKind } from './SuitMark';
 export { IconTile } from './IconTile';
 export { IconCanvas } from './IconCanvas';
 export { SubjectCanvas } from './SubjectCanvas';

@@ -12,6 +12,8 @@ import type { IconSpec } from '@/render/look';
 import { MAX_LEVEL } from '@/sim/build';
 import { Cards, Enemies, Events, Lores, Skills, Weapons } from '@/sim/registry';
 import type { CardDef, EventChoice, EventDef, EventOutcome, LText, NodeKind, Offer, RunGain, ShopItem, UpgradeOption, WeaponLevel } from '@/sim/types';
+import { markOf } from '@/ui/components/SuitMark';
+import type { MarkKind } from '@/ui/components/SuitMark';
 
 /** 패 모서리에 찍는 표식. fill = 새것(붉은 바탕), line = 오른 것(붉은 테) */
 export interface Mark {
@@ -36,6 +38,8 @@ export interface OptionView {
   pips: { value: number; max: number } | null;
   /** 기운 색 띠 */
   band: string | null;
+  /** 기운 표 (띠 위의 꼴) */
+  suitMark: MarkKind | null;
   /** 각성·비기 (치자빛 바탕) */
   bright: boolean;
   /** 치우기를 걸 수 있다 (패와 새 재주만) */
@@ -83,6 +87,7 @@ function unknown(opt: { kind: OptionView['kind']; id: string; level: number }): 
     mark: null,
     pips: null,
     band: null,
+    suitMark: null,
     bright: false,
     banishable: opt.kind === 'card' || opt.kind === 'skill',
   };
@@ -122,7 +127,7 @@ function sortOf(kind: OptionView['kind']): string | null {
 }
 
 function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionView {
-  const base = { key, kind: opt.kind, card: null, mark: null, pips: null, band: null, bright: false, banishable: false, detail: [] as string[] };
+  const base = { key, kind: opt.kind, card: null, mark: null, pips: null, band: null, suitMark: null, bright: false, banishable: false, detail: [] as string[] };
   switch (opt.kind) {
     case 'card': {
       const def = Cards.find(opt.id);
@@ -153,6 +158,7 @@ function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionV
           mark: { label: t('codex.secret'), cut: 'fill' },
           pips: { value: MAX_LEVEL, max: MAX_LEVEL },
           band,
+        suitMark: markOf(def.element),
           bright: true,
         };
       }
@@ -166,6 +172,7 @@ function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionV
         mark: up ? { label: t('codex.level', { n: opt.level }), cut: 'line' } : { label: t('seal.fresh'), cut: 'fill' },
         pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
         band,
+        suitMark: markOf(def.element),
         banishable: !up,
       };
     }
@@ -182,6 +189,7 @@ function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionV
         mark: { label: t('table.mark.swap'), cut: 'fill' },
         pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
         band: ELEMENT_COLOR[def.element],
+        suitMark: markOf(def.element),
         gives: t('table.gives', { name: out ? tx(out.name) : t('table.unknown') }),
       };
     }
@@ -200,6 +208,7 @@ function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionV
           mark: { label: t('codex.awaken'), cut: 'fill' },
           pips: { value: MAX_LEVEL, max: MAX_LEVEL },
           band,
+        suitMark: markOf(def.element),
           bright: true,
         };
       }
@@ -213,6 +222,7 @@ function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionV
           mark: { label: t('table.mark.swap'), cut: 'fill' },
           pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
           band,
+        suitMark: markOf(def.element),
         };
       }
       return {
@@ -224,6 +234,7 @@ function viewBase(opt: UpgradeOption | ShopItem['option'], key: string): OptionV
         mark: { label: t('codex.level', { n: opt.level }), cut: 'line' },
         pips: { value: Math.min(opt.level, MAX_LEVEL), max: MAX_LEVEL },
         band,
+        suitMark: markOf(def.element),
       };
     }
     case 'boon': {
@@ -531,7 +542,7 @@ type RestOffer = Extract<Offer, { kind: 'rest' }>;
 
 /** 쉼터의 두 갈래를 고르기 판의 꼴로 */
 export function restViews(o: RestOffer, hp: number, maxHp: number): { heal: OptionView; train: OptionView } {
-  const blank = { kind: 'heal' as const, card: null, detail: [], mark: null, pips: null, band: null, bright: false, banishable: false };
+  const blank = { kind: 'heal' as const, card: null, detail: [], mark: null, pips: null, band: null, suitMark: null, bright: false, banishable: false };
   const full = hp >= maxHp;
   const heal: OptionView = {
     ...blank,
@@ -551,6 +562,7 @@ export function restViews(o: RestOffer, hp: number, maxHp: number): { heal: Opti
     detail: o.canTrain && up ? [up.line] : [],
     pips: up?.pips ?? null,
     band: up?.band ?? null,
+    suitMark: up?.suitMark ?? null,
   };
   return { heal, train };
 }

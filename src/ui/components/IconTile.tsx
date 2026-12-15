@@ -6,6 +6,8 @@ import { Blot, Glyph } from './Glyph';
 import { IconCanvas } from './IconCanvas';
 import { tipProps } from './Tooltip';
 import type { TipContent } from './Tooltip';
+import { SuitBadge, markTag } from './SuitMark';
+import type { MarkKind } from './SuitMark';
 
 interface Props {
   icon: IconSpec;
@@ -27,6 +29,8 @@ interface Props {
   label: string;
   /** 기운 색 띠 (CSS 색) */
   band?: string;
+  /** 기운 표: 띠 위 왼쪽 모서리에 기운의 꼴을 얹는다 */
+  mark?: MarkKind | null;
   class?: string;
   autoFocus?: boolean;
   /** 모서리에 얹을 것(인장 등) */
@@ -36,7 +40,8 @@ interface Props {
 /**
  * 네모난 도장 같은 칸. 연장·재주·살림의 그림이 들어간다.
  */
-export function IconTile({ icon, size = 'md', pips, locked, unseen, selected, dim, full, onPress, tip, label, band, class: cls, autoFocus, children }: Props) {
+export function IconTile({ icon, size = 'md', pips, locked, unseen, selected, dim, full, onPress, tip, label, band, mark, class: cls, autoFocus, children }: Props) {
+  const tip2 = tip && mark && !unseen ? { mark, tag: markTag(mark), ...tip } : tip;
   const cls2 = [
     'tile',
     `tile--${size}`,
@@ -54,6 +59,7 @@ export function IconTile({ icon, size = 'md', pips, locked, unseen, selected, di
       <span class="tile__face">
         {unseen ? <Blot seed={hashString(label + icon.motif)} class="tile__blot" /> : <IconCanvas icon={icon} class="tile__icon" fill={0.92} />}
         {band && !unseen && <span class="tile__band" style={{ background: band }} />}
+        {mark && !unseen && !locked && <SuitBadge kind={mark} class="tile__mark" />}
         {locked && !unseen && (
           <span class="tile__lock">
             <Glyph name="lock" />
@@ -77,7 +83,7 @@ export function IconTile({ icon, size = 'md', pips, locked, unseen, selected, di
 
   if (!onPress) {
     return (
-      <span class={cls2} role="img" aria-label={label} tabIndex={tip ? 0 : undefined} {...tipProps(tip)}>
+      <span class={cls2} role="img" aria-label={label} tabIndex={tip2 ? 0 : undefined} {...tipProps(tip2)}>
         {inner}
       </span>
     );
@@ -93,7 +99,7 @@ export function IconTile({ icon, size = 'md', pips, locked, unseen, selected, di
         uiSound(dim || locked ? 'deny' : 'tap');
         onPress(ev);
       }}
-      {...tipProps(tip)}
+      {...tipProps(tip2)}
     >
       {inner}
     </button>

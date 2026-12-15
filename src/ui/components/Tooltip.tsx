@@ -12,6 +12,8 @@ import type { TipPlace } from '../logic/tip';
 import { inputMode } from '../nav';
 import { KeyCap } from './KeyCap';
 import { Rich } from './Rich';
+import { SuitBadge } from './SuitMark';
+import type { MarkKind } from './SuitMark';
 
 export interface TipContent {
   name: string;
@@ -19,6 +21,10 @@ export interface TipContent {
   desc?: string;
   /** 더 보기에서만 보이는 줄들. 세 줄까지만 쓴다 */
   detail?: readonly string[];
+  /** 기운 표: 이름 옆에 기운의 꼴과 이름이 붙는다(색만으로 기운이 갈리지 않게) */
+  mark?: MarkKind;
+  /** 이름 옆의 짧은 꼬리표 (「불 · 열끗」). mark 가 있으면 표 뒤에 */
+  tag?: string;
 }
 
 interface Active {
@@ -202,7 +208,15 @@ export function TooltipLayer() {
       style={place ? { left: `${place.x}px`, top: `${place.y}px` } : { left: '0px', top: '0px', visibility: 'hidden' }}
     >
       <div class="tip__head">
-        <strong class="tip__name">{content.name}</strong>
+        <span class="tip__title">
+          <strong class="tip__name">{content.name}</strong>
+          {(content.mark || content.tag) && (
+            <span class="tip__tag">
+              {content.mark && <SuitBadge kind={content.mark} class="tip__mark" />}
+              {content.tag}
+            </span>
+          )}
+        </span>
         {detail.length > 0 && detailKey.value && <KeyCap code={detailKey.value} size="sm" class={`tip__key ${open ? 'is-held' : ''}`} />}
       </div>
       {content.desc && (

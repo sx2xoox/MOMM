@@ -502,6 +502,24 @@ button.seal:active {
   justify-content: space-between;
   gap: 0.8rem;
 }
+.tip__title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.55rem;
+}
+.tip__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--fs-label);
+  color: var(--c-ink-soft);
+  white-space: nowrap;
+}
+.tip__mark {
+  width: 1.15rem;
+  align-self: center;
+}
 .tip__name {
   font-family: var(--font-read);
   font-weight: 700;
@@ -553,6 +571,47 @@ button.seal:active {
   font-weight: 600;
   background: linear-gradient(var(--term), var(--term)) left 86% / 100% 0.42em no-repeat;
   padding: 0 0.08em;
+}
+
+/* ── 기운 표 ──────────────────────────────────────────────────────────────── */
+/* 기운 색 바탕에 먹 테, 먹으로 그은 꼴. 색이 비슷한 기운(서리·달, 독·바람, 벼락·그림자)도 꼴로 갈린다 */
+.suit-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--badge, var(--c-paper-lit));
+  border: max(1px, calc(var(--w, 4rem) * 0.022)) solid var(--c-black);
+  color: var(--c-ink);
+}
+.suit-badge .glyph {
+  width: 70%;
+  height: 70%;
+}
+.suit-badge--fire {
+  --badge: var(--suit-fire);
+}
+.suit-badge--frost {
+  --badge: var(--suit-frost);
+}
+.suit-badge--shock {
+  --badge: var(--suit-shock);
+}
+.suit-badge--poison {
+  --badge: var(--suit-poison);
+}
+.suit-badge--shadow {
+  --badge: var(--suit-shadow);
+}
+.suit-badge--moon {
+  --badge: var(--suit-moon);
+}
+.suit-badge--wind {
+  --badge: var(--suit-wind);
+}
+.suit-badge--luck {
+  --badge: var(--suit-luck);
 }
 
 /* ── 패 ───────────────────────────────────────────────────────────────────── */
@@ -648,6 +707,21 @@ button.seal:active {
 .hwatu__desc {
   font-size: var(--fs-body);
   line-height: 1.4;
+}
+
+.hwatu__suit {
+  position: relative;
+  z-index: 2;
+}
+/* 기운 표는 띠의 왼쪽 끝에 올라앉는다(아래 끝이 띠의 아래 끝). 이름 칸을 덮지 않는다 */
+.hwatu__mark {
+  position: absolute;
+  left: 4%;
+  bottom: 0;
+  width: 34%;
+}
+.hwatu--sm .hwatu__mark {
+  width: 40%;
 }
 
 /* 급의 표식 */
@@ -820,6 +894,16 @@ button.seal:active {
   bottom: 0;
   height: 11%;
   border-top: var(--ln-hair) solid var(--c-ink);
+}
+.tile__mark {
+  position: absolute;
+  left: 3%;
+  bottom: 3%;
+  width: 34%;
+  --w: var(--s);
+}
+.tile--xs .tile__mark {
+  width: 42%;
 }
 .tile.is-locked .tile__icon {
   opacity: 0.22;

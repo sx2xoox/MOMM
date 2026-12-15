@@ -4,12 +4,12 @@ import { hashString } from '@/core/rng';
 import { tx } from '@/i18n';
 import { ko, t } from '@/i18n/ko';
 import type { UiKey } from '@/i18n/ko';
-import { ELEMENT_COLOR, SUIT_COLOR } from '@/render/palette';
+import { ELEMENT_COLOR } from '@/render/palette';
 import type { IconSpec } from '@/render/look';
 import { Achievements, Bosses, Cards, Characters, Enemies, Lores, Sets, Skills, Stories, Weapons } from '@/sim/registry';
 import type { BossDef, CardDef, CharacterDef, Described, Element, EnemyDef, EnemyTier, LText, SetDef, SkillDef, Suit, WeaponDef } from '@/sim/types';
-import { Blot, HwatuCard, IconTile, Rich, Seal, SubjectCanvas, TextTabs, tipProps } from '../../components';
-import type { TipContent } from '../../components';
+import { Blot, HwatuCard, IconTile, Rich, SuitBadge, markOf, Seal, SubjectCanvas, TextTabs, tipProps } from '../../components';
+import type { MarkKind, TipContent } from '../../components';
 import { LORE_BOSS, LORE_KILLS, byOrder, comma, loreProgress, parseWhen } from '../../logic/codex';
 import { HIDDEN_BOSS } from '@/sim/run';
 import { meta } from '../../meta';
@@ -32,6 +32,8 @@ interface Entry {
   known: boolean;
   /** 묶음 머리: 패의 기운, 닭의 급, 우두머리의 경 */
   group?: string;
+  /** 묶음 머리 앞의 기운 표 (패) */
+  groupMark?: MarkKind;
   thumb: (p: ThumbProps) => JSX.Element;
   detail: () => JSX.Element;
   /** 모를 때 쪽에 적을 한 줄 (기본: 아직 만나지 못했다) */
@@ -302,13 +304,13 @@ function tools(): Book {
         id: w.id,
         known,
         thumb: (p) => (
-          <IconTile icon={w.icon} label={known ? name : t('codex.unseenName')} unseen={!known} band={band} selected={p.selected} onPress={p.onPress} tip={known ? { name, desc: tx(w.desc) } : unknownTip()}>
+          <IconTile icon={w.icon} label={known ? name : t('codex.unseenName')} unseen={!known} band={band} mark={markOf(w.element)} selected={p.selected} onPress={p.onPress} tip={known ? { name, desc: tx(w.desc) } : unknownTip()}>
             {p.fresh && <FRESH />}
           </IconTile>
         ),
         detail: () => (
           <>
-            <Head art={<IconTile icon={w.icon} size="lg" label={name} band={band} />} kicker={elementName(w.element)} name={name} sub={tx(w.desc)} />
+            <Head art={<IconTile icon={w.icon} size="lg" label={name} band={band} mark={markOf(w.element)} />} kicker={elementName(w.element)} name={name} sub={tx(w.desc)} />
             <div class="entry__body scroll" tabIndex={0}>
               <Detail of={w.detail} />
               <Levels of={w.levels} />
@@ -335,13 +337,13 @@ function skills(): Book {
         id: s.id,
         known,
         thumb: (p) => (
-          <IconTile icon={s.icon} label={known ? name : t('codex.unseenName')} unseen={!known} band={band} selected={p.selected} onPress={p.onPress} tip={known ? { name, desc: tx(s.desc) } : unknownTip()}>
+          <IconTile icon={s.icon} label={known ? name : t('codex.unseenName')} unseen={!known} band={band} mark={markOf(s.element)} selected={p.selected} onPress={p.onPress} tip={known ? { name, desc: tx(s.desc) } : unknownTip()}>
             {p.fresh && <FRESH />}
           </IconTile>
         ),
         detail: () => (
           <>
-            <Head art={<IconTile icon={s.icon} size="lg" label={name} band={band} />} kicker={kicker} name={name} sub={tx(s.desc)} />
+            <Head art={<IconTile icon={s.icon} size="lg" label={name} band={band} mark={markOf(s.element)} />} kicker={kicker} name={name} sub={tx(s.desc)} />
             <div class="entry__body scroll" tabIndex={0}>
               <Detail of={s.detail} />
               <Levels of={s.levels} />
@@ -376,6 +378,7 @@ function cards(): Book {
         id: c.id,
         known,
         group: t(`suit.${c.suit}` as UiKey),
+        groupMark: c.suit,
         thumb: (p) => (
           <HwatuCard card={c} size="sm" unseen={!known} selected={p.selected} onPress={p.onPress} tip={known ? { name, desc: tx(c.desc) } : unknownTip()} />
         ),
@@ -419,7 +422,7 @@ function sets(): Book {
         detail: () => (
           <>
             <Head kicker={setNeed(s)} name={name} sub={tx(s.desc)}>
-              {'suit' in need && <i class="entry__suit" style={{ background: SUIT_COLOR[need.suit] }} aria-hidden="true" />}
+              {'suit' in need && <SuitBadge kind={need.suit} class="entry__suit" />}
             </Head>
             <div class="entry__body scroll" tabIndex={0}>
               {members.length > 0 && (
@@ -623,11 +626,11 @@ export function Codex() {
     if (pickId && meta.save.value.fresh.includes(pickId)) meta.clearFresh(pickId);
   }, [pickId]);
 
-  const groups: Array<{ name: string | undefined; items: Entry[] }> = [];
+  const groups: Array<{ name: string | undefined; mark?: MarkKind; items: Entry[] }> = [];
   for (const e of entries) {
     const last = groups[groups.length - 1];
     if (last && last.name === e.group) last.items.push(e);
-    else groups.push({ name: e.group, items: [e] });
+    else groups.push({ name: e.group, mark: e.groupMark, items: [e] });
   }
   const knownCount = entries.filter((e) => e.known).length;
 
@@ -659,7 +662,12 @@ export function Codex() {
           <div class={`codex__list codex__list--${book.layout} scroll`}>
             {groups.map((g, gi) => (
               <section key={g.name ?? gi}>
-                {g.name && <h3>{g.name}</h3>}
+                {g.name && (
+                  <h3>
+                    {g.mark && <SuitBadge kind={g.mark} class="codex__gmark" />}
+                    {g.name}
+                  </h3>
+                )}
                 <ul>
                   {g.items.map((e) => (
                     <li key={e.id}>{e.thumb({ selected: e.id === pick.id, fresh: fresh.includes(e.id) && e.id !== pick.id, onPress: () => (codexPick.value = e.id) })}</li>

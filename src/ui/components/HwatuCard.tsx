@@ -7,6 +7,7 @@ import type { CardDef } from '@/sim/types';
 import { uiSound } from '../sound';
 import { Blot, Glyph, Tally } from './Glyph';
 import { IconCanvas } from './IconCanvas';
+import { SuitBadge, markTag } from './SuitMark';
 import { tipProps } from './Tooltip';
 import type { TipContent } from './Tooltip';
 
@@ -46,6 +47,8 @@ export function HwatuCard({ card, size = 'md', stacks = 1, faceDown, unseen, sel
     onPress ? 'hwatu--press' : '',
     cls ?? '',
   ].join(' ');
+  // 풍선에 기운 표와 「불 기운 · 열끗」을 붙인다. 엎어 두었거나 아직 못 본 패는 숨긴다
+  const tip2 = tip && !unseen && !faceDown ? { mark: card.suit, tag: markTag(card.suit, card.rank), ...tip } : tip;
   const label = unseen || faceDown ? t('codex.unseenName') : `${name}, ${t(`suit.${card.suit}` as UiKey)} ${t(`rank.${card.rank}` as UiKey)}`;
 
   const face =
@@ -75,7 +78,9 @@ export function HwatuCard({ card, size = 'md', stacks = 1, faceDown, unseen, sel
             </span>
           )}
         </span>
-        <span class="hwatu__suit" aria-hidden="true" />
+        <span class="hwatu__suit" aria-hidden="true">
+          <SuitBadge kind={card.suit} class="hwatu__mark" />
+        </span>
         {size !== 'sm' && (
           <span class="hwatu__text">
             <strong class="hwatu__name">{name}</strong>
@@ -95,7 +100,7 @@ export function HwatuCard({ card, size = 'md', stacks = 1, faceDown, unseen, sel
 
   if (!onPress) {
     return (
-      <span class={cls2} role="img" aria-label={label} tabIndex={tip ? 0 : undefined} {...tipProps(tip)}>
+      <span class={cls2} role="img" aria-label={label} tabIndex={tip2 ? 0 : undefined} {...tipProps(tip2)}>
         {face}
       </span>
     );
@@ -111,7 +116,7 @@ export function HwatuCard({ card, size = 'md', stacks = 1, faceDown, unseen, sel
         uiSound('tap');
         onPress();
       }}
-      {...tipProps(tip)}
+      {...tipProps(tip2)}
     >
       {face}
     </button>

@@ -153,6 +153,7 @@ export function OptionFace({ view, size }: { view: OptionView; size: 'lg' | 'sm'
         label={view.name}
         pips={view.pips ?? undefined}
         band={view.band ?? undefined}
+        mark={view.suitMark}
         class={`tb-tile ${view.bright ? 'is-bright' : ''}`}
       />
     );
@@ -161,7 +162,7 @@ export function OptionFace({ view, size }: { view: OptionView; size: 'lg' | 'sm'
     <span class={`tb-slip ${view.bright ? 'is-bright' : ''}`}>
       <span class="tb-slip__face">
         <span class="tb-slip__art">
-          <IconTile icon={view.icon} size="lg" label={view.name} pips={view.pips ?? undefined} band={view.band ?? undefined} class="tb-tile" />
+          <IconTile icon={view.icon} size="lg" label={view.name} pips={view.pips ?? undefined} band={view.band ?? undefined} mark={view.suitMark} class="tb-tile" />
           {view.gives && <span class="tb-slip__gives">{view.gives}</span>}
         </span>
         <span class="tb-slip__text">

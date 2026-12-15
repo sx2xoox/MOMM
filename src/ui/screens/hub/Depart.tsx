@@ -8,7 +8,7 @@ import { ELEMENT_COLOR } from '@/render/palette';
 import { Achievements, Characters, Mutators, Weapons } from '@/sim/registry';
 import { DEPTH_FEATHERS } from '@/sim/run';
 import type { CharacterDef, MutatorDef } from '@/sim/types';
-import { Button, Glyph, IconTile, Meter, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
+import { Button, Glyph, IconTile, Meter, markOf, Seal, SubjectCanvas, Toggle, Upright, tipProps } from '../../components';
 import type { TipContent } from '../../components';
 import { departTools, extrasOpen, featherMul, resolveWeapon, signedPercent, whimBounty, whimGroups } from '../../logic/depart';
 import type { WhimGroup } from '../../logic/depart';
@@ -175,6 +175,7 @@ export function Depart() {
                     size="sm"
                     label={c.open ? tx(c.def.name) : t('depart.toolLockedName')}
                     band={ELEMENT_COLOR[c.def.element]}
+                    mark={markOf(c.def.element)}
                     locked={!c.open}
                     selected={c.id === weaponId}
                     onPress={() => c.open && meta.setLast({ charId: chosen.id, weaponId: c.id })}

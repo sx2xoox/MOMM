@@ -11,7 +11,7 @@ import { ELEMENT_COLOR } from '@/render/palette';
 import { Bosses, Cards, Characters, Sets, Skills, Stories, Weapons } from '@/sim/registry';
 import { HIDDEN_BOSS } from '@/sim/run';
 import type { LText, RunResult } from '@/sim/types';
-import { HwatuCard, IconTile, Seal, tipProps } from '../../../../components';
+import { HwatuCard, IconTile, Seal, markOf, tipProps } from '../../../../components';
 import type { TipContent } from '../../../../components';
 import { parseWhen } from '../../../../logic/codex';
 import { meta } from '../../../../meta';
@@ -187,6 +187,7 @@ export function BuildStrip({ build, size = 'sm', notes = false, class: cls }: St
               size={tile}
               label={tx(weapon.name)}
               band={ELEMENT_COLOR[weapon.element]}
+              mark={markOf(weapon.element)}
               pips={{ value: build.weapon.level, max: 5 }}
               tip={toolTip(weapon, build.weapon.level, build.weapon.awakened)}
             >
@@ -196,7 +197,7 @@ export function BuildStrip({ build, size = 'sm', notes = false, class: cls }: St
         )}
         {skills.map(({ s, def }) => (
           <span role="listitem" class="nbuild__slot" key={s.id}>
-            <IconTile icon={def!.icon} size={tile} label={tx(def!.name)} band={ELEMENT_COLOR[def!.element]} pips={{ value: s.level, max: 5 }} tip={toolTip(def!, s.level, s.awakened)}>
+            <IconTile icon={def!.icon} size={tile} label={tx(def!.name)} band={ELEMENT_COLOR[def!.element]} mark={markOf(def!.element)} pips={{ value: s.level, max: 5 }} tip={toolTip(def!, s.level, s.awakened)}>
               {s.awakened && <Seal label={t('night.build.awake')} size="xs" cut="line" class="nbuild__awake" />}
             </IconTile>
           </span>
