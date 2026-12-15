@@ -1,0 +1,31 @@
+/*
+ * 판 안의 화면 틀. 덧판들이 이 층 위에 쌓인다(order 가 큰 것이 위).
+ * 층 자체는 누름을 가로채지 않는다 — 싸움 중에는 아래 캔버스(무대)가 조작을 받아야 한다.
+ * 덧판은 제 뿌리에 pointer-events: auto 를 준다.
+ */
+.run-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.run-layer > * {
+  pointer-events: auto;
+}
+/*
+ * 싸움 위에 떠 있으면서 아래 캔버스를 막지 않아야 하는 덧판(첫 판 안내 등)은 뿌리에 data-pass 를 단다:
+ * 뿌리는 누름을 흘려보내고, 그 안의 단추와 data-hit 를 단 것만 누름을 받는다.
+ */
+.run-layer > [data-pass] {
+  pointer-events: none;
+}
+.run-layer > [data-pass] :is(button, a, input, select, [tabindex], [data-hit]) {
+  pointer-events: auto;
+}
+
+/* 고장 쪽지: 대화상자 모양 그대로. 무엇이 멈췄는지 적힌 줄만 조금 작게 */
+.run-crash__what {
+  font-family: var(--font-ui);
+  font-size: var(--fs-label);
+  color: var(--c-ink-soft);
+  overflow-wrap: anywhere;
+}

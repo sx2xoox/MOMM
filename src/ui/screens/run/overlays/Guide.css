@@ -1,0 +1,125 @@
+/*
+ * 첫 판 안내: 위 가운데(목표 칸과 시간 아래)에 가는 종이 띠. 고르기 안내는 아래에.
+ * 뿌리는 화면을 덮지 않는다 — 띠만큼만 자리를 차지한다.
+ */
+
+.rguide {
+  position: absolute;
+  left: 50%;
+  top: 5.6rem;
+  width: max-content;
+  max-width: min(44rem, calc(100% - 2rem));
+  transform: translateX(-50%);
+}
+.rguide--low {
+  top: auto;
+  bottom: 1.1rem;
+}
+
+.rguide__strip {
+  animation: rguide-in var(--t-base) var(--e-out);
+}
+@keyframes rguide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4rem);
+  }
+}
+.rguide--low .rguide__strip {
+  animation-name: rguide-in-low;
+}
+@keyframes rguide-in-low {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+}
+.is-calm .rguide__strip {
+  animation-name: rguide-in-calm;
+}
+@keyframes rguide-in-calm {
+  from {
+    opacity: 0;
+  }
+}
+
+.rguide__row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.35rem;
+  padding: 0.5rem 0.9rem 0.5rem 0.7rem;
+  border: var(--ln) solid var(--c-ink);
+}
+.rguide__count {
+  flex: none;
+  padding-right: 0.8rem;
+  border-right: var(--ln-hair) solid var(--u-rule);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: var(--fs-lead);
+  line-height: 1;
+}
+.rguide__count small {
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.rguide__text {
+  margin: 0;
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  /* 좁은 화면에서 둘째 줄에 낱말 하나만 남지 않게 */
+  text-wrap: pretty;
+}
+.rguide__foot {
+  display: contents;
+}
+.rguide__keys {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+.rguide__acts {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex: none;
+  margin-left: 0.4rem;
+}
+
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .rguide {
+    top: 9.6rem;
+    width: calc(100% - 1.2rem);
+    max-width: none;
+  }
+  /* 아래 귀퉁이의 낟알 단수 표시를 가리지 않게 한 줄만큼 띄운다 */
+  .rguide--low {
+    top: auto;
+    bottom: 2.4rem;
+  }
+  .rguide__row {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.8rem;
+    padding: 0.5rem 0.7rem;
+  }
+  .rguide__text {
+    flex: 1 1 12rem;
+  }
+  /* 둘째 줄: 글쇠는 왼쪽, 단추는 오른쪽 끝 (글쇠가 없으면 단추만 오른쪽에) */
+  .rguide__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    width: 100%;
+  }
+  .rguide__acts {
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+}

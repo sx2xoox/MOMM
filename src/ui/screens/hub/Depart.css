@@ -1,0 +1,32 @@
+/*
+ * 굴의 「연장」 줄: 고른 연장의 이름을 자르지 않는다 (휴대폰에서 「먹…」으로 잘렸다).
+ * 넓은 화면에서는 연장 칸들 옆에 쓰고, 칸이 모자라면 칸들 아래 줄로 내려 온전히 쓴다.
+ * 휴대폰에서는 늘 아래 줄: 연장을 바꿀 때마다 이름이 옆에 붙었다 내려갔다 하며 줄 높이가 뛰지 않게.
+ * 「연장」 글씨는 이름이 아래로 내려가도 연장 칸 줄의 가운데에 선다.
+ */
+.depart__kit .depart__tools {
+  align-items: start;
+}
+.depart__kit .depart__tools dt {
+  display: flex;
+  align-items: center;
+  min-height: 2.6rem;
+}
+.depart__kit .depart__tools dd {
+  flex-wrap: wrap;
+  row-gap: 0.3rem;
+}
+.depart__kit .depart__tools dd > span:last-child {
+  flex: 0 1 auto;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: keep-all;
+}
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .depart__kit .depart__tools dd > span:last-child {
+    flex-basis: 100%;
+    margin-left: 0.1rem;
+    line-height: 1.35;
+  }
+}

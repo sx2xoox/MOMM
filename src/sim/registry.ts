@@ -26,6 +26,7 @@ import type {
   StoryDef,
   WeaponDef,
 } from './types';
+import { devWarn } from './dev';
 
 export interface Registry<T extends { id: string }> {
   readonly kind: string;
@@ -46,6 +47,22 @@ const strictDuplicates = (): boolean => {
   }
 };
 
+/**
+ * 처음 읽어 들이는 한 덩어리(같은 동기 실행) 안인가. 개발 중 파일을 고쳐 다시 읽을 때(HMR)는 같은 id 를 다시 부르는 것이
+ * 정상이라, 겹침 경고는 처음 덩어리에서만 낸다.
+ */
+let firstLoad = true;
+let firstLoadArmed = false;
+function inFirstLoad(): boolean {
+  if (!firstLoadArmed) {
+    firstLoadArmed = true;
+    queueMicrotask(() => {
+      firstLoad = false;
+    });
+  }
+  return firstLoad;
+}
+
 function makeRegistry<T extends { id: string }>(kind: string): Registry<T> {
   const map = new Map<string, T>();
   return {
@@ -54,8 +71,11 @@ function makeRegistry<T extends { id: string }>(kind: string): Registry<T> {
       if (!def.id || !/^[a-z][a-zA-Z0-9_.-]*$/.test(def.id)) {
         throw new Error(`[${kind}] id 는 영문 소문자로 시작하는 이름이어야 한다: "${def.id}"`);
       }
-      if (map.has(def.id) && strictDuplicates()) {
-        throw new Error(`[${kind}] id 가 겹친다: ${def.id}`);
+      const first = inFirstLoad();
+      if (map.has(def.id)) {
+        if (strictDuplicates()) throw new Error(`[${kind}] id 가 겹친다: ${def.id}`);
+        // 개발판: 처음 읽어 들일 때 겹치면 뒤의 것이 앞의 것을 덮는다는 것을 알린다
+        if (first && map.get(def.id) !== def) devWarn(`dup:${kind}:${def.id}`, `[${kind}] id 가 겹친다: ${def.id} (뒤에 읽힌 것이 앞의 것을 덮는다)`);
       }
       map.set(def.id, def);
       return def;

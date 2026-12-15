@@ -14,6 +14,7 @@
     "relay": "tsx server/relay.ts",
     "serve": "npm run build && tsx server/relay.ts --static dist",
     "bot": "vitest run tests/bot --reporter=verbose",
+    "balance": "tsx --tsconfig tsconfig.json tools/balance/cli.ts",
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

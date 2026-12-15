@@ -1,0 +1,224 @@
+/*
+ * 사건: 도장 칸 하나와 본문(바탕체) · 고를 말 · 고른 뒤의 한 줄과 일어난 일 · 넘어가는 인장.
+ */
+.ev__wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  width: min(36rem, 100%);
+  min-height: 19rem;
+}
+.ev__wrap > .tb-acts {
+  margin-top: auto;
+}
+/* 고를 말 바로 밑: 마지막 줄의 밑금이 곧 가름줄이다 */
+.ev__choices + .tb-acts {
+  border-top: 0;
+  padding-top: 0.2rem;
+}
+.ev__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.4rem;
+  padding: 0.4rem 0 1rem;
+}
+.ev__art {
+  flex: none;
+}
+.ev__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-top: 0.2rem;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-read);
+}
+
+.ev__choices {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.ev__choices > li {
+  position: relative;
+  border-bottom: var(--ln-hair) solid var(--u-rule);
+}
+/* 더 보기: 고를 말 바로 밑, 말 글머리에 맞춰 붙는다 (아래 말들을 잠깐 덮는다) */
+.ev__note {
+  top: calc(100% - 0.35rem);
+  left: 2.6rem;
+  transform: none;
+}
+.ev__choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 0.5rem 0.35rem;
+  color: var(--c-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--t-quick) var(--e-out);
+}
+.ev__choice:hover,
+.ev__choice:focus-visible {
+  transform: translateX(0.3rem);
+}
+.ev__choice:hover strong,
+.ev__choice:focus-visible strong {
+  text-decoration: underline;
+  text-decoration-thickness: var(--ln);
+  text-underline-offset: 0.25em;
+}
+.ev__choice.is-poor {
+  cursor: default;
+}
+.ev__choice.is-poor:hover,
+.ev__choice.is-poor:focus-visible {
+  transform: none;
+}
+.ev__choice.is-poor .ev__say {
+  opacity: 0.5;
+}
+.ev__choice.is-poor strong {
+  text-decoration: none;
+}
+.ev__say {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.8rem;
+  min-width: 0;
+}
+.ev__say strong {
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-lead);
+  line-height: 1.3;
+}
+.ev__hint {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+/* 숫자 키가 없는 줄(좁은 화면)도 같은 칸을 쓴다 */
+.ev__choice > .ev__say:first-child {
+  grid-column: 1 / 3;
+}
+.ev__cost b {
+  font-size: var(--fs-body);
+}
+.ev__cost.is-poor b {
+  color: var(--u-text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--ln);
+}
+.ev__cost.is-poor .tb-coins__icon {
+  opacity: 0.45;
+}
+@media (hover: none) {
+  .ev__key {
+    display: none;
+  }
+  .ev__choice > .ev__say {
+    grid-column: 1 / 3;
+  }
+}
+
+/* 고른 뒤 */
+.ev__after {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-top: 0.9rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+  animation: tb-fade var(--t-base) ease-out;
+}
+.ev__chosen {
+  padding-left: 0.7rem;
+  border-left: var(--ln-bold) solid var(--u-seal);
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  color: var(--u-text-muted);
+}
+.ev__afterline {
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-read);
+}
+.ev__gains {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+}
+.ev__gain {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-weight: 600;
+  font-size: var(--fs-body);
+  animation: ev-gain var(--t-base) var(--e-out) both;
+  animation-delay: calc(var(--i, 0) * 60ms + 80ms);
+}
+@keyframes ev-gain {
+  from {
+    opacity: 0;
+    transform: translateX(-0.5rem);
+  }
+}
+.ev__gainmark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.6rem;
+  min-height: 1.6rem;
+}
+.ev__gainmark .icon-canvas {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+.ev__gainmark .hwatu {
+  --w: 1.6rem;
+}
+.ev__gainmark i {
+  display: block;
+  width: 0.45rem;
+  height: 0.45rem;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.ev__gain.is-bad {
+  color: var(--u-seal);
+}
+.ev__gain.is-plain {
+  font-weight: 400;
+  font-family: var(--font-read);
+}
+
+.ev__acts {
+  margin-top: auto;
+  min-height: 4.2rem;
+}
+
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .ev__wrap {
+    width: 100%;
+    min-height: 0;
+  }
+  .ev__head {
+    gap: 0.9rem;
+  }
+  .ev__body {
+    font-size: var(--fs-body);
+  }
+  .ev__choice {
+    min-height: 3.4rem;
+  }
+  .ev__note {
+    left: 0.35rem;
+  }
+}

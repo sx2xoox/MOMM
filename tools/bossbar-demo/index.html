@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>첫닭 · 우두머리 체력바 시연장</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #080b14;
+        overflow: hidden;
+        font: 13px/1.4 'Cheotdak UI', system-ui, sans-serif;
+        color: #e9dfc8;
+      }
+      #stage {
+        display: block;
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      #panel {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+        padding: 10px 12px;
+        background: #15110f;
+        border: 1px solid #57524a;
+      }
+      #panel .group {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+      }
+      #panel .label {
+        color: #8a8478;
+        margin-right: 2px;
+      }
+      #panel button {
+        font: inherit;
+        padding: 4px 9px;
+        color: #e9dfc8;
+        background: #2a2420;
+        border: 1px solid #57524a;
+        border-radius: 2px;
+        cursor: pointer;
+      }
+      #panel button[aria-pressed='true'] {
+        color: #15110f;
+        background: #e9dfc8;
+      }
+      #panel input[type='range'] {
+        width: 120px;
+      }
+      #readout {
+        position: fixed;
+        right: 12px;
+        top: 12px;
+        margin: 0;
+        padding: 6px 9px;
+        font: 12px/1.5 'Cheotdak UI', system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        color: #e9dfc8;
+        background: #15110f;
+        border: 1px solid #57524a;
+        white-space: pre;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <pre id="readout"></pre>
+    <div id="panel"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,126 @@
+/* 조작 시연장. 색은 main.ts 가 palette.ts 에서 읽어 --c-* 로 적는다 */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--c-night-deep);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#panel {
+  position: fixed;
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 12px/1.5 'Cheotdak UI', 'IBM Plex Sans KR', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-paper);
+}
+
+#panel[data-ui='0'] {
+  display: none;
+}
+
+#readout {
+  margin: 0;
+  padding: 8px 10px;
+  min-width: 168px;
+  font: inherit;
+  white-space: pre;
+  background: var(--c-ink);
+  border: 1px solid var(--c-ash-dark);
+  pointer-events: none;
+}
+
+#toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 230px;
+}
+
+#toggles button,
+#menu-grid button {
+  padding: 6px 9px;
+  font: inherit;
+  color: var(--c-paper);
+  background: var(--c-ink);
+  border: 1px solid var(--c-ash-dark);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+#toggles button[aria-pressed='true'] {
+  color: var(--c-ink);
+  background: var(--c-paper);
+}
+
+#menu {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--night-veil);
+}
+
+#menu[hidden] {
+  display: none;
+}
+
+#menu-sheet {
+  padding: 18px 22px 14px;
+  color: var(--c-ink);
+  background: var(--c-paper);
+  border: 2px solid var(--c-ink);
+  border-radius: 2px;
+  box-shadow: 3px 3px 0 var(--c-ink);
+  font: 14px/1.5 'Cheotdak UI', 'IBM Plex Sans KR', system-ui, sans-serif;
+}
+
+#menu-title {
+  margin: 0 0 10px;
+  font: 700 18px/1.2 'Cheotdak Read', 'Gowun Batang', serif;
+}
+
+#menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  gap: 8px;
+}
+
+#menu-grid button {
+  padding: 16px 0;
+  color: var(--c-ink);
+  background: var(--c-paper-lit);
+  border: 1.5px solid var(--c-ink);
+}
+
+#menu-grid button:focus {
+  outline: 3px solid var(--c-cinnabar);
+  outline-offset: 2px;
+}
+
+#menu-grid button[data-picked='true'] {
+  color: var(--c-paper-lit);
+  background: var(--c-cinnabar);
+}
+
+#menu-log {
+  margin: 10px 0 0;
+  min-height: 1.5em;
+  font-variant-numeric: tabular-nums;
+}

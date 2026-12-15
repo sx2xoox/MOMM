@@ -1,0 +1,399 @@
+/*
+ * 판의 끝. 졌으면 화면 전체에 새벽빛이 번지고(먹 글씨), 지켰으면 밤빛 그대로(종이색 글씨).
+ * 오른쪽에 세로 제목과 마른 한 줄, 왼쪽에 종이 한 장(이번 밤 | 굴에 든 것 | 단추).
+ */
+
+.rres {
+  --wash: color-mix(in srgb, var(--c-dawn) 52%, var(--c-paper-lit));
+  position: absolute;
+  inset: 0;
+  padding: var(--sheet-gap);
+  color: var(--c-ink);
+}
+/* 새벽빛은 판의 마지막 장면 위로 천천히 번진다(투명도만). 번쩍임 줄이기면 더 천천히 */
+.rres::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--wash);
+  animation: rres-wash 520ms var(--e-out) both;
+}
+.rres--won {
+  color: var(--c-paper-lit);
+}
+.rres--won::before {
+  background-color: var(--c-night);
+  background-image: var(--tex-night);
+}
+.rres.is-calm::before {
+  animation-duration: 1400ms;
+  animation-timing-function: linear;
+}
+@keyframes rres-wash {
+  from {
+    opacity: 0;
+  }
+}
+
+.rres__page {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2rem;
+  height: 100%;
+  min-height: 0;
+  animation: rres-in var(--t-base) var(--e-out) both;
+}
+@keyframes rres-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+.is-calm .rres__page {
+  animation-name: rres-in-calm;
+}
+@keyframes rres-in-calm {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── 제목 ── */
+/* 세로쓰기는 오른쪽에서 시작한다: 제목이 오른쪽 끝에 선다 */
+.rres__title {
+  order: 2;
+  display: flex;
+  justify-content: center;
+  padding: 1.6rem 1.2rem 0 0;
+}
+.rres__title .vtitle__text {
+  font-size: 4.25rem;
+}
+.rres__title .vtitle__tail {
+  width: 3rem;
+}
+.rres__title .vtitle__sub {
+  margin-top: 4.2rem;
+  font-size: var(--fs-lead);
+  color: inherit;
+  opacity: 0.78;
+}
+.rres--won .rres__title .vtitle {
+  color: var(--c-paper-lit);
+}
+
+/* ── 종이 ── */
+.rres__sheet {
+  align-self: center;
+  justify-self: center;
+  width: min(62rem, 100%);
+  max-height: 100%;
+  min-height: 0;
+  color: var(--c-ink);
+}
+.rres__frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  max-height: calc(100vh - 2 * var(--sheet-gap) - 1.6rem);
+  margin: 0.8rem;
+  border: var(--ln-bold) solid var(--c-ink);
+  outline: var(--ln-hair) solid var(--c-ink);
+  outline-offset: -0.42rem;
+}
+.rres__night,
+.rres__den {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.4rem 1.6rem 1.1rem 1.9rem;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.rres__den {
+  border-left: var(--ln-hair) solid var(--c-ink);
+}
+.rres__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  margin: 0;
+  padding-bottom: 0.45rem;
+  border-bottom: var(--ln) solid var(--c-ink);
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  font-weight: 700;
+}
+.rres__terms {
+  display: flex;
+  gap: 0.7rem;
+  margin-left: auto;
+  font-family: var(--font-ui);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+.rres__sub {
+  margin: 0.4rem 0 0;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--u-text-muted);
+}
+
+/* 이번 밤의 장부: 이름표 · 값을 한 줄씩, 가는 칸 줄로 */
+.rres__ledger {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.6rem;
+  margin: 0;
+}
+.rres__ledger > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.45rem 0;
+  border-bottom: var(--ln-hair) solid var(--u-rule);
+}
+.rres__ledger dt {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+  white-space: nowrap;
+}
+.rres__ledger dd {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-align: right;
+}
+.rres__ledger .rres__bosses,
+.rres__ledger .rres__down {
+  grid-column: 1 / -1;
+}
+.rres__none {
+  font-weight: 400;
+  color: var(--u-text-muted);
+}
+
+/* 굴에 든 것 */
+.rres__purse {
+  display: flex;
+  align-items: flex-end;
+  gap: 2rem;
+}
+.rres__coin {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+.rres__icon {
+  grid-row: 1 / 3;
+  display: block;
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.rres__big {
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2.3rem;
+  line-height: 1;
+  min-width: 3ch;
+}
+.rres__k {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+
+.rres__eye {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.35rem 0;
+}
+.rres__eyename {
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+.rres__xp {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+.rres__gains {
+  margin: -0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+/* 자리는 처음부터 잡아 두고(종이가 늘었다 줄었다 하지 않게) 밤눈이 오르면 보인다 */
+.rres__gains {
+  visibility: hidden;
+}
+.rres__gains.is-in {
+  visibility: visible;
+}
+.rres__gains.is-in li {
+  animation: rres-stamp-in var(--t-base) var(--e-out);
+}
+
+/* 새로 얻은 것: 도장이 하나씩 찍힌다 */
+.rres__stamps {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rres__stamps li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--fs-body);
+  visibility: hidden;
+}
+.rres__stamps li.is-in {
+  visibility: visible;
+}
+.rres__stamps li.is-in .seal {
+  animation: rres-stamp var(--t-base) var(--e-stamp);
+}
+.rres__stamps li.is-in > span {
+  animation: rres-stamp-in var(--t-base) var(--e-out);
+}
+.is-calm .rres__stamps li.is-in .seal {
+  animation: rres-stamp-in var(--t-base) linear;
+}
+@keyframes rres-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.5) rotate(-8deg);
+  }
+}
+@keyframes rres-stamp-in {
+  from {
+    opacity: 0;
+  }
+}
+.rres__nothing {
+  margin: 0;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  color: var(--u-text-muted);
+  animation: rres-stamp-in var(--t-base) var(--e-out);
+}
+
+/* 단추 */
+.rres__acts {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2rem;
+  padding: 0.8rem 1.9rem 0.9rem;
+  border-top: var(--ln) solid var(--c-ink);
+}
+
+/* ── 좁은 화면: 제목이 위에 눕고, 종이는 한 줄로 흘러 넘치면 밀어 본다. 단추는 바닥에 ── */
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .rres__title .vdot {
+    position: static;
+  }
+  .rres {
+    padding: 0.6rem;
+  }
+  .rres__page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.7rem;
+  }
+  .rres__title {
+    order: -1;
+    justify-content: flex-start;
+    padding: 0.6rem 0.4rem 0;
+  }
+  .rres__title .vtitle {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+  .rres__title .vtitle__tail {
+    display: none;
+  }
+  .rres__title .upright {
+    flex-direction: row;
+  }
+  /* 가로로 눕히면 쉼표·마침표도 제자리 */
+  .rres__title .upright__mark {
+    height: auto;
+    line-height: 1.06;
+    transform: none;
+  }
+  .rres__title .upright__gap {
+    width: 0.3em;
+  }
+  .rres__title .vtitle__text {
+    font-size: 2.4rem;
+  }
+  /* 가로로 누우면 제목 끝의 마침표를 되돌린다 */
+  .rres__title .vtitle__text .upright::after {
+    content: '.';
+  }
+  .rres__title .vtitle__sub {
+    margin: 0;
+    writing-mode: horizontal-tb;
+    letter-spacing: 0;
+    font-size: var(--fs-body);
+    white-space: normal;
+  }
+  .rres__sheet {
+    align-self: stretch;
+    width: 100%;
+    height: 100%;
+  }
+  .rres__frame {
+    display: flex;
+    flex-direction: column;
+    height: calc(100% - 1rem);
+    max-height: none;
+    margin: 0.5rem;
+    overflow: auto;
+  }
+  .rres__night,
+  .rres__den {
+    flex: none;
+    overflow: visible;
+    padding: 0.9rem 0.9rem 0.8rem;
+  }
+  .rres__den {
+    border-left: 0;
+    border-top: var(--ln-hair) solid var(--c-ink);
+  }
+  .rres__ledger {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rres__acts {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    justify-content: space-between;
+    padding: 0.7rem 0.9rem;
+    background-color: inherit;
+  }
+}
+.rres--lost .rres__acts {
+  background-color: var(--c-paper-lit);
+}
+.rres--won .rres__acts {
+  background-color: var(--c-paper);
+}

@@ -1,0 +1,169 @@
+/*
+ * 이야기 토막: 밤 위의 밝은 종이 한 장. 오른쪽 판심에 언제 들은 말인지, 왼쪽에 줄이 하나씩.
+ * 줄은 먹이 번지듯 떠오른다(투명도와 작은 들림만).
+ */
+
+.rstory {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--sheet-gap);
+  background-color: var(--c-night);
+  background-image: var(--tex-night);
+  cursor: pointer;
+  animation: rstory-in var(--t-base) var(--e-out);
+}
+/* 판 끝의 이야기는 마지막 장면 위에 어둠을 덮는다 */
+.rstory--end {
+  background-color: var(--night-a70);
+  background-image: none;
+}
+@keyframes rstory-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.rstory__sheet {
+  width: min(46rem, 100%);
+  cursor: auto;
+  animation: rstory-sheet var(--t-base) var(--e-out);
+}
+@keyframes rstory-sheet {
+  from {
+    transform: translateY(0.6rem);
+  }
+}
+.is-calm .rstory__sheet {
+  animation: none;
+}
+
+.rstory__frame {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0.8rem;
+  border: var(--ln-bold) solid var(--c-ink);
+  outline: var(--ln-hair) solid var(--c-ink);
+  outline-offset: -0.42rem;
+}
+
+.rstory__body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 15rem;
+  padding: 2rem 2.2rem 1rem 2.4rem;
+}
+
+.rstory__lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-read);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-read);
+  color: var(--c-ink);
+}
+.rstory__lines li {
+  opacity: 0;
+  transform: translateY(0.3rem);
+  transition:
+    opacity var(--t-slow) var(--e-out),
+    transform var(--t-slow) var(--e-out);
+}
+.rstory__lines li.is-shown {
+  opacity: 1;
+  transform: none;
+}
+.is-calm .rstory__lines li {
+  transform: none;
+  transition: opacity var(--t-base) linear;
+}
+
+.rstory__foot {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin-top: 1.4rem;
+  padding-top: 0.7rem;
+  border-top: var(--ln-hair) solid var(--u-rule);
+}
+.rstory__count {
+  margin-right: auto;
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+}
+
+/* 판심: 언제 들은 말인지 */
+.rstory__spine {
+  display: flex;
+  justify-content: center;
+  padding: 1.4rem 1.05rem 1.2rem;
+  border-left: var(--ln-hair) solid var(--c-ink);
+}
+.rstory__spine .vtitle__text {
+  font-size: 1.85rem;
+}
+.rstory__spine .vtitle__tail {
+  width: 1.5rem;
+}
+
+/* 좁은 화면: 판심이 종이 머리로 눕는다 */
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .rstory {
+    padding: 0.75rem;
+  }
+  .rstory__sheet {
+    width: 100%;
+  }
+  .rstory__frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    margin: 0.5rem;
+  }
+  .rstory__spine {
+    order: -1;
+    justify-content: flex-start;
+    padding: 0.9rem 1.1rem 0.7rem;
+    border-left: 0;
+    border-bottom: var(--ln-hair) solid var(--c-ink);
+  }
+  .rstory__spine .vtitle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .rstory__spine .vtitle__tail {
+    display: none;
+  }
+  .rstory__spine .upright {
+    flex-direction: row;
+  }
+  /* 가로로 눕히면 쉼표·마침표도 제자리 */
+  .rstory__spine .upright__mark {
+    height: auto;
+    line-height: 1.06;
+    transform: none;
+  }
+  .rstory__spine .upright__gap {
+    width: 0.3em;
+  }
+  .rstory__spine .vtitle__text {
+    font-size: 1.35rem;
+  }
+  .rstory__body {
+    min-height: 0;
+    padding: 1.2rem 1.1rem 0.8rem;
+  }
+  .rstory__lines {
+    font-size: var(--fs-body);
+  }
+  .rstory__foot {
+    gap: 0.9rem;
+  }
+}

@@ -1,0 +1,146 @@
+/*
+ * 우두머리 등장: 판 오른쪽에 내려오는 긴 종이 띠. 칭호는 위에 작게, 이름은 크게 세로로,
+ * 들어서는 말 두 줄은 이름 왼쪽에 세로로. 아래 먹줄이 줄어들며 남은 때를 보인다.
+ * 판(캔버스)의 우두머리와 우두머리 막대(위 가운데)를 가리지 않게 오른쪽에 선다.
+ */
+
+.rboss {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4.5rem 8vw 3rem;
+  cursor: pointer;
+}
+
+.rboss__sheet {
+  animation: rboss-in var(--t-base) var(--e-out);
+}
+@keyframes rboss-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.9rem);
+  }
+}
+.is-calm .rboss__sheet {
+  animation-name: rboss-in-calm;
+}
+@keyframes rboss-in-calm {
+  from {
+    opacity: 0;
+  }
+}
+
+.rboss__strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0.55rem;
+  padding: 1.1rem 1.2rem 0.9rem;
+  border: var(--ln-bold) solid var(--c-ink);
+  outline: var(--ln-hair) solid var(--c-ink);
+  outline-offset: -0.38rem;
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.rboss__title {
+  max-width: 9rem;
+  padding-bottom: 0.55rem;
+  border-bottom: var(--ln-hair) solid var(--c-ink);
+  font-family: var(--font-read);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  line-height: 1.3;
+  text-align: center;
+  color: var(--u-text-muted);
+}
+
+/* 세로쓰기는 오른쪽 줄부터 읽는다: 이름 → 첫 줄 → 둘째 줄 */
+.rboss__body {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.rboss__name {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 3.6rem;
+  line-height: 1.02;
+  animation: rboss-name var(--t-base) var(--e-stamp);
+}
+@keyframes rboss-name {
+  from {
+    transform: scale(1.12);
+  }
+}
+.is-calm .rboss__name {
+  animation: none;
+}
+.rboss__lines {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 0.55rem;
+  padding-top: 1.6rem;
+}
+.rboss__line {
+  max-height: 17rem;
+  writing-mode: vertical-rl;
+  font-family: var(--font-read);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  white-space: normal;
+}
+.rboss__line:nth-child(2) {
+  padding-top: 1.5rem;
+}
+
+.rboss__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  width: 100%;
+}
+/* 남은 때: 가는 먹줄이 오른쪽에서 줄어든다 */
+.rboss__time {
+  height: var(--ln);
+  background: var(--c-ink);
+  transform-origin: left center;
+  animation: rboss-time linear forwards;
+}
+@keyframes rboss-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+.is-held .rboss__time {
+  animation-play-state: paused;
+}
+.rboss__hint {
+  font-size: var(--fs-label);
+  color: var(--u-text-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px), (max-width: 960px) and (orientation: portrait) {
+  .rboss {
+    align-items: flex-end;
+    padding: 10rem 0.75rem 7.5rem;
+  }
+  .rboss__strip {
+    gap: 0.7rem;
+    padding: 0.9rem 0.9rem 0.75rem;
+  }
+  .rboss__name {
+    font-size: 2.6rem;
+  }
+  .rboss__line {
+    max-height: 13rem;
+  }
+}

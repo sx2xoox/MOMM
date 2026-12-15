@@ -1,0 +1,66 @@
+/*
+ * 이름표(토큰). 색(--c-*, --u-*, --suit-*, --el-*), 글꼴(--font-*), 결(--tex-*)은
+ * src/ui/theme.ts 가 palette.ts 에서 읽어 :root 에 적는다 — 여기에는 색 값을 적지 않는다.
+ * 길이는 rem 이다. 뿌리 글자 크기가 화면 크기와 설정의 글씨 배율을 따라간다.
+ */
+:root {
+  /* 글자 크기 여섯 단. 본문은 어떤 배율에서도 14px 아래로 내려가지 않는다 */
+  --fs-label: max(13px, 0.8125rem);
+  --fs-body: max(14px, 0.9375rem);
+  --fs-lead: max(16px, 1.125rem);
+  --fs-head: 1.5rem;
+  --fs-title: 2.5rem;
+  --fs-display: 5.5rem;
+
+  --lh-tight: 1.15;
+  --lh-body: 1.55;
+  --lh-read: 1.8;
+
+  /* 간격 */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4.5rem;
+
+  /* 선: 계선(가늘다) · 먹선 · 굵은 먹선 · 광곽(틀) */
+  --ln-hair: max(1px, 0.0625rem);
+  --ln: max(1.5px, 0.1rem);
+  --ln-bold: max(2.5px, 0.1875rem);
+  --ln-frame: max(4px, 0.3125rem);
+
+  /* 모서리는 거의 각지게 */
+  --radius: 2px;
+
+  /* 종이가 겹친 만큼의 그늘 */
+  --lift-1: max(1px, 0.0625rem);
+  --lift-2: max(2px, 0.14rem);
+  --lift-3: max(3px, 0.2rem);
+
+  /* 움직임 */
+  --t-quick: 110ms;
+  --t-base: 190ms;
+  --t-slow: 380ms;
+  --t-draw: 640ms;
+  --tip-delay: 120ms;
+  --e-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --e-brush: cubic-bezier(0.55, 0.05, 0.25, 1);
+  --e-stamp: cubic-bezier(0.3, 1.7, 0.45, 1);
+
+  /* 화면 틀 */
+  --sheet-gap: 1.25rem;
+  --tab-w: 3.25rem;
+  --col-title: 6.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-quick: 1ms;
+    --t-base: 1ms;
+    --t-slow: 1ms;
+    --t-draw: 1ms;
+  }
+}

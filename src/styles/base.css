@@ -1,0 +1,178 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  background: var(--c-night);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow: hidden;
+  background-color: var(--c-night);
+  background-image: var(--tex-night);
+  color: var(--c-paper);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/*
+ * 무대: 싸움 화면(캔버스)이 맨 아래에 깔리고, 그 위에 화면 틀(#app)이 얹힌다.
+ * 입력 관리자가 이 요소에서 조작을 듣고, 터치 막대 층도 여기에 얹는다(그 층이 화면 틀보다 위다).
+ */
+#stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+#stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#app {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+canvas {
+  display: block;
+}
+
+/* 초점 표시는 먹 꺾쇠 하나가 맡는다 (components/FocusBracket) */
+:focus {
+  outline: none;
+}
+
+::selection {
+  background: var(--c-ink);
+  color: var(--c-paper-lit);
+}
+
+/* 숫자가 줄 맞춰 서야 하는 곳 */
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 넘치는 목록. 두루마리처럼 가는 먹 막대만 보인다 */
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--u-text-muted) transparent;
+}
+.scroll::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+.scroll::-webkit-scrollbar-thumb {
+  background: var(--u-text-faint);
+  border: 0.14rem solid transparent;
+  background-clip: content-box;
+}
+.scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--c-ink);
+  background-clip: content-box;
+}
+.scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/*
+ * 넘치는 두루마리: 더 있는 쪽 끝에 작은 어미 표 (src/ui/scrollCue.ts 가 data-more 를 단다).
+ * 배경은 상자에 붙어 있고(scroll) 글만 밀려 지나간다.
+ */
+[data-more] {
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+  background-size: 1.6rem auto;
+}
+[data-more='down'] {
+  background-image: var(--cue-down);
+  background-position: center bottom 0.1rem;
+}
+[data-more='up'] {
+  background-image: var(--cue-up);
+  background-position: center top 0.1rem;
+}
+[data-more='both'] {
+  background-image: var(--cue-up), var(--cue-down);
+  background-position:
+    center top 0.1rem,
+    center bottom 0.1rem;
+}
+
+/* 먹선 가장자리를 조금 거칠게 (App 이 깔아 둔 SVG 필터) */
+.ink-rough {
+  filter: url(#ink-rough);
+}
