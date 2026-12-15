@@ -419,7 +419,7 @@ describe('C1 불 패: 동작', () => {
     giveCard(player, 'hwayak');
     const w = playerCtx(player);
     const a = dummy(world, 200, 0, 1); // 최대 체력 100 → 25
-    const b = dummy(world, 260, 0, 0.2); // 체력 20: 터지면 쓰러지고 또 터진다 → 20 × 0.25 = 5
+    const b = dummy(world, 260, 0, 0.2); // 체력 20: 터지면 쓰러지고 또 터진다 → 20 × 0.25 × 0.6 = 3
     const c = dummy(world, 330, 0); // a 에서 130 이라 첫 폭발에는 닿지 않는다
     const cold = dummy(world, 160, 70); // 불타지 않는 닭 (a 에서 81, b 에서 122)
     w.applyStatus(a, { id: 'burn', power: 1, duration: 30 });
@@ -436,10 +436,10 @@ describe('C1 불 패: 동작', () => {
     expect(coldHp - cold.hp).toBeCloseTo(25, 6);
     expect(b.dead).toBe(true);
     expect(c.hp).toBe(c.maxHp);
-    // b 가 터지며 c 를 친다
+    // b 가 터지며 c 를 친다. b 는 주머니에 쓰러졌으니 한 고리 바깥이다: 20 × 0.25 × 0.6
     runTicks(world, ticks(0.12) + 1);
     expect(countFx(world, 'explode')).toBe(boom0 + 2);
-    expect(c.maxHp - c.hp).toBeCloseTo(5, 6);
+    expect(c.maxHp - c.hp).toBeCloseTo(3, 6);
     // 불타지 않던 닭이 쓰러지면 터지지 않는다
     w.hit(cold, { damage: 1e6, raw: true });
     runTicks(world, ticks(0.5));
@@ -453,6 +453,45 @@ describe('C1 불 패: 동작', () => {
     w.hit(d, { damage: 1e6, raw: true });
     runTicks(world, ticks(0.12) + 2);
     expect(e.maxHp - e.hp).toBeCloseTo(35, 6);
+  });
+
+  it('화약 주머니: 한 닭은 0.6초에 한 번만 맞고, 주머니에 쓰러진 닭의 주머니는 세 고리 바깥까지만 터진다', () => {
+    const { world, player } = fireWorld();
+    giveCard(player, 'hwayak');
+    const w = playerCtx(player);
+    // 겹침: 붙어 선 둘이 한꺼번에 쓰러져도 옆의 닭은 한 번(25)만 맞는다
+    const a1 = dummy(world, 200, -200, 1);
+    const a2 = dummy(world, 200, -160, 1);
+    const t = dummy(world, 250, -180);
+    for (const e of [a1, a2]) w.applyStatus(e, { id: 'burn', power: 1e-9, duration: 30 });
+    w.hit(a1, { damage: 1e6, raw: true });
+    w.hit(a2, { damage: 1e6, raw: true });
+    runTicks(world, ticks(0.12) + 2);
+    expect(t.maxHp - t.hp).toBeCloseTo(25, 6);
+    // 잠금이 풀리면 다시 맞는다
+    runTicks(world, ticks(0.6));
+    const a3 = dummy(world, 200, -200, 1);
+    w.applyStatus(a3, { id: 'burn', power: 1e-9, duration: 30 });
+    w.hit(a3, { damage: 1e6, raw: true });
+    runTicks(world, ticks(0.12) + 2);
+    expect(t.maxHp - t.hp).toBeCloseTo(50, 6);
+
+    // 고리: 한 줄로 선 닭(간격 60, 둘 건너는 120 이라 닿지 않는다). 체력은 앞 닭의 폭발에 겨우 쓰러질 만큼
+    const line: Enemy[] = [];
+    let hp = 1;
+    for (let k = 0; k < 6; k++) {
+      line.push(dummy(world, -400 + k * 60, 200, hp));
+      hp *= 0.2 * 0.6 ** k;
+    }
+    for (const e of line) w.applyStatus(e, { id: 'burn', power: 1e-9, duration: 30 });
+    const boom0 = countFx(world, 'explode');
+    w.hit(line[0], { damage: 1e6, raw: true });
+    runTicks(world, ticks(1.5));
+    // 고리 0 · 1 · 2 · 3 의 넷만 터지고, 고리 3 에 쓰러진 다섯째는 터지지 않는다
+    expect(line.slice(0, 5).every((e) => e.dead)).toBe(true);
+    expect(countFx(world, 'explode') - boom0).toBe(4);
+    expect(line[5].dead).toBe(false);
+    expect(line[5].hp).toBeGreaterThan(line[5].maxHp * 0.99);
   });
 
   it('달군 인두: 불타는 닭을 맞히면 화상 초당 피해의 35%(2장 60%)를 바로. 닭 하나에 0.25초에 한 번', () => {
@@ -597,31 +636,35 @@ describe('C1 불 패: 진짜 싸움', () => {
     for (const e of hot.line) expect(killedBy(hot.log, e)).toBe('status:burn');
   });
 
-  it('화약 주머니: 불타는 떼 한가운데의 호위를 쏘아 잡으면 암탉과 병아리가 줄줄이 터진다', () => {
+  it('화약 주머니: 불타는 떼 한가운데의 호위를 쏘아 잡으면 암탉이 줄줄이 터지고, 그 바깥 고리는 약해 병아리는 다치기만 한다', () => {
     const { world, player, log } = realWorld();
     giveCard(player, 'hwayak');
     const cx = player.x + 300;
     const cy = player.y;
     const w = playerCtx(player);
-    const boss = still(world, 'howi', cx, cy); // 체력 138 → 터지면 55
+    const boss = still(world, 'howi', cx, cy); // 체력 138 → 터지면 34.5
     const hens = [
       [0, 70],
       [0, -70],
       [50, 50],
       [50, -50],
-    ].map(([dx, dy]) => still(world, 'amtak', cx + dx, cy + dy)); // 체력 34.5 → 터지면 13.8
+    ].map(([dx, dy]) => still(world, 'amtak', cx + dx, cy + dy)); // 체력 34.5 → 한 고리 바깥이라 34.5 × 0.25 × 0.6 ≈ 5.2
     const chicks = [140, -140].map((dy) => still(world, 'byeongari', cx, cy + dy)); // 호위에서 140: 암탉이 터져야 닿는다
-    const cold = still(world, 'byeongari', cx, cy + 200); // 불타지 않는 닭: 맞기만 하고 터지지 않는다
+    const cold = still(world, 'byeongari', cx, cy + 200); // 불타지 않는 닭: 어느 폭발에도 닿지 않는다
     for (const e of [boss, ...hens, ...chicks]) w.applyStatus(e, { id: 'burn', power: 0.2, duration: 60 });
     const boom0 = countFx(world, 'explode');
     shootAt(world, player, boss, 9, () => boss.dead);
     expect(boss.dead).toBe(true);
     runTicks(world, ticks(1));
     expect(killedBy(log, boss)).toBe('weapon:saechong');
-    for (const e of [...hens, ...chicks]) expect(killedBy(log, e)).toBe('card:hwayak');
-    expect(countFx(world, 'explode') - boom0).toBe(7);
-    expect(cold.dead).toBe(false);
-    expect(cold.hp).toBeLessThan(cold.maxHp);
+    for (const e of hens) expect(killedBy(log, e)).toBe('card:hwayak');
+    // 암탉이 여럿 터져도 병아리는 0.6초에 한 번만 맞는다
+    for (const e of chicks) {
+      expect(e.dead).toBe(false);
+      expect(e.hp).toBeLessThan(e.maxHp - 4);
+    }
+    expect(countFx(world, 'explode') - boom0).toBe(5);
+    expect(cold.hp).toBe(cold.maxHp);
   });
 
   it('봉화: 새총으로 대장닭(호위)을 잡으면 남은 병아리 무리 전체가 대장 최대 체력의 8% 로 불탄다', () => {
